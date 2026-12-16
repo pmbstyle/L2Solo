@@ -514,3 +514,143 @@ fn issue_290_all_summon_skill_npc_templates_exist() {
     assert_eq!((tpl(12537).walk_spd, tpl(12537).run_spd), (52, 209));
     assert_eq!((tpl(12517).run_spd, tpl(12517).radius, tpl(12517).size), (154, 6.0, 13.0));
 }
+
+#[test]
+fn grand_boss_overlay_data_replaces_placeholders_and_preserves_public_provenance() {
+    let overlay = read_json("RaidBoss/c4_grand_bosses.json");
+    assert_eq!(
+        overlay.get("revision").and_then(Value::as_str),
+        Some("fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975"),
+        "overlay must pin the public Lisvus npc.sql revision"
+    );
+    assert_eq!(
+        overlay.get("source").and_then(Value::as_str),
+        Some("https://gitlab.com/TheDnR/l2j-lisvus"),
+        "overlay must name its public source repository"
+    );
+    let hashes = overlay
+        .get("sourceHashes")
+        .and_then(Value::as_object)
+        .expect("sourceHashes map");
+    assert_eq!(hashes.len(), 7, "overlay pins 7 public source file SHA-256 anchors");
+    assert_eq!(
+        hashes.get("npc.sql").and_then(Value::as_str),
+        Some("fa33458eab63e843c6b163b8e7110ddeb7448aacbd48611c41d7eaf8e0ba5f53")
+    );
+    assert_eq!(
+        hashes.get("npcskills.sql").and_then(Value::as_str),
+        Some("5d42d74acd1666a9a5bee91ffbb51156186c3c3f4857f4b4c432ef73c37c4ff9")
+    );
+
+    let npc_rows = array(&overlay, "npcs");
+    assert_eq!(npc_rows.len(), 12, "overlay carries 12 NPC rows");
+    // Overlay sections beyond the modeled NPC rows remain data-only in this
+    // slice and are pinned here so an unexpected data change is visible.
+    assert_eq!(array(&overlay, "skillRows").len(), 39);
+    assert_eq!(array(&overlay, "skillTemplates").len(), 11);
+    assert_eq!(array(&overlay, "minions").len(), 9);
+    assert_eq!(array(&overlay, "ambientSpawns").len(), 27);
+    assert_eq!(array(&overlay, "epicDrops").len(), 3);
+    assert_eq!(array(&overlay, "items").len(), 3);
+    assert_eq!(overlay.get("respawnHours").and_then(Value::as_object).map(|m| m.len()), Some(3));
+    assert_eq!(overlay.get("locations").and_then(Value::as_object).map(|m| m.len()), Some(3));
+
+    let npcs = read_json("Npcs/npcs.json");
+    let placeholders = npcs.as_array().expect("npcs.json array");
+    let placeholder = |id: i64| -> &Value {
+        placeholders
+            .iter()
+            .find(|row| row.get("selfId").and_then(Value::as_i64) == Some(id))
+            .unwrap_or_else(|| panic!("npcs.json placeholder for {id}"))
+    };
+    let world = load_world();
+
+    // Issue 328 examples: npcs.json placeholder values vs overlay-loaded values.
+    for (id, old_hp, old_patk, old_exp, old_sp, new_hp, new_patk, new_exp, new_sp, raid_boss) in [
+        (12001_i64, 60000.0, 210.0483158, 10.0, 1500_i64, 229898.0, 329.0, 1362.209375, 140740_i64, true),
+        (12052, 90000.0, 158.478296408802, 10.0, 1800, 162561.0, 535.0, 816.5628, 153786, true),
+        (12169, 120000.0, 610.0, 10.0, 1800, 325124.0, 553.0, 816.5628, 153786, true),
+    ] {
+        let ph = placeholder(id);
+        assert_eq!(ph.pointer("/vitals/maxHp").and_then(Value::as_f64), Some(old_hp), "placeholder {id} maxHp");
+        assert_eq!(ph.pointer("/stats/pAtk").and_then(Value::as_f64), Some(old_patk), "placeholder {id} pAtk");
+        assert_eq!(ph.pointer("/rewards/exp").and_then(Value::as_f64), Some(old_exp), "placeholder {id} exp coefficient");
+        assert_eq!(ph.pointer("/rewards/sp").and_then(Value::as_i64), Some(old_sp), "placeholder {id} sp");
+        let tmpl = world.npc_templates.get(&(id as u32)).expect("overlay template");
+        assert_eq!(tmpl.max_hp, new_hp, "overlay {id} maxHp");
+        assert_eq!(tmpl.p_atk, new_patk, "overlay {id} pAtk");
+        assert_eq!(tmpl.exp, new_exp, "overlay {id} exp coefficient");
+        assert_eq!(tmpl.sp, new_sp, "overlay {id} sp");
+        assert_eq!(tmpl.raid_boss, raid_boss, "overlay {id} raidBoss flag");
+    }
+
+    // Every overlay row replaces its npcs.json placeholder and keeps the
+    // overlay clan metadata, EXP/SP coefficients and unscaled base max HP.
+    for row in npc_rows {
+        let id = row.get("selfId").and_then(Value::as_i64).expect("selfId") as u32;
+        let template = row.get("template").expect("template");
+        let overlay_hp = row.pointer("/vitals/maxHp").and_then(Value::as_f64).expect("maxHp");
+        let placeholder_hp = placeholder(i64::from(id))
+            .pointer("/vitals/maxHp")
+            .and_then(Value::as_f64)
+            .expect("placeholder maxHp");
+        assert_ne!(placeholder_hp, overlay_hp, "overlay {id} must displace the placeholder max HP");
+        let tmpl = world.npc_templates.get(&id).unwrap_or_else(|| panic!("loaded overlay template {id}"));
+        assert_eq!(tmpl.max_hp, overlay_hp, "loaded {id} maxHp");
+        assert_eq!(tmpl.max_mp, row.pointer("/vitals/maxMp").and_then(Value::as_f64).unwrap());
+        assert_eq!(tmpl.p_atk, row.pointer("/stats/pAtk").and_then(Value::as_f64).unwrap());
+        assert_eq!(tmpl.p_def, row.pointer("/stats/pDef").and_then(Value::as_f64).unwrap());
+        assert_eq!(tmpl.m_atk, row.pointer("/stats/mAtk").and_then(Value::as_f64).unwrap());
+        assert_eq!(tmpl.m_def, row.pointer("/stats/mDef").and_then(Value::as_f64).unwrap());
+        assert_eq!(tmpl.exp, row.pointer("/rewards/exp").and_then(Value::as_f64).unwrap());
+        assert_eq!(tmpl.sp, row.pointer("/rewards/sp").and_then(Value::as_i64).unwrap());
+        assert_eq!(tmpl.hostile, template.get("hostile").and_then(Value::as_bool).unwrap_or(false));
+        assert_eq!(tmpl.raid_boss, template.get("raidBoss").and_then(Value::as_bool).unwrap_or(false));
+        assert_eq!(tmpl.strong_type_max_hp_mul, 1.0);
+        assert_eq!(tmpl.effective_max_hp(), overlay_hp, "{id} effective HP must equal overlay base HP");
+        let clan = row.get("clan").expect("clan");
+        let meta = world.npc_clans.get(&id).unwrap_or_else(|| panic!("clan meta {id}"));
+        assert_eq!(meta.clan_name, clan.get("clanName").and_then(Value::as_str).unwrap());
+        assert_eq!(meta.help_radius, clan.get("helpRadius").and_then(Value::as_f64).unwrap());
+        // The grandBoss/raidCurse flags and traits.race values are present in the
+        // overlay data but are not fields of NpcTemplate in this slice.
+        let grand_boss = template.get("grandBoss").and_then(Value::as_bool).unwrap_or(false);
+        assert_eq!(
+            grand_boss,
+            template.get("raidBoss").and_then(Value::as_bool).unwrap_or(false),
+            "{id} grandBoss and raidBoss flags must agree across the overlay"
+        );
+        if grand_boss {
+            assert_eq!(template.get("raidCurse").and_then(Value::as_bool), Some(false), "{id} raidCurse");
+            assert!(template.get("ai").and_then(Value::as_str).is_some(), "{id} ai presence");
+        }
+    }
+
+    // No overlay skill row and no native Strong Type binding source carries a
+    // maxHpMul skill for the 12 overlay ids, so max HP/EXP/SP must not be scaled
+    // a second time.
+    let strong_type_ids = [4303_i64, 4304, 4305, 4306, 4307, 4310, 4311];
+    for row in array(&overlay, "skillRows") {
+        let skill_id = row.get("skillId").and_then(Value::as_i64).unwrap_or(0);
+        assert!(!strong_type_ids.contains(&skill_id), "overlay skillRows must not bind Strong Type {skill_id}");
+    }
+    let overlay_ids: HashSet<i64> = npc_rows.iter().filter_map(|r| r.get("selfId").and_then(Value::as_i64)).collect();
+    let check_bindings = |rows: &[Value], source: &str| {
+        for row in rows {
+            let Some(npc_id) = row.get("npcId").and_then(Value::as_i64) else { continue; };
+            if !overlay_ids.contains(&npc_id) { continue; }
+            let skill_id = row.get("skillId").and_then(Value::as_i64).unwrap_or(0);
+            assert!(!strong_type_ids.contains(&skill_id), "{source}: Strong Type {skill_id} bound to overlay NPC {npc_id}");
+        }
+    };
+    let skills_dir = data_dir().join("Npcs").join("Skills");
+    for entry in fs::read_dir(&skills_dir).expect("read Npcs/Skills") {
+        let path = entry.expect("Skills entry").path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") { continue; }
+        let doc: Value = serde_json::from_str(&fs::read_to_string(&path).expect("read skill source")).expect("parse skill source");
+        let rows = doc.as_array().map(Vec::as_slice).or_else(|| doc.get("rows").and_then(Value::as_array).map(Vec::as_slice)).unwrap_or(&[]);
+        check_bindings(rows, path.file_name().and_then(|n| n.to_str()).unwrap_or("Skills"));
+    }
+    let quest_npcs = read_json("Pets/c4-quest-npcs.json");
+    check_bindings(quest_npcs.get("skills").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]), "c4-quest-npcs.json");
+}

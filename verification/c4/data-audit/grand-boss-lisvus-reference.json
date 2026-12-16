@@ -1,0 +1,843 @@
+{
+  "schemaVersion": 1,
+  "description": "Read-only extract of public Lisvus C4 NPC rows and NPC skill bindings for the 12 Grand Boss overlay NPC ids, used to cross-check data/RaidBoss/c4_grand_bosses.json for npc.grand_boss_overlay. Expected values come from the pinned public sources, not from Rust.",
+  "source": {
+    "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+    "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+    "files": {
+      "npc.sql": {
+        "path": "datapack/sql/npc.sql",
+        "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/sql/npc.sql",
+        "sha256": "fa33458eab63e843c6b163b8e7110ddeb7448aacbd48611c41d7eaf8e0ba5f53"
+      },
+      "npcskills.sql": {
+        "path": "datapack/sql/npcskills.sql",
+        "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/sql/npcskills.sql",
+        "sha256": "5d42d74acd1666a9a5bee91ffbb51156186c3c3f4857f4b4c432ef73c37c4ff9"
+      },
+      "GrandBossRuntime.js": {
+        "path": "src/GameServer/RaidBoss/GrandBossRuntime.js",
+        "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/RaidBoss/GrandBossRuntime.js",
+        "sha256": "475b5f8b28bc8f511069ec6a097fa04238c35c1e86901799dd7bc0e2731a835f"
+      }
+    },
+    "extraction": {
+      "npc.sql": "Parsed INSERT INTO npc rows for the 12 ids; numeric columns converted to JSON numbers (decimals preserved). type/isUndead/AI are the raw SQL columns; class is the client model name.",
+      "npcskills.sql": "Parsed (npcid, skillid, level) rows whose npcid is one of the 12 overlay ids (36 rows).",
+      "GrandBossRuntime.js": "Scripted heal skill rows cast by the encounter runtime: 4020/4024 on Nurse Ant 12003 and 4516 on Riba Iren 12173 (lines 147, 158, 165). These three rows are the only overlay skillRows not present in Lisvus npcskills.sql."
+    }
+  },
+  "npcs": [
+    {
+      "selfId": 12001,
+      "name": "Queen Ant",
+      "level": 40,
+      "type": "L2GrandBoss",
+      "class": "Monster.queen_ant",
+      "attackRange": 40,
+      "collisionRadius": 45.0,
+      "collisionHeight": 53.0,
+      "base": {
+        "str": 60,
+        "con": 57,
+        "dex": 73,
+        "int": 76,
+        "wit": 70,
+        "men": 80
+      },
+      "vitals": {
+        "hp": 229898,
+        "mp": 667,
+        "hpRegen": 495.04,
+        "mpRegen": 2.14
+      },
+      "rewards": {
+        "fullExp": 2179535,
+        "sp": 140740
+      },
+      "stats": {
+        "pAtk": 329,
+        "pDef": 1615,
+        "mAtk": 77,
+        "mDef": 655,
+        "atkSpd": 278,
+        "castSpd": 1972
+      },
+      "equipment": {
+        "rhand": 0,
+        "lhand": 0,
+        "armor": 0
+      },
+      "speed": {
+        "walk": 129,
+        "run": 372
+      },
+      "clan": {
+        "clanName": "queen_ant_clan",
+        "helpRadius": 1000.0
+      },
+      "isUndead": false,
+      "ai": "BALANCED"
+    },
+    {
+      "selfId": 12002,
+      "name": "Queen Ant Larva",
+      "level": 29,
+      "type": "L2Monster",
+      "class": "Monster.ant_larva",
+      "attackRange": 40,
+      "collisionRadius": 12.0,
+      "collisionHeight": 8.0,
+      "base": {
+        "str": 40,
+        "con": 43,
+        "dex": 30,
+        "int": 21,
+        "wit": 20,
+        "men": 10
+      },
+      "vitals": {
+        "hp": 935,
+        "mp": 349,
+        "hpRegen": 5.53,
+        "mpRegen": 1.53
+      },
+      "rewards": {
+        "fullExp": 0,
+        "sp": 1
+      },
+      "stats": {
+        "pAtk": 126,
+        "pDef": 140,
+        "mAtk": 53,
+        "mDef": 110,
+        "atkSpd": 282,
+        "castSpd": 257
+      },
+      "equipment": {
+        "rhand": 0,
+        "lhand": 0,
+        "armor": 0
+      },
+      "speed": {
+        "walk": 44,
+        "run": 66
+      },
+      "clan": {
+        "clanName": "queen_ant_clan",
+        "helpRadius": 4500.0
+      },
+      "isUndead": false,
+      "ai": "FIGHTER"
+    },
+    {
+      "selfId": 12003,
+      "name": "Nurse Ant",
+      "level": 35,
+      "type": "L2GrandMinion",
+      "class": "Monster.ant",
+      "attackRange": 40,
+      "collisionRadius": 26.0,
+      "collisionHeight": 15.0,
+      "base": {
+        "str": 40,
+        "con": 43,
+        "dex": 30,
+        "int": 41,
+        "wit": 20,
+        "men": 10
+      },
+      "vitals": {
+        "hp": 6320,
+        "mp": 446,
+        "hpRegen": 170.64,
+        "mpRegen": 1.84
+      },
+      "rewards": {
+        "fullExp": 0,
+        "sp": 1
+      },
+      "stats": {
+        "pAtk": 947,
+        "pDef": 678,
+        "mAtk": 889,
+        "mDef": 275,
+        "atkSpd": 278,
+        "castSpd": 253
+      },
+      "equipment": {
+        "rhand": 0,
+        "lhand": 0,
+        "armor": 0
+      },
+      "speed": {
+        "walk": 44,
+        "run": 143
+      },
+      "clan": {
+        "clanName": "queen_ant_clan",
+        "helpRadius": 700.0
+      },
+      "isUndead": false,
+      "ai": "FIGHTER"
+    },
+    {
+      "selfId": 12004,
+      "name": "Guard Ant",
+      "level": 37,
+      "type": "L2GrandMinion",
+      "class": "Monster.ant",
+      "attackRange": 40,
+      "collisionRadius": 26.0,
+      "collisionHeight": 15.0,
+      "base": {
+        "str": 40,
+        "con": 43,
+        "dex": 30,
+        "int": 41,
+        "wit": 20,
+        "men": 10
+      },
+      "vitals": {
+        "hp": 6861,
+        "mp": 480,
+        "hpRegen": 181.7,
+        "mpRegen": 1.84
+      },
+      "rewards": {
+        "fullExp": 0,
+        "sp": 1
+      },
+      "stats": {
+        "pAtk": 269,
+        "pDef": 728,
+        "mAtk": 62,
+        "mDef": 295,
+        "atkSpd": 278,
+        "castSpd": 253
+      },
+      "equipment": {
+        "rhand": 0,
+        "lhand": 0,
+        "armor": 0
+      },
+      "speed": {
+        "walk": 44,
+        "run": 253
+      },
+      "clan": {
+        "clanName": "queen_ant_clan",
+        "helpRadius": 700.0
+      },
+      "isUndead": false,
+      "ai": "FIGHTER"
+    },
+    {
+      "selfId": 12005,
+      "name": "Royal Guard Ant",
+      "level": 39,
+      "type": "L2GrandMinion",
+      "class": "Monster.ant",
+      "attackRange": 40,
+      "collisionRadius": 26.0,
+      "collisionHeight": 15.0,
+      "base": {
+        "str": 40,
+        "con": 43,
+        "dex": 30,
+        "int": 41,
+        "wit": 20,
+        "men": 10
+      },
+      "vitals": {
+        "hp": 11140,
+        "mp": 514,
+        "hpRegen": 192.76,
+        "mpRegen": 1.84
+      },
+      "rewards": {
+        "fullExp": 0,
+        "sp": 1
+      },
+      "stats": {
+        "pAtk": 1827,
+        "pDef": 780,
+        "mAtk": 2576,
+        "mDef": 316,
+        "atkSpd": 278,
+        "castSpd": 253
+      },
+      "equipment": {
+        "rhand": 0,
+        "lhand": 0,
+        "armor": 0
+      },
+      "speed": {
+        "walk": 44,
+        "run": 253
+      },
+      "clan": {
+        "clanName": "queen_ant_clan",
+        "helpRadius": 700.0
+      },
+      "isUndead": false,
+      "ai": "FIGHTER"
+    },
+    {
+      "selfId": 12052,
+      "name": "Core",
+      "level": 50,
+      "type": "L2GrandBoss",
+      "class": "NPC.core",
+      "attackRange": 40,
+      "collisionRadius": 140.0,
+      "collisionHeight": 75.0,
+      "base": {
+        "str": 60,
+        "con": 57,
+        "dex": 73,
+        "int": 76,
+        "wit": 70,
+        "men": 80
+      },
+      "vitals": {
+        "hp": 162561,
+        "mp": 575,
+        "hpRegen": 649.74,
+        "mpRegen": 1.53
+      },
+      "rewards": {
+        "fullExp": 2041407,
+        "sp": 153786
+      },
+      "stats": {
+        "pAtk": 535,
+        "pDef": 2226,
+        "mAtk": 500,
+        "mDef": 904,
+        "atkSpd": 278,
+        "castSpd": 1972
+      },
+      "equipment": {
+        "rhand": 0,
+        "lhand": 0,
+        "armor": 0
+      },
+      "speed": {
+        "walk": 0,
+        "run": 0
+      },
+      "clan": {
+        "clanName": "curma_core_clan",
+        "helpRadius": 2500.0
+      },
+      "isUndead": false,
+      "ai": "FIGHTER"
+    },
+    {
+      "selfId": 12054,
+      "name": "Death Knight",
+      "level": 50,
+      "type": "L2GrandMinion",
+      "class": "Monster.death_knight",
+      "attackRange": 40,
+      "collisionRadius": 12.0,
+      "collisionHeight": 31.0,
+      "base": {
+        "str": 40,
+        "con": 43,
+        "dex": 30,
+        "int": 41,
+        "wit": 20,
+        "men": 10
+      },
+      "vitals": {
+        "hp": 21830,
+        "mp": 830,
+        "hpRegen": 262.28,
+        "mpRegen": 2.14
+      },
+      "rewards": {
+        "fullExp": 0,
+        "sp": 1
+      },
+      "stats": {
+        "pAtk": 683,
+        "pDef": 1113,
+        "mAtk": 195,
+        "mDef": 452,
+        "atkSpd": 278,
+        "castSpd": 253
+      },
+      "equipment": {
+        "rhand": 75,
+        "lhand": 0,
+        "armor": 0
+      },
+      "speed": {
+        "walk": 29,
+        "run": 121
+      },
+      "clan": {
+        "clanName": "curma_core_clan",
+        "helpRadius": 2300.0
+      },
+      "isUndead": true,
+      "ai": "FIGHTER"
+    },
+    {
+      "selfId": 12055,
+      "name": "Death Wraith",
+      "level": 55,
+      "type": "L2GrandMinion",
+      "class": "Monster.death_blader",
+      "attackRange": 40,
+      "collisionRadius": 15.0,
+      "collisionHeight": 45.0,
+      "base": {
+        "str": 40,
+        "con": 43,
+        "dex": 30,
+        "int": 41,
+        "wit": 20,
+        "men": 10
+      },
+      "vitals": {
+        "hp": 25298,
+        "mp": 987,
+        "hpRegen": 292.3,
+        "mpRegen": 2.45
+      },
+      "rewards": {
+        "fullExp": 0,
+        "sp": 1
+      },
+      "stats": {
+        "pAtk": 812,
+        "pDef": 1288,
+        "mAtk": 2170,
+        "mDef": 522,
+        "atkSpd": 278,
+        "castSpd": 253
+      },
+      "equipment": {
+        "rhand": 1472,
+        "lhand": 0,
+        "armor": 0
+      },
+      "speed": {
+        "walk": 110,
+        "run": 253
+      },
+      "clan": {
+        "clanName": "curma_core_clan",
+        "helpRadius": 700.0
+      },
+      "isUndead": true,
+      "ai": "BALANCED"
+    },
+    {
+      "selfId": 12058,
+      "name": "Susceptor",
+      "level": 49,
+      "type": "L2GrandMinion",
+      "class": "Monster.susceptor",
+      "attackRange": 40,
+      "collisionRadius": 20.0,
+      "collisionHeight": 35.0,
+      "base": {
+        "str": 40,
+        "con": 43,
+        "dex": 30,
+        "int": 41,
+        "wit": 20,
+        "men": 10
+      },
+      "vitals": {
+        "hp": 21154,
+        "mp": 799,
+        "hpRegen": 255.96,
+        "mpRegen": 2.14
+      },
+      "rewards": {
+        "fullExp": 0,
+        "sp": 1
+      },
+      "stats": {
+        "pAtk": 647,
+        "pDef": 1080,
+        "mAtk": 184,
+        "mDef": 438,
+        "atkSpd": 278,
+        "castSpd": 253
+      },
+      "equipment": {
+        "rhand": 0,
+        "lhand": 0,
+        "armor": 0
+      },
+      "speed": {
+        "walk": 29,
+        "run": 165
+      },
+      "clan": {
+        "clanName": "curma_core_clan",
+        "helpRadius": 1500.0
+      },
+      "isUndead": false,
+      "ai": "BALANCED"
+    },
+    {
+      "selfId": 12169,
+      "name": "Orfen",
+      "level": 50,
+      "type": "L2GrandBoss",
+      "class": "Monster.orfen",
+      "attackRange": 40,
+      "collisionRadius": 35.0,
+      "collisionHeight": 143.0,
+      "base": {
+        "str": 60,
+        "con": 57,
+        "dex": 73,
+        "int": 76,
+        "wit": 70,
+        "men": 80
+      },
+      "vitals": {
+        "hp": 325124,
+        "mp": 1660,
+        "hpRegen": 649.74,
+        "mpRegen": 2.14
+      },
+      "rewards": {
+        "fullExp": 2041407,
+        "sp": 153786
+      },
+      "stats": {
+        "pAtk": 553,
+        "pDef": 2226,
+        "mAtk": 124,
+        "mDef": 904,
+        "atkSpd": 278,
+        "castSpd": 1972
+      },
+      "equipment": {
+        "rhand": 0,
+        "lhand": 0,
+        "armor": 0
+      },
+      "speed": {
+        "walk": 97,
+        "run": 372
+      },
+      "clan": {
+        "clanName": "orfen_clan",
+        "helpRadius": 3000.0
+      },
+      "isUndead": false,
+      "ai": "FIGHTER"
+    },
+    {
+      "selfId": 12171,
+      "name": "Raikel Leos",
+      "level": 49,
+      "type": "L2GrandMinion",
+      "class": "Monster.raikel",
+      "attackRange": 40,
+      "collisionRadius": 37.0,
+      "collisionHeight": 64.0,
+      "base": {
+        "str": 40,
+        "con": 43,
+        "dex": 30,
+        "int": 41,
+        "wit": 20,
+        "men": 10
+      },
+      "vitals": {
+        "hp": 10576,
+        "mp": 799,
+        "hpRegen": 255.96,
+        "mpRegen": 2.14
+      },
+      "rewards": {
+        "fullExp": 0,
+        "sp": 1
+      },
+      "stats": {
+        "pAtk": 1752,
+        "pDef": 1080,
+        "mAtk": 4358,
+        "mDef": 438,
+        "atkSpd": 278,
+        "castSpd": 253
+      },
+      "equipment": {
+        "rhand": 0,
+        "lhand": 0,
+        "armor": 0
+      },
+      "speed": {
+        "walk": 66,
+        "run": 253
+      },
+      "clan": {
+        "clanName": "orfen_clan",
+        "helpRadius": 2700.0
+      },
+      "isUndead": false,
+      "ai": "FIGHTER"
+    },
+    {
+      "selfId": 12173,
+      "name": "Riba Iren",
+      "level": 49,
+      "type": "L2GrandMinion",
+      "class": "Monster.riba",
+      "attackRange": 40,
+      "collisionRadius": 25.0,
+      "collisionHeight": 72.0,
+      "base": {
+        "str": 40,
+        "con": 43,
+        "dex": 30,
+        "int": 41,
+        "wit": 20,
+        "men": 10
+      },
+      "vitals": {
+        "hp": 21154,
+        "mp": 799,
+        "hpRegen": 255.96,
+        "mpRegen": 2.14
+      },
+      "rewards": {
+        "fullExp": 0,
+        "sp": 1
+      },
+      "stats": {
+        "pAtk": 1752,
+        "pDef": 1080,
+        "mAtk": 4358,
+        "mDef": 438,
+        "atkSpd": 278,
+        "castSpd": 253
+      },
+      "equipment": {
+        "rhand": 0,
+        "lhand": 0,
+        "armor": 0
+      },
+      "speed": {
+        "walk": 66,
+        "run": 253
+      },
+      "clan": {
+        "clanName": "orfen_clan",
+        "helpRadius": 2900.0
+      },
+      "isUndead": false,
+      "ai": "FIGHTER"
+    }
+  ],
+  "npcSkills": [
+    {
+      "npcId": 12001,
+      "skillId": 4017,
+      "level": 1
+    },
+    {
+      "npcId": 12001,
+      "skillId": 4018,
+      "level": 1
+    },
+    {
+      "npcId": 12001,
+      "skillId": 4019,
+      "level": 1
+    },
+    {
+      "npcId": 12001,
+      "skillId": 4021,
+      "level": 1
+    },
+    {
+      "npcId": 12001,
+      "skillId": 4045,
+      "level": 1
+    },
+    {
+      "npcId": 12001,
+      "skillId": 4301,
+      "level": 1
+    },
+    {
+      "npcId": 12002,
+      "skillId": 4045,
+      "level": 1
+    },
+    {
+      "npcId": 12002,
+      "skillId": 4301,
+      "level": 1
+    },
+    {
+      "npcId": 12003,
+      "skillId": 4045,
+      "level": 1
+    },
+    {
+      "npcId": 12003,
+      "skillId": 4301,
+      "level": 1
+    },
+    {
+      "npcId": 12004,
+      "skillId": 4045,
+      "level": 1
+    },
+    {
+      "npcId": 12004,
+      "skillId": 4301,
+      "level": 1
+    },
+    {
+      "npcId": 12005,
+      "skillId": 4045,
+      "level": 1
+    },
+    {
+      "npcId": 12005,
+      "skillId": 4301,
+      "level": 1
+    },
+    {
+      "npcId": 12052,
+      "skillId": 4045,
+      "level": 1
+    },
+    {
+      "npcId": 12052,
+      "skillId": 4291,
+      "level": 1
+    },
+    {
+      "npcId": 12054,
+      "skillId": 4045,
+      "level": 1
+    },
+    {
+      "npcId": 12054,
+      "skillId": 4275,
+      "level": 3
+    },
+    {
+      "npcId": 12054,
+      "skillId": 4278,
+      "level": 1
+    },
+    {
+      "npcId": 12054,
+      "skillId": 4290,
+      "level": 1
+    },
+    {
+      "npcId": 12055,
+      "skillId": 4001,
+      "level": 5
+    },
+    {
+      "npcId": 12055,
+      "skillId": 4045,
+      "level": 1
+    },
+    {
+      "npcId": 12055,
+      "skillId": 4275,
+      "level": 3
+    },
+    {
+      "npcId": 12055,
+      "skillId": 4278,
+      "level": 1
+    },
+    {
+      "npcId": 12055,
+      "skillId": 4290,
+      "level": 1
+    },
+    {
+      "npcId": 12058,
+      "skillId": 4001,
+      "level": 4
+    },
+    {
+      "npcId": 12058,
+      "skillId": 4045,
+      "level": 1
+    },
+    {
+      "npcId": 12058,
+      "skillId": 4291,
+      "level": 1
+    },
+    {
+      "npcId": 12169,
+      "skillId": 4045,
+      "level": 1
+    },
+    {
+      "npcId": 12169,
+      "skillId": 4062,
+      "level": 1
+    },
+    {
+      "npcId": 12169,
+      "skillId": 4063,
+      "level": 1
+    },
+    {
+      "npcId": 12169,
+      "skillId": 4296,
+      "level": 1
+    },
+    {
+      "npcId": 12171,
+      "skillId": 4045,
+      "level": 1
+    },
+    {
+      "npcId": 12171,
+      "skillId": 4292,
+      "level": 1
+    },
+    {
+      "npcId": 12173,
+      "skillId": 4045,
+      "level": 1
+    },
+    {
+      "npcId": 12173,
+      "skillId": 4301,
+      "level": 1
+    }
+  ],
+  "scriptedSkillRows": [
+    {
+      "npcId": 12003,
+      "skillId": 4020,
+      "level": 1
+    },
+    {
+      "npcId": 12003,
+      "skillId": 4024,
+      "level": 1
+    },
+    {
+      "npcId": 12173,
+      "skillId": 4516,
+      "level": 1
+    }
+  ]
+}

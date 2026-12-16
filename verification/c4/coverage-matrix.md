@@ -2,16 +2,16 @@
 
 > Generated from `coverage-matrix.json` by `verification/c4/check-coverage.py --write`. Do not hand-edit; `--check` fails when this file is out of sync.
 
-Schema version: 1 - Generated: 2026-12-17 - Registry: `rule-registry.json` - Matrix base commit: `99d33cf0670d2dc6d262c98bfd871754a3227b28`
+Schema version: 1 - Generated: 2026-12-17 - Registry: `rule-registry.json` - Matrix base commit: `85a9c5734c2dd130b692e1595f414d43acd8aea2`
 
-Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-4 warehouse capacity/Expand Storage, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers registered; D4 restart destination/ValidatePosition/fall-damage world slice
+Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-4 warehouse capacity/Expand Storage, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers registered; D4 restart destination/ValidatePosition/fall-damage world slice; D7 Grand Boss overlay templates (npc.grand_boss_overlay) registered; D7 Grand Boss overlay templates (npc.grand_boss_overlay) registered
 
 ## Summary
 
-- Rows: **125**
-- Registry rules mapped: **65**
+- Rows: **126**
+- Registry rules mapped: **66**
 - Open-gap rows: **53**
-- Data-verified rows: **2**
+- Data-verified rows: **3**
 - Out-of-scope boundaries: **7**
 - Domains present: **8/8**
 - Unmapped rows: **0** (enforced by `check-coverage.py`)
@@ -26,9 +26,9 @@ Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Ty
 | D4 | World / actor rules | 14 | 6 | 7 | 0 | 1 |
 | D5 | PvP / karma / PK, party / raid | 6 | 0 | 6 | 0 | 0 |
 | D6 | Social / events | 6 | 0 | 6 | 0 | 0 |
-| D7 | Quests / NPC / content rules | 4 | 0 | 4 | 0 | 0 |
+| D7 | Quests / NPC / content rules | 5 | 1 | 4 | 1 | 0 |
 | D8 | Data & cross-cutting | 12 | 0 | 4 | 2 | 6 |
-| **Total** | | **125** | **65** | **53** | **2** | **7** |
+| **Total** | | **126** | **66** | **53** | **3** | **7** |
 
 ### Rows by classification
 
@@ -38,7 +38,7 @@ Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Ty
 | `refined` | 0 | A Lean refinement theorem links an extracted Rust implementation to the proven model; requires Lean module/theorems plus refinement module/theorems. |
 | `tested-only` | 52 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
 | `modeled-invariant` | 0 | The rule or invariant is expressed as a Lean model without a full behavioural proof. |
-| `data-verified` | 2 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
+| `data-verified` | 3 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
 | `out-of-scope` | 7 | Implementation/platform boundary intentionally excluded from the C4 reference/Lean model; requires an explicit reason. |
 | `open-gap` | 53 | Not yet modelled/registered or a known open gap; requires a concrete plan and, where known, an issue. |
 
@@ -2553,7 +2553,7 @@ Goal scope: General quest runtime/state/reward; NPC skills/spawns; data/content 
 | --- | --- |
 | Quest runtime and state | `D7.quest-runtime-state` |
 | Quest rewards and representative quest invariants | `D7.quest-rewards-representative` |
-| NPC skills, spawns and templates | `D7.npc-skills-spawns-templates` |
+| NPC skills, spawns and templates | `D7.npc-skills-spawns-templates`, `npc.grand_boss_overlay` |
 | Data/content audits | `D7.data-content-audits` |
 
 #### Rows
@@ -2564,6 +2564,7 @@ Goal scope: General quest runtime/state/reward; NPC skills/spawns; data/content 
 | `D7.quest-rewards-representative` | - | Quest rewards and representative quest invariants | open-gap | yes | not-modeled | none | - | planned | lead | - |
 | `D7.npc-skills-spawns-templates` | - | NPC skills, spawns and templates | open-gap | yes | not-modeled | none | - | planned | lead | - |
 | `D7.data-content-audits` | - | Data/content audits | open-gap | yes | not-modeled | none | - | planned | lead | [#288](https://github.com/TON14/L2Solo/issues/288) |
+| `npc.grand_boss_overlay` | `npc.grand_boss_overlay` | NPC skills, spawns and templates | data-verified | yes | not-modeled | none | 1 | partial | m5-boss | [#328](https://github.com/TON14/L2Solo/issues/328) |
 
 #### Row details
 
@@ -2621,14 +2622,14 @@ Goal scope: General quest runtime/state/reward; NPC skills/spawns; data/content 
 - Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - npc-strong-type-hp.json belongs to the D3 npc.strong_type_max_hp rule; the remaining NPC template/skill/spawn data invariants still need their own vectors.
+- Oracle vectors: none - oracle-vectors/npc-template-content.json belongs to npc.grand_boss_overlay (12 Grand Boss rows, public Lisvus cross-check, Strong Type non-application and RaidBossBalance residual); npc-strong-type-hp.json belongs to D3 npc.strong_type_max_hp; the remaining NPC template/skill/spawn data invariants still need their own vectors.
 - Rust implementation: Discovery target: l2-world-data NPC templates/skills/spawns and l2-server NpcTemplate loading.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Model/Npc.js, src/GameServer/Npc/Npc.js, src/GameServer/Npc/NpcSkills.js, src/GameServer/World/Generics/SpawnNpcs.js, src/GameServer/World/DayNightSpawnManager.js
-- Data audit: Partial: Strong Type NPC skill bindings and base max HP audited in oracle-vectors/npc-strong-type-hp.json (588 NPCs = 584 catalog + 4 quest, 7 maxHpMul skills, 0 maxHpAdd bindings; per-NPC base/multiplier/effective max HP). Remaining: full NPC skill binding/template/spawn catalogue audit.
+- Data audit: Partial: Strong Type NPC skill bindings and base max HP audited in oracle-vectors/npc-strong-type-hp.json (588 NPCs = 584 catalog + 4 quest, 7 maxHpMul skills, 0 maxHpAdd bindings; per-NPC base/multiplier/effective max HP). Remaining: full NPC skill binding/template/spawn catalogue audit. Grand Boss overlay (12 NPC rows) is registered as npc.grand_boss_overlay with oracle-vectors/npc-template-content.json and data-audit/grand-boss-lisvus-reference.json; remaining: full NPC skill binding/template/spawn catalogue audit.
 - Gap status: `planned`
 - Issue: none
 - Cross domains: D3, D4, D8
-- Plan: Audit NPC template/skill/spawn data against public C4 data; D3 npc.strong_type_max_hp (issue 316) now covers Strong Type runtime max HP and npc-strong-type-hp.json audits the 588 Strong Type bindings; remaining: full NPC skill catalogue/execution (#191/#192), spawn data audit and D8 tables.
+- Plan: Audit NPC template/skill/spawn data against public C4 data; D3 npc.strong_type_max_hp (issue 316) now covers Strong Type runtime max HP and npc-strong-type-hp.json audits the 588 Strong Type bindings; remaining: full NPC skill catalogue/execution (#191/#192), spawn data audit and D8 tables; npc.grand_boss_overlay now applies the 12-row Grand Boss overlay (issue 328); remaining: full NPC skill catalogue/execution (#191/#192), spawn data audit and D8 tables.
 
 ##### `D7.data-content-audits` - Data/content audits
 
@@ -2650,6 +2651,27 @@ Goal scope: General quest runtime/state/reward; NPC skills/spawns; data/content 
 - Issue: [#288](https://github.com/TON14/L2Solo/issues/288)
 - Cross domains: D2, D8
 - Plan: Establish data/content audit coverage and link representative audits per domain; issue 288 tracks data/content parity and test expansion; cross-link D2/D8 and record audit vectors.
+
+##### `npc.grand_boss_overlay` - Grand Boss overlay NPC templates replace placeholder rows
+
+- Rule mapping: registry rule `npc.grand_boss_overlay`
+- Area: NPC skills, spawns and templates
+- In scope: yes
+- Formula: template[selfId] = overlay.npcs row, replacing the base/placeholder row for every overlay id; effectiveMaxHp = max(1, round_half_up(maxHp * strongTypeMaxHpMul + maxHpAdd)) with strongTypeMaxHpMul = 1.0 and maxHpAdd = 0 because no Strong Type binding targets the 12 ids; base kill EXP = level^2 * rewards.exp * strongTypeMaxHpMul and SP = rewards.sp * strongTypeMaxHpMul; the pre-cutover RaidBossBalance 0.75 weakening is NOT applied (issue 335 decision pending). Examples: 12001 Queen Ant 229898 HP / 329 pAtk / 1615 pDef / 1362.209375 exp coefficient / 140740 SP (base EXP 2,179,535); 12052 Core 162561 / 535 / 2226 / 816.5628 / 153786 (base EXP 2,041,407); 12169 Orfen 325124 / 553 / 2226 / 816.5628 / 153786 (base EXP 2,041,407).
+- Model: No Lean model: overlay data replacement and data audit pinned by oracle vectors and Rust loader/combat tests; runtime f64 combat and EXP/SP effects are tested-only.
+- C4 authority: C4/Lisvus pinned public data (data/RaidBoss/c4_grand_bosses.json revision fdc7e33a with sourceHashes, cross-checked against public Lisvus npc.sql/npcskills.sql) > pre-cutover L2Solo DataCache/GrandBossRules reference ordering; RaidBossBalance 0.75 is an L2Solo balance policy tracked by issue 335 and is not applied.
+- Semantic owner: l2-server data_loader NpcTemplate loading and hot combat/EXP/SP coefficient consumers; row owner: m5-boss
+- Public citations: `l2solo-data-grand-bosses`, `l2solo-js-ai-data`, `l2solo-js-datacache`, `l2solo-js-grand-boss-rules`, `l2solo-js-grand-boss-runtime`, `l2solo-js-mob-experience`, `l2solo-js-npc`, `l2solo-js-npc-skills`, `l2solo-js-npc-traits`, `l2solo-js-npcs-data`, `l2solo-js-raid-boss-balance`, `lisvus-npc-sql`, `lisvus-npcskills-sql`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/npc-template-content.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::apply_grand_boss_npc_overlay`, `crates/l2-server/src/data_loader.rs::get_i64_or`, `crates/l2-server/src/data_loader.rs::load_from_dir`, `crates/l2-server/src/data_loader.rs::parse_npc_template`, `crates/l2-server/src/game_server/npc_world.rs::spawn_instance_from_blueprint`, `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`, `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/DataCache.js`, `src/GameServer/RaidBoss/GrandBossRules.js`, `src/GameServer/RaidBoss/RaidBossBalance.js`, `src/GameServer/RaidBoss/GrandBossRuntime.js`, `src/GameServer/Npc/NpcTraits.js`, `src/GameServer/Npc/Npc.js`, `src/GameServer/Npc/NpcSkills.js`, `src/GameServer/Progression/MobExperience.js`, `data/Npcs/npcs.json`, `data/Npcs/ai.json`, `data/RaidBoss/c4_grand_bosses.json`; symbols `npcs`, `epicNpcIds`, `weakenTemplates`, `RAID_ENTITY_SCALE`, `isGrandBoss`, `isEncounterNpc`, `respawnDelayMs`, `isUndead`, `fetchAcquiredExp`, `fetchRewardSp`, `prepareThreats`, `rewards`, `gapFactor`
+- Data audit: Read-only audit in oracle-vectors/npc-template-content.json (19 vectors: 12 per-row overlay vs placeholder comparisons, data anchor, public Lisvus cross-check, load-order replacement, Strong Type non-application, pre-cutover RaidBossBalance residual, reward basis and unmodeled section census) with public reference extract verification/c4/data-audit/grand-boss-lisvus-reference.json. Data file SHA-256 5cb195450d2c71f633804549444dec805f6596364950a687760eef095e9bf2 pinned to commit 669313fbd and public Lisvus revision fdc7e33a with 7 sourceHashes (npc.sql fa33458e..., npcskills.sql 5d42d74a...). All 12 rows match public Lisvus npc.sql on name/level/kind/AI/base stats/hp/mp/hpreg/patk/pdef/matk/mdef/atkspd/matkspd/attack range/rhand/lhand/armor/walk/run/faction/helpRadius/collision/sp; fullExp equals level^2 * overlay exp coefficient (2,179,535 for 12001; 2,041,407 for 12052/12169; 0 for the 9 minions); isUndead matches traits.race for 12054/12055; revHp equals Lisvus hpreg for all 12 and MEN=80 revMp values are the pre-existing #204 scaling; 39 overlay skillRows equal 36 Lisvus npcskills.sql rows plus 3 scripted heals (4020/4024/4516); 0 Strong Type bindings for the 12 ids in overlay or data/Npcs/Skills plus c4-quest-npcs.json; all 12 ids exist in the 3,750 base data ids and are replaced (not duplicated). Evidence: `verification/c4/oracle-vectors/npc-template-content.json`, `verification/c4/data-audit/grand-boss-lisvus-reference.json`
+- Gap status: `partial` - Overlay templates replace the 12 placeholder rows and drive hot combat stats, max HP, hostile/raidBoss flags, clan metadata and kill EXP/SP coefficients without Strong Type double-scaling or the unported RaidBossBalance 0.75 scale. Remaining overlay surfaces are data-only: skillRows/skillTemplates and NPC skill execution (D7-G12, issues 191/192/293), template grandBoss/raidCurse/ai flags, traits.race undead mapping for 12054/12055 (D3a race/undead modifier slice), grandBossOwnerId/minions/ambientSpawns/respawnHours/locations encounter runtime (D4), and the RaidBossBalance 0.75 policy decision (issue 335).
+- Issue: [#328](https://github.com/TON14/L2Solo/issues/328)
+- Cross domains: D3, D4, D8
+- Plan: Remaining follow-ups: (1) resolve RaidBossBalance 0.75 policy under issue 335 and apply after the overlay if ported; (2) load overlay skillRows/skillTemplates with the NPC skill catalogue once NPC active skills exist (issues 191/192/293); (3) model template grandBoss/raidCurse/ai/race fields and D4 grandBossOwnerId/minion/spawn/respawn/location runtime; (4) optional Mobius C4 per-row cross-check (Mobius C4 uses different NPC ids for these bosses, so Lisvus npc.sql is the primary public reference here).
 
 
 ### D8 - Data & cross-cutting

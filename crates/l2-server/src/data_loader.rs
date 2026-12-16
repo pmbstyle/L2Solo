@@ -462,12 +462,16 @@ impl LoadedWorldData {
         // first-match-wins matches `DataCache.items.push(...GrandBosses.data.items)`.
         load_grand_boss_items(data_dir, &mut items, &mut item_meta, &mut item_wire)?;
 
-        let (mut npc_templates, npc_clans) = load_npc_templates(data_dir)?;
+        let (mut npc_templates, mut npc_clans) = load_npc_templates(data_dir)?;
         let npc_aggro_ranges = load_npc_aggro_ranges(data_dir)?;
         let zones = load_world_zones(data_dir)?;
         let npc_spawns = load_npc_spawns(data_dir)?;
         let seven_signs_npcs =
             load_seven_signs_npcs(data_dir, &mut npc_templates, &npc_spawns)?;
+        // Pre-cutover `DataCache` appends `GrandBosses.data.npcs` after every
+        // base/dynamic NPC source and before the (unported) RaidBossBalance
+        // scale; the overlay replaces the 12 placeholder template rows.
+        apply_grand_boss_npc_overlay(data_dir, &mut npc_templates, &mut npc_clans)?;
         apply_npc_strong_type_max_hp_muls(data_dir, &mut npc_templates)?;
         let html_pages = load_html_pages(data_dir)?;
         let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
@@ -1275,6 +1279,23 @@ fn read_json_file(path: &Path) -> Result<JsonValue, DataLoadError> {
 
 fn get_f64_or(obj: &JsonValue, key: &str, default: f64) -> f64 {
     obj.get(key).and_then(JsonValue::as_f64).unwrap_or(default)
+}
+
+/// Reads an integer field that may be encoded as an integral JSON float.
+///
+/// The Grand Boss overlay (`data/RaidBoss/c4_grand_bosses.json`) stores base
+/// stats and speeds as fractional JSON numbers (`60.0`), while the ordinary
+/// NPC files store them as JSON integers. The JSON wrapper's `as_i64` returns
+/// `None` for fractional numbers, so fall back to `as_f64` truncated toward
+/// zero to match pre-cutover JS numeric coercion.
+fn get_i64_or(obj: &JsonValue, key: &str, default: i64) -> i64 {
+    obj.get(key)
+        .and_then(|value| {
+            value
+                .as_i64()
+                .or_else(|| value.as_f64().filter(|v| v.is_finite()).map(|v| v as i64))
+        })
+        .unwrap_or(default)
 }
 
 type LoadedTemplates = (HashMap<u32, ClassTemplate>, HashMap<u32, ClassMotionMeta>);
@@ -2264,7 +2285,7 @@ fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
         .and_then(JsonValue::as_str)
         .unwrap_or("")
         .to_string();
-    let level = tmpl.get("level").and_then(JsonValue::as_i64).unwrap_or(1) as i32;
+    let level = get_i64_or(tmpl, "level", 1) as i32;
     let hostile = tmpl
         .get("hostile")
         .and_then(JsonValue::as_bool)
@@ -2283,12 +2304,12 @@ fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
         level,
         hostile,
         raid_boss,
-        base_str: base.and_then(|b| b.get("str")).and_then(JsonValue::as_i64).unwrap_or(40) as i32,
-        base_dex: base.and_then(|b| b.get("dex")).and_then(JsonValue::as_i64).unwrap_or(30) as i32,
-        base_con: base.and_then(|b| b.get("con")).and_then(JsonValue::as_i64).unwrap_or(43) as i32,
-        base_int: base.and_then(|b| b.get("int")).and_then(JsonValue::as_i64).unwrap_or(21) as i32,
-        base_wit: base.and_then(|b| b.get("wit")).and_then(JsonValue::as_i64).unwrap_or(20) as i32,
-        base_men: base.and_then(|b| b.get("men")).and_then(JsonValue::as_i64).unwrap_or(10) as i32,
+        base_str: base.map(|b| get_i64_or(b, "str", 40)).unwrap_or(40) as i32,
+        base_dex: base.map(|b| get_i64_or(b, "dex", 30)).unwrap_or(30) as i32,
+        base_con: base.map(|b| get_i64_or(b, "con", 43)).unwrap_or(43) as i32,
+        base_int: base.map(|b| get_i64_or(b, "int", 21)).unwrap_or(21) as i32,
+        base_wit: base.map(|b| get_i64_or(b, "wit", 20)).unwrap_or(20) as i32,
+        base_men: base.map(|b| get_i64_or(b, "men", 10)).unwrap_or(10) as i32,
         p_atk: stats.map(|s| get_f64_or(s, "pAtk", 4.0)).unwrap_or(4.0),
         p_atk_rnd: stats.map(|s| get_f64_or(s, "pAtkRnd", 10.0)).unwrap_or(10.0),
         p_def: stats.map(|s| get_f64_or(s, "pDef", 40.0)).unwrap_or(40.0),
@@ -2297,26 +2318,17 @@ fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
         accur: stats.map(|s| get_f64_or(s, "accur", 0.0)).unwrap_or(0.0),
         evasion: stats.map(|s| get_f64_or(s, "evasion", 0.0)).unwrap_or(0.0),
         crit: stats.map(|s| get_f64_or(s, "crit", 40.0)).unwrap_or(40.0),
-        atk_spd: stats
-            .and_then(|s| s.get("atkSpd"))
-            .and_then(JsonValue::as_i64)
-            .unwrap_or(253) as i32,
-        cast_spd: stats
-            .and_then(|s| s.get("castSpd"))
-            .and_then(JsonValue::as_i64)
-            .unwrap_or(333) as i32,
+        atk_spd: stats.map(|s| get_i64_or(s, "atkSpd", 253)).unwrap_or(253) as i32,
+        cast_spd: stats.map(|s| get_i64_or(s, "castSpd", 333)).unwrap_or(333) as i32,
         atk_radius: stats
-            .and_then(|s| s.get("atkRadius"))
-            .and_then(JsonValue::as_i64)
+            .map(|s| get_i64_or(s, "atkRadius", 40))
             .unwrap_or(40) as i32,
         walk_spd: speed
-            .and_then(|s| s.get("walk"))
-            .and_then(JsonValue::as_i64)
+            .map(|s| get_i64_or(s, "walk", 20))
             .unwrap_or(20)
             .max(1) as i32,
         run_spd: speed
-            .and_then(|s| s.get("run"))
-            .and_then(JsonValue::as_i64)
+            .map(|s| get_i64_or(s, "run", 50))
             .unwrap_or(50)
             .max(1) as i32,
         max_hp: vitals.map(|v| get_f64_or(v, "maxHp", 50.0)).unwrap_or(50.0).max(1.0),
@@ -2324,33 +2336,19 @@ fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
         rev_hp: vitals.map(|v| get_f64_or(v, "revHp", 2.0)).unwrap_or(2.0).max(0.0),
         rev_mp: vitals.map(|v| get_f64_or(v, "revMp", 0.9)).unwrap_or(0.9).max(0.0),
         corpse_time_ms: vitals
-            .and_then(|v| v.get("corpseTime"))
-            .and_then(JsonValue::as_i64)
+            .map(|v| get_i64_or(v, "corpseTime", 7000))
             .unwrap_or(7000)
             .max(0) as u64,
         radius: collision.map(|c| get_f64_or(c, "radius", 8.0)).unwrap_or(8.0),
         size: collision.map(|c| get_f64_or(c, "size", 16.0)).unwrap_or(16.0),
-        weapon: equip
-            .and_then(|e| e.get("weapon"))
-            .and_then(JsonValue::as_i64)
-            .unwrap_or(0) as i32,
-        shield: equip
-            .and_then(|e| e.get("shield"))
-            .and_then(JsonValue::as_i64)
-            .unwrap_or(0) as i32,
-        armor: equip
-            .and_then(|e| e.get("armor"))
-            .and_then(JsonValue::as_i64)
-            .unwrap_or(0) as i32,
+        weapon: equip.map(|e| get_i64_or(e, "weapon", 0)).unwrap_or(0) as i32,
+        shield: equip.map(|e| get_i64_or(e, "shield", 0)).unwrap_or(0) as i32,
+        armor: equip.map(|e| get_i64_or(e, "armor", 0)).unwrap_or(0) as i32,
         reuse_time: equip
-            .and_then(|e| e.get("reuseTime"))
-            .and_then(JsonValue::as_i64)
+            .map(|e| get_i64_or(e, "reuseTime", 0))
             .unwrap_or(0) as i32,
         exp: rewards.map(|r| get_f64_or(r, "exp", 0.0)).unwrap_or(0.0),
-        sp: rewards
-            .and_then(|r| r.get("sp"))
-            .and_then(JsonValue::as_i64)
-            .unwrap_or(0),
+        sp: rewards.map(|r| get_i64_or(r, "sp", 0)).unwrap_or(0),
         strong_type_max_hp_mul: 1.0,
         undead: traits
             .and_then(|t| t.get("undead"))
@@ -2851,6 +2849,50 @@ fn load_npc_templates(
     append_synthetic_gatekeeper_templates(&mut out);
 
     Ok((out, clans))
+}
+
+/// Applies the `GrandBosses.npcs` overlay (`data/RaidBoss/c4_grand_bosses.json`).
+///
+/// Pre-cutover `DataCache` removes the overlay NPC ids from the base template
+/// array and appends `GrandBosses.data.npcs`, so every overlay row replaces a
+/// loaded placeholder row with the same `selfId` and supplies the template,
+/// combat stats, vitals, collision, equipment, clan metadata and EXP/SP reward
+/// coefficients used by the native NPC template. Rows keep overlay order with
+/// first-match-wins semantics, matching `ItemTemplateIndex.find`. The separate
+/// pre-cutover `RaidBossBalance` 0.75 template scale (issue 335) is intentionally
+/// not applied here; the overlay's raw C4 values are authoritative.
+fn apply_grand_boss_npc_overlay(
+    data_dir: &Path,
+    out: &mut HashMap<u32, Arc<NpcTemplate>>,
+    clans: &mut HashMap<u32, NpcClanMeta>,
+) -> Result<(), DataLoadError> {
+    let path = data_dir.join("RaidBoss").join("c4_grand_bosses.json");
+    if !path.is_file() {
+        return Ok(());
+    }
+    let root = read_json_file(&path)?;
+    let Some(rows) = root.get("npcs").and_then(JsonValue::as_array) else {
+        return Ok(());
+    };
+    let overlay_ids: Vec<u32> = rows
+        .iter()
+        .filter_map(|row| row.get("selfId").and_then(JsonValue::as_u32))
+        .collect();
+    for id in &overlay_ids {
+        out.remove(id);
+        clans.remove(id);
+    }
+    for raw in rows {
+        let Some(tmpl) = parse_npc_template(raw) else {
+            continue;
+        };
+        let self_id = tmpl.self_id;
+        if let std::collections::hash_map::Entry::Vacant(slot) = out.entry(self_id) {
+            slot.insert(Arc::new(tmpl));
+            clans.insert(self_id, parse_npc_clan(raw));
+        }
+    }
+    Ok(())
 }
 
 /// Resolves permanent C4 Strong Type `maxHpMul` from `data/Npcs/Skills/*.json`
@@ -3763,6 +3805,192 @@ mod tests {
         assert_eq!(arrow_rec.product_id, 17);
         assert_eq!(arrow_rec.product_count, 500);
         assert_eq!(world.recipe_by_item_id(1666).map(|r| r.recipe_id), Some(1));
+    }
+
+    #[test]
+    fn loads_grand_boss_overlay_templates_and_replaces_placeholders() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir");
+        // 3,750 base data ids + 32 synthetic gatekeepers (4 late-town + 28
+        // ziggurat) + 26 Seven Signs static NPCs = 3,808. The overlay replaces
+        // 12 existing placeholder rows, so the count is unchanged (no duplicate
+        // ids appended).
+        assert_eq!(world.npc_templates.len(), 3808);
+
+        let overlay = read_json_file(&data_dir.join("RaidBoss").join("c4_grand_bosses.json"))
+            .expect("read grand boss overlay");
+        let rows = overlay
+            .get("npcs")
+            .and_then(JsonValue::as_array)
+            .expect("overlay npcs array");
+        assert_eq!(rows.len(), 12, "overlay must carry 12 NPC rows");
+
+        // Explicit pins from issue 328 / D7-G2: placeholder rows are replaced.
+        let queen = world.npc_templates.get(&12001).expect("Queen Ant 12001");
+        assert_eq!(queen.kind, "Boss");
+        assert_eq!(queen.name, "Queen Ant");
+        assert_eq!(queen.level, 40);
+        assert!(!queen.hostile);
+        assert!(queen.raid_boss, "Queen Ant 12001 must carry template.raidBoss");
+        assert_eq!(queen.max_hp, 229898.0);
+        assert_eq!(queen.max_mp, 667.0);
+        assert_eq!(queen.rev_hp, 495.04);
+        assert_eq!(queen.rev_mp, 4.66);
+        assert_eq!(queen.p_atk, 329.0);
+        assert_eq!(queen.p_atk_rnd, 30.0);
+        assert_eq!(queen.p_def, 1615.0);
+        assert_eq!(queen.m_atk, 77.0);
+        assert_eq!(queen.m_def, 655.0);
+        assert_eq!(queen.accur, 4.75);
+        assert_eq!(queen.atk_spd, 278);
+        assert_eq!(queen.cast_spd, 1972);
+        assert_eq!(queen.atk_radius, 40);
+        assert_eq!(queen.walk_spd, 129);
+        assert_eq!(queen.run_spd, 372);
+        assert_eq!((queen.base_str, queen.base_con, queen.base_dex), (60, 57, 73));
+        assert_eq!((queen.base_int, queen.base_wit, queen.base_men), (76, 70, 80));
+        assert_eq!((queen.radius, queen.size), (45.0, 53.0));
+        assert_eq!(queen.corpse_time_ms, 300000);
+        assert_eq!((queen.exp, queen.sp), (1362.209375, 140740));
+        assert_eq!(queen.strong_type_max_hp_mul, 1.0);
+        assert_eq!(queen.effective_max_hp(), 229898.0);
+        let queen_clan = world.npc_clans.get(&12001).expect("Queen Ant clan");
+        assert_eq!(queen_clan.clan_name, "queen_ant_clan");
+        assert_eq!(queen_clan.help_radius, 1000.0);
+
+        let core = world.npc_templates.get(&12052).expect("Core 12052");
+        assert_eq!(core.name, "Core");
+        assert_eq!(core.level, 50);
+        assert_eq!(core.kind, "Boss");
+        assert!(core.raid_boss);
+        assert_eq!((core.max_hp, core.p_atk, core.p_def), (162561.0, 535.0, 2226.0));
+        assert_eq!((core.m_atk, core.m_def), (500.0, 904.0));
+        assert_eq!((core.atk_spd, core.cast_spd), (278, 1972));
+        assert_eq!((core.exp, core.sp), (816.5628, 153786));
+        assert_eq!(core.strong_type_max_hp_mul, 1.0);
+        assert_eq!(core.effective_max_hp(), 162561.0);
+        // Lisvus stores Core's walk/run speed as 0; the existing native template
+        // parser clamps non-positive speeds to 1 (documented in the audit vector).
+        assert_eq!((core.walk_spd, core.run_spd), (1, 1));
+        assert_eq!(world.npc_clans.get(&12052).expect("Core clan").clan_name, "curma_core_clan");
+
+        let orfen = world.npc_templates.get(&12169).expect("Orfen 12169");
+        assert_eq!(orfen.name, "Orfen");
+        assert_eq!(orfen.level, 50);
+        assert_eq!(orfen.kind, "Boss");
+        assert!(orfen.hostile);
+        assert!(orfen.raid_boss);
+        assert_eq!((orfen.max_hp, orfen.p_atk, orfen.p_def), (325124.0, 553.0, 2226.0));
+        assert_eq!((orfen.m_atk, orfen.m_def), (124.0, 904.0));
+        assert_eq!((orfen.exp, orfen.sp), (816.5628, 153786));
+        assert_eq!(orfen.strong_type_max_hp_mul, 1.0);
+        assert_eq!(orfen.effective_max_hp(), 325124.0);
+        assert_eq!(world.npc_clans.get(&12169).expect("Orfen clan").clan_name, "orfen_clan");
+
+        // Overlay rows with changed template flags/names/equipment are not
+        // limited to the three epic bosses.
+        let guard_ant = world.npc_templates.get(&12004).expect("Guard Ant 12004");
+        assert_eq!(guard_ant.name, "Guard Ant");
+        assert!(guard_ant.hostile, "12004 Guard Ant is hostile in the overlay");
+        assert!(!guard_ant.raid_boss);
+        assert_eq!((guard_ant.max_hp, guard_ant.p_atk), (6861.0, 269.0));
+        let death_knight = world.npc_templates.get(&12054).expect("Death Knight 12054");
+        assert_eq!(death_knight.name, "Death Knight");
+        assert_eq!(death_knight.kind, "Monster");
+        assert!(death_knight.hostile);
+        assert_eq!((death_knight.max_hp, death_knight.p_atk), (21830.0, 683.0));
+        assert_eq!(death_knight.weapon, 75);
+        assert_eq!(death_knight.strong_type_max_hp_mul, 1.0);
+        let death_wraith = world.npc_templates.get(&12055).expect("Death Wraith 12055");
+        assert_eq!(death_wraith.name, "Death Wraith");
+        assert_eq!(death_wraith.kind, "Monster");
+        assert_eq!((death_wraith.max_hp, death_wraith.p_atk), (25298.0, 812.0));
+        assert_eq!(death_wraith.weapon, 1472);
+
+        // Every overlay row must match the data file on every modeled field and
+        // must have displaced its npcs.json placeholder.
+        let placeholders = read_json_file(&data_dir.join("Npcs").join("npcs.json"))
+            .expect("read npcs.json");
+        let placeholders = placeholders.as_array().expect("npcs.json array");
+        let placeholder_of = |id: u32| -> &JsonValue {
+            placeholders
+                .iter()
+                .find(|row| row.get("selfId").and_then(JsonValue::as_u32) == Some(id))
+                .unwrap_or_else(|| panic!("npcs.json placeholder for {id}"))
+        };
+        for raw in rows {
+            let self_id = raw.get("selfId").and_then(JsonValue::as_u32).expect("selfId");
+            let template = raw.get("template").expect("template");
+            let base = raw.get("base").expect("base");
+            let stats = raw.get("stats").expect("stats");
+            let speed = raw.get("speed").expect("speed");
+            let vitals = raw.get("vitals").expect("vitals");
+            let collision = raw.get("collision").expect("collision");
+            let equip = raw.get("equipment").expect("equipment");
+            let rewards = raw.get("rewards").expect("rewards");
+            let clan = raw.get("clan").expect("clan");
+            let loaded = world
+                .npc_templates
+                .get(&self_id)
+                .unwrap_or_else(|| panic!("loaded overlay template {self_id}"));
+            assert_eq!(loaded.kind, template.get("kind").and_then(JsonValue::as_str).unwrap());
+            assert_eq!(loaded.name, template.get("name").and_then(JsonValue::as_str).unwrap());
+            assert_eq!(loaded.title, template.get("title").and_then(JsonValue::as_str).unwrap());
+            assert_eq!(loaded.level, get_i64_or(template, "level", 1) as i32);
+            assert_eq!(loaded.hostile, template.get("hostile").and_then(JsonValue::as_bool).unwrap_or(false));
+            assert_eq!(loaded.raid_boss, template.get("raidBoss").and_then(JsonValue::as_bool).unwrap_or(false));
+            assert_eq!(loaded.base_str, get_i64_or(base, "str", 40) as i32);
+            assert_eq!(loaded.base_dex, get_i64_or(base, "dex", 30) as i32);
+            assert_eq!(loaded.base_con, get_i64_or(base, "con", 43) as i32);
+            assert_eq!(loaded.base_int, get_i64_or(base, "int", 21) as i32);
+            assert_eq!(loaded.base_wit, get_i64_or(base, "wit", 20) as i32);
+            assert_eq!(loaded.base_men, get_i64_or(base, "men", 10) as i32);
+            assert_eq!(loaded.p_atk, get_f64_or(stats, "pAtk", 4.0));
+            assert_eq!(loaded.p_atk_rnd, get_f64_or(stats, "pAtkRnd", 10.0));
+            assert_eq!(loaded.p_def, get_f64_or(stats, "pDef", 40.0));
+            assert_eq!(loaded.m_atk, get_f64_or(stats, "mAtk", 3.0));
+            assert_eq!(loaded.m_def, get_f64_or(stats, "mDef", 30.0));
+            assert_eq!(loaded.accur, get_f64_or(stats, "accur", 0.0));
+            assert_eq!(loaded.atk_spd, get_i64_or(stats, "atkSpd", 253) as i32);
+            assert_eq!(loaded.cast_spd, get_i64_or(stats, "castSpd", 333) as i32);
+            assert_eq!(loaded.atk_radius, get_i64_or(stats, "atkRadius", 40) as i32);
+            assert_eq!(loaded.walk_spd, get_i64_or(speed, "walk", 20).max(1) as i32);
+            assert_eq!(loaded.run_spd, get_i64_or(speed, "run", 50).max(1) as i32);
+            assert_eq!(loaded.max_hp, get_f64_or(vitals, "maxHp", 50.0));
+            assert_eq!(loaded.max_mp, get_f64_or(vitals, "maxMp", 30.0));
+            assert_eq!(loaded.rev_hp, get_f64_or(vitals, "revHp", 2.0));
+            assert_eq!(loaded.rev_mp, get_f64_or(vitals, "revMp", 0.9));
+            assert_eq!(loaded.corpse_time_ms, get_i64_or(vitals, "corpseTime", 7000).max(0) as u64);
+            assert_eq!(loaded.radius, get_f64_or(collision, "radius", 8.0));
+            assert_eq!(loaded.size, get_f64_or(collision, "size", 16.0));
+            assert_eq!(loaded.weapon, get_i64_or(equip, "weapon", 0) as i32);
+            assert_eq!(loaded.shield, get_i64_or(equip, "shield", 0) as i32);
+            assert_eq!(loaded.armor, get_i64_or(equip, "armor", 0) as i32);
+            assert_eq!(loaded.reuse_time, get_i64_or(equip, "reuseTime", 0) as i32);
+            assert_eq!(loaded.exp, get_f64_or(rewards, "exp", 0.0));
+            assert_eq!(loaded.sp, get_i64_or(rewards, "sp", 0));
+            // No permanent Strong Type binding covers these ids, so the overlay
+            // base max HP must not be scaled a second time.
+            assert_eq!(loaded.strong_type_max_hp_mul, 1.0, "{self_id} Strong Type must stay 1.0");
+            assert_eq!(loaded.effective_max_hp(), loaded.max_hp, "{self_id} effective HP");
+            let overlay_clan = world.npc_clans.get(&self_id).expect("overlay clan meta");
+            assert_eq!(overlay_clan.clan_name, clan.get("clanName").and_then(JsonValue::as_str).unwrap());
+            assert_eq!(overlay_clan.help_radius, get_f64_or(clan, "helpRadius", 0.0));
+            // The overlay wins over the npcs.json placeholder row for every id.
+            let placeholder = placeholder_of(self_id);
+            let placeholder_hp = placeholder
+                .get("vitals")
+                .and_then(|v| v.get("maxHp"))
+                .and_then(JsonValue::as_f64)
+                .unwrap();
+            let placeholder_patk = placeholder
+                .get("stats")
+                .and_then(|s| s.get("pAtk"))
+                .and_then(JsonValue::as_f64)
+                .unwrap();
+            assert_ne!(loaded.max_hp, placeholder_hp, "{self_id} placeholder maxHp must be displaced");
+            assert_ne!(loaded.p_atk, placeholder_patk, "{self_id} placeholder pAtk must be displaced");
+        }
     }
 
     #[test]

@@ -3843,6 +3843,129 @@ mod tests {
     }
 
     #[test]
+    fn grand_boss_overlay_spawn_uses_overlay_hp_and_raid_flags() {
+        // Real loader templates: the overlay base max HP with Strong Type 1.0
+        // fills the hot entity snapshot; the three bosses carry FLAG_RAID_BOSS
+        // and overlay hostile flags, while minions keep only their own flags.
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let real_world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir");
+        let (_world_data, _store, mut state, _player_id, _gremlin, _helper) =
+            test_world_state_seeded(62.0, 20, LEVEL_20_EXP, 0, 78);
+        for (index, (self_id, expected_hp, expected_raid, expected_hostile)) in [
+            (12001_u32, 229898.0_f32, true, false),
+            (12052, 162561.0, true, false),
+            (12169, 325124.0, true, true),
+            (12004, 6861.0, false, true),
+            (12054, 21830.0, false, true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let template = real_world
+                .npc_templates
+                .get(&self_id)
+                .unwrap_or_else(|| panic!("real NPC template {self_id}"))
+                .as_ref()
+                .clone();
+            assert_eq!(template.strong_type_max_hp_mul, 1.0);
+            assert_eq!(template.effective_max_hp(), f64::from(expected_hp));
+            let blueprint = Arc::new(super::super::npc_world::SpawnBlueprint {
+                template: Arc::new(template),
+                fixed_coord: Some(NpcSpawnCoord {
+                    loc_x: -71320 + (index as i32) * 80,
+                    loc_y: 258271,
+                    loc_z: -3104,
+                    head: 0,
+                }),
+                bounds: Arc::from(Vec::<NpcTerritoryBound>::new()),
+                respawn_sec: 1,
+                bias_sec: 0,
+                period: SpawnPeriod::Always,
+                aggro_radius: 0.0,
+                clan_name: Arc::from(""),
+                help_radius: 0.0,
+                has_spoils: false,
+            });
+            let (npc_id, _, _, _) = super::super::npc_world::spawn_instance_from_blueprint(
+                &mut state.npc_world,
+                &mut state.hot_world,
+                &mut state.aoi_grid,
+                &blueprint,
+            )
+            .unwrap_or_else(|| panic!("spawn overlay NPC {self_id}"));
+            let snap = state.hot_world.get_entity(npc_id).expect("spawned snapshot");
+            assert_eq!(
+                (snap.hp, snap.max_hp),
+                (expected_hp, expected_hp),
+                "overlay {self_id} hot snapshot HP"
+            );
+            assert_eq!(
+                snap.flags & l2_hot_world_core::FLAG_RAID_BOSS != 0,
+                expected_raid,
+                "overlay {self_id} raid-boss flag"
+            );
+            assert_eq!(
+                snap.flags & l2_hot_world_core::FLAG_HOSTILE != 0,
+                expected_hostile,
+                "overlay {self_id} hostile flag"
+            );
+        }
+    }
+
+    #[test]
+    fn grand_boss_overlay_kill_rewards_use_overlay_exp_and_sp_without_double_scale() {
+        // Overlay 12001: level 40, EXP coefficient 1362.209375 (Lisvus full EXP
+        // 2,179,535 / 40^2), SP 140,740. Overlay 12052/12169: level 50,
+        // 816.5628 (2,041,407 / 50^2), SP 153,786. No Strong Type binding and
+        // no RaidBossBalance 0.75 scale applies to these reward coefficients.
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let real_world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir");
+        for (self_id, level, expected_exp, expected_sp) in [
+            (12001_u32, 40_i32, 2_179_535_i32, 140_740_i32),
+            (12052, 50, 2_041_407, 153_786),
+            (12169, 50, 2_041_407, 153_786),
+        ] {
+            let template = real_world
+                .npc_templates
+                .get(&self_id)
+                .unwrap_or_else(|| panic!("real NPC template {self_id}"))
+                .as_ref()
+                .clone();
+            assert_eq!(template.level, level, "{self_id} level");
+            assert_eq!(
+                template.strong_type_max_hp_mul, 1.0,
+                "{self_id} Strong Type must stay 1.0"
+            );
+            let (world_data, store, mut state, player_id, _gremlin, _helper) =
+                test_world_state_seeded(62.0, level, 0, 0, 78);
+            let npc_id = override_spawned_stakato_template(&mut state, template);
+            let mut out = Vec::new();
+            apply_damage_with_stats(
+                &world_data,
+                &store,
+                &mut state,
+                player_id,
+                npc_id,
+                10_000_000,
+                10_000,
+                &mut out,
+            );
+            assert!(state.npc_world.npcs.get(&npc_id).unwrap().dead, "{self_id} must die");
+            let texts = console_texts(&out);
+            assert!(
+                texts.contains(&(95, vec![expected_exp, expected_sp])),
+                "{self_id} must grant overlay EXP/SP {expected_exp}/{expected_sp}, got {texts:?}"
+            );
+            {
+                let st = store.lock().unwrap();
+                let ch = st.character_by_id(i64::from(player_id)).unwrap();
+                assert_eq!(ch.sp, i64::from(expected_sp), "{self_id} SP must not be Strong Type scaled");
+                assert!(ch.level >= level, "{self_id} killer must not lose level");
+            }
+        }
+    }
+
+    #[test]
     fn solo_strong_type_multiplier_applies_before_level_gap_factor() {
         // Pre-cutover JS order for a level-20 killer vs a level-1 Gremlin with
         // Strong Type 2.0: fetchAcquiredExp = 29*2 = 58; MobExperience gap

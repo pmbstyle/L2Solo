@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "baseline": {
-    "worktreeCommit": "99d33cf0670d2dc6d262c98bfd871754a3227b28",
+    "worktreeCommit": "85a9c5734c2dd130b692e1595f414d43acd8aea2",
     "preCutoverJsCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
     "referenceCommits": {
       "lisvus": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
@@ -9,7 +9,7 @@
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
     "generated": "2026-12-17",
-    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-4 warehouse capacity/Expand Storage, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers, D4 restart destination/ValidatePosition/fall-damage world slice",
+    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-4 warehouse capacity/Expand Storage, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers, D4 restart destination/ValidatePosition/fall-damage world slice, D7 Grand Boss overlay template slice, D7 Grand Boss overlay template slice",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
@@ -13167,6 +13167,327 @@
       "oracleVectors": [
         "oracle-vectors/movement-validate-fall.json"
       ]
+    },
+    {
+      "id": "npc.grand_boss_overlay",
+      "title": "Grand Boss overlay NPC templates replace placeholder rows",
+      "description": "The Grand Boss overlay (data/RaidBoss/c4_grand_bosses.json, 12 NPC rows 12001-12005, 12052, 12054, 12055, 12058, 12169, 12171, 12173) is appended after every base/dynamic NPC source by pre-cutover DataCache, which first removes the overlay ids from the ordinary template array. Each row supplies template name/kind/level/hostile/raidBoss, base STR/CON/DEX/INT/WIT/MEN, pAtk/pAtkRnd/pDef/mAtk/mDef/accur/atkSpd/castSpd/atkRadius, walk/run speed, maxHp/maxMp/revHp/revMp/corpseTime, collision radius/size, equipment weapon/shield/reuseTime, clan name/helpRadius and EXP/SP reward coefficients; native loading replaces the npcs.json placeholder rows with these values before Strong Type reward/HP scaling. The overlay also carries skillRows/skillTemplates, minions, ambientSpawns, respawnHours, locations and template grandBoss/raidCurse/ai/race flags that are not modeled in this slice.",
+      "formula": "template[selfId] = overlay.npcs row, replacing the base/placeholder row for every overlay id; effectiveMaxHp = max(1, round_half_up(maxHp * strongTypeMaxHpMul + maxHpAdd)) with strongTypeMaxHpMul = 1.0 and maxHpAdd = 0 because no Strong Type binding targets the 12 ids; base kill EXP = level^2 * rewards.exp * strongTypeMaxHpMul and SP = rewards.sp * strongTypeMaxHpMul; the pre-cutover RaidBossBalance 0.75 weakening is NOT applied (issue 335 decision pending). Examples: 12001 Queen Ant 229898 HP / 329 pAtk / 1615 pDef / 1362.209375 exp coefficient / 140740 SP (base EXP 2,179,535); 12052 Core 162561 / 535 / 2226 / 816.5628 / 153786 (base EXP 2,041,407); 12169 Orfen 325124 / 553 / 2226 / 816.5628 / 153786 (base EXP 2,041,407).",
+      "authority": "data/RaidBoss/c4_grand_bosses.json (pinned to public Lisvus revision fdc7e33a with seven sourceHashes; citation l2solo-data-grand-bosses) > public Lisvus npc.sql/npcskills.sql rows (pinned commit fdc7e33a, cross-checked in verification/c4/data-audit/grand-boss-lisvus-reference.json) > pre-cutover DataCache/GrandBossRules load order; RaidBossBalance 0.75 is an L2Solo balance policy (issue 335), not C4, and is not applied.",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-data-grand-bosses",
+          "symbol": "npcs / items / skillRows / skillTemplates / epicDrops / minions / ambientSpawns / respawnHours / locations / sourceHashes",
+          "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+          "file": "data/RaidBoss/c4_grand_bosses.json",
+          "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/RaidBoss/c4_grand_bosses.json"
+        },
+        {
+          "citationId": "l2solo-js-datacache",
+          "symbol": "npcs / epicNpcIds / weakenTemplates",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/DataCache.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/DataCache.js"
+        },
+        {
+          "citationId": "l2solo-js-grand-boss-rules",
+          "symbol": "data / isGrandBoss / isEncounterNpc / respawnDelayMs",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/RaidBoss/GrandBossRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/RaidBoss/GrandBossRules.js"
+        },
+        {
+          "citationId": "l2solo-js-grand-boss-runtime",
+          "symbol": "dropContext / scripted heals 4020, 4024, 4516",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/RaidBoss/GrandBossRuntime.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/RaidBoss/GrandBossRuntime.js"
+        },
+        {
+          "citationId": "l2solo-js-raid-boss-balance",
+          "symbol": "weakenTemplates / RAID_ENTITY_SCALE",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/RaidBoss/RaidBossBalance.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/RaidBoss/RaidBossBalance.js"
+        },
+        {
+          "citationId": "l2solo-js-npc-traits",
+          "symbol": "isUndead",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Npc/NpcTraits.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcTraits.js"
+        },
+        {
+          "citationId": "l2solo-js-ai-data",
+          "symbol": "npc ai map",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Npcs/ai.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/ai.json"
+        },
+        {
+          "citationId": "l2solo-js-npcs-data",
+          "symbol": "placeholder rows for the 12 overlay ids",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Npcs/npcs.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/npcs.json"
+        },
+        {
+          "citationId": "l2solo-js-npc",
+          "symbol": "fetchAcquiredExp / fetchRewardSp",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Npc/Npc.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/Npc.js"
+        },
+        {
+          "citationId": "l2solo-js-npc-skills",
+          "symbol": "prepareThreats / NPC skill bindings",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Npc/NpcSkills.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcSkills.js"
+        },
+        {
+          "citationId": "l2solo-js-mob-experience",
+          "symbol": "rewards / gapFactor",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/MobExperience.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/MobExperience.js"
+        },
+        {
+          "citationId": "lisvus-npc-sql",
+          "symbol": "npc rows for the 12 overlay ids",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "datapack/sql/npc.sql",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/sql/npc.sql"
+        },
+        {
+          "citationId": "lisvus-npcskills-sql",
+          "symbol": "npcskills rows for the 12 overlay ids",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "datapack/sql/npcskills.sql",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/sql/npcskills.sql"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/DataCache.js",
+          "src/GameServer/RaidBoss/GrandBossRules.js",
+          "src/GameServer/RaidBoss/RaidBossBalance.js",
+          "src/GameServer/RaidBoss/GrandBossRuntime.js",
+          "src/GameServer/Npc/NpcTraits.js",
+          "src/GameServer/Npc/Npc.js",
+          "src/GameServer/Npc/NpcSkills.js",
+          "src/GameServer/Progression/MobExperience.js",
+          "data/Npcs/npcs.json",
+          "data/Npcs/ai.json",
+          "data/RaidBoss/c4_grand_bosses.json"
+        ],
+        "symbols": [
+          "npcs",
+          "epicNpcIds",
+          "weakenTemplates",
+          "RAID_ENTITY_SCALE",
+          "isGrandBoss",
+          "isEncounterNpc",
+          "respawnDelayMs",
+          "isUndead",
+          "fetchAcquiredExp",
+          "fetchRewardSp",
+          "prepareThreats",
+          "rewards",
+          "gapFactor"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "apply_grand_boss_npc_overlay",
+            "lines": "2864-2896",
+            "notes": "replaces the 12 overlay ids and inserts the overlay rows after base/dynamic NPC loading and before Strong Type scaling"
+          },
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "get_i64_or",
+            "lines": "1291-1299",
+            "notes": "reads integral JSON floats used by the overlay base stats and speeds"
+          },
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "load_from_dir",
+            "lines": "466-478",
+            "notes": "calls apply_grand_boss_npc_overlay after load_seven_signs_npcs and before apply_npc_strong_type_max_hp_muls"
+          },
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "parse_npc_template",
+            "lines": "2260-2358",
+            "notes": "maps overlay template fields into NpcTemplate"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/npc_world.rs",
+            "symbol": "spawn_instance_from_blueprint",
+            "lines": "390-482",
+            "notes": "hot snapshot hp/max_hp uses effective_max_hp and copies hostile/raid_boss flags"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/progression.rs",
+            "symbol": "grant_kill_experience",
+            "lines": "268-490",
+            "notes": "base EXP = level^2 * template.exp * strong_type_max_hp_mul; SP = template.sp * strong_type_max_hp_mul"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/combat.rs",
+            "symbol": "tick_single_npc_combat",
+            "lines": "1926-2169",
+            "notes": "NPC melee uses template p_atk, p_atk_rnd, base_dex, accur, crit, level, atk_spd and run_spd"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/npc-template-content.json"
+      ],
+      "arithmetic": "Data/table overlay replacement plus f64 combat and EXP/SP values; no Lean model (data-verified).",
+      "classification": "data-verified",
+      "leanSpec": null,
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "Fixed in this branch: native NPC template loading read only the ordinary files, so the 12 overlay rows used npcs.json placeholder stats (e.g., 12001 Queen Ant 60,000 HP / 210.0483158 pAtk / exp coefficient 10 / 1,500 SP; 12052 Core 90,000 / 158.478296408802 / 10 / 1,800; 12169 Orfen 120,000 / 610 / 10 / 1,800) and lacked raidBoss/hostile/kind/clan/equipment updates. Loading now applies the overlay after base/dynamic NPC sources and before Strong Type scaling; tests pin all 12 rows, the three boss hot snapshots, and the 2,179,535 / 140,740 and 2,041,407 / 153,786 kill rewards.",
+          "citations": [
+            "l2solo-data-grand-bosses",
+            "l2solo-js-datacache",
+            "l2solo-js-grand-boss-rules",
+            "l2solo-js-npcs-data"
+          ]
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "medium",
+          "summary": "RaidBossBalance 0.75 parity policy (issue 335) is not applied: pre-cutover weakenTemplates would scale all 12 overlay rows (the 3 grand bosses through template.raidBoss and the 9 minions through GrandBossRules.data.minions) by Math.max(1, Math.round(value * 0.75)) on pAtk/mAtk/pDef/mDef/maxHp/revHp (e.g., Queen Ant 229,898 HP -> 172,424, 329 pAtk -> 247). Native keeps the raw C4/Lisvus overlay values; overlay-raid-balance-pre-cutover-residual records both sets and is cross-checked against the real pre-cutover JS modules. The policy decision remains open under issue 335.",
+          "citations": [
+            "l2solo-js-raid-boss-balance",
+            "l2solo-js-grand-boss-rules",
+            "l2solo-data-grand-bosses"
+          ]
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "The overlay skill catalogue is not loaded in this slice: 39 skillRows (36 Lisvus npcskills.sql rows plus 3 scripted heal rows 4020/4024/4516 from GrandBossRuntime) and 11 skillTemplates are carried by the data but native NpcTemplate has no skill list; only the Strong Type maxHpMul scan runs, and it finds zero Strong Type bindings for the 12 ids, so no double-scaling occurs. NPC active skill execution/catalogue composition remains D7-G12 and issues 191/192/293.",
+          "citations": [
+            "l2solo-data-grand-bosses",
+            "l2solo-js-grand-boss-runtime",
+            "l2solo-js-npc-skills",
+            "lisvus-npcskills-sql"
+          ]
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "Overlay fields outside the modeled NpcTemplate surface remain data-only: template.grandBoss/raidCurse/ai, traits.race, grandBossOwnerId, minions (9), ambientSpawns (27), respawnHours and locations (12001/12052/12169). In particular 12054 Death Knight and 12055 Death Wraith are undead by public Lisvus isUndead=1 and overlay traits.race=undead, but native NpcTemplate.undead still reads only traits.undead, so they remain false until D3a race/undead wiring lands; AI-type assignment is D7-G13; encounter spawn/minion/respawn runtime is D4.",
+          "citations": [
+            "l2solo-data-grand-bosses",
+            "l2solo-js-npc-traits",
+            "l2solo-js-ai-data",
+            "l2solo-js-grand-boss-rules"
+          ]
+        },
+        {
+          "classification": "documented_exception",
+          "severity": "low",
+          "summary": "Pre-existing loader speed clamp: 12052 Core has Lisvus walk/run speed 0, but parse_npc_template maps non-positive walk/run values to 1 (the same clamp applies to other stationary NPCs). The overlay row vectors record the raw 0 values from the data file; the loader test pins the clamped 1/1 result.",
+          "citations": [
+            "l2solo-data-grand-bosses",
+            "l2solo-js-npcs-data"
+          ]
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "The three MEN=80 grand bosses carry C4 MEN-scaled vitals.revMp values (12001/12169 4.66, 12052 3.33) from the earlier data correction, while public Lisvus npc.sql stores raw mpreg (2.14/2.14/1.53); the public cross-check vector records both and treats the MEN scaling as expected data behavior, not an overlay mismatch.",
+          "citations": [
+            "l2solo-data-grand-bosses",
+            "lisvus-npc-sql"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-data-grand-bosses",
+        "l2solo-js-ai-data",
+        "l2solo-js-datacache",
+        "l2solo-js-grand-boss-rules",
+        "l2solo-js-grand-boss-runtime",
+        "l2solo-js-mob-experience",
+        "l2solo-js-npc",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-traits",
+        "l2solo-js-npcs-data",
+        "l2solo-js-raid-boss-balance",
+        "lisvus-npc-sql",
+        "lisvus-npcskills-sql"
+      ],
+      "domain": "D7",
+      "inScope": true,
+      "semanticOwner": "l2-server data_loader NpcTemplate loading and hot combat/EXP/SP coefficient consumers",
+      "c4Authority": "C4/Lisvus pinned public data (data/RaidBoss/c4_grand_bosses.json revision fdc7e33a with sourceHashes, cross-checked against public Lisvus npc.sql/npcskills.sql) > pre-cutover L2Solo DataCache/GrandBossRules reference ordering; RaidBossBalance 0.75 is an L2Solo balance policy tracked by issue 335 and is not applied.",
+      "model": "No Lean model: overlay data replacement and data audit pinned by oracle vectors and Rust loader/combat tests; runtime f64 combat and EXP/SP effects are tested-only.",
+      "rustImpl": {
+        "pureCore": [],
+        "runtime": [
+          "crates/l2-server/src/data_loader.rs::apply_grand_boss_npc_overlay",
+          "crates/l2-server/src/data_loader.rs::get_i64_or",
+          "crates/l2-server/src/data_loader.rs::load_from_dir",
+          "crates/l2-server/src/data_loader.rs::parse_npc_template",
+          "crates/l2-server/src/game_server/npc_world.rs::spawn_instance_from_blueprint",
+          "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
+          "crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/DataCache.js",
+          "src/GameServer/RaidBoss/GrandBossRules.js",
+          "src/GameServer/RaidBoss/RaidBossBalance.js",
+          "src/GameServer/RaidBoss/GrandBossRuntime.js",
+          "src/GameServer/Npc/NpcTraits.js",
+          "src/GameServer/Npc/Npc.js",
+          "src/GameServer/Npc/NpcSkills.js",
+          "src/GameServer/Progression/MobExperience.js",
+          "data/Npcs/npcs.json",
+          "data/Npcs/ai.json",
+          "data/RaidBoss/c4_grand_bosses.json"
+        ],
+        "symbols": [
+          "npcs",
+          "epicNpcIds",
+          "weakenTemplates",
+          "RAID_ENTITY_SCALE",
+          "isGrandBoss",
+          "isEncounterNpc",
+          "respawnDelayMs",
+          "isUndead",
+          "fetchAcquiredExp",
+          "fetchRewardSp",
+          "prepareThreats",
+          "rewards",
+          "gapFactor"
+        ]
+      },
+      "dataAudit": "Read-only audit in oracle-vectors/npc-template-content.json (19 vectors: 12 per-row overlay vs placeholder comparisons, data anchor, public Lisvus cross-check, load-order replacement, Strong Type non-application, pre-cutover RaidBossBalance residual, reward basis and unmodeled section census) with public reference extract verification/c4/data-audit/grand-boss-lisvus-reference.json. Data file SHA-256 5cb195450d2c71f633804549444dec805f6596364950a687760eef095e9bf2 pinned to commit 669313fbd and public Lisvus revision fdc7e33a with 7 sourceHashes (npc.sql fa33458e..., npcskills.sql 5d42d74a...). All 12 rows match public Lisvus npc.sql on name/level/kind/AI/base stats/hp/mp/hpreg/patk/pdef/matk/mdef/atkspd/matkspd/attack range/rhand/lhand/armor/walk/run/faction/helpRadius/collision/sp; fullExp equals level^2 * overlay exp coefficient (2,179,535 for 12001; 2,041,407 for 12052/12169; 0 for the 9 minions); isUndead matches traits.race for 12054/12055; revHp equals Lisvus hpreg for all 12 and MEN=80 revMp values are the pre-existing #204 scaling; 39 overlay skillRows equal 36 Lisvus npcskills.sql rows plus 3 scripted heals (4020/4024/4516); 0 Strong Type bindings for the 12 ids in overlay or data/Npcs/Skills plus c4-quest-npcs.json; all 12 ids exist in the 3,750 base data ids and are replaced (not duplicated).",
+      "leanSpecModule": null,
+      "leanStatus": "not-modeled",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Overlay templates replace the 12 placeholder rows and drive hot combat stats, max HP, hostile/raidBoss flags, clan metadata and kill EXP/SP coefficients without Strong Type double-scaling or the unported RaidBossBalance 0.75 scale. Remaining overlay surfaces are data-only: skillRows/skillTemplates and NPC skill execution (D7-G12, issues 191/192/293), template grandBoss/raidCurse/ai flags, traits.race undead mapping for 12054/12055 (D3a race/undead modifier slice), grandBossOwnerId/minions/ambientSpawns/respawnHours/locations encounter runtime (D4), and the RaidBossBalance 0.75 policy decision (issue 335).",
+      "owner": "m5-boss",
+      "issue": "https://github.com/TON14/L2Solo/issues/328",
+      "plan": "Remaining follow-ups: (1) resolve RaidBossBalance 0.75 policy under issue 335 and apply after the overlay if ported; (2) load overlay skillRows/skillTemplates with the NPC skill catalogue once NPC active skills exist (issues 191/192/293); (3) model template grandBoss/raidCurse/ai/race fields and D4 grandBossOwnerId/minion/spawn/respawn/location runtime; (4) optional Mobius C4 per-row cross-check (Mobius C4 uses different NPC ids for these bosses, so Lisvus npc.sql is the primary public reference here)."
     }
   ],
   "oracleVectorHashes": {
@@ -13458,6 +13779,27 @@
         "l2solo-js-strong-type-half-skills-data",
         "l2solo-js-strong-type-legacy-skills-data",
         "l2solo-js-world-data-native",
+        "lisvus-npcskills-sql"
+      ]
+    },
+    "oracle-vectors/npc-template-content.json": {
+      "sha256": "1bf9155b9dfc3f02faf510a88c5eb1f627ea6a14f1674067c7e84f5de1f238fd",
+      "rules": [
+        "npc.grand_boss_overlay"
+      ],
+      "citationIds": [
+        "l2solo-data-grand-bosses",
+        "l2solo-js-ai-data",
+        "l2solo-js-datacache",
+        "l2solo-js-grand-boss-rules",
+        "l2solo-js-grand-boss-runtime",
+        "l2solo-js-mob-experience",
+        "l2solo-js-npc",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-traits",
+        "l2solo-js-npcs-data",
+        "l2solo-js-raid-boss-balance",
+        "lisvus-npc-sql",
         "lisvus-npcskills-sql"
       ]
     },
