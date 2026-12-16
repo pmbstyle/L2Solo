@@ -8,6 +8,7 @@ import C4Spec.Karma
 import C4Spec.Pvp
 import C4Spec.Drops
 import C4Spec.Npc
+import C4Spec.Trade
 import C4Spec.Proofs.Progression
 import C4Spec.Proofs.Rewards
 import C4Spec.Proofs.Party
@@ -18,3 +19,4 @@ import C4Spec.Proofs.Karma
 import C4Spec.Proofs.Pvp
 import C4Spec.Proofs.Drops
 import C4Spec.Proofs.Npc
+import C4Spec.Proofs.Trade

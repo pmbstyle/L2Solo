@@ -12,4 +12,5 @@ pub mod npc_shop_buy_lists;
 pub mod npc_shop_buy_lists_data;
 pub mod paperdoll;
 pub mod recipe_items;
+pub mod trade_capacity;
 pub mod utility_items;

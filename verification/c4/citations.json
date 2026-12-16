@@ -1859,6 +1859,22 @@
       ],
       "contentSha256": "2a5c99711800fa51e57b9fe1efaf17df34a83df1d2a75904cc5cc1e5d245e880",
       "notes": "Lisvus L2PetInstance: doRevive(revivePower) restores lost pet EXP and revives; L2Solo pre-cutover JS uses the recorded lostExp instead of _expBeforeDeath."
+    },
+    "l2solo-js-bot-trade-service": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Bot/BotTradeService.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Bot/BotTradeService.js",
+      "symbols": [
+        "inventoryCapacity",
+        "prepareCommit",
+        "validateLine",
+        "finishCommit",
+        "transferEntries"
+      ],
+      "contentSha256": "21d55bd3f6ce02876b2a7f6f0fac6955fc44b655ff379de576274f6b0ef4d518",
+      "notes": "Pre-cutover JS bot/player trade capacity guard: raw inventory row projection <= max(maxItems, inventory.length), load projection <= max(maxLoad, load), non-finite maxLoad disables the weight guard, stack totals <= MAX_INT32 and prepareCommit error order capacity -> weight -> stack. Stack targets and incomingNew are keyed by selfId only; the native projection follows the delivery SQL target rule instead (documented divergence)."
     }
   },
   "oracleVectorFiles": {
@@ -2300,6 +2316,17 @@
         "l2solo-js-progression-rates",
         "l2solo-js-spoil-sweep",
         "lisvus-attackable"
+      ]
+    },
+    "oracle-vectors/trade-capacity.json": {
+      "sha256": "3e482163d112e7f7241c324047f0b44bd010cda447d04f0201db49a2c913467c",
+      "rules": [
+        "trade.capacity_guards"
+      ],
+      "citationIds": [
+        "l2solo-js-bot-trade-service",
+        "l2solo-js-inventory-limits",
+        "l2solo-rust-economy-verified"
       ]
     },
     "oracle-vectors/warehouse.json": {

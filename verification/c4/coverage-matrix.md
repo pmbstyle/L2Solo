@@ -4,12 +4,12 @@
 
 Schema version: 1 - Generated: 2026-12-16 - Registry: `rule-registry.json` - Matrix base commit: `834e0d8ae07b4eec49abc9595f553321118713ed`
 
-Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline and D1 M2-3 resurrection batch registered
+Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline, D1 M2-3 resurrection batch and D2-5 trade receiver capacity registered
 
 ## Summary
 
-- Rows: **108**
-- Registry rules mapped: **48**
+- Rows: **109**
+- Registry rules mapped: **49**
 - Open-gap rows: **53**
 - Data-verified rows: **2**
 - Out-of-scope boundaries: **7**
@@ -21,14 +21,14 @@ Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Ty
 | Domain | Name | Rows | Registry rules | Open-gap | Data-verified | Out-of-scope |
 | --- | --- | --- | --- | --- | --- | --- |
 | D1 | Progression & rewards | 40 | 33 | 7 | 0 | 0 |
-| D2 | Economy / inventory / trade / items | 20 | 14 | 8 | 0 | 0 |
+| D2 | Economy / inventory / trade / items | 21 | 15 | 8 | 0 | 0 |
 | D3 | Combat / stats / skills / effects / enchant | 12 | 1 | 11 | 0 | 0 |
 | D4 | World / actor rules | 8 | 0 | 7 | 0 | 1 |
 | D5 | PvP / karma / PK, party / raid | 6 | 0 | 6 | 0 | 0 |
 | D6 | Social / events | 6 | 0 | 6 | 0 | 0 |
 | D7 | Quests / NPC / content rules | 4 | 0 | 4 | 0 | 0 |
 | D8 | Data & cross-cutting | 12 | 0 | 4 | 2 | 6 |
-| **Total** | | **108** | **48** | **53** | **2** | **7** |
+| **Total** | | **109** | **49** | **53** | **2** | **7** |
 
 ### Rows by classification
 
@@ -36,7 +36,7 @@ Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Ty
 | --- | --- | --- |
 | `proven` | 11 | Lean 4 theorems prove the rule model and the rule is classified proven; requires a Lean module and non-empty theorem evidence. |
 | `refined` | 0 | A Lean refinement theorem links an extracted Rust implementation to the proven model; requires Lean module/theorems plus refinement module/theorems. |
-| `tested-only` | 35 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
+| `tested-only` | 36 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
 | `modeled-invariant` | 0 | The rule or invariant is expressed as a Lean model without a full behavioural proof. |
 | `data-verified` | 2 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
 | `out-of-scope` | 7 | Implementation/platform boundary intentionally excluded from the C4 reference/Lean model; requires an explicit reason. |
@@ -962,7 +962,7 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 | Drops, spoil and Adena rounding | `D2.drops-spoil-adena`, `drop.deep_blue`, `drop.group_rate`, `drop.chance_roll`, `drop.item_selection`, `drop.amount_roll`, `spoil.chance_and_amount` |
 | Shops, prices and tax | `D2.shops-prices-tax`, `shop.sell_price_and_guards` |
 | Warehouse and fees | `D2.warehouse-fees`, `warehouse.deposit_fee`, `warehouse.deposit_withdraw_conservation` |
-| Trade escrow, settlement and conservation | `D2.trade-escrow` |
+| Trade escrow, settlement and conservation | `D2.trade-escrow`, `trade.capacity_guards` |
 | Crafting and recipes | `D2.crafting-recipes` |
 | Item data invariants | `D2.item-data-invariants` |
 
@@ -971,11 +971,11 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 | Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `D2.adena-items-stacks` | - | Adena, items and stacks | open-gap | yes | not-modeled | none | 1 | partial | m3-d2 | - |
-| `D2.inventory-weight-slots` | - | Inventory capacity, weight and slots | open-gap | yes | not-modeled | none | 1 | partial | m3-d2 | [#320](https://github.com/TON14/L2Solo/issues/320) |
+| `D2.inventory-weight-slots` | - | Inventory capacity, weight and slots | open-gap | yes | not-modeled | none | 1 | partial | m3-d2 | - |
 | `D2.drops-spoil-adena` | - | Drops, spoil and Adena rounding | open-gap | yes | not-modeled | none | 3 | partial | m3-d2 | [#288](https://github.com/TON14/L2Solo/issues/288) |
 | `D2.shops-prices-tax` | - | Shops, prices and tax | open-gap | yes | not-modeled | none | 1 | partial | m3-d2 | [#317](https://github.com/TON14/L2Solo/issues/317) |
 | `D2.warehouse-fees` | - | Warehouse and fees | open-gap | yes | not-modeled | none | 1 | partial | m3-d2 | [#319](https://github.com/TON14/L2Solo/issues/319) |
-| `D2.trade-escrow` | - | Trade escrow, settlement and conservation | open-gap | yes | not-modeled | none | - | partial | m3-d2 | [#320](https://github.com/TON14/L2Solo/issues/320) |
+| `D2.trade-escrow` | - | Trade escrow, settlement and conservation | open-gap | yes | not-modeled | none | 1 | partial | m3-d2 | - |
 | `D2.crafting-recipes` | `craft.recipe_data` | Crafting and recipes | open-gap | yes | not-modeled | none | 1 | open | m3-data-audit | [#318](https://github.com/TON14/L2Solo/issues/318) |
 | `D2.item-data-invariants` | `item.data_reference_integrity` | Item data invariants | open-gap | yes | not-modeled | none | 1 | open | m3-data-audit | [#318](https://github.com/TON14/L2Solo/issues/318) |
 | `drop.deep_blue` | `drop.deep_blue` | Drops, spoil and Adena rounding | tested-only | yes | proven | none | 1 | partial | m3-d2 | [#336](https://github.com/TON14/L2Solo/issues/336) |
@@ -989,6 +989,7 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 | `warehouse.deposit_fee` | `warehouse.deposit_fee` | Warehouse and fees | proven | yes | proven | none | 1 | partial | m3-d2 | - |
 | `warehouse.deposit_withdraw_conservation` | `warehouse.deposit_withdraw_conservation` | Warehouse and fees | proven | yes | proven | none | 1 | partial | m3-d2 | [#319](https://github.com/TON14/L2Solo/issues/319) |
 | `inventory.capacity` | `inventory.capacity` | Inventory capacity, weight and slots | tested-only | yes | not-modeled | none | 1 | closed | m3-d2 | - |
+| `trade.capacity_guards` | `trade.capacity_guards` | Trade escrow, settlement and conservation | tested-only | yes | proven | none | 1 | closed | m3-trade-capacity | [#320](https://github.com/TON14/L2Solo/issues/320) |
 | `shop.sell_price_and_guards` | `shop.sell_price_and_guards` | Shops, prices and tax | proven | yes | proven | none | 1 | partial | m3-d2 | - |
 
 #### Row details
@@ -1014,26 +1015,26 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Cross domains: D8, D3
 - Plan: Remaining: aggregate wallet SUM invariant and pickup stack-overflow precheck/restore-on-failure (D2-8, no issue); item.stackable_semantics rule and canonical C4 stackable-flag reconciliation (D2-11) after resolving the duplicate ids and missing explicit flags baseline in issue 318. Cross-link item data invariants row.
 
-##### `D2.inventory-weight-slots` - Inventory capacity, weight and slots (residual after D2a)
+##### `D2.inventory-weight-slots` - Inventory capacity, weight and slots (residual after D2a/trade capacity)
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Inventory capacity, weight and slots
 - In scope: yes
-- Formula: Registered: inventory.capacity = (race == 4 ? 100 : 80) + clamp(Expand Inventory 1372 level, 0, 8) * 6, MAX_CAPACITY 148. Residual: slot-accounting conventions per path, weight/load accounting and weight-penalty runtime wiring.
-- Model: Capacity formula tested-only with vectors; residual slot/weight invariants and weight-penalty parity.
+- Formula: Registered: inventory.capacity = (race == 4 ? 100 : 80) + clamp(Expand Inventory 1372 level, 0, 8) * 6, MAX_CAPACITY 148; trade.capacity_guards raw-row/weight allowance and delivery-target stack projection. Residual: slot-accounting conventions for warehouse/craft paths, weight/load accounting and weight-penalty runtime wiring.
+- Model: Capacity formula tested-only with vectors; trade receiver projection has C4Spec/Trade.lean proofs and trade-capacity vectors. Residual warehouse/craft slot conventions and weight-penalty parity are open.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-server inventory/load paths, l2-c4-rules-verified (weight penalty) and l2-items-core; row owner: m3-d2
 - Public citations: `l2solo-js-inventory-limits`
 - Lean: status `not-modeled`
 - Refinement: status `none`
 - Oracle vectors: `oracle-vectors/inventory-capacity.json`
-- Rust implementation: Registered rule: crates/l2-server/src/game_server/packets.rs (inventory_limit) consumed by persistence/private_store/shop/ground runtime. Residual: l2-server stat_sources weight penalty and trade slot projection.
+- Rust implementation: Registered rules: crates/l2-server/src/game_server/packets.rs (inventory_limit) consumed by persistence/private_store/shop/ground runtime; crates/l2-items-core/src/trade_capacity.rs consumed by persistence.rs::settle_player_trade. Residual: l2-server stat_sources weight penalty and warehouse/craft slot conventions.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Inventory/InventoryLimits.js, src/GameServer/Inventory/PickupCapacity.js, src/GameServer/Items/C4WeightPenalty.js, src/GameServer/Actor/Backpack.js
-- Data audit: D2a registered: capacity vectors across races 0..7 and Expand Inventory levels -1..9. Item mass bounds are audited in the D2 data baseline (0 bad masses, max mass 10,980 at item 60; canonical C4 mass reconciliation remains D2-11). Residual: trade/craft/warehouse slot conventions (D2-5, D2-7).
-- Gap status: `partial` - D2a registered inventory.capacity with 23 vectors matching pre-cutover JS InventoryLimits.capacity/MAX_CAPACITY. Residual: slot-accounting conventions and overweight/over-capacity trade give-away parity (D2-5, issue 320), weight-penalty runtime uses a duplicate unproven f64 helper (D2-7, no issue), pickup overflow (D2-8, no issue), and C4 patch-notes URL/Lisvus 1372 citation are pending.
-- Issue: [#320](https://github.com/TON14/L2Solo/issues/320)
+- Data audit: D2a registered: capacity vectors across races 0..7 and Expand Inventory levels -1..9; trade-capacity.json adds receiver capacity vectors. Item mass bounds are audited in the D2 data baseline (0 bad masses, max mass 10,980 at item 60; canonical C4 mass reconciliation remains D2-11). Residual: warehouse/craft slot conventions (D2-7) and weight penalty.
+- Gap status: `partial` - inventory.capacity matches pre-cutover JS InventoryLimits.capacity/MAX_CAPACITY (23 vectors); trade.capacity_guards covers the D2-5 receiver allowance, raw-row counting and slots -> weight -> stack priority (30 vectors, C4Spec/Trade.lean proofs). Residual: warehouse/craft slot conventions, weight-penalty runtime uses a duplicate unproven f64 helper (D2-7, no issue), pickup overflow (D2-8, no issue), and C4 patch-notes URL/Lisvus 1372 citation are pending.
+- Issue: none
 - Cross domains: D3
-- Plan: Remaining: inventory.slot_accounting matrix and trade/warehouse/craft row-count conventions (D2-5, issue 320); route runtime weight grade through l2-c4-rules-verified (D2-7, no issue); add C4 patch-notes and Lisvus Expand Inventory citations; pickup overflow precheck (D2-8); reconcile item masses against canonical C4 (D2-11, with the D2 data baseline already pinning 0 bad masses).
+- Plan: Remaining: inventory.slot_accounting matrix for warehouse/craft row-count conventions (D2-7, no issue); route runtime weight grade through l2-c4-rules-verified (D2-7, no issue); add C4 patch-notes and Lisvus Expand Inventory citations; pickup overflow precheck (D2-8); reconcile item masses against canonical C4 (D2-11, with the D2 data baseline already pinning 0 bad masses). Trade receiver raw-row/weight and delivery-target stack projection are covered by trade.capacity_guards (D2-5, issue 320).
 
 ##### `D2.drops-spoil-adena` - Drops, spoil and Adena rounding (residual after D2a)
 
@@ -1096,25 +1097,25 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Issue: [#319](https://github.com/TON14/L2Solo/issues/319)
 - Plan: Remaining: decide and implement warehouse capacity policy (C4 100/120 + 6*1371 vs configurable 300; #319) and reconcile ExStorage warehouse/clan fields; pin Lisvus RequestDepositItem/dialog citation; wire or prove SQL-equivalence of persistence transition (D2-7); add item eligibility/pet-locked and blocked-state guards (D2-6); clan warehouse feature decision (D2-9).
 
-##### `D2.trade-escrow` - Trade escrow, settlement and conservation (residual after D2a)
+##### `D2.trade-escrow` - Trade escrow and settlement conservation (D2-5 capacity parity in trade.capacity_guards)
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Trade escrow, settlement and conservation
 - In scope: yes
-- Formula: Residual: atomic player trade escrow, settlement and item/Adena conservation (no duplication or loss). D2a supplies proven adena/stack primitives (transfer_adena_spec, split_stack_spec, merge_stacks_spec) and pairs the over-capacity give-away edge with inventory row-count conventions.
-- Model: Planned state-machine/conservation model; D2a proved primitives are reusable but player SQL settlement remains tested-only.
+- Formula: Registered: trade.capacity_guards covers the receiver raw-row/weight allowance, delivery-target stack projection and slots -> weight -> stack error priority. Residual: atomic player trade escrow, settlement and item/Adena conservation (no duplication or loss).
+- Model: Registered trade.capacity_guards has C4Spec/Trade.lean proofs and 30 trade-capacity vectors. Planned state-machine/conservation model for escrow and settlement remains open; proven adena/stack primitives are reusable but player SQL settlement remains tested-only.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-trade-core / l2-server trade paths; row owner: m3-d2
-- Public citations: `l2solo-js-economy-native`, `l2solo-rust-economy-verified`
+- Public citations: `l2solo-js-bot-trade-service`, `l2solo-js-economy-native`, `l2solo-js-inventory-limits`, `l2solo-rust-economy-verified`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: Discovery target: crates/l2-trade-core and l2-server trade paths (player escrow delivered under issue 189).
-- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/PrivateStoreTrade.js, src/GameServer/Network/Request/AddTradeItem.js, src/GameServer/Network/Request/TradeDone.js, src/GameServer/Network/Request/TradeRequest.js
-- Data audit: Planned: audit trade conservation invariants using deterministic fixtures.
-- Gap status: `partial` - Not closed by D2a. Open gaps: native check_receiver rejects already-over-capacity/overweight characters giving items away where JS allows projected <= max(current, limit) (D2-5, issue 320); slot/raw-row accounting convention differences (D2-5/inventory.slot_accounting); bot-trade vs player-trade policy deltas (D2-12, no issue); AFK bot market non-conservation remains separate (issue 308); player-to-bot trade follow-up issue 291.
-- Issue: [#320](https://github.com/TON14/L2Solo/issues/320)
-- Plan: Remaining: model trade escrow/settlement conservation in a verified core (or extract pure projection from persistence.rs); align over-capacity/overweight give-away policy (D2-5, issue 320); define slot/raw-row convention and error priority; record D2-12 bot-vs-player policy decision; keep AFK market issue 308 separate.
+- Oracle vectors: `oracle-vectors/trade-capacity.json`
+- Rust implementation: Registered: crates/l2-items-core/src/trade_capacity.rs and crates/l2-server/src/persistence.rs::settle_player_trade. Residual: trade escrow state machine and settlement conservation model.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Bot/BotTradeService.js (inventoryCapacity/prepareCommit), src/GameServer/PrivateStoreTrade.js, src/GameServer/Network/Request/AddTradeItem.js, src/GameServer/Network/Request/TradeDone.js, src/GameServer/Network/Request/TradeRequest.js
+- Data audit: Registered: 30 trade-capacity.json vectors covering give-away allowance, duplicate/enchanted stacks, outgoing freed slot, weight edges, slot limits and error priority. Residual: audit trade conservation invariants using deterministic fixtures.
+- Gap status: `partial` - D2-5 capacity/overweight give-away parity is closed by trade.capacity_guards (30 vectors, C4Spec/Trade.lean proofs); documented divergences are the delivery-target enchant/equipped/pet metadata projection versus JS selfId-only keying and D2-12 bot-vs-player policy. Remaining: escrow/settlement conservation model, bot-trade policy decision, AFK market non-conservation (issue 308) and player-to-bot trade follow-up issue 291.
+- Issue: none
+- Plan: Remaining: model trade escrow/settlement conservation in a verified core or C4Spec (outgoing removal, delivery merge/insert, multiset/Adena conservation, rollback); record D2-12 bot-vs-player policy decision (Adena retain, 10000 unit cap, line limit 8 vs 64, empty trade); keep AFK market issue 308 separate. D2-5 receiver capacity allowance, raw-row/delivery-target projection and error ordering are now covered by trade.capacity_guards (issue 320).
 
 ##### `D2.crafting-recipes` - Recipe catalog CSV fields, parsing census and lookup data
 
@@ -1313,7 +1314,7 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Rust implementation: pureCore: `crates/l2-economy-verified/src/lib.rs::MAX_STACK`, `crates/l2-economy-verified/src/lib.rs::split_stack`, `crates/l2-economy-verified/src/lib.rs::merge_stacks`; runtime: `crates/l2-server/src/persistence.rs::tx_add_item`, `crates/l2-server/src/persistence.rs::tx_consume_item`, `crates/l2-server/src/persistence.rs::warehouse_deposit_batch`, `crates/l2-server/src/persistence.rs::warehouse_withdraw_batch`, `crates/l2-server/src/persistence.rs::settle_player_trade`, `crates/l2-server/src/persistence.rs::buy_items_from_live_private_store`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/DatabasePlayerWarehouse.js`, `src/GameServer/EconomyNative.js`; symbols `MAX_STACK`, `mergeStacks`, `splitStack`, `transferPlayerWarehouseBatch`
 - Data audit: economy-adena-stack.json split vectors (zero/underflow/MAX_STACK boundaries, full split) and merge vectors (fill, leftover, max_stack 0/over MAX_STACK, dst > max_stack, src over MAX_STACK, exact fill at MAX_STACK, zero source); provenance from EconomyNative/caps and the verified core.
-- Gap status: `closed` - Pure split/merge arithmetic is proved and vector-pinned. Remaining gaps are caller-level policy/accounting edges tracked in D2-5 (issue 320) and D2-6; no confirmed split/merge arithmetic bug.
+- Gap status: `closed` - Pure split/merge arithmetic is proved and vector-pinned. Remaining gaps are caller-level policy/accounting edges tracked in D2-6 (craft/warehouse row conventions; trade receiver capacity and delivery-target stack projection are now covered by trade.capacity_guards) and residual D2-5 trade escrow conservation; no confirmed split/merge arithmetic bug.
 - Issue: none
 - Cross domains: D5, D7
 
@@ -1376,6 +1377,25 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Gap status: `closed` - Inventory capacity formula matches C4/JS exactly (clamp 0..8, race 4 dwarf, +6/level) and MAX_CAPACITY = 148; vectors pin the matrix. C4 patch-notes URL and Lisvus skill 1372 citation are pending; ExStorageMaxCount warehouse/clan fields are covered by D2-4/warehouse rows.
 - Issue: none
 - Cross domains: D3, D5
+
+##### `trade.capacity_guards` - Player trade receiver capacity projection and give-away allowance
+
+- Rule mapping: registry rule `trade.capacity_guards`
+- Area: Trade escrow, settlement and conservation
+- In scope: yes
+- Formula: projectedRows = remainingRows + incomingNewRows; slotsOk = projectedRows <= max(slotLimit, currentRows); projectedLoad = currentLoad - outgoingLineLoad + incomingLineLoad; weightOk = !isFinite(maxLoad) || projectedLoad <= max(maxLoad, currentLoad); stackOk = every incoming stackable line merged into its delivery target (lowest-id remaining row matching (selfId, enchant) with equipped = 0 and pet metadata IS NULL) stays <= MAX_STACK; settlementFailure(a, b) = slots if either side !slotsOk, else weight if either side !weightOk, else stack if either side !stackOk, else none
+- Model: C4Spec/Trade.lean exact integer/rational model of slotsAllowed, remainingRowCount, weightAllowed and stackMergeAllowed; C4Spec/Proofs/Trade.lean adds 21 audited theorems. Runtime f64 load, SQLite slot-limit lookups and SQL delivery-target selection are tested-only through trade-capacity.json vectors (cross-checked against real BotTradeService.inventoryCapacity with recorded divergences).
+- C4 authority: C4 inventory capacity/weight/stack rules (80/100 + Expand Inventory 1372, item mass, MAX_STACK) and pre-cutover L2Solo JS BotTradeService.inventoryCapacity as parity reference; delivery-target SQL rule for stack merge projection
+- Semantic owner: l2-items-core (trade_capacity pure projection) + l2-server persistence trade settlement runtime; row owner: m3-trade-capacity
+- Public citations: `l2solo-js-bot-trade-service`, `l2solo-js-inventory-limits`, `l2solo-rust-economy-verified`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Trade.lean`; status `proven`; theorems `C4Spec.Proofs.Trade.slotsAllowed_eq`, `C4Spec.Proofs.Trade.slotsAllowed_imp_le_max`, `C4Spec.Proofs.Trade.slotsAllowed_of_le_limit`, `C4Spec.Proofs.Trade.slotsAllowed_under_limit_iff`, `C4Spec.Proofs.Trade.slotsAllowed_over_limit_iff`, `C4Spec.Proofs.Trade.slotsAllowed_giveaway_over_limit`, `C4Spec.Proofs.Trade.slotsAllowed_freed_row`, `C4Spec.Proofs.Trade.slotsAllowed_full_bag_new_row`, `C4Spec.Proofs.Trade.remainingRowCount_full`, `C4Spec.Proofs.Trade.remainingRowCount_partial`, `C4Spec.Proofs.Trade.remainingRowCount_le_one`, `C4Spec.Proofs.Trade.weightAllowed_eq`, `C4Spec.Proofs.Trade.weightAllowed_under_limit_iff`, `C4Spec.Proofs.Trade.weightAllowed_over_limit_iff`, `C4Spec.Proofs.Trade.weightAllowed_giveaway_over_limit`, `C4Spec.Proofs.Trade.weightAllowed_overweight_cannot_get_heavier`, `C4Spec.Proofs.Trade.weightAllowed_neutral_equal`, `C4Spec.Proofs.Trade.weightAllowed_mono_current`, `C4Spec.Proofs.Trade.stackMergeAllowed_eq`, `C4Spec.Proofs.Trade.stackMergeAllowed_overflow`, `C4Spec.Proofs.Trade.stackMergeAllowed_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/trade-capacity.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/trade_capacity.rs::project_trade_receiver_capacity`, `crates/l2-items-core/src/trade_capacity.rs::combine_trade_capacity_failures`; runtime: `crates/l2-server/src/persistence.rs::settle_player_trade`, `crates/l2-server/src/persistence.rs::tx_inventory_slot_limit`, `crates/l2-server/src/game_server/trade.rs::on_trade_done`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Bot/BotTradeService.js`, `src/GameServer/Inventory/InventoryLimits.js`; symbols `inventoryCapacity`, `prepareCommit`, `validateLine`, `finishCommit`, `transferEntries`, `forActor`, `capacity`, `MAX_CAPACITY`
+- Data audit: trade-capacity.json has 30 vectors: normal in-limit/at-limit trades, exact/over weight, overweight give-away and equal-weight swap, finite-zero/NaN/Infinity maxLoad edges, over-capacity give-away (83-row sender, 82-row over-limit neutral merge, 80-row partial-stack and growth checks, duplicate stack rows), duplicate stack target/overflow, enchanted stack keys and equipped/pet metadata delivery-target eligibility (JS divergence recorded), dwarf 100 and Expand Inventory Lv2 92 slot limits, and two-receiver error priority; JS-aligned vectors are cross-checked against real BotTradeService.inventoryCapacity and divergent vectors against the recorded JS output.
+- Gap status: `closed` - D2-5 fixed in feat/c4-trade-capacity: over-capacity/overweight give-away is admitted when projected rows <= max(slotLimit, currentRows) and projected load <= max(maxLoad, currentLoad); raw-row projection, delivery-target (selfId, enchant, equipped=0, pet metadata NULL) stack projection, non-finite/zero maxLoad edges and slots -> weight -> stack error priority are aligned. Enchant/equipped/pet metadata projection and bot-vs-player policy divergences are documented. Remaining trade settlement conservation modelling stays in the D2.trade-escrow open-gap row; D2-12 policy decision recorded in knownDivergences.
+- Issue: [#320](https://github.com/TON14/L2Solo/issues/320)
 
 ##### `shop.sell_price_and_guards` - NPC sale price and sell eligibility guards
 
