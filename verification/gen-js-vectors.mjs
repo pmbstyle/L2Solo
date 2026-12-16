@@ -53,7 +53,7 @@ const emit = (...cols) => rows.push(cols.join('\t'));
 // effectiveLevelCap: explicit contentCap, plus the default (unset contentCap == maxLevel).
 for (let max = 1; max <= 78; max += 1) {
   for (let content = 1; content <= max; content += 1) {
-    emit('effective_level_cap', max, content, Cap.effectiveLevelCap(cfg(max).General.maxLevel === max ? { General: { maxLevel: max }, Progression: { contentCap: content } } : cfg(max)));
+    emit('effective_level_cap', max, content, Cap.effectiveLevelCap({ General: { maxLevel: max }, Progression: { contentCap: content } }));
   }
   emit('effective_level_cap', max, max, Cap.effectiveLevelCap(cfgDefaultCap(max)));
 }

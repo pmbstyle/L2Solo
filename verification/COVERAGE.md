@@ -36,11 +36,11 @@ status (fallback or highest match so far), and the "no unprocessed match above r
 |---|---|---|
 | Integer core vs JS parity | `tests/js_parity.rs`: 20,471 golden vectors generated from `ProgressionCap.js` @ `b7df731ac` on the real C4 table (caps 1..=78, thresholds +/-1, cap boundaries, fallbacks, multi-level jumps) | The proofs are about the Rust functions; JS parity is empirical over the generated matrix (regenerated/checked by `verification/gen-js-vectors.mjs --check`). |
 | Award/level property sweep | `award_and_level_invariants_hold_on_c4_table`: caps 1..=78 x boundary totals x requests, conservation, monotonicity, cap clamp, `u64::MAX` saturation | Exhaustive-looking but finite sample; the general statements are the Lean theorems in section 1. |
-| Base EXP formula `level^2 * exp_mod * max_hp_mul` | `crates/l2-cold-world-core/src/rewards.rs` (`progression_for_fight`); runtime JS parity/regression tests | `f64` multiplication with fractional `exp_mod`; Aeneas has no usable `f64` model (see section 3). Runtime values are not covered by the verified integer core. |
-| Level-gap factor `(5/6)^(gap - 5)` for `gap > 5`, else `1` | `crates/l2-cold-world-core/src/rewards.rs` (`mob_experience_rewards`), `exp_gap_factor`; JS `MobExperience.gapFactor` | `f64` `powf` is an uninterpreted external in Aeneas (proof would use `sorryAx`/an axiom). Keeping exact JS rounding parity requires `f64`; an integer/fixed-point replacement was evaluated and rejected (section 3). |
-| `expRate` / `spRate` / preset multipliers, `EffectStats expMul`, `Math.round` of the awarded EXP/SP | Runtime award path; JS parity vectors / regression tests | `f64` rate math and rounding; outside the integer core. |
+| Base EXP formula `level^2 * exp_mod * max_hp_mul` | `crates/l2-cold-world-core/src/rewards.rs` (`progression_for_fight`); JS golden vectors `exp.gremlin`, `exp.realDataMobs`, `exp.acquiredExp` in `crates/l2-server/tests/fixtures/c4_parity_vectors.json` (test-program QA branch `qa/l2-server-regression-matrix`, consumed by `crates/l2-server/tests/c4_parity_vectors.rs`) | `f64` multiplication with fractional `exp_mod`; Aeneas has no usable `f64` model (see section 3). Runtime values are not covered by the verified integer core. |
+| Level-gap factor `(5/6)^(gap - 5)` for `gap > 5`, else `1` | `crates/l2-cold-world-core/src/rewards.rs` (`mob_experience_rewards`), `exp_gap_factor`; JS `MobExperience.gapFactor`; golden vectors `exp.gapFactor` (11 cases) and `exp.mobRewards` (49 cases, fractional gaps, zero/negative clamp) in `crates/l2-server/tests/fixtures/c4_parity_vectors.json` | `f64` `powf` is an uninterpreted external in Aeneas (proof would use `sorryAx`/an axiom). Keeping exact JS rounding parity requires `f64`; an integer/fixed-point replacement was evaluated and rejected (section 3). |
+| `expRate` / `spRate` / preset multipliers, `EffectStats expMul`, `Math.round` of the awarded EXP/SP | Runtime award path; JS golden vectors `exp.soloKill` (11 cases, full JS ordering `level^2 -> gap -> solo share round -> share*rate*expMul`) and `exp.party` in `crates/l2-server/tests/fixtures/c4_parity_vectors.json`; generator `scripts/testing/generate-c4-parity-vectors.js`, provenance `docs/testing/c4-parity-vectors.md` | `f64` rate math and rounding; outside the integer core. |
 | SP addition (no cap) | Runtime saturating add | No cap/level semantics in `ProgressionCap`; SP conservation is trivial `saturating_add` and not included in this crate. |
-| Runtime wiring of kill/quest/cold/admin paths | Owned by exp-fix (`fix/l2-server-kill-rewards`) for the kill path; other paths remain follow-ups | The verification worktree intentionally does not edit `crates/l2-server`; wiring is coordinated so runtime calls the verified core instead of duplicating it. |
+| Runtime wiring of kill/quest/cold/admin paths | exp-fix `fix/l2-server-kill-rewards`: `crates/l2-server/src/game_server/progression.rs` calls `effective_level_cap` + `resolve_exp_progression` in `grant_kill_experience` (commit 78c9ef9fa; PR1 pending merge). Quest (`persistence.rs::apply_quest_step`), cold (`living_world.rs`) and admin paths remain follow-ups. | The verification worktree intentionally does not edit `crates/l2-server`; wiring is coordinated so runtime calls the verified core instead of duplicating it. |
 
 ## 3. Aeneas blocker for `f64` (reproducible evidence)
 
@@ -92,9 +92,16 @@ tested-only. This decision is coordinated with exp-fix and the test program.
    with a valid C4 table this branch is unreachable.
 2. `level_for_experience` treats a missing threshold index as 0 (matching JS `|| 0`); this differs
    from a hypothetical strict table error but matches the reference for all valid configs.
-3. Lease: the proof is for the integer core only. The runtime call site must actually call
-   `resolve_exp_progression` / `apply_exp_award` / `level_for_experience`; once exp-fix lands the
-   kill-path wiring, this report should be updated with the merged commit reference.
+3. Note: the proof is for the integer core only. The runtime call site must actually call
+   `resolve_exp_progression` / `apply_exp_award` / `level_for_experience`; exp-fix kill-path wiring
+   is in PR1 (commits 1c0f6d040 / 8f213dc60 / 78c9ef9fa). After PR1 merges, this report should
+   cite the merged commit and the rebased verification branch will drop duplicate crate files.
 4. Follow-ups: wire quest EXP (`persistence.rs::apply_quest_step`, currently an uncapped level-up
    loop), cold-bot progression (`living_world.rs`), and admin set-level to the same helpers; add
-   `Progression.contentCap` validation; keep float formula vectors in the JS parity suite.
+   `Progression.contentCap` validation; consume `exp.soloKill` and `exp.progressionCap` from the
+   QA parity suite in the Rust consumers (test-program) without duplicating vectors.
+
+Note on QA parity suite: the `c4_parity_vectors.json` paths above are on test-program branch
+`qa/l2-server-regression-matrix` (pending merge). Our 20,471-row `js_progression_vectors.tsv` is the
+broad authoritative integer-core matrix; the QA fixture is the compact end-to-end float golden set
+and should be cited once merged.
