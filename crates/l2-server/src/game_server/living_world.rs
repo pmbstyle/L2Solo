@@ -165,6 +165,11 @@ pub(super) struct CastleState {
     pub active: bool,
     pub owner_clan_id: Option<i64>,
     pub attacker_clan_id: Option<i64>,
+    /// Residence tax percentage (C4 `castle.taxPercent`); the shop applies
+    /// `min(tax_percent, SevenSigns.taxLimit())` when the castle is owned.
+    pub tax_percent: i64,
+    /// Castle treasury Adena, capped at `MAX_ADENA`; taxed NPC purchases credit it.
+    pub treasury: i64,
     pub registrations: Vec<(i64, String)>,
     pub score: f64,
     pub herald_x: i32,
@@ -806,6 +811,8 @@ fn build_castles(config: &SimulationConfig, now_ms: i64) -> Vec<CastleState> {
         active: false,
         owner_clan_id: None,
         attacker_clan_id: None,
+        tax_percent: l2_siege_core::tax::STARTING_TAX_PCT,
+        treasury: 0,
         registrations: Vec::new(),
         score: 0.0,
         herald_x: gludio.herald.position.loc_x as i32,
@@ -832,6 +839,8 @@ fn build_castles(config: &SimulationConfig, now_ms: i64) -> Vec<CastleState> {
             active: false,
             owner_clan_id: None,
             attacker_clan_id: None,
+            tax_percent: l2_siege_core::tax::STARTING_TAX_PCT,
+            treasury: 0,
             registrations: Vec::new(),
             score: 0.0,
             herald_x: def.herald.position.loc_x as i32,
@@ -982,6 +991,20 @@ impl LivingWorld {
         )
         .is_ok();
         self.sieges = build_castles(config, now_ms);
+        if let Ok(st) = store.lock() {
+            if let Ok(rows) = st.load_castle_finance() {
+                for row in rows {
+                    if let Some(castle) = self
+                        .sieges
+                        .iter_mut()
+                        .find(|c| i64::from(c.id) == row.castle_id)
+                    {
+                        castle.tax_percent = row.tax_percent;
+                        castle.treasury = row.treasury;
+                    }
+                }
+            }
+        }
         self.raid_bosses = build_raid_bosses(world, now_ms);
         self.next_clan_review_ms = now_ms + config.clan_simulation.resolve_interval_ms.max(1_000) as i64;
         self.next_party_ms = now_ms + 10_000;

@@ -528,6 +528,22 @@ impl WorldStore {
                 ON character_saved_locations(characterId, id);",
         )
         .map_err(sql_err)?;
+        // Castle residence finance and 24h tax-income buckets. The JS server
+        // installs the same two tables in its siege repository; keeping the
+        // names/shapes identical lets either server read the other's rows.
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS castle_sieges (
+                castleId INTEGER PRIMARY KEY,
+                state TEXT NOT NULL CHECK(json_valid(state))
+            );
+            CREATE TABLE IF NOT EXISTS castle_tax_income (
+                minute INTEGER NOT NULL,
+                castleId INTEGER NOT NULL,
+                amount INTEGER NOT NULL,
+                PRIMARY KEY (minute, castleId)
+            ) WITHOUT ROWID;",
+        )
+        .map_err(sql_err)?;
         // Existing saves created before skill cooldowns were persisted (or by
         // older native builds) get the JS-compatible column in place.
         let has_skill_cooldowns = {
@@ -2794,6 +2810,30 @@ pub struct SellLineSpec {
     pub unit_price: i64,
 }
 
+/// Persisted castle residence finance fields (castle_sieges.state.residence).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CastleFinanceRow {
+    pub castle_id: i64,
+    pub tax_percent: i64,
+    pub treasury: i64,
+}
+
+/// A castle finance update applied atomically with a taxed NPC purchase.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CastleFinanceUpdate {
+    pub castle_id: i64,
+    pub tax_percent: i64,
+    pub treasury: i64,
+}
+
+/// One minute-bucketed castle tax income credit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CastleTaxIncomeEntry {
+    pub castle_id: i64,
+    pub amount: i64,
+    pub minute: i64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PrivateStoreBuyLineSpec {
     pub object_id: i64,
@@ -3161,6 +3201,63 @@ fn tx_debit_adena(tx: &Transaction<'_>, character_id: i64, amount: i64) -> io::R
             "insufficient Adena",
         ));
     }
+    Ok(())
+}
+
+/// Updates `castle_sieges.state.residence.tax` / `treasury` for one castle while
+/// preserving any other state JSON fields written by the JS server (owner,
+/// schedule, functions, ...).
+fn tx_save_castle_finance(tx: &Transaction<'_>, update: &CastleFinanceUpdate) -> io::Result<()> {
+    let existing: Option<String> = tx
+        .query_row(
+            "SELECT state FROM castle_sieges WHERE castleId = ?1",
+            params![update.castle_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(sql_err)?;
+    let mut root = existing
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .filter(serde_json::Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({}));
+    let root_obj = root
+        .as_object_mut()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "castle state is not an object"))?;
+    let residence = root_obj
+        .entry("residence".to_string())
+        .or_insert_with(|| serde_json::json!({}));
+    if !residence.is_object() {
+        *residence = serde_json::json!({});
+    }
+    let residence_obj = residence
+        .as_object_mut()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "castle residence is not an object"))?;
+    residence_obj.insert("tax".to_string(), serde_json::Value::from(update.tax_percent));
+    residence_obj.insert("treasury".to_string(), serde_json::Value::from(update.treasury));
+    let state_json = serde_json::to_string(&root)
+        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+    tx.execute(
+        "INSERT INTO castle_sieges (castleId, state) VALUES (?1, ?2) \
+         ON CONFLICT(castleId) DO UPDATE SET state = excluded.state",
+        params![update.castle_id, state_json],
+    )
+    .map_err(sql_err)?;
+    Ok(())
+}
+
+/// Records one minute-bucketed castle tax credit and prunes buckets older than 24h.
+fn tx_record_castle_tax_income(tx: &Transaction<'_>, entry: &CastleTaxIncomeEntry) -> io::Result<()> {
+    tx.execute(
+        "INSERT INTO castle_tax_income (minute, castleId, amount) VALUES (?1, ?2, ?3) \
+         ON CONFLICT(minute, castleId) DO UPDATE SET amount = amount + excluded.amount",
+        params![entry.minute, entry.castle_id, entry.amount],
+    )
+    .map_err(sql_err)?;
+    tx.execute(
+        "DELETE FROM castle_tax_income WHERE minute <= ?1",
+        params![entry.minute.saturating_sub(l2_siege_core::tax::TAX_INCOME_DAY_MINUTES)],
+    )
+    .map_err(sql_err)?;
     Ok(())
 }
 
@@ -4358,11 +4455,49 @@ impl WorldStore {
         total_cost: i64,
         items: &[AddItemSpec],
     ) -> io::Result<Vec<ItemRecord>> {
+        self.purchase_from_npc_with_castle_finance(character_id, total_cost, items, &[], &[])
+    }
+
+    /// Atomically deducts `total_cost`, awards `items`, and persists castle
+    /// treasury updates plus minute-bucketed tax income in the same `IMMEDIATE`
+    /// transaction (`CastleServices.purchaseTaxedShop` -> `castleServiceTransaction`).
+    /// Any failure rolls back the Adena charge, item delivery, treasury credit and
+    /// tax-income rows together.
+    pub fn purchase_from_npc_with_castle_finance(
+        &mut self,
+        character_id: i64,
+        total_cost: i64,
+        items: &[AddItemSpec],
+        castle_finances: &[CastleFinanceUpdate],
+        tax_income: &[CastleTaxIncomeEntry],
+    ) -> io::Result<Vec<ItemRecord>> {
         if total_cost < 0 || total_cost > i64::from(i32::MAX) || items.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "invalid NPC purchase parameters",
             ));
+        }
+        for update in castle_finances {
+            if update.castle_id <= 0
+                || !(0..=100).contains(&update.tax_percent)
+                || !(0..=l2_siege_core::tax::MAX_ADENA).contains(&update.treasury)
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid castle finance update",
+                ));
+            }
+        }
+        for entry in tax_income {
+            if entry.castle_id <= 0
+                || entry.amount <= 0
+                || entry.amount > l2_siege_core::tax::MAX_ADENA
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid castle tax income entry",
+                ));
+            }
         }
         let world_data = self.world_data.clone();
         let tx = self
@@ -4385,10 +4520,106 @@ impl WorldStore {
                 spec.clone(),
             )?);
         }
+        for update in castle_finances {
+            tx_save_castle_finance(&tx, update)?;
+        }
+        for entry in tax_income {
+            tx_record_castle_tax_income(&tx, entry)?;
+        }
 
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
         Ok(created)
+    }
+
+    /// Reads persisted castle residence tax/treasury values from `castle_sieges`.
+    /// Missing/malformed `residence` fields decode as 0; values are clamped to
+    /// the C4 tax/treasury bounds so loaded runtime state is always valid.
+    pub fn load_castle_finance(&self) -> io::Result<Vec<CastleFinanceRow>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT castleId, state FROM castle_sieges ORDER BY castleId")
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (castle_id, raw) = row.map_err(sql_err)?;
+            let Ok(state) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                continue;
+            };
+            let residence = state.get("residence");
+            let tax_percent = residence
+                .and_then(|r| r.get("tax"))
+                .and_then(serde_json::Value::as_i64)
+                .unwrap_or(0)
+                .clamp(0, 100);
+            let treasury = residence
+                .and_then(|r| r.get("treasury"))
+                .and_then(serde_json::Value::as_i64)
+                .unwrap_or(0)
+                .clamp(0, l2_siege_core::tax::MAX_ADENA);
+            out.push(CastleFinanceRow {
+                castle_id,
+                tax_percent,
+                treasury,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Persists castle residence finance updates without a purchase (used by
+    /// runtime setup and future castle-service handlers).
+    pub fn save_castle_finance(&mut self, updates: &[CastleFinanceUpdate]) -> io::Result<()> {
+        for update in updates {
+            if update.castle_id <= 0
+                || !(0..=100).contains(&update.tax_percent)
+                || !(0..=l2_siege_core::tax::MAX_ADENA).contains(&update.treasury)
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid castle finance update",
+                ));
+            }
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        for update in updates {
+            tx_save_castle_finance(&tx, update)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Sums `castle_tax_income` for the 24h window ending at `now_ms`, mirroring
+    /// `Repository.castleTaxIncome24h`: buckets strictly after `minute - 1440` and
+    /// at or before `minute`.
+    pub fn castle_tax_income_24h(&self, now_ms: i64) -> io::Result<HashMap<u32, i64>> {
+        let minute = l2_siege_core::tax::tax_income_minute(now_ms);
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT castleId, SUM(amount) FROM castle_tax_income \
+                 WHERE minute > ?1 AND minute <= ?2 GROUP BY castleId",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(
+                params![minute.saturating_sub(l2_siege_core::tax::TAX_INCOME_DAY_MINUTES), minute],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)),
+            )
+            .map_err(sql_err)?;
+        let mut out = HashMap::new();
+        for row in rows {
+            let (castle_id, amount) = row.map_err(sql_err)?;
+            if let Ok(castle_id) = u32::try_from(castle_id) {
+                out.insert(castle_id, amount);
+            }
+        }
+        Ok(out)
     }
 
     /// Atomically consumes `lines` from `character_id`'s inventory and credits total
@@ -6788,6 +7019,101 @@ mod tests {
         s.set_newbie_policy(NewbiePolicy::Always);
         let third = s.create_character(spec("alice", "Third")).unwrap();
         assert_eq!(flag(third.id), 1);
+    }
+
+    #[test]
+    fn castle_finance_and_tax_income_roundtrip_and_preserve_siege_state() {
+        let dir = TempDirGuard::new("castle-finance");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        // Seed a JS-shaped full siege state; native tax updates must preserve
+        // owner/schedule/other residence fields while updating tax and treasury.
+        {
+            let conn = Connection::open(dir.db()).unwrap();
+            conn.execute(
+                "INSERT INTO castle_sieges(castleId, state) VALUES (1, ?1)",
+                params![
+                    r#"{"owner":10,"startsAt":123,"residence":{"tax":5,"treasury":10,"manor":{"seed":1}}}"#
+                ],
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            s.load_castle_finance().unwrap(),
+            vec![CastleFinanceRow { castle_id: 1, tax_percent: 5, treasury: 10 }]
+        );
+        s.ensure_account("headless_1", "pw").unwrap();
+        let ch = s.create_character(spec("headless_1", "TaxHero")).unwrap();
+        let buy_one = |self_id: u32| AddItemSpec {
+            self_id,
+            name: "Item".to_string(),
+            amount: 1,
+            enchant: 0,
+            slot: 0,
+            stackable: true,
+        };
+        s.purchase_from_npc_with_castle_finance(
+            ch.id,
+            5,
+            &[buy_one(1060)],
+            &[
+                CastleFinanceUpdate { castle_id: 1, tax_percent: 15, treasury: 20 },
+                CastleFinanceUpdate { castle_id: 5, tax_percent: 5, treasury: 7 },
+            ],
+            &[
+                CastleTaxIncomeEntry { castle_id: 1, amount: 15, minute: 100 },
+                CastleTaxIncomeEntry { castle_id: 5, amount: 1, minute: 100 },
+            ],
+        )
+        .unwrap();
+        let after = s.character_by_id(ch.id).unwrap();
+        assert_eq!(
+            after.items.iter().filter(|it| it.self_id == 57).map(|it| it.amount).sum::<i64>(),
+            5
+        );
+        assert!(after.items.iter().any(|it| it.self_id == 1060));
+        assert_eq!(
+            s.load_castle_finance().unwrap(),
+            vec![
+                CastleFinanceRow { castle_id: 1, tax_percent: 15, treasury: 20 },
+                CastleFinanceRow { castle_id: 5, tax_percent: 5, treasury: 7 },
+            ]
+        );
+        let income = s.castle_tax_income_24h(100 * 60_000 + 30_000).unwrap();
+        assert_eq!(income.get(&1), Some(&15));
+        assert_eq!(income.get(&5), Some(&1));
+        // A later minute bucket prunes old buckets outside the 24h window.
+        s.purchase_from_npc_with_castle_finance(
+            ch.id,
+            5,
+            &[buy_one(1061)],
+            &[CastleFinanceUpdate { castle_id: 1, tax_percent: 15, treasury: 25 }],
+            &[CastleTaxIncomeEntry { castle_id: 1, amount: 5, minute: 1_540 }],
+        )
+        .unwrap();
+        assert_eq!(
+            s.castle_tax_income_24h(1_540 * 60_000).unwrap().get(&1),
+            Some(&5)
+        );
+        assert!(!s.castle_tax_income_24h(1_540 * 60_000).unwrap().contains_key(&5));
+        drop(s);
+        let (reopened, _) = WorldStore::open(&dir.db()).unwrap();
+        assert_eq!(
+            reopened.load_castle_finance().unwrap(),
+            vec![
+                CastleFinanceRow { castle_id: 1, tax_percent: 15, treasury: 25 },
+                CastleFinanceRow { castle_id: 5, tax_percent: 5, treasury: 7 },
+            ]
+        );
+        let conn = Connection::open(dir.db()).unwrap();
+        let raw: String = conn
+            .query_row("SELECT state FROM castle_sieges WHERE castleId = 1", [], |r| r.get(0))
+            .unwrap();
+        let state: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(state["owner"], 10);
+        assert_eq!(state["startsAt"], 123);
+        assert_eq!(state["residence"]["manor"]["seed"], 1);
+        assert_eq!(state["residence"]["tax"], 15);
+        assert_eq!(state["residence"]["treasury"], 25);
     }
 
     #[test]

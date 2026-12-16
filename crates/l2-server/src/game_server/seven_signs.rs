@@ -100,6 +100,17 @@ fn next_week(start_ms: i64, cfg: &SevenSignsConfig) -> i64 {
 }
 
 impl SevenSignsState {
+    /// `SevenSigns.strife()`: the winning cabal (1 = Dusk, 2 = Dawn) when it
+    /// controls the Strife seal during seal validation, otherwise 0. The castle
+    /// tax ceiling maps this to `[15, 5, 25][strife]`.
+    pub(super) fn strife(&self) -> u8 {
+        if self.period == SSQ_VALIDATE && self.winner != 0 && self.owners[3] == self.winner {
+            self.owners[3]
+        } else {
+            0
+        }
+    }
+
     pub(super) fn initialize(&mut self, cfg: &SevenSignsConfig, now_ms: i64) {
         if !self.initialized {
             let start = if cfg.phase_minutes > 0 {

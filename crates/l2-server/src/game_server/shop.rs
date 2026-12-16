@@ -10,10 +10,18 @@ use l2_c4_protocol::game_responses::{encode_action_failed, encode_speak};
 use l2_c4_rules_core::npc_buy_price;
 use l2_items_core::npc_shop_buy_lists;
 use l2_items_core::paperdoll::is_castle_regalia;
+use l2_siege_core::rules::territory_castle_id;
+use l2_siege_core::tax::{
+    display_price_at_rate, distribute_tax, purchase_charge, quote_changed, shop_tax_quote,
+    tax_income_minute, tax_limit_pct, CastleFinance, ShopTaxQuote, ADEN_CASTLE_ID,
+    MAX_ADENA as CASTLE_MAX_ADENA,
+};
 use l2_world_data::ADENA_ITEM_ID;
 
 use crate::data_loader::{ItemWireMeta, LoadedWorldData};
-use crate::persistence::{AddItemSpec, ItemRecord, SellLineSpec};
+use crate::persistence::{
+    AddItemSpec, CastleFinanceUpdate, CastleTaxIncomeEntry, ItemRecord, SellLineSpec,
+};
 
 use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::ActiveNpcTalk;
@@ -23,13 +31,23 @@ const MERCHANT_INTERACTION_RADIUS: f64 = 300.0;
 const MAX_INVENTORY_CAPACITY: usize = 250;
 const BEGINNER_SOULSHOT_ID: u32 = 5789;
 const BEGINNER_SPIRITSHOT_ID: u32 = 5790;
+/// `CastleServices.purchaseTaxedShop` bounds each requested quantity and the
+/// aggregate per item id at 5000, and the basket at 100 lines.
+const TAXED_SHOP_MAX_PER_ITEM: i64 = 5000;
+const TAXED_SHOP_MAX_LINES: usize = 100;
+const SHOP_QUOTE_CHANGED: &str = "The shop quote has changed. Reopen the buy list.";
 
 #[derive(Clone, Debug)]
 pub(super) struct ActiveNpcShop {
     pub list_id: u32,
     pub npc_self_id: u32,
     pub npc_object_id: u32,
+    /// Displayed buy-list prices (base + per-item floor tax at quote time).
     pub prices: HashMap<u32, i64>,
+    /// Pre-tax base prices used for the aggregate taxed purchase charge.
+    pub base_prices: HashMap<u32, i64>,
+    /// Castle tax quote captured when the buy list opened; `None` = untaxed.
+    pub castle_tax: Option<ShopTaxQuote>,
     pub is_admin: bool,
 }
 
@@ -73,6 +91,57 @@ pub(super) fn total_adena_of(items: &[ItemRecord]) -> (i64, bool) {
         }
     }
     (sum, has_row)
+}
+
+/// Current castle finance snapshot for `castle_id` (owner, tax and treasury).
+fn castle_finance_for(state: &WorldState, castle_id: u32) -> Option<CastleFinance> {
+    state
+        .sim
+        .living
+        .sieges
+        .iter()
+        .find(|c| c.id == castle_id)
+        .map(|c| CastleFinance {
+            castle_id: c.id,
+            owner_clan_id: c.owner_clan_id,
+            tax_pct: c.tax_percent,
+            treasury: c.treasury,
+        })
+}
+
+/// `CastleServices.shopTaxes`: the castle territory of the merchant NPC, its
+/// owner and effective residence tax. Returns `None` for ownerless/no-tax
+/// territory, an unknown NPC entity or an untracked living-world castle.
+fn npc_shop_tax_quote(state: &WorldState, npc_object_id: u32) -> Option<ShopTaxQuote> {
+    let npc = state.hot_world.get_entity(npc_object_id)?;
+    let castle_id = u32::try_from(territory_castle_id(
+        npc.x.round() as i32,
+        npc.y.round() as i32,
+    )?)
+    .ok()?;
+    let castle = state
+        .sim
+        .living
+        .sieges
+        .iter()
+        .find(|c| c.id == castle_id)?;
+    let limit = tax_limit_pct(state.sim.seven_signs.strife());
+    shop_tax_quote(castle.id, castle.owner_clan_id, castle.tax_percent, limit)
+}
+
+/// JS taxed-path errors speak their message and then send ActionFailed.
+fn reject_with_speak(
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    actor_name: &str,
+    message: &str,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let speak = encode_speak(char_id as i32, CHAT_ALL, actor_name, message);
+    queue_send(&mut state.sessions, conn_id, &speak, outbound);
+    let fail = encode_action_failed();
+    queue_send(&mut state.sessions, conn_id, &fail, outbound);
 }
 
 /// Mirrors `NpcSellRules.canSell(item)` + `NpcSellRules.npcBuyPrice`.
@@ -226,11 +295,18 @@ pub(super) fn handle_bypass_buy_shop(
         total_adena_of(&ch.items).0
     };
 
+    // `BuyShop.js` takes the castle tax quote at open: each displayed price
+    // adds the per-item floor tax (which may differ from the aggregate charge).
+    let castle_quote = active_talk
+        .as_ref()
+        .and_then(|talk| npc_shop_tax_quote(state, talk.object_id));
+
     let Some(session) = state.sessions.get_mut(&conn_id) else {
         return;
     };
 
     let mut prices = HashMap::with_capacity(entries.len());
+    let mut base_prices = HashMap::with_capacity(entries.len());
     let mut rows = Vec::with_capacity(entries.len() * PURCHASE_LIST_F64_STRIDE);
     for entry in entries {
         let Ok(self_id) = u32::try_from(entry.self_id) else {
@@ -239,8 +315,13 @@ pub(super) fn handle_bypass_buy_shop(
         let Some(wire) = runtime.world_data.item_wire.get(&self_id) else {
             continue;
         };
-        let price = scale_npc_price(entry.base_price.unwrap_or(wire.price));
+        let base_price = scale_npc_price(entry.base_price.unwrap_or(wire.price));
+        let price = match castle_quote {
+            Some(quote) => display_price_at_rate(base_price, quote.rate),
+            None => base_price,
+        };
         prices.insert(self_id, price);
+        base_prices.insert(self_id, base_price);
 
         let temp_id = session.next_shop_item_id;
         session.next_shop_item_id = session.next_shop_item_id.saturating_add(1);
@@ -267,6 +348,8 @@ pub(super) fn handle_bypass_buy_shop(
         npc_self_id: talk_ref.self_id,
         npc_object_id: talk_ref.object_id,
         prices,
+        base_prices,
+        castle_tax: castle_quote,
         is_admin: false,
     });
 
@@ -373,20 +456,63 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        if !shop.is_admin
-            && !is_nearby_npc_talk(state, conn_id, shop.npc_self_id, shop.npc_object_id, true)
-        {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
+        let taxed = shop.castle_tax;
+        let current_quote = npc_shop_tax_quote(state, shop.npc_object_id);
+        if !shop.is_admin && taxed.is_some() {
+            // `CastleServices.purchaseTaxedShop` validate(): active shop/talk,
+            // merchant proximity, living player, owner and effective rate.
+            if !is_nearby_npc_talk(state, conn_id, shop.npc_self_id, shop.npc_object_id, true)
+                || quote_changed(taxed.as_ref(), current_quote.as_ref())
+            {
+                reject_with_speak(
+                    state,
+                    conn_id,
+                    char_id,
+                    &actor_name,
+                    SHOP_QUOTE_CHANGED,
+                    outbound,
+                );
+                return;
+            }
+        } else if !shop.is_admin {
+            if !is_nearby_npc_talk(state, conn_id, shop.npc_self_id, shop.npc_object_id, true) {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            // `Purchase.js` untaxed path re-runs shopTaxes and rejects a shop
+            // that has become taxed since the buy list was opened.
+            if current_quote.is_some() {
+                reject_with_speak(
+                    state,
+                    conn_id,
+                    char_id,
+                    &actor_name,
+                    SHOP_QUOTE_CHANGED,
+                    outbound,
+                );
+                return;
+            }
         }
         if req.items_flat.is_empty() || req.items_flat.len() % 2 != 0 {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
+        if taxed.is_some() && req.items_flat.len() / 2 > TAXED_SHOP_MAX_LINES {
+            reject_with_speak(
+                state,
+                conn_id,
+                char_id,
+                &actor_name,
+                "Invalid shop order.",
+                outbound,
+            );
+            return;
+        }
 
         let mut basket: Vec<(u32, i64)> = Vec::with_capacity(req.items_flat.len() / 2);
+        let mut taxed_counts: HashMap<u32, i64> = HashMap::new();
         for pair in req.items_flat.chunks_exact(2) {
             let Ok(self_id) = u32::try_from(pair[0]) else {
                 let fail = encode_action_failed();
@@ -394,18 +520,59 @@ impl GameRuntime {
                 return;
             };
             let amount = i64::from(pair[1]);
-            if self_id == 0 || amount < 1 {
+            if amount < 1 {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
-            if !shop.prices.contains_key(&self_id) {
-                if let Some(s) = state.sessions.get_mut(&conn_id) {
-                    s.active_npc_shop = None;
+            if taxed.is_some() {
+                // `purchaseTaxedShop`: items must be in the open list and not
+                // Adena (57); each and aggregate count is bounded to 5000.
+                if self_id == 0
+                    || self_id == ADENA_ITEM_ID
+                    || !shop.base_prices.contains_key(&self_id)
+                {
+                    reject_with_speak(
+                        state,
+                        conn_id,
+                        char_id,
+                        &actor_name,
+                        "Unknown shop item.",
+                        outbound,
+                    );
+                    return;
                 }
-                let fail = encode_action_failed();
-                queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                return;
+                let next_count = taxed_counts
+                    .get(&self_id)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_add(amount);
+                if amount > TAXED_SHOP_MAX_PER_ITEM || next_count > TAXED_SHOP_MAX_PER_ITEM {
+                    reject_with_speak(
+                        state,
+                        conn_id,
+                        char_id,
+                        &actor_name,
+                        "Enter a valid whole amount.",
+                        outbound,
+                    );
+                    return;
+                }
+                taxed_counts.insert(self_id, next_count);
+            } else {
+                if self_id == 0 {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
+                if !shop.prices.contains_key(&self_id) {
+                    if let Some(s) = state.sessions.get_mut(&conn_id) {
+                        s.active_npc_shop = None;
+                    }
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
             }
             basket.push((self_id, amount));
         }
@@ -415,6 +582,15 @@ impl GameRuntime {
             NoAdena,
             InsufficientAdena { required: i64, available: i64 },
         }
+
+        // Taxed purchases settle the castle share against the state validated
+        // above; snapshots are applied in memory only after the SQL transaction
+        // (Adena debit, delivery, treasury and income) commits.
+        let tax_limit_now = tax_limit_pct(state.sim.seven_signs.strife());
+        let tax_minute_now = tax_income_minute(state.epoch_now_ms());
+        let seller_finance = taxed.and_then(|quote| castle_finance_for(state, quote.castle_id));
+        let aden_finance = taxed.and_then(|_| castle_finance_for(state, ADEN_CASTLE_ID));
+        let mut applied_finances: Vec<(u32, i64)> = Vec::new();
 
         let outcome: Result<(), RejectKind> = {
             let Ok(mut st) = self.store.lock() else {
@@ -453,7 +629,7 @@ impl GameRuntime {
             }
 
             let mut added_mass = 0.0f64;
-            let mut total_cost: i64 = 0;
+            let mut subtotal: i64 = 0;
             let mut add_specs = Vec::with_capacity(basket.len());
 
             for &(self_id, amount) in &basket {
@@ -462,7 +638,14 @@ impl GameRuntime {
                     queue_send(&mut state.sessions, conn_id, &fail, outbound);
                     return;
                 };
-                let Some(&unit_price) = shop.prices.get(&self_id) else {
+                // Taxed purchases charge the base subtotal plus one aggregate tax
+                // at the snapshot rate; untaxed purchases keep the display price.
+                let unit_price = if taxed.is_some() {
+                    shop.base_prices.get(&self_id).copied()
+                } else {
+                    shop.prices.get(&self_id).copied()
+                };
+                let Some(unit_price) = unit_price else {
                     let fail = encode_action_failed();
                     queue_send(&mut state.sessions, conn_id, &fail, outbound);
                     return;
@@ -473,23 +656,42 @@ impl GameRuntime {
                     queue_send(&mut state.sessions, conn_id, &fail, outbound);
                     return;
                 }
-                let Some(line_cost) = unit_price
-                    .checked_mul(amount)
-                    .filter(|&v| v <= i64::from(i32::MAX))
-                else {
-                    let fail = encode_action_failed();
-                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                    return;
-                };
-                let Some(next_cost) = total_cost
-                    .checked_add(line_cost)
-                    .filter(|&v| v <= i64::from(i32::MAX))
-                else {
-                    let fail = encode_action_failed();
-                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                    return;
-                };
-                total_cost = next_cost;
+                if taxed.is_some() {
+                    let Some(next_subtotal) = unit_price
+                        .checked_mul(amount)
+                        .and_then(|line| subtotal.checked_add(line))
+                        .filter(|&v| v <= CASTLE_MAX_ADENA)
+                    else {
+                        reject_with_speak(
+                            state,
+                            conn_id,
+                            char_id,
+                            &actor_name,
+                            "Enter a valid whole amount.",
+                            outbound,
+                        );
+                        return;
+                    };
+                    subtotal = next_subtotal;
+                } else {
+                    let Some(line_cost) = unit_price
+                        .checked_mul(amount)
+                        .filter(|&v| v <= i64::from(i32::MAX))
+                    else {
+                        let fail = encode_action_failed();
+                        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                        return;
+                    };
+                    let Some(next_cost) = subtotal
+                        .checked_add(line_cost)
+                        .filter(|&v| v <= i64::from(i32::MAX))
+                    else {
+                        let fail = encode_action_failed();
+                        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                        return;
+                    };
+                    subtotal = next_cost;
+                }
 
                 if wire.stackable {
                     let prev = stack_totals.get(&self_id).copied().unwrap_or(0);
@@ -526,6 +728,70 @@ impl GameRuntime {
                 });
             }
 
+            let mut finance_updates: Vec<CastleFinanceUpdate> = Vec::new();
+            let mut income_entries: Vec<CastleTaxIncomeEntry> = Vec::new();
+            let total_cost: i64 = if let Some(quote) = taxed {
+                // `CastleServices.purchaseTaxedShop`: subtotal + one aggregate tax
+                // bounded by MAX_ADENA, then `distributeTax` splits the tax between
+                // the selling castle and Aden (when Aden is owned and not selling).
+                let Some(charge) = purchase_charge(subtotal, quote.rate, quote.rate) else {
+                    reject_with_speak(
+                        state,
+                        conn_id,
+                        char_id,
+                        &actor_name,
+                        "Enter a valid whole amount.",
+                        outbound,
+                    );
+                    return;
+                };
+                let Some(seller) = seller_finance else {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                };
+                let Some(distribution) =
+                    distribute_tax(seller, aden_finance, tax_limit_now, charge.tax)
+                else {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                };
+                finance_updates.push(CastleFinanceUpdate {
+                    castle_id: i64::from(seller.castle_id),
+                    tax_percent: seller.tax_pct,
+                    treasury: distribution.seller_treasury,
+                });
+                if let Some(aden) = aden_finance {
+                    if distribution.aden_credit > 0 {
+                        finance_updates.push(CastleFinanceUpdate {
+                            castle_id: i64::from(aden.castle_id),
+                            tax_percent: aden.tax_pct,
+                            treasury: distribution.aden_treasury,
+                        });
+                    }
+                }
+                if distribution.seller_credit > 0 {
+                    income_entries.push(CastleTaxIncomeEntry {
+                        castle_id: i64::from(seller.castle_id),
+                        amount: distribution.seller_credit,
+                        minute: tax_minute_now,
+                    });
+                }
+                if distribution.aden_credit > 0 {
+                    if let Some(aden) = aden_finance {
+                        income_entries.push(CastleTaxIncomeEntry {
+                            castle_id: i64::from(aden.castle_id),
+                            amount: distribution.aden_credit,
+                            minute: tax_minute_now,
+                        });
+                    }
+                }
+                charge.charge
+            } else {
+                subtotal
+            };
+
             if added_mass > 0.0 && max_load > 0.0 && current_load + added_mass > max_load {
                 Err(RejectKind::ActionFailed)
             } else if !shop.is_admin && total_cost <= 0 {
@@ -537,6 +803,24 @@ impl GameRuntime {
                     required: total_cost,
                     available: total_adena,
                 })
+            } else if taxed.is_some() {
+                match st.purchase_from_npc_with_castle_finance(
+                    char_id,
+                    total_cost,
+                    &add_specs,
+                    &finance_updates,
+                    &income_entries,
+                ) {
+                    Ok(_) => {
+                        applied_finances.extend(
+                            finance_updates
+                                .iter()
+                                .map(|update| (update.castle_id as u32, update.treasury)),
+                        );
+                        Ok(())
+                    }
+                    Err(_) => Err(RejectKind::ActionFailed),
+                }
             } else {
                 match st.purchase_from_npc(char_id, total_cost, &add_specs) {
                     Ok(_) => Ok(()),
@@ -547,6 +831,17 @@ impl GameRuntime {
 
         match outcome {
             Ok(()) => {
+                for (castle_id, treasury) in applied_finances.drain(..) {
+                    if let Some(castle) = state
+                        .sim
+                        .living
+                        .sieges
+                        .iter_mut()
+                        .find(|c| c.id == castle_id)
+                    {
+                        castle.treasury = treasury;
+                    }
+                }
                 refresh_actor_equipment_and_stats(
                     &self.world_data,
                     &self.store,
@@ -1100,5 +1395,398 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![0x25]
         );
+    }
+
+    fn initialize_taxable_castles(
+        state: &mut WorldState,
+        runtime: &GameRuntime,
+        gludio_owner: Option<i64>,
+        gludio_tax: i64,
+        gludio_treasury: i64,
+        aden_owner: Option<i64>,
+        aden_tax: i64,
+        aden_treasury: i64,
+    ) {
+        let config = state.sim.config.clone();
+        state
+            .sim
+            .living
+            .initialize(&runtime.world_data, &config, &runtime.store, 0);
+        for castle in &mut state.sim.living.sieges {
+            match castle.id {
+                1 => {
+                    castle.owner_clan_id = gludio_owner;
+                    castle.tax_percent = gludio_tax;
+                    castle.treasury = gludio_treasury;
+                }
+                5 => {
+                    castle.owner_clan_id = aden_owner;
+                    castle.tax_percent = aden_tax;
+                    castle.treasury = aden_treasury;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn set_castle(
+        state: &mut WorldState,
+        castle_id: u32,
+        owner: Option<i64>,
+        tax_percent: i64,
+        treasury: i64,
+    ) {
+        let castle = state
+            .sim
+            .living
+            .sieges
+            .iter_mut()
+            .find(|c| c.id == castle_id)
+            .expect("castle exists");
+        castle.owner_clan_id = owner;
+        castle.tax_percent = tax_percent;
+        castle.treasury = treasury;
+    }
+
+    fn open_buy_shop(
+        runtime: &GameRuntime,
+        state: &mut WorldState,
+        conn_id: u64,
+    ) -> (u32, HashMap<u32, i64>) {
+        let mut out = Vec::new();
+        runtime.on_html_link(state, conn_id, "buy-shop npc", &mut out);
+        let pkts = packets_from(&out);
+        assert_eq!(
+            pkts.iter().map(|p| p[0]).collect::<Vec<_>>(),
+            vec![0x11, 0x25]
+        );
+        let mut r = PacketReader::new(&pkts[0]);
+        let _adena = r.read_d().unwrap();
+        let list_id = r.read_d().unwrap() as u32;
+        let count = r.read_h().unwrap();
+        let mut prices = HashMap::new();
+        for _ in 0..count {
+            // 32-byte PurchaseList row: class1, id, selfId, amount, class2,
+            // unknown, bodyPart, enchant, pad, pad, price.
+            let _class1 = r.read_h().unwrap();
+            let _temp_id = r.read_d().unwrap();
+            let self_id = r.read_d().unwrap() as u32;
+            let _amount = r.read_d().unwrap();
+            let _class2 = r.read_h().unwrap();
+            let _unknown = r.read_h().unwrap();
+            let _body = r.read_d().unwrap();
+            let _enchant = r.read_h().unwrap();
+            let _pad1 = r.read_h().unwrap();
+            let _pad2 = r.read_h().unwrap();
+            let price = r.read_d().unwrap() as i64;
+            prices.insert(self_id, price);
+        }
+        (list_id, prices)
+    }
+
+    fn open_sell_shop(
+        runtime: &GameRuntime,
+        state: &mut WorldState,
+        conn_id: u64,
+    ) -> Vec<(u32, i64)> {
+        let mut out = Vec::new();
+        runtime.on_html_link(state, conn_id, "sell-shop", &mut out);
+        let pkts = packets_from(&out);
+        assert_eq!(
+            pkts.iter().map(|p| p[0]).collect::<Vec<_>>(),
+            vec![0x10, 0x25]
+        );
+        let mut r = PacketReader::new(&pkts[0]);
+        let _adena = r.read_d().unwrap();
+        let _list_id = r.read_d().unwrap();
+        let count = r.read_h().unwrap();
+        let mut rows = Vec::new();
+        for _ in 0..count {
+            // 32-byte SellList row: class1, objectId, selfId, amount, class2,
+            // unknown, bodyPart, pad, pad, pad, price.
+            let _class1 = r.read_h().unwrap();
+            let _object_id = r.read_d().unwrap();
+            let self_id = r.read_d().unwrap() as u32;
+            let _amount = r.read_d().unwrap();
+            let _class2 = r.read_h().unwrap();
+            let _unknown = r.read_h().unwrap();
+            let _body = r.read_d().unwrap();
+            let _pad1 = r.read_h().unwrap();
+            let _pad2 = r.read_h().unwrap();
+            let _pad3 = r.read_h().unwrap();
+            let price = r.read_d().unwrap() as i64;
+            rows.push((self_id, price));
+        }
+        rows
+    }
+
+    fn buy_one_line(
+        runtime: &GameRuntime,
+        state: &mut WorldState,
+        conn_id: u64,
+        list_id: u32,
+        self_id: u32,
+        amount: i32,
+    ) -> Vec<u8> {
+        let mut out = Vec::new();
+        runtime.on_purchase(
+            state,
+            conn_id,
+            Some(PurchaseRequest {
+                list_id: list_id as i32,
+                items_flat: vec![self_id as i32, amount],
+            }),
+            &mut out,
+        );
+        packets_from(&out).iter().map(|p| p[0]).collect()
+    }
+
+    fn adena_of(runtime: &GameRuntime, char_id: i64) -> i64 {
+        let db = runtime.store.lock().unwrap();
+        total_adena_of(&db.character_by_id(char_id).unwrap().items).0
+    }
+
+    #[test]
+    fn castle_tax_purchase_charges_aggregate_tax_and_credits_treasury() {
+        let (_temp, runtime, conn_id, char_id, _lector_id) = setup_lector_shop_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        initialize_taxable_castles(&mut state, &runtime, Some(10), 15, 0, None, 15, 0);
+        let (list_id, prices) = open_buy_shop(&runtime, &mut state, conn_id);
+        // Short Sword base 883; displayed price adds floor(883 * 15 / 100) = 132.
+        assert_eq!(prices.get(&1), Some(&1015));
+        // Three swords: displayed sum 3 * 1015 = 3045, aggregate charge
+        // 2649 + floor(2649 * 15 / 100) = 2649 + 397 = 3046.
+        assert_eq!(
+            buy_one_line(&runtime, &mut state, conn_id, list_id, 1, 3),
+            vec![0x04, 0x1b]
+        );
+        assert_eq!(adena_of(&runtime, char_id), 5000 - 3046);
+        let gludio = state.sim.living.sieges.iter().find(|c| c.id == 1).unwrap();
+        assert_eq!((gludio.tax_percent, gludio.treasury), (15, 397));
+        let aden = state.sim.living.sieges.iter().find(|c| c.id == 5).unwrap();
+        assert_eq!(aden.treasury, 0);
+        let now_ms = state.epoch_now_ms();
+        let income = runtime
+            .store
+            .lock()
+            .unwrap()
+            .castle_tax_income_24h(now_ms)
+            .unwrap();
+        assert_eq!(income.get(&1), Some(&397));
+        assert!(!income.contains_key(&5));
+        let live = super::super::observer_bridge::build_live(
+            &state,
+            &runtime.world_data,
+            now_ms.max(0) as u64,
+            &runtime.store,
+        );
+        let gludio_row = live.sieges.iter().find(|row| row["id"] == 1).unwrap();
+        assert_eq!(gludio_row["taxRate"], 15);
+        assert_eq!(gludio_row["treasury"], 397);
+        assert_eq!(gludio_row["taxIncome24h"], 397);
+        let aden_row = live.sieges.iter().find(|row| row["id"] == 5).unwrap();
+        assert_eq!(aden_row["taxRate"], 0);
+        assert_eq!(aden_row["treasury"], 0);
+        assert_eq!(aden_row["taxIncome24h"], 0);
+        // Persisted tax/treasury reload into a fresh living world.
+        let mut restored = WorldSim::default();
+        let config = restored.config.clone();
+        restored
+            .living
+            .initialize(&runtime.world_data, &config, &runtime.store, 0);
+        let restored_gludio = restored.living.sieges.iter().find(|c| c.id == 1).unwrap();
+        assert_eq!((restored_gludio.tax_percent, restored_gludio.treasury), (15, 397));
+        // NPC sale in a taxed territory stays untaxed: item base 768 halves to 384.
+        let sell_rows = open_sell_shop(&runtime, &mut state, conn_id);
+        assert!(
+            sell_rows.iter().any(|&(self_id, price)| self_id == 1 && price == 384),
+            "sell_rows = {sell_rows:?}"
+        );
+        let sword_id = {
+            let db = runtime.store.lock().unwrap();
+            let ch = db.character_by_id(char_id).unwrap();
+            ch.items.iter().find(|it| it.self_id == 1).unwrap().id
+        };
+        let mut out_sell = Vec::new();
+        runtime.on_sell(&mut state, conn_id, Some(vec![sword_id as i32, 1, 1]), &mut out_sell);
+        assert_eq!(
+            packets_from(&out_sell).iter().map(|p| p[0]).collect::<Vec<_>>(),
+            vec![0x04, 0x1b, 0x10]
+        );
+        assert_eq!(adena_of(&runtime, char_id), 5000 - 3046 + 384);
+        assert_eq!(
+            state.sim.living.sieges.iter().find(|c| c.id == 1).unwrap().treasury,
+            397
+        );
+    }
+
+    #[test]
+    fn castle_tax_quote_invalidates_on_appearance_owner_tax_limit_and_range() {
+        let (_temp, runtime, conn_id, char_id, _lector_id) = setup_lector_shop_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        initialize_taxable_castles(&mut state, &runtime, None, 15, 0, None, 15, 0);
+        // 1) Opened untaxed (ownerless), then the castle becomes owned/taxed.
+        let (mut list_id, prices) = open_buy_shop(&runtime, &mut state, conn_id);
+        assert_eq!(prices.get(&1), Some(&883));
+        set_castle(&mut state, 1, Some(10), 15, 0);
+        assert_eq!(
+            buy_one_line(&runtime, &mut state, conn_id, list_id, 1, 1),
+            vec![0x4a, 0x25]
+        );
+        assert_eq!(adena_of(&runtime, char_id), 5000);
+        assert_eq!(
+            state.sim.living.sieges.iter().find(|c| c.id == 1).unwrap().treasury,
+            0
+        );
+        // 2) Reopen taxed; an owner change invalidates even at the same rate.
+        (list_id, _) = open_buy_shop(&runtime, &mut state, conn_id);
+        set_castle(&mut state, 1, Some(11), 15, 0);
+        assert_eq!(
+            buy_one_line(&runtime, &mut state, conn_id, list_id, 1, 1),
+            vec![0x4a, 0x25]
+        );
+        assert_eq!(adena_of(&runtime, char_id), 5000);
+        // 3) Reopen taxed; a rate change invalidates.
+        (list_id, _) = open_buy_shop(&runtime, &mut state, conn_id);
+        set_castle(&mut state, 1, Some(11), 5, 0);
+        assert_eq!(
+            buy_one_line(&runtime, &mut state, conn_id, list_id, 1, 1),
+            vec![0x4a, 0x25]
+        );
+        assert_eq!(adena_of(&runtime, char_id), 5000);
+        // 4) Reopened at 5%: display 883 + 44 = 927 and charge 927, treasury 44.
+        let (list_id, prices) = open_buy_shop(&runtime, &mut state, conn_id);
+        assert_eq!(prices.get(&1), Some(&927));
+        assert_eq!(
+            buy_one_line(&runtime, &mut state, conn_id, list_id, 1, 1),
+            vec![0x04, 0x1b]
+        );
+        assert_eq!(adena_of(&runtime, char_id), 5000 - 927);
+        assert_eq!(
+            state.sim.living.sieges.iter().find(|c| c.id == 1).unwrap().treasury,
+            44
+        );
+        // 5) Seven Signs Strife lowers the ceiling: opened at 20% under the 15%
+        // no-Strife limit (effective 15), then Dusk (5%) invalidates the quote.
+        set_castle(&mut state, 1, Some(11), 20, 44);
+        let (list_id, prices) = open_buy_shop(&runtime, &mut state, conn_id);
+        assert_eq!(prices.get(&1), Some(&1015));
+        state.sim.seven_signs.period = 3;
+        state.sim.seven_signs.winner = 1;
+        state.sim.seven_signs.owners[3] = 1;
+        assert_eq!(
+            buy_one_line(&runtime, &mut state, conn_id, list_id, 1, 1),
+            vec![0x4a, 0x25]
+        );
+        assert_eq!(adena_of(&runtime, char_id), 5000 - 927);
+        // 6) Dawn (25%) makes the 20% rate effective; far range speaks the quote
+        // message for a taxed shop, and moving back in range succeeds.
+        state.sim.seven_signs.winner = 2;
+        state.sim.seven_signs.owners[3] = 2;
+        let (list_id, prices) = open_buy_shop(&runtime, &mut state, conn_id);
+        assert_eq!(prices.get(&1), Some(&1059));
+        let _ = state
+            .hot_world
+            .set_position(char_id as u32, -85000.0, 243267.0, -3717.0);
+        assert_eq!(
+            buy_one_line(&runtime, &mut state, conn_id, list_id, 1, 1),
+            vec![0x4a, 0x25]
+        );
+        let _ = state
+            .hot_world
+            .set_position(char_id as u32, -86360.0, 243267.0, -3717.0);
+        assert_eq!(
+            buy_one_line(&runtime, &mut state, conn_id, list_id, 1, 1),
+            vec![0x04, 0x1b]
+        );
+        assert_eq!(adena_of(&runtime, char_id), 5000 - 927 - 1059);
+        assert_eq!(
+            state.sim.living.sieges.iter().find(|c| c.id == 1).unwrap().treasury,
+            44 + 176
+        );
+    }
+
+    #[test]
+    fn castle_tax_treasury_cap_and_aden_tribute() {
+        let (_temp, runtime, conn_id, char_id, _lector_id) = setup_lector_shop_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        initialize_taxable_castles(
+            &mut state,
+            &runtime,
+            Some(10),
+            15,
+            CASTLE_MAX_ADENA - 5,
+            Some(20),
+            5,
+            100,
+        );
+        let (list_id, prices) = open_buy_shop(&runtime, &mut state, conn_id);
+        assert_eq!(prices.get(&1), Some(&1015));
+        // Base 883, tax 132: Aden tribute floor(132 * 5 / 100) = 6; seller share
+        // 126 but its treasury has room for only 5.
+        assert_eq!(
+            buy_one_line(&runtime, &mut state, conn_id, list_id, 1, 1),
+            vec![0x04, 0x1b]
+        );
+        assert_eq!(adena_of(&runtime, char_id), 5000 - 1015);
+        {
+            let sieges = &state.sim.living.sieges;
+            assert_eq!(
+                sieges.iter().find(|c| c.id == 1).unwrap().treasury,
+                CASTLE_MAX_ADENA
+            );
+            assert_eq!(sieges.iter().find(|c| c.id == 5).unwrap().treasury, 106);
+        }
+        let now_ms = state.epoch_now_ms();
+        let income = runtime
+            .store
+            .lock()
+            .unwrap()
+            .castle_tax_income_24h(now_ms)
+            .unwrap();
+        assert_eq!(income.get(&1), Some(&5));
+        assert_eq!(income.get(&5), Some(&6));
+        let live = super::super::observer_bridge::build_live(
+            &state,
+            &runtime.world_data,
+            now_ms.max(0) as u64,
+            &runtime.store,
+        );
+        let gludio_row = live.sieges.iter().find(|row| row["id"] == 1).unwrap();
+        assert_eq!(gludio_row["treasury"], CASTLE_MAX_ADENA);
+        assert_eq!(gludio_row["taxIncome24h"], 5);
+        let aden_row = live.sieges.iter().find(|row| row["id"] == 5).unwrap();
+        assert_eq!(aden_row["taxRate"], 5);
+        assert_eq!(aden_row["treasury"], 106);
+        assert_eq!(aden_row["taxIncome24h"], 6);
+        // Seller treasury is full and Aden has room for only 2 of its 6 tribute:
+        // seller credited 0, Aden credited 2; the capped 4 is not redirected.
+        set_castle(&mut state, 5, Some(20), 5, CASTLE_MAX_ADENA - 2);
+        let (list_id, _) = open_buy_shop(&runtime, &mut state, conn_id);
+        assert_eq!(
+            buy_one_line(&runtime, &mut state, conn_id, list_id, 1, 1),
+            vec![0x04, 0x1b]
+        );
+        assert_eq!(adena_of(&runtime, char_id), 5000 - 2 * 1015);
+        {
+            let sieges = &state.sim.living.sieges;
+            assert_eq!(
+                sieges.iter().find(|c| c.id == 1).unwrap().treasury,
+                CASTLE_MAX_ADENA
+            );
+            assert_eq!(
+                sieges.iter().find(|c| c.id == 5).unwrap().treasury,
+                CASTLE_MAX_ADENA
+            );
+        }
+        let now_ms = state.epoch_now_ms();
+        let income = runtime
+            .store
+            .lock()
+            .unwrap()
+            .castle_tax_income_24h(now_ms)
+            .unwrap();
+        assert_eq!(income.get(&1), Some(&5));
+        assert_eq!(income.get(&5), Some(&8));
     }
 }

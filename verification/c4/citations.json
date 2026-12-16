@@ -1875,6 +1875,122 @@
       ],
       "contentSha256": "21d55bd3f6ce02876b2a7f6f0fac6955fc44b655ff379de576274f6b0ef4d518",
       "notes": "Pre-cutover JS bot/player trade capacity guard: raw inventory row projection <= max(maxItems, inventory.length), load projection <= max(maxLoad, load), non-finite maxLoad disables the weight guard, stack totals <= MAX_INT32 and prepareCommit error order capacity -> weight -> stack. Stack targets and incomingNew are keyed by selfId only; the native projection follows the delivery SQL target rule instead (documented divergence)."
+    },
+    "l2solo-js-castle-finance": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/CastleFinance.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Siege/CastleFinance.js",
+      "symbols": [
+        "MAX_ADENA",
+        "STARTING_TAX",
+        "taxQuote",
+        "distributeTax",
+        "territoryTax",
+        "creditTax"
+      ],
+      "contentSha256": "3891c94bb29193d6aae98726f3f9d95eb0a5b8f570d7efc29290a81a96e71557",
+      "notes": "Pre-cutover JS castle finance: taxQuote = floor(price * min(tax, taxLimit) / 100), Aden tribute via taxQuote(aden, tax), per-treasury MAX_ADENA credit cap, and territoryTax/creditTax helpers."
+    },
+    "l2solo-js-castle-services": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/CastleServices.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Siege/CastleServices.js",
+      "symbols": [
+        "shopTaxes",
+        "purchaseTaxedShop",
+        "setTax",
+        "treasury"
+      ],
+      "contentSha256": "7b5363fb041936410ff3072fa2432f69365af5d094eee5485b2d740c339052bf",
+      "notes": "Pre-cutover JS castle services: shopTaxes quote snapshot (owner, npc, talk, rate, base prices), purchaseTaxedShop aggregate charge + quote validation, setTax ceiling and treasury arithmetic."
+    },
+    "l2solo-js-buy-shop": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/NpcBypasses/BuyShop.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/Generics/NpcBypasses/BuyShop.js",
+      "symbols": [
+        "activeNpcShop",
+        "castleTax",
+        "purchaseList"
+      ],
+      "contentSha256": "0fd41dcac79101312d70f991f5564a41c1bb976ee233c2ebb4d173431840bc31",
+      "notes": "Pre-cutover JS buy-shop list: takes the castle tax quote, adds taxQuote per displayed entry, and snapshots activeNpcShop/castleTax for purchase validation."
+    },
+    "l2solo-js-purchase": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/Purchase.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/Purchase.js",
+      "symbols": [
+        "purchase",
+        "consume"
+      ],
+      "contentSha256": "2e9e724c4b976e35579f81ce3c54f516fbf1a8adbdf18d723a34b77caedb8d01",
+      "notes": "Pre-cutover JS Purchase (0x1f) handler: routes taxed shops to CastleServices.purchaseTaxedShop, re-checks shopTaxes on untaxed shops and reports quote changes."
+    },
+    "l2solo-js-seven-signs": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/index.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Events/SevenSigns/index.js",
+      "symbols": [
+        "strife",
+        "taxLimit"
+      ],
+      "contentSha256": "1e064c03bd36a9a7f1ef83c81d64751345724d8d7aaedc359ecc43401206a088",
+      "notes": "Pre-cutover JS Seven Signs: strife() returns the controlled Strife-seal winning cabal (0/1/2) and taxLimit() maps it to [15, 5, 25] percent."
+    },
+    "lisvus-castle": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/entity/Castle.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/entity/Castle.java",
+      "symbols": [
+        "addToTreasury",
+        "addToTreasuryNoTax",
+        "setTaxPercent",
+        "getTaxPercent",
+        "getTaxRate",
+        "getTreasury"
+      ],
+      "contentSha256": "c58f3dc4783193b61cad89319dc17ff78cefbd84deb952b1e63425b1203c906d",
+      "notes": "L2J Lisvus Castle: tax percent/rate, Strife tax ceilings (Dawn 25, Dusk 5, no owner 15), Aden tribute as amount * aden tax rate, and treasury capped at the Adena max item count."
+    },
+    "lisvus-request-buy-item": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/RequestBuyItem.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/network/clientpackets/RequestBuyItem.java",
+      "symbols": [
+        "runImpl"
+      ],
+      "contentSha256": "6a0cdea7508f760a2fb9c5aa63bc9ae4394ce33a5a73f5909cfb81246df3f077",
+      "notes": "L2J Lisvus RequestBuyItem: accumulates pre-tax subTotal, computes aggregate tax = (int)(subTotal * castle taxRate), rejects subTotal + tax above the Adena max, charges subTotal + tax and adds the tax to the castle treasury for owned merchant castles."
+    },
+    "l2solo-js-seven-signs-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/Rules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Events/SevenSigns/Rules.js",
+      "symbols": [
+        "VALIDATE",
+        "STRIFE",
+        "controls",
+        "accessible"
+      ],
+      "contentSha256": "7e4714887ff01e763718e5fdaacf1499b516caa14dfa4fbf396571340e83aefd",
+      "notes": "Pre-cutover JS Seven Signs rules used by the tax-limit vectors: controls(state, seal) is period VALIDATE && winner != 0 && owners[seal] === winner, and STRIFE is seal index 3; SevenSigns.taxLimit maps strife() 0/1/2 to [15, 5, 25]."
     }
   },
   "oracleVectorFiles": {
@@ -2304,6 +2420,23 @@
         "l2solo-js-c4-rules-native",
         "l2solo-js-npc-sell-rules",
         "l2solo-rust-c4-rules-verified"
+      ]
+    },
+    "oracle-vectors/shop-tax.json": {
+      "sha256": "cbfde5fc4647d1f3656853393d959d2ff89ba370b3f2d4bb0022965ecf0dc3b8",
+      "rules": [
+        "shop.castle_tax"
+      ],
+      "citationIds": [
+        "l2solo-js-buy-shop",
+        "l2solo-js-castle-finance",
+        "l2solo-js-castle-services",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-js-purchase",
+        "l2solo-js-seven-signs",
+        "l2solo-js-seven-signs-rules",
+        "lisvus-castle",
+        "lisvus-request-buy-item"
       ]
     },
     "oracle-vectors/spoil.json": {

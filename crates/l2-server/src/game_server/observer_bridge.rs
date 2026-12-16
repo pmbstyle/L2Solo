@@ -1,7 +1,7 @@
 //! Publishes the native game/living-world state into the `WorldObserver`
 //! projection (`ObserverLive`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Value};
 
@@ -384,6 +384,12 @@ pub(super) fn build_live(
     });
 
     let mut sieges = Vec::new();
+    // `Repository.castleTaxIncome24h`: credited tax buckets for the last 24h.
+    let tax_income_24h: HashMap<u32, i64> = store
+        .lock()
+        .ok()
+        .and_then(|st| st.castle_tax_income_24h(now_ms as i64).ok())
+        .unwrap_or_default();
     for castle in &living.sieges {
         let owner = castle.owner_clan_id.and_then(|id| {
             living
@@ -392,6 +398,9 @@ pub(super) fn build_live(
                 .find(|c| c.id == id)
                 .map(|c| json!({"id": c.id, "name": c.name}))
         });
+        // Pre-cutover `WorldObserver/CastleSieges.js`: ownerless castles report
+        // 0 tax/treasury; an owned castle reports its raw residence tax and treasury.
+        let owned = castle.owner_clan_id.is_some();
         sieges.push(json!({
             "id": castle.id,
             "name": castle.name,
@@ -401,9 +410,9 @@ pub(super) fn build_live(
             "active": castle.active,
             "registrationOpen": !castle.active && (now_ms as i64) < castle.starts_at.saturating_sub(castle.lead_ms),
             "owner": owner.unwrap_or(Value::Null),
-            "taxRate": 0,
-            "treasury": 0,
-            "taxIncome24h": 0,
+            "taxRate": if owned { castle.tax_percent } else { 0 },
+            "treasury": if owned { castle.treasury } else { 0 },
+            "taxIncome24h": tax_income_24h.get(&castle.id).copied().unwrap_or(0),
             "registrations": castle.registrations.iter().map(|(clan_id, side)| json!({"clanId": clan_id, "side": side})).collect::<Vec<_>>(),
         }));
     }

@@ -946,6 +946,8 @@ mod tests {
                 active: true,
                 owner_clan_id: None,
                 attacker_clan_id: None,
+                tax_percent: 15,
+                treasury: 0,
                 registrations: registrations
                     .into_iter()
                     .map(|(id, side)| (id, side.to_string()))

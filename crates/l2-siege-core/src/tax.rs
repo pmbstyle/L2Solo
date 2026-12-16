@@ -1,0 +1,459 @@
+//! Pure integer C4 castle shop tax and treasury distribution rules.
+//!
+//! Mirrors the pre-cutover L2Solo JS `Siege/CastleFinance.js` and
+//! `Siege/CastleServices.js` tax path: the displayed buy-list price adds a
+//! per-item floor tax, the purchase charge adds one aggregate floor tax, and
+//! the tax is split between the selling castle and the Aden castle when Aden
+//! has an owner. All arithmetic is integer Adena.
+
+/// C4 signed 32-bit wire protocol Adena cap (`0x7fff_ffff`).
+pub const MAX_ADENA: i64 = 2_147_483_647;
+/// `CastleFinance.STARTING_TAX`; also the no-Strife tax ceiling.
+pub const STARTING_TAX_PCT: i64 = 15;
+/// `SevenSigns.taxLimit() = [15, 5, 25][strife()]` (none / Dusk / Dawn).
+pub const TAX_LIMIT_BY_STRIFE: [i64; 3] = [15, 5, 25];
+/// Castle id 5 is Aden in the C4 castle catalog.
+pub const ADEN_CASTLE_ID: u32 = 5;
+/// `castle_tax_income` keeps 24 * 60 one-minute buckets.
+pub const TAX_INCOME_DAY_MINUTES: i64 = 24 * 60;
+/// One `castle_tax_income` bucket is one wall-clock minute.
+pub const TAX_INCOME_MINUTE_MS: i64 = 60_000;
+
+/// Seven Signs Strife tax ceiling in percent: 15 when no cabal controls the
+/// Strife seal, 5 for Dusk and 25 for Dawn (`SevenSigns.taxLimit`).
+#[inline]
+pub fn tax_limit_pct(strife: u8) -> i64 {
+    match strife {
+        1 => 5,
+        2 => 25,
+        _ => 15,
+    }
+}
+
+/// Effective tax percentage: `min(max(tax, 0), max(tax_limit, 0))`.
+/// Valid C4 data already stores `tax <= tax_limit`; the clamp keeps malformed
+/// persisted or caller-supplied percentages from producing negative tax.
+#[inline]
+pub fn effective_tax_pct(tax_pct: i64, tax_limit_pct: i64) -> i64 {
+    tax_pct.max(0).min(tax_limit_pct.max(0))
+}
+
+/// Tax on an already-effective percentage. Non-positive prices never produce
+/// tax; the rate is bounded to 0..=100 so the result never exceeds the price.
+#[inline]
+pub fn tax_quote_at_rate(price: i64, rate_pct: i64) -> i64 {
+    if price <= 0 {
+        return 0;
+    }
+    let rate = rate_pct.clamp(0, 100);
+    ((i128::from(price) * i128::from(rate)) / 100) as i64
+}
+
+/// `CastleFinance.taxQuote`: `floor(price * min(tax, taxLimit) / 100)`.
+#[inline]
+pub fn tax_quote(price: i64, tax_pct: i64, tax_limit_pct: i64) -> i64 {
+    tax_quote_at_rate(price, effective_tax_pct(tax_pct, tax_limit_pct))
+}
+
+/// Displayed buy-list price using an already-effective rate.
+#[inline]
+pub fn display_price_at_rate(base_price: i64, rate_pct: i64) -> i64 {
+    base_price.saturating_add(tax_quote_at_rate(base_price, rate_pct))
+}
+
+/// Displayed buy-list price: per-item floor tax added to the base price.
+#[inline]
+pub fn display_price(base_price: i64, tax_pct: i64, tax_limit_pct: i64) -> i64 {
+    display_price_at_rate(base_price, effective_tax_pct(tax_pct, tax_limit_pct))
+}
+
+/// Aggregate taxed purchase charge: `subtotal + floor(subtotal * rate / 100)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PurchaseCharge {
+    pub tax: i64,
+    pub charge: i64,
+}
+
+/// Aggregate purchase charge with the C4/JS `MAX_ADENA` bound on both the
+/// subtotal and the charge (`CastleServices.purchaseTaxedShop`).
+#[inline]
+pub fn purchase_charge(subtotal: i64, tax_pct: i64, tax_limit_pct: i64) -> Option<PurchaseCharge> {
+    if !(0..=MAX_ADENA).contains(&subtotal) {
+        return None;
+    }
+    let tax = tax_quote(subtotal, tax_pct, tax_limit_pct);
+    let charge = subtotal.checked_add(tax)?;
+    if charge > MAX_ADENA {
+        return None;
+    }
+    Some(PurchaseCharge { tax, charge })
+}
+
+/// Credits `amount` into a castle treasury capped at `MAX_ADENA`.
+/// Returns `(new_treasury, credited)`; `None` when nothing is credited (the
+/// JS `credit` helper returns false and leaves the treasury unchanged).
+#[inline]
+pub fn credit_treasury(current: i64, amount: i64) -> Option<(i64, i64)> {
+    if !(0..=MAX_ADENA).contains(&current) || amount < 0 {
+        return None;
+    }
+    let credited = amount.min(MAX_ADENA - current);
+    if credited <= 0 {
+        return None;
+    }
+    Some((current + credited, credited))
+}
+
+/// Snapshot of the castle shop tax quote taken when the buy list is opened.
+/// `rate` is the effective percentage (`min(tax, taxLimit)`), equal to
+/// `CastleServices.shopTaxes(...).rate = taxQuote(siege, 100)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShopTaxQuote {
+    pub castle_id: u32,
+    pub owner_clan_id: i64,
+    pub rate: i64,
+}
+
+/// Computes the current shop tax quote from a castle territory. A quote exists
+/// only when the castle has a real owner and a non-zero effective tax rate,
+/// matching `CastleServices.shopTaxes` returning null for ownerless/no-tax
+/// castles.
+#[inline]
+pub fn shop_tax_quote(
+    castle_id: u32,
+    owner_clan_id: Option<i64>,
+    tax_pct: i64,
+    tax_limit_pct: i64,
+) -> Option<ShopTaxQuote> {
+    let owner = owner_clan_id?;
+    if owner <= 0 {
+        return None;
+    }
+    let rate = effective_tax_pct(tax_pct, tax_limit_pct);
+    if rate <= 0 {
+        return None;
+    }
+    Some(ShopTaxQuote {
+        castle_id,
+        owner_clan_id: owner,
+        rate,
+    })
+}
+
+/// Quote invalidation predicate: an open buy list is stale when the current
+/// quote differs from the snapshot. `CastleServices.purchaseTaxedShop` rejects
+/// owner changes and effective-rate changes, and the untaxed path rejects a
+/// shop that has become taxed.
+#[inline]
+pub fn quote_changed(previous: Option<&ShopTaxQuote>, current: Option<&ShopTaxQuote>) -> bool {
+    previous != current
+}
+
+/// Castle finance snapshot needed for a tax distribution.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CastleFinance {
+    pub castle_id: u32,
+    pub owner_clan_id: Option<i64>,
+    pub tax_pct: i64,
+    pub treasury: i64,
+}
+
+/// Result of distributing `tax` Adena into castle treasuries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TaxDistribution {
+    /// Tax redirected to Aden (`0` unless another owned castle is selling).
+    pub tribute: i64,
+    /// Amount credited to the selling castle's treasury (after tribute/cap).
+    pub seller_credit: i64,
+    /// New selling-castle treasury.
+    pub seller_treasury: i64,
+    /// Amount credited to Aden's treasury (after cap); `0` when no tribute.
+    pub aden_credit: i64,
+    /// New Aden treasury (`0` when no Aden snapshot was supplied).
+    pub aden_treasury: i64,
+}
+
+/// `CastleFinance.distributeTax`: the selling castle receives `tax - tribute`
+/// capped at `MAX_ADENA`; `tribute = taxQuote(aden, tax)` is sent to Aden only
+/// when Aden has an owner and is not the selling castle. Each treasury is
+/// capped independently, and a capped share is simply not credited (it is not
+/// moved back to the other castle), matching the pre-cutover JS helper.
+/// Returns `None` for malformed negative/over-cap treasuries or negative tax.
+pub fn distribute_tax(
+    seller: CastleFinance,
+    aden: Option<CastleFinance>,
+    tax_limit_pct: i64,
+    tax: i64,
+) -> Option<TaxDistribution> {
+    if !(0..=MAX_ADENA).contains(&seller.treasury)
+        || !(0..=MAX_ADENA).contains(&tax)
+        || tax_limit_pct < 0
+    {
+        return None;
+    }
+    if let Some(a) = aden {
+        if !(0..=MAX_ADENA).contains(&a.treasury) {
+            return None;
+        }
+    }
+    let aden_owned = aden.filter(|a| {
+        a.castle_id != seller.castle_id && a.owner_clan_id.is_some_and(|owner| owner > 0)
+    });
+    let tribute = match aden_owned {
+        Some(a) => tax_quote(tax, a.tax_pct, tax_limit_pct),
+        None => 0,
+    };
+    let seller_share = tax.checked_sub(tribute)?;
+    let (seller_treasury, seller_credit) = match credit_treasury(seller.treasury, seller_share) {
+        Some((treasury, credited)) => (treasury, credited),
+        None => (seller.treasury, 0),
+    };
+    let aden_initial = aden.map(|a| a.treasury).unwrap_or(0);
+    let (aden_treasury, aden_credit) = if tribute > 0 {
+        match credit_treasury(aden_initial, tribute) {
+            Some((treasury, credited)) => (treasury, credited),
+            None => (aden_initial, 0),
+        }
+    } else {
+        (aden_initial, 0)
+    };
+    Some(TaxDistribution {
+        tribute,
+        seller_credit,
+        seller_treasury,
+        aden_credit,
+        aden_treasury,
+    })
+}
+
+/// `castle_tax_income` bucket minute (`Math.floor(now / 60000)`).
+#[inline]
+pub fn tax_income_minute(now_ms: i64) -> i64 {
+    now_ms.div_euclid(TAX_INCOME_MINUTE_MS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn seller(treasury: i64) -> CastleFinance {
+        CastleFinance {
+            castle_id: 1,
+            owner_clan_id: Some(10),
+            tax_pct: 15,
+            treasury,
+        }
+    }
+
+    fn aden(owner: Option<i64>, tax_pct: i64, treasury: i64) -> CastleFinance {
+        CastleFinance {
+            castle_id: ADEN_CASTLE_ID,
+            owner_clan_id: owner,
+            tax_pct,
+            treasury,
+        }
+    }
+
+    #[test]
+    fn tax_limits_match_seven_signs_strife() {
+        assert_eq!(tax_limit_pct(0), 15);
+        assert_eq!(tax_limit_pct(1), 5);
+        assert_eq!(tax_limit_pct(2), 25);
+        assert_eq!(STARTING_TAX_PCT, 15);
+    }
+
+    #[test]
+    fn tax_quote_matches_js_floor_cases() {
+        assert_eq!(tax_quote(0, 15, 15), 0);
+        assert_eq!(tax_quote(1, 15, 15), 0);
+        assert_eq!(tax_quote(33, 15, 15), 4);
+        assert_eq!(tax_quote(100, 15, 15), 15);
+        assert_eq!(tax_quote(163_202, 15, 15), 24_480);
+        assert_eq!(tax_quote(100, 0, 15), 0);
+        assert_eq!(tax_quote(100, 20, 15), 15);
+        assert_eq!(tax_quote(100, 20, 5), 5);
+        assert_eq!(tax_quote(100, 20, 25), 20);
+        assert_eq!(tax_quote(-10, 15, 15), 0);
+    }
+
+    #[test]
+    fn display_tax_is_per_item_while_charge_tax_is_aggregate() {
+        // Two 33-Adena items at 15%: displayed 37 + 37 = 74, charged 66 + floor(9.9) = 75.
+        assert_eq!(display_price(33, 15, 15), 37);
+        let display_sum = display_price(33, 15, 15) * 2;
+        let charge = purchase_charge(66, 15, 15).unwrap();
+        assert_eq!(display_sum, 74);
+        assert_eq!(charge, PurchaseCharge { tax: 9, charge: 75 });
+        assert_ne!(display_sum, charge.charge);
+    }
+
+    #[test]
+    fn purchase_charge_respects_adena_cap() {
+        assert_eq!(
+            purchase_charge(MAX_ADENA, 0, 15),
+            Some(PurchaseCharge {
+                tax: 0,
+                charge: MAX_ADENA
+            })
+        );
+        // Any positive tax over the Adena cap is refused rather than wrapping.
+        assert_eq!(purchase_charge(MAX_ADENA, 15, 15), None);
+        assert_eq!(purchase_charge(-1, 15, 15), None);
+        // Largest subtotal whose subtotal + floor(subtotal * 15 / 100) fits i32::MAX.
+        let ceiling = 1_867_377_085;
+        assert_eq!(
+            purchase_charge(ceiling, 15, 15),
+            Some(PurchaseCharge {
+                tax: 280_106_562,
+                charge: MAX_ADENA
+            })
+        );
+        assert_eq!(purchase_charge(ceiling + 1, 15, 15), None);
+    }
+
+    #[test]
+    fn shop_quote_exists_only_for_owned_nonzero_tax() {
+        assert_eq!(shop_tax_quote(1, None, 15, 15), None);
+        assert_eq!(shop_tax_quote(1, Some(0), 15, 15), None);
+        assert_eq!(shop_tax_quote(1, Some(10), 0, 15), None);
+        let quote = ShopTaxQuote {
+            castle_id: 1,
+            owner_clan_id: 10,
+            rate: 15,
+        };
+        assert_eq!(shop_tax_quote(1, Some(10), 15, 15), Some(quote));
+        assert_eq!(shop_tax_quote(1, Some(10), 20, 15), Some(quote));
+        assert_eq!(
+            shop_tax_quote(1, Some(10), 20, 5),
+            Some(ShopTaxQuote {
+                castle_id: 1,
+                owner_clan_id: 10,
+                rate: 5
+            })
+        );
+    }
+
+    #[test]
+    fn quote_invalidation_covers_owner_rate_and_tax_appearance() {
+        let quote = shop_tax_quote(1, Some(10), 15, 15).unwrap();
+        assert!(!quote_changed(Some(&quote), Some(&quote)));
+        let other_owner = shop_tax_quote(1, Some(11), 15, 15).unwrap();
+        assert!(quote_changed(Some(&quote), Some(&other_owner)));
+        let other_rate = shop_tax_quote(1, Some(10), 5, 15).unwrap();
+        assert!(quote_changed(Some(&quote), Some(&other_rate)));
+        assert!(quote_changed(Some(&quote), None));
+        assert!(quote_changed(None, Some(&quote)));
+        assert!(!quote_changed(None, None));
+    }
+
+    #[test]
+    fn distribute_tax_matches_js_tribute_and_caps() {
+        // No Aden owner: full tax stays with the selling castle.
+        assert_eq!(
+            distribute_tax(seller(0), Some(aden(None, 15, 0)), 15, 75),
+            Some(TaxDistribution {
+                tribute: 0,
+                seller_credit: 75,
+                seller_treasury: 75,
+                aden_credit: 0,
+                aden_treasury: 0
+            })
+        );
+        // Aden owned at 5%: tribute = floor(75 * 5 / 100) = 3; seller keeps 72.
+        assert_eq!(
+            distribute_tax(seller(0), Some(aden(Some(20), 5, 0)), 15, 75),
+            Some(TaxDistribution {
+                tribute: 3,
+                seller_credit: 72,
+                seller_treasury: 72,
+                aden_credit: 3,
+                aden_treasury: 3
+            })
+        );
+        // Aden itself is selling: no tribute.
+        let aden_seller = CastleFinance {
+            castle_id: ADEN_CASTLE_ID,
+            owner_clan_id: Some(20),
+            tax_pct: 5,
+            treasury: 0,
+        };
+        assert_eq!(
+            distribute_tax(aden_seller, Some(aden_seller), 15, 75),
+            Some(TaxDistribution {
+                tribute: 0,
+                seller_credit: 75,
+                seller_treasury: 75,
+                aden_credit: 0,
+                aden_treasury: 0
+            })
+        );
+        // Selling treasury caps the credit; the excess is not redirected.
+        assert_eq!(
+            distribute_tax(seller(MAX_ADENA - 5), Some(aden(Some(20), 5, 0)), 15, 75),
+            Some(TaxDistribution {
+                tribute: 3,
+                seller_credit: 5,
+                seller_treasury: MAX_ADENA,
+                aden_credit: 3,
+                aden_treasury: 3
+            })
+        );
+        // Aden treasury caps only the Aden credit; the seller still keeps 72.
+        assert_eq!(
+            distribute_tax(seller(0), Some(aden(Some(20), 5, MAX_ADENA - 1)), 15, 75),
+            Some(TaxDistribution {
+                tribute: 3,
+                seller_credit: 72,
+                seller_treasury: 72,
+                aden_credit: 1,
+                aden_treasury: MAX_ADENA
+            })
+        );
+        // Both at cap: nothing credited, purchase charge still applies.
+        assert_eq!(
+            distribute_tax(
+                seller(MAX_ADENA),
+                Some(aden(Some(20), 5, MAX_ADENA)),
+                15,
+                75
+            ),
+            Some(TaxDistribution {
+                tribute: 3,
+                seller_credit: 0,
+                seller_treasury: MAX_ADENA,
+                aden_credit: 0,
+                aden_treasury: MAX_ADENA
+            })
+        );
+        // Zero tax credits nothing.
+        assert_eq!(
+            distribute_tax(seller(10), Some(aden(Some(20), 5, 0)), 15, 0),
+            Some(TaxDistribution {
+                tribute: 0,
+                seller_credit: 0,
+                seller_treasury: 10,
+                aden_credit: 0,
+                aden_treasury: 0
+            })
+        );
+    }
+
+    #[test]
+    fn distribute_tax_rejects_malformed_inputs() {
+        assert_eq!(distribute_tax(seller(-1), None, 15, 10), None);
+        assert_eq!(distribute_tax(seller(MAX_ADENA + 1), None, 15, 10), None);
+        assert_eq!(distribute_tax(seller(0), None, 15, -1), None);
+        assert_eq!(
+            distribute_tax(seller(0), Some(aden(Some(20), 5, -1)), 15, 10),
+            None
+        );
+    }
+
+    #[test]
+    fn tax_income_minute_is_floor_minute_bucket() {
+        assert_eq!(tax_income_minute(0), 0);
+        assert_eq!(tax_income_minute(59_999), 0);
+        assert_eq!(tax_income_minute(60_000), 1);
+        assert_eq!(tax_income_minute(60_001), 1);
+    }
+}
