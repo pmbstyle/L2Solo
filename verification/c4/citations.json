@@ -33,10 +33,12 @@
       "path": "core/java/net/sf/l2j/gameserver/model/L2Attackable.java",
       "symbols": [
         "calculateExpAndSp",
-        "calculateOverhitExp"
+        "calculateOverhitExp",
+        "calculateRewards",
+        "calculateRewardItem"
       ],
       "contentSha256": "8dc6ef38ba8d19142cf39c6d0f6351b2870377e521dabcbce4ad5600e0a334f1",
-      "notes": "L2J Lisvus level-gap and overhit reference implementation."
+      "notes": "L2J Lisvus level-gap, overhit, drop-rate/Deep Blue and per-item spoil reward reference implementation."
     },
     "lisvus-party": {
       "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Party.java",
@@ -494,10 +496,28 @@
         "buildProfile",
         "numberOr",
         "normalizePreset",
-        "questAdena"
+        "questAdena",
+        "groupRate",
+        "rollGroup",
+        "amountMultiplier",
+        "dropItemBaseChance",
+        "dropItemSelectionWeight",
+        "dropItemSelectionChance",
+        "dropAmountPlan",
+        "rollDropAmount",
+        "deepBlueRule",
+        "deepBlueLevelGap",
+        "attackerLevel",
+        "rewardGroupRoll",
+        "spoilItemPlan",
+        "rollSpoilGroup",
+        "DEEP_BLUE_LEVEL_GAP",
+        "DEEP_BLUE_PENALTY_PER_LEVEL",
+        "DEEP_BLUE_CHANCE_DIVISOR",
+        "MIN_DEEP_BLUE_CHANCE"
       ],
       "contentSha256": "ab71a91526f00cb3217cddec8a3b0ea4c5fc1246ad222885ed5ab475b4f7c3df",
-      "notes": "Pre-cutover JS progression preset and quest rate construction."
+      "notes": "Pre-cutover JS progression preset/quest rate construction and the canonical drop/spoil rate, Deep Blue, selection and amount/spoil rounding rules (groupRate, rewardGroupRoll, deepBlueRule, selectDropItem, rollDropAmount, spoilItemPlan, rollSpoilGroup)."
     },
     "l2solo-js-npc": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/Npc.js",
@@ -579,10 +599,11 @@
       "symbols": [
         "deathExpLossBps",
         "calcResurrectRestorePct",
-        "servitorExpPenaltyPct"
+        "servitorExpPenaltyPct",
+        "npcBuyPrice"
       ],
       "contentSha256": "adba9a11abc3b9e18dcf3aec255b0ffe17daafa093ee50931106600c15d9ea2b",
-      "notes": "Pre-cutover JS thin native bridges for death brackets and resurrect percent."
+      "notes": "Pre-cutover JS thin native bridges for death brackets, resurrect percent, servitor EXP penalty and NPC liquidation price."
     },
     "l2solo-js-npc-data": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_mobius_monsters.json",
@@ -657,10 +678,11 @@
         "WIT_BONUS_PCT",
         "death_exp_loss_bps",
         "death_exp_loss",
-        "servitor_exp_penalty_pct"
+        "servitor_exp_penalty_pct",
+        "npc_buy_price"
       ],
       "contentSha256": "378b62eeaea9f337a67f0b2acca402779e9f92c47621569d55d4ff5e4c5b321d",
-      "notes": "L2Solo verified integer C4 rules (WIT table, death brackets, integer death loss rounding)."
+      "notes": "L2Solo verified integer C4 rules (WIT table, death brackets, integer death loss rounding, NPC liquidation price bounds)."
     },
     "l2solo-rust-c4-rules-core": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-c4-rules-core/src/lib.rs",
@@ -1024,6 +1046,184 @@
       ],
       "contentSha256": "7f0d1af136836af8768a6b1f44bfbbd7b121d72f347afc6530a784f69c0b19ea",
       "notes": "Pre-cutover JS kill-credit caller: resolves acting players, suppresses arena/siege consequences, computes killOutcome and applies tallyAfterKill."
+    },
+    "l2solo-js-npc-rewards": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/NpcRewards.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/Generics/NpcRewards.js",
+      "symbols": [
+        "npcRewards",
+        "awardDrop",
+        "spawnGroundDrop"
+      ],
+      "contentSha256": "60fa53251a76322d5df7b61cef304acb05524c32aa09fdcacfe3d0ba9d52430a",
+      "notes": "Pre-cutover JS NPC normal-drop chain: rewardContext passes dropLastAttackerLevel and dropAttackerLevels into rewardGroupRoll, then selectDropItem -> rollDropAmount -> awardDrop/spawnGroundDrop."
+    },
+    "l2solo-js-spoil-sweep": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/SpoilSweep.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Npc/SpoilSweep.js",
+      "symbols": [
+        "rollSpoils",
+        "fetchSpoilGroups",
+        "hasSpoils"
+      ],
+      "contentSha256": "442d3210a00598a84faa1b55763708fbb63c8fc5402492c9fab2ed38647adb3d",
+      "notes": "Pre-cutover JS spoil sweep: builds the killer/attacker rewardContext from dropLastAttackerLevel/dropAttackerLevels and rolls every spoil row independently through ProgressionRates.rollSpoilGroup."
+    },
+    "l2solo-js-economy-native": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/EconomyNative.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/EconomyNative.js",
+      "symbols": [
+        "MAX_ADENA",
+        "MAX_STACK",
+        "WAREHOUSE_DEPOSIT_FEE_PER_SLOT",
+        "transferAdena",
+        "splitStack",
+        "mergeStacks",
+        "warehouseDepositFee",
+        "warehouseDeposit",
+        "warehouseWithdraw"
+      ],
+      "contentSha256": "874b4ab7df51bc1739a187bca6b69c845c37d8312498f57a53a96d2f4c14efd9",
+      "notes": "Pre-cutover JS facade over the verified economy core: Adena/stack caps, stack split/merge, 30-Adena warehouse fee and deposit/withdraw transitions."
+    },
+    "l2solo-js-database-player-warehouse": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/DatabasePlayerWarehouse.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/DatabasePlayerWarehouse.js",
+      "symbols": [
+        "computeDepositFee",
+        "deductAdenaFee",
+        "transferPlayerWarehouseBatch"
+      ],
+      "contentSha256": "f5cbe8c4977b09252b15f5df8f4f0da35d3a730793fe2c614f54ecc5aec9640b",
+      "notes": "Pre-cutover JS player-warehouse transaction: per-line deposit fee, Adena precheck/debit and inventory<->warehouse item movement."
+    },
+    "l2solo-js-inventory-limits": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Inventory/InventoryLimits.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Inventory/InventoryLimits.js",
+      "symbols": [
+        "capacity",
+        "forActor",
+        "MAX_CAPACITY"
+      ],
+      "contentSha256": "b86ba193505a2abf066c6976b9ebdae782c17f5092d1f45330d283947e09d052",
+      "notes": "Pre-cutover JS inventory capacity: 80 base (dwarf 100) + 6 per Expand Inventory (skill 1372) level clamped to 0..8; MAX_CAPACITY = 148."
+    },
+    "l2solo-js-c4-beginner-shots": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4BeginnerShots.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Items/C4BeginnerShots.js",
+      "symbols": [
+        "SOULSHOT",
+        "SPIRITSHOT",
+        "isRestricted"
+      ],
+      "contentSha256": "22b7a77df20a9ff128df5796f3f946841df2c498de1b0cd4ab2f9a4a9c5e2027",
+      "notes": "Pre-cutover JS beginner shot restriction: item ids 5789 (soulshot) and 5790 (spiritshot) cannot be sold, traded or dropped."
+    },
+    "l2solo-js-npc-sell-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/NpcSellRules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Items/NpcSellRules.js",
+      "symbols": [
+        "canSell",
+        "npcBuyPrice",
+        "rows"
+      ],
+      "contentSha256": "e1c4bbd1591bdbb777193b37b2d55555f9abc33d58f081a47d19034f162d1259",
+      "notes": "Pre-cutover JS NPC sell rules: canSell eligibility (beginner shots, castle regalia, Other.Quest, class2 3, pet-locked, equipped, Adena 57) and npcBuyPrice delegation to the C4 helper."
+    },
+    "l2solo-rust-economy-verified": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-economy-verified/src/lib.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-economy-verified/src/lib.rs",
+      "symbols": [
+        "MAX_ADENA",
+        "MAX_STACK",
+        "WAREHOUSE_DEPOSIT_FEE_PER_SLOT",
+        "transfer_adena",
+        "split_stack",
+        "merge_stacks",
+        "warehouse_deposit_fee",
+        "warehouse_deposit",
+        "warehouse_withdraw"
+      ],
+      "contentSha256": "ec94fd50f95e68a2a799eac25022ac5e6c6abc0aa1f882c7c4ec3f3bf396dcc2",
+      "notes": "L2Solo verified economy core (Aeneas-extracted and proved in l2-economy-lean): Adena transfer conservation/caps, stack split/merge, 30-Adena warehouse fee and deposit/withdraw conservation."
+    },
+    "l2solo-js-npc-received-hit": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/Generics/ReceivedHit.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Npc/Generics/ReceivedHit.js",
+      "symbols": [
+        "receivedHit"
+      ],
+      "contentSha256": "b62f1796bcffc5c872d0726be7d79bd3a90bbad79f5ec10c2b59ebf45308262b",
+      "notes": "Pre-cutover JS NPC hit handler: records dropAttackerLevels (attacker and acting player levels) and dropLastAttackerLevel on every damaging hit before the death pipeline; NpcRewards/SpoilSweep consume them for Deep Blue."
+    },
+    "l2solo-js-grand-boss-runtime": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/RaidBoss/GrandBossRuntime.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/RaidBoss/GrandBossRuntime.js",
+      "symbols": [
+        "dropContext",
+        "recordDamage",
+        "DROP_REWARD_RANGE",
+        "actingPlayer"
+      ],
+      "contentSha256": "475b5f8b28bc8f511069ec6a097fa04238c35c1e86901799dd7bc0e2731a835f",
+      "notes": "Pre-cutover JS Grand Boss reward context: dropContext picks the online in-range (<= 1600) main damage contributor as killerLevel and passes all contribution levels filtered to <= npcLevel + 8 as attackerLevels; recordDamage accumulates per-owner damage."
+    },
+    "l2solo-js-grand-boss-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/RaidBoss/GrandBossRules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/RaidBoss/GrandBossRules.js",
+      "symbols": [
+        "isGrandBoss",
+        "templateId",
+        "data"
+      ],
+      "contentSha256": "0570042107465e0ae8dbd9fc89f36a57b7db22e3b92567750eb639ebec6c429b",
+      "notes": "Pre-cutover JS Grand Boss catalog: isGrandBoss matches the epicDrops npcIds 12001/12052/12169 from data/RaidBoss/c4_grand_bosses.json."
+    },
+    "l2solo-js-effect-ticker": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Effects/EffectTicker.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Effects/EffectTicker.js",
+      "symbols": [
+        "applyDot",
+        "applyDamage"
+      ],
+      "contentSha256": "10d3071f8921c134174262fef3b12c72aa144422f34089ad4a342c27bde26ea8",
+      "notes": "Pre-cutover JS periodic effect ticker: DoT ticks route through applyDamage -> receivedHit, which records dropAttackerLevels; native effects.rs periodic NPC DoT ticks update HP directly and do not record attacker levels."
     }
   },
   "oracleVectorFiles": {
@@ -1055,6 +1255,44 @@
         "l2solo-js-death-experience",
         "lisvus-pc-death",
         "mobius-player"
+      ]
+    },
+    "oracle-vectors/drops-deep-blue.json": {
+      "sha256": "1076c5eeda8641dbb1b9a804d443f6b6e09555b2b29d75327785a30039de1c3c",
+      "rules": [
+        "drop.deep_blue"
+      ],
+      "citationIds": [
+        "l2solo-js-npc-received-hit",
+        "l2solo-js-npc-rewards",
+        "l2solo-js-progression-rates",
+        "lisvus-attackable"
+      ]
+    },
+    "oracle-vectors/drops-roll.json": {
+      "sha256": "779f83935822ccbe810f19ec95830e921bfed14cee126b7c742d2b1ad9e2099f",
+      "rules": [
+        "drop.group_rate",
+        "drop.chance_roll",
+        "drop.item_selection",
+        "drop.amount_roll"
+      ],
+      "citationIds": [
+        "l2solo-js-npc-rewards",
+        "l2solo-js-progression-rates",
+        "lisvus-attackable"
+      ]
+    },
+    "oracle-vectors/economy-adena-stack.json": {
+      "sha256": "78922abae92a11375c0cc2c99e2ba98eca5231a44b4b7aff60d30012c7f3a65c",
+      "rules": [
+        "adena.wire_cap",
+        "stack.split_merge_cap"
+      ],
+      "citationIds": [
+        "l2solo-js-database-player-warehouse",
+        "l2solo-js-economy-native",
+        "l2solo-rust-economy-verified"
       ]
     },
     "oracle-vectors/exp-acquired.json": {
@@ -1134,6 +1372,15 @@
         "l2solo-js-experience-data",
         "lisvus-experience",
         "mobius-experience-xml"
+      ]
+    },
+    "oracle-vectors/inventory-capacity.json": {
+      "sha256": "d0eaddd6b5358bc1caac9e30b9b63a601745afdae25a6688d903b710652ca944",
+      "rules": [
+        "inventory.capacity"
+      ],
+      "citationIds": [
+        "l2solo-js-inventory-limits"
       ]
     },
     "oracle-vectors/karma-exp-wash.json": {
@@ -1272,6 +1519,42 @@
         "lisvus-skills-xml-1200-1299",
         "lisvus-skills-xml-1300-1399",
         "lisvus-summon-instance"
+      ]
+    },
+    "oracle-vectors/shop-sell.json": {
+      "sha256": "05262631f9a290df90328e3b2f5da45335f060b2eb1f550840ed502f341fef61",
+      "rules": [
+        "shop.sell_price_and_guards"
+      ],
+      "citationIds": [
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-rules-native",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-rust-c4-rules-verified"
+      ]
+    },
+    "oracle-vectors/spoil.json": {
+      "sha256": "1999b10c1076dcc5e6360f156de28b4f85e04d970ffef46dc713b94b9c46d939",
+      "rules": [
+        "spoil.chance_and_amount"
+      ],
+      "citationIds": [
+        "l2solo-js-npc-rewards",
+        "l2solo-js-progression-rates",
+        "l2solo-js-spoil-sweep",
+        "lisvus-attackable"
+      ]
+    },
+    "oracle-vectors/warehouse.json": {
+      "sha256": "700dbe536b88fc60704a5a89f3883ca2fc0ab25b1610e9d5a18d31570fe9e160",
+      "rules": [
+        "warehouse.deposit_fee",
+        "warehouse.deposit_withdraw_conservation"
+      ],
+      "citationIds": [
+        "l2solo-js-database-player-warehouse",
+        "l2solo-js-economy-native",
+        "l2solo-rust-economy-verified"
       ]
     }
   }

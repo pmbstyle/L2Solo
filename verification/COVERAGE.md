@@ -15,7 +15,7 @@ outside the Aeneas scope. No claim below is stronger than the linked theorem or 
 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` | 9 | §9.3 | All seven verified functions are called by `l2-geodata-core` (used by `l2-server` geodata paths). |
 | `crates/l2-planner-verified` | `crates/l2-planner-lean` | 9 | §9.4 | All seven verified functions are called by `l2-planner-core` (bot/planner runtime). |
 | `crates/l2-wish-verified` | `crates/l2-wish-lean` | 11 | §9.5 | `l2-wish-core` calls `allocate_item_stock`, `ceil_batches`, `command_draws`, `merge_used_bound` and `merged_branches`; other specs are tested-only (see §9.5). |
-| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 266 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64 runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
+| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 334 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death, resurrection, quest, karma, PvP and D2 Deep Blue/spoil deterministic rules, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
 
 Sections 1–5 below are the EXP-progression report (kept verbatim from the phase-1 verification
 work); §6 covers `l2-c4-rules-verified`, §7 covers `l2-economy-verified`, §8 covers the C4
@@ -192,8 +192,11 @@ axioms. All 19 theorems live in `C4Lean/Proofs.lean`, are audited by `C4Lean/Che
 
 - `l2-c4-rules-core` re-exports every verified rule and calls the verified primitives at runtime:
   `base_stat_mod` → `base_stat_bonus_pct`; `enchant_stat_bonus` → `weapon_enchant_patk_bonus`,
-  `weapon_enchant_matk_bonus`, `armor_enchant_def_bonus`; `npc_buy_price`, clamps and the
-  weight-penalty helpers are re-exported as the single source of truth.
+  `weapon_enchant_matk_bonus`, `armor_enchant_def_bonus`; `npc_buy_price` and the stat clamps
+  are re-exported. The weight-penalty grade is **not** currently routed through the verified
+  integer helper: `stat_sources.rs::weight_penalty_grade_for` calls the duplicate f64
+  `l2-bot-party-core::party_loot_pvp::weight_penalty_grade`, while run-speed/regen helpers come
+  from `l2-c4-rules-core` (D2-7 discovery finding, no issue; stay tested-only).
 - `l2-hot-combat-core` calls `clamp_patk_spd` / `clamp_cast_spd` / `clamp_run_spd` for hard caps;
   `l2-server` calls `armor_enchant_def_bonus` from packet/stat assembly and `npc_buy_price` from
   `shop.rs`; `l2-bot-party-core::party_loot_pvp` mirrors the weight-penalty thresholds for the
@@ -282,9 +285,10 @@ withdraw functions (not a Rust export).
 ### 8.1 Proven in Lean 4
 
 `crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification (no Aeneas, no Mathlib) of the
-C4 progression and rewards rules for exact integers/rationals. `verification/check-proofs.sh
-c4-spec` builds it, scans for `sorry`/`admit` and audits all **266** theorems in
-`C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound` or none).
+C4 progression, rewards and D2 drop/spoil rules for exact integers/rationals.
+`verification/check-proofs.sh c4-spec` builds it, scans for `sorry`/`admit` and audits all
+**334** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
+or none).
 
 | Spec module | Modeled rules | Representative proven properties |
 |---|---|---|
@@ -296,6 +300,7 @@ c4-spec` builds it, scans for `sorry`/`admit` and audits all **266** theorems in
 | `C4Spec/Quest.lean` | quest rate composition, EXP/SP scaling with round-half-up, Adena rate fallback and floor scaling | `questRewardExp_of_integer_rates`, `questRewardSp_of_integer_rate`, `questAdenaEffectiveRate_override/fallback`, `questAdenaReward_of_integer_rate`, `questAdenaReward_bounds_of_nonneg_rate`, `floorClamped_spec_of_nonneg` |
 | `C4Spec/Karma.lean` | karma constants, PK-kill karma formula (max(1)-normalized levels), EXP-driven wash/lost cap | `pkKillKarma_le_max/ge_min`, `pkKillKarma_eq_min_of_low_pk`, `pkKillKarma_known_values` (incl. level-0 normalization), `karmaWashForExperience_spec/mono`, `karmaLostForExperience_le_held/le_wash`, `karmaLostForExperience_eq_held_of_wash_ge` |
 | `C4Spec/Pvp.lean` | PvP flag predicate, kill-outcome matrix, PvP/PK/karma tally transitions | `flagsAttacker_true_iff`, `killOutcome_flagged_white_pair`, `killOutcome_mutual_war`, `killOutcome_karma_victim`, `killOutcome_summon_white_unflagged`, `killOutcome_not_player`, `tallyAfterKill_pk/pvp/karma`, `tallyAfterKill_karma_reads_before_pk`, `tallyAfterKill_karma_le_max` |
+| `C4Spec/Drops.lean` | Deep Blue gap/penalty/`/3` multiplier/0.0001% floor/Adena normalization; spoil 4-decimal round-half-up, guaranteed/remainder split and yield bounds | `deepBlueRule_gap8_inactive`, `deepBlueRule_gap9`, `deepBlueRule_gap10`, `deepBlueRule_gap20_zero_multiplier`, `deepBlueRule_multi_attacker_eq`, `deepBluePenaltyPercent_mono`, `deepBlueChanceMultiplier_antitone`, `deepBlueRate_adena_preset_cancels`, `spoilChanceUnits_tie_rounds_up`, `spoilChanceUnits_below_tie_rounds_down`, `spoilGuaranteed_add_remainder`, `spoilYieldMin_le_max` |
 
 `crates/l2-c4-refinement-lean` imports `C4Spec` and the generated `l2-progression-lean`,
 `l2-c4-rules-lean` and `l2-economy-lean` models and proves **9** refinement theorems
@@ -306,24 +311,30 @@ c4-spec` builds it, scans for `sorry`/`admit` and audits all **266** theorems in
 progression and death-penalty cores; reward/party/quest/resurrection runtime code is f64/pipeline
 logic with no generated Aeneas model and stays in the tested-only column. Karma/Pvp clean-room
 proofs cover the integer formulas and outcome/tally matrix, but their Rust runtime counters/callers
-have no Aeneas model and their registry rules also stay `tested-only`.
+have no Aeneas model and their registry rules also stay `tested-only`. C4Spec/Drops clean-room
+proofs cover the deterministic rational/integer Deep Blue and spoil rounding rules; the runtime
+f64 rates, level arithmetic and RNG draws have no Aeneas model and stay `tested-only`.
 
 ### 8.2 Tested only / oracle vectors
 
-`verification/c4/rule-registry.json` has 26 rules (20 classified `tested-only`, 6 `proven`:
+`verification/c4/rule-registry.json` has 38 rules (27 classified `tested-only`, 11 `proven`:
 the `l2-c4-rules-verified` death EXP-loss bracket/quartering functions and servitor EXP penalty
-table, plus `progression.max_level`, `progression.exp_cap_award` and
-`progression.level_resolution` proven via `C4Spec/Progression` + `ProgressionLean` +
-`C4Refinement`). `verification/c4/oracle-vectors/` contains 17 files / 1139 vectors with
-provenance from public C4 references and the pre-cutover JS reference; expected values are never
-computed by Rust. `gen-oracle-vectors.mjs --check` verifies semantic drift (1e-9 relative tolerance
+table, `progression.max_level` / `progression.exp_cap_award` / `progression.level_resolution`
+proven via `C4Spec/Progression` + `ProgressionLean` + `C4Refinement`, the D2a
+`adena.wire_cap` / `stack.split_merge_cap` / `warehouse.deposit_fee` /
+`warehouse.deposit_withdraw_conservation` rules proven via `l2-economy-lean`, and
+`shop.sell_price_and_guards` proven for bounds via `C4Lean.Proofs.npc_buy_price_spec`).
+`verification/c4/oracle-vectors/` contains 24 files / 1408 vectors with provenance from public C4
+references and the pre-cutover JS reference; expected values are never computed by Rust. `gen-oracle-vectors.mjs --check` verifies semantic drift (1e-9 relative tolerance
 for f64 fields) and committed hashes; `check-citations.py --check` validates citation closure,
 vector hashes and forbidden-token hygiene. `verification/c4/coverage-matrix.json` (and generated
-`coverage-matrix.md`) maps all 89 rows — 26 registry rules, 54 open-gap/residual areas, 2
+`coverage-matrix.md`) maps all 101 rows — 38 registry rules, 54 open-gap/residual areas, 2
 data-verified controls and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
 enforces 0 unmapped rows, registry/citation/vector/Lean closure, per-rule vector membership and
 status consistency. G-07 preset xN and `L2NODE_PROGRESSION_RATE` env override, blank-quest-rate INI
-semantics, over-cap policy and the raw stage-gives Adena exception are recorded in
+semantics, over-cap policy, the raw stage-gives Adena exception, the D2-2 attacker-level fix, the
+scatter geodata landing simplification (R-D2-1), the 0.0001%-per-million Deep Blue floor
+equivalence, overall > 100 yield semantics and the D2-4 warehouse 300-slot policy are recorded in
 `rule-registry.json` `knownDivergences` / vector annotations.
 
 ### 8.3 Resolved player-core discrepancies from the gap report
@@ -340,12 +351,29 @@ semantics, over-cap policy and the raw stage-gives Adena exception are recorded 
   such as Q370 (3600) are granted verbatim and remain unscaled, matching pre-cutover JS/Lisvus.
   C4Spec/Quest Adena floor proofs, 14 quest-Adena vectors and the blank-rate native/JS divergence
   note are included.
+- **Normal-drop Deep Blue attacker levels (D2-2, ordinary NPCs)**: `kill_rewards.rs::roll_reward_groups`
+  now consumes the highest/last recorded attacker levels like JS `NpcRewards` -> `deepBlueRule`
+  instead of only the last-hit killer level for ordinary NPCs; the multi-attacker regression test
+  fails on pre-fix behaviour and passes with the fix, and the spoil positive-control test remains
+  green. Spoil no-attacker fallback now stays inactive like JS instead of using the sweeper level
+  (new deterministic test). Grand Boss NPCs 12001/12052/12169 use JS
+  `GrandBossRuntime.dropContext` (main in-range damage contributor as `killerLevel`,
+  `attackerLevels` filtered to <= `npcLevel + 8`), which native does not implement (issue 336;
+  `drop.deep_blue` is `partial`), and JS `EffectTicker` DoT ticks record attacker levels while
+  native DoT ticks do not (issue 293). C4Spec/Drops proves the deterministic rational rule; 7 new
+  D2a vector files (269 vectors) cover the ordinary-NPC gap matrix, multi-attacker selection, drop
+  rolls, spoil rounding and guaranteed/remainder, Adena/stack caps, warehouse fee/conservation,
+  inventory capacity and NPC sale price/eligibility.
 
 Remaining gaps recorded in `verification/c4/gap-report.md`: runtime death no-penalty/quartering
 context wiring and PvP player-vs-player kill credit (tracked by issue 295), hot NPC combat max HP
 not yet using Strong Type scaling, servitor EXP penalty runtime hook (pure rule proven, no call
-site; G-05), pet/summon reward shares, reference-emulator divergences, and the JS-only
-`L2NODE_PROGRESSION_RATE` QA override. The Lean asset inventory of the
+site; G-05, issue 322), pet/summon reward shares, reference-emulator divergences, the JS-only
+`L2NODE_PROGRESSION_RATE` QA override, and the D2 open gaps: Grand Boss drop context (issue 336),
+DoT attacker-level recording (issue 293), NPC castle tax/treasury (issue 317), recipe item
+references (issue 318), warehouse capacity policy (issue 319), trade capacity/overweight give-away
+parity (issue 320), enchant config (issue 321), item/pet metadata guards (issue 322),
+crafting/shop/trade/enchant rule registration, and the canonical item/shop data audit (D2-11). The Lean asset inventory of the
 eight promoted proof pairs is in `verification/c4/lean-assets.md` (three canonical, five promoted
 prototypes now covered by `verify.sh` and `lean-verification.yml`).
 

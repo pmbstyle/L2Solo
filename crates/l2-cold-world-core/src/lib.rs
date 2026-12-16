@@ -27,7 +27,9 @@ mod tests {
     };
     use crate::mob_action::{action_mix, cold_mob_action, melee_only, mob_attack_ms, reach_of, ActionMixInput, ColdMobActionInput};
     use crate::npc_choice::{SelectedActionKind, TargetImpairments};
-    use crate::rates::{deep_blue_rule, RateProfile};
+    use crate::rates::{
+        deep_blue_highest_level, deep_blue_rule, deep_blue_rule_for_levels, RateProfile,
+    };
     use crate::rewards::{
         calc_acquired_exp, calc_spoil_magic_success, mob_experience_rewards, progression_for_fight,
         progression_preset_multiplier, resolve_overhit, resolve_reward_ordinal, roll_cold_kills,
@@ -225,6 +227,31 @@ mod tests {
         assert_eq!(db.level_gap, 10.0);
         assert_eq!(db.penalty_percent, 18.0);
         assert!((db.chance_multiplier - (0.82 / 3.0)).abs() < 1e-12);
+
+        // `deepBlueRule({attackerLevels})`: the highest recorded attacker level
+        // drives the penalty even when a lower-level player lands the last hit
+        // (pre-cutover JS `NpcRewards` passes `dropAttackerLevels` into the rule).
+        assert_eq!(deep_blue_highest_level(10.0, &[20.0]), 20.0);
+        assert_eq!(deep_blue_highest_level(20.0, &[10.0, 5.0]), 20.0);
+        assert_eq!(deep_blue_highest_level(10.0, &[0.0, -3.0, f64::NAN]), 10.0);
+        assert_eq!(deep_blue_highest_level(0.0, &[]), 0.0);
+        // NPC L10, last hitter L10, non-last attacker L20: gap 10 -> 18% penalty.
+        let multi = deep_blue_rule_for_levels(10.0, 10.0, &[20.0]);
+        assert!(multi.active, "non-last L20 attacker must activate Deep Blue");
+        assert_eq!(multi.highest_level, 20.0);
+        assert_eq!(multi.level_gap, 10.0);
+        assert_eq!(multi.penalty_percent, 18.0);
+        assert!((multi.chance_multiplier - (0.82 / 3.0)).abs() < 1e-12);
+        // Positive control: the same last hitter alone (gap 0) stays unpenalized.
+        let solo = deep_blue_rule_for_levels(10.0, 10.0, &[]);
+        assert!(!solo.active);
+        assert_eq!(solo.chance_multiplier, 1.0);
+        // Boundary: L18 vs L10 is gap 8 (inactive); L19 is gap 9 -> 9% penalty.
+        assert!(!deep_blue_rule_for_levels(10.0, 18.0, &[]).active);
+        let gap9 = deep_blue_rule_for_levels(10.0, 10.0, &[19.0]);
+        assert!(gap9.active);
+        assert_eq!(gap9.penalty_percent, 9.0);
+        assert!((gap9.chance_multiplier - (0.91 / 3.0)).abs() < 1e-12);
 
         let names = vec!["gremlin".to_string()];
         let spot = SpotRewardInput {

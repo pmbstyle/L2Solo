@@ -116,6 +116,34 @@ pub fn deep_blue_rule(npc_level: f64, killer_level: f64) -> DeepBlueRule {
     }
 }
 
+/// `ProgressionRates.deepBlueRule` highest attacker level: the JS rule takes
+/// `levelGap = max(killerLevel, ...attackerLevels) - npcLevel` and ignores
+/// missing, non-finite or non-positive levels. Callers that recorded attacker
+/// levels on the NPC pass them here instead of using only the last-hit killer.
+#[inline]
+pub fn deep_blue_highest_level(killer_level: f64, attacker_levels: &[f64]) -> f64 {
+    attacker_levels
+        .iter()
+        .fold(positive_level(killer_level), |highest, &level| {
+            highest.max(positive_level(level))
+        })
+}
+
+/// Exact `ProgressionRates.deepBlueRule({ npcLevel, killerLevel, attackerLevels })`:
+/// the highest positive level across the killer and every recorded attacker
+/// drives the level gap, penalty and chance multiplier.
+#[inline]
+pub fn deep_blue_rule_for_levels(
+    npc_level: f64,
+    killer_level: f64,
+    attacker_levels: &[f64],
+) -> DeepBlueRule {
+    deep_blue_rule(
+        npc_level,
+        deep_blue_highest_level(killer_level, attacker_levels),
+    )
+}
+
 #[inline]
 pub fn group_rate(group: &DropGroup, is_spoil: bool, rates: &RateProfile) -> f64 {
     if !is_spoil && group.epic {

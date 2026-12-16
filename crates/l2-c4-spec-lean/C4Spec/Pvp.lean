@@ -12,7 +12,8 @@ Clean-room integer/boolean model of the pre-cutover `PvpRules` matrix:
   killer -> `none`. A `pvp` outcome only applies to a character victim; a
   summon/pet victim in a `pvp` branch yields `none`;
 * `tallyAfterKill`: PK (and karma-only) outcomes award
-  `min(10000, 240 * max(1, floor(pk/2)) * max(1, floor(killerLevel/victimLevel)))`
+  `min(10000, 240 * max(1, floor(pk/2)) * max(1, floor(max(1, killerLevel) / max(1, victimLevel))))`
+  with both levels normalized with `max(1, level)` before the division;
   karma read from the PK count `before` the kill; `pvp` increments PvP only;
   `pk` increments PK only; `karma` leaves PK unchanged.
 

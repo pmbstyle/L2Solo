@@ -1,0 +1,742 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "shop.sell_price_and_guards"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-c4-beginner-shots",
+      "l2solo-js-c4-rules-native",
+      "l2solo-js-npc-sell-rules",
+      "l2solo-rust-c4-rules-verified"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "price-0",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 0
+      },
+      "expected": {
+        "npcBuyPrice": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "price--10",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": -10
+      },
+      "expected": {
+        "npcBuyPrice": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "price-1",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 1
+      },
+      "expected": {
+        "npcBuyPrice": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "price-2",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 2
+      },
+      "expected": {
+        "npcBuyPrice": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "price-3",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 3
+      },
+      "expected": {
+        "npcBuyPrice": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "price-4",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 4
+      },
+      "expected": {
+        "npcBuyPrice": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "price-5",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 5
+      },
+      "expected": {
+        "npcBuyPrice": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "price-99",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 99
+      },
+      "expected": {
+        "npcBuyPrice": 49
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "price-100",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 100
+      },
+      "expected": {
+        "npcBuyPrice": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "price-101",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 101
+      },
+      "expected": {
+        "npcBuyPrice": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "price-163202",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 163202
+      },
+      "expected": {
+        "npcBuyPrice": 81601
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "price-999999",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 999999
+      },
+      "expected": {
+        "npcBuyPrice": 499999
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "price-48800000",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 48800000
+      },
+      "expected": {
+        "npcBuyPrice": 24400000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "price-2147483646",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 2147483646
+      },
+      "expected": {
+        "npcBuyPrice": 1073741823
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "price-2147483647",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 2147483647
+      },
+      "expected": {
+        "npcBuyPrice": 1073741823
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      },
+      "notes": "Positive base price halves with floor; non-positive base returns 0. The pre-cutover JS NpcSellRules.npcBuyPrice delegates to the shared C4 helper (proven bounds via npc_buy_price_spec); exact floor(max(1, base/2)) is pinned by vectors and unit tests."
+    },
+    {
+      "id": "sellable-normal-potion",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Potion",
+          "class2": 5,
+          "petLocked": false,
+          "equipped": false,
+          "basePrice": 100
+        }
+      },
+      "expected": {
+        "sellable": true,
+        "npcBuyPrice": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "sellable-normal-weapon-fractional-base",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 51,
+          "kind": "Weapon.Sword",
+          "class2": 0,
+          "petLocked": false,
+          "equipped": false,
+          "basePrice": 101.9
+        }
+      },
+      "expected": {
+        "sellable": true,
+        "npcBuyPrice": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "sellable-adena",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 57,
+          "kind": "Other.Money",
+          "class2": 5,
+          "petLocked": false,
+          "equipped": false,
+          "basePrice": 1
+        }
+      },
+      "expected": {
+        "sellable": false,
+        "npcBuyPrice": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "sellable-beginner-soulshot-5789",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 5789,
+          "kind": "Other.Shot",
+          "class2": 5,
+          "petLocked": false,
+          "equipped": false,
+          "basePrice": 10
+        }
+      },
+      "expected": {
+        "sellable": false,
+        "npcBuyPrice": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "sellable-beginner-spiritshot-5790",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 5790,
+          "kind": "Other.Shot",
+          "class2": 5,
+          "petLocked": false,
+          "equipped": false,
+          "basePrice": 10
+        }
+      },
+      "expected": {
+        "sellable": false,
+        "npcBuyPrice": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "sellable-castle-regalia-low-6834",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 6834,
+          "kind": "Other.Castle",
+          "class2": 5,
+          "petLocked": false,
+          "equipped": false,
+          "basePrice": 100
+        }
+      },
+      "expected": {
+        "sellable": false,
+        "npcBuyPrice": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "sellable-castle-regalia-high-6841",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 6841,
+          "kind": "Other.Castle",
+          "class2": 5,
+          "petLocked": false,
+          "equipped": false,
+          "basePrice": 100
+        }
+      },
+      "expected": {
+        "sellable": false,
+        "npcBuyPrice": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "sellable-non-regalia-6842",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 6842,
+          "kind": "Other.Castle",
+          "class2": 5,
+          "petLocked": false,
+          "equipped": false,
+          "basePrice": 100
+        }
+      },
+      "expected": {
+        "sellable": true,
+        "npcBuyPrice": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "sellable-quest-kind",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Quest",
+          "class2": 5,
+          "petLocked": false,
+          "equipped": false,
+          "basePrice": 100
+        }
+      },
+      "expected": {
+        "sellable": false,
+        "npcBuyPrice": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "sellable-class2-3",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Potion",
+          "class2": 3,
+          "petLocked": false,
+          "equipped": false,
+          "basePrice": 100
+        }
+      },
+      "expected": {
+        "sellable": false,
+        "npcBuyPrice": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "sellable-pet-locked",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 2375,
+          "kind": "Pet.Collar",
+          "class2": 0,
+          "petLocked": true,
+          "equipped": false,
+          "basePrice": 100
+        }
+      },
+      "expected": {
+        "sellable": false,
+        "npcBuyPrice": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "sellable-equipped",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 51,
+          "kind": "Weapon.Sword",
+          "class2": 0,
+          "petLocked": false,
+          "equipped": true,
+          "basePrice": 100
+        }
+      },
+      "expected": {
+        "sellable": false,
+        "npcBuyPrice": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "sellable-zero-base-sellable",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Potion",
+          "class2": 5,
+          "petLocked": false,
+          "equipped": false,
+          "basePrice": 0
+        }
+      },
+      "expected": {
+        "sellable": true,
+        "npcBuyPrice": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "sellable-negative-base-sellable",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Potion",
+          "class2": 5,
+          "petLocked": false,
+          "equipped": false,
+          "basePrice": -5
+        }
+      },
+      "expected": {
+        "sellable": true,
+        "npcBuyPrice": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "sellable-regalia-and-equipped",
+      "ruleId": "shop.sell_price_and_guards",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "item": {
+          "selfId": 6835,
+          "kind": "Other.Castle",
+          "class2": 5,
+          "petLocked": false,
+          "equipped": true,
+          "basePrice": 100
+        }
+      },
+      "expected": {
+        "sellable": false,
+        "npcBuyPrice": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-sell-rules",
+          "l2solo-rust-c4-rules-verified",
+          "l2solo-js-c4-rules-native",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    }
+  ]
+}

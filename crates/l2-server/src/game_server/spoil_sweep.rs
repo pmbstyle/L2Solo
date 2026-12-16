@@ -333,13 +333,10 @@ pub(super) fn land_sweep(
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
-    let Some((char_id, actor_level)) = state
+    let Some(char_id) = state
         .sessions
         .get(&conn_id)
-        .and_then(|session| {
-            let actor = session.actor.as_ref()?;
-            Some((actor.char_id, f64::from(actor.level.max(1))))
-        })
+        .and_then(|session| session.actor.as_ref().map(|actor| actor.char_id))
     else {
         return;
     };
@@ -354,14 +351,17 @@ pub(super) fn land_sweep(
     let rates = super::kill_rewards::reward_rate_profile(&state.sim.config.general);
     // Deep Blue and spoil rates use the killer/attackers' levels recorded on
     // the killing hits (`Npc.dropLastAttackerLevel` / `dropAttackerLevels`),
-    // never the later sweeper's level. Fall back to the sweeper only when no
-    // attacker level was recorded (e.g. a manually constructed corpse).
+    // never the later sweeper's level. When no attacker level was recorded
+    // (e.g. a manually constructed corpse), pre-cutover `SpoilSweep.rollSpoils`
+    // passes an undefined killerLevel and an empty attackerLevels list, so
+    // `deepBlueRule` stays inactive: fall back to 0 rather than the sweeper's
+    // level.
     let killer_level = state
         .npc_world
         .drop_attacker_levels_for(target_id)
         .map(|levels| levels.highest.max(levels.last))
         .filter(|level| level.is_finite() && *level > 0.0)
-        .unwrap_or(actor_level);
+        .unwrap_or(0.0);
     let mut rolled: Vec<(u32, u64)> = Vec::new();
     if let Some(record) = world_data.static_world.get_reward(npc_self_id) {
         for group in &record.spoils {
@@ -1131,6 +1131,123 @@ mod tests {
         assert!(
             inv.iter().all(|&(id, _)| id != SPOIL_ITEM_ID),
             "Deep Blue must use killer level 60, not sweeper level 5: {inv:?}"
+        );
+    }
+
+    /// Pre-cutover JS `SpoilSweep.rollSpoils` passes an undefined killerLevel
+    /// and an empty attackerLevels list when a corpse has no recorded hit
+    /// context; `deepBlueRule` then sees no positive level and stays inactive.
+    /// Native must not fall back to the later sweeper's level, which would
+    /// activate Deep Blue for a high-level sweeper on a low-level corpse.
+    #[test]
+    fn sweep_without_recorded_attackers_keeps_deep_blue_inactive_like_js() {
+        let mut f = spoil_fixture(1, 100.0, false);
+        let mob_id = f.mob_id;
+        let sweeper_id = add_second_player(&mut f, 60, "HighSpoiler");
+        {
+            let session = f.state.sessions.get_mut(&2).unwrap();
+            session.target_id = Some(mob_id as i32);
+            for skill_id in [254, 42] {
+                session.known_skills.insert(skill_id, (1, false));
+            }
+        }
+
+        // Lv60 spoils and kills the Lv1 mob, then its recorded attacker levels
+        // are gone (e.g. a corpse reconstructed without hit context).
+        let mut out = Vec::new();
+        handle_skill_use_request(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            2,
+            254,
+            false,
+            &mut out,
+        );
+        let land_at = f
+            .state
+            .sessions
+            .get(&2)
+            .unwrap()
+            .combat
+            .active_cast
+            .as_ref()
+            .expect("active Spoil cast")
+            .land_at_ms;
+        out.clear();
+        tick_combat(&f.world_data, &f.store, &mut f.state, land_at, &mut out);
+        assert!(
+            f.state
+                .npc_world
+                .npcs
+                .get(&mob_id)
+                .unwrap()
+                .spoil
+                .is_some_and(|s| s.spoiled),
+            "Lv60 Spoil must mark the Lv1 mob"
+        );
+        out.clear();
+        apply_damage_with_stats(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            sweeper_id,
+            mob_id,
+            500,
+            land_at + 100,
+            &mut out,
+        );
+        assert!(f.state.npc_world.npcs.get(&mob_id).unwrap().dead);
+        assert!(
+            f.state
+                .npc_world
+                .drop_attacker_levels
+                .remove(&mob_id)
+                .is_some(),
+            "the killing hit must have recorded attacker levels first"
+        );
+
+        // Lv60 sweeps. With the old sweeper-level fallback, gap 59 would
+        // activate Deep Blue and the first spoil roll (31.62%) would miss the
+        // 0.0001% minimum chance; JS semantics keep Deep Blue inactive.
+        f.state.sessions.get_mut(&2).unwrap().target_id = Some(mob_id as i32);
+        out.clear();
+        handle_skill_use_request(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            2,
+            42,
+            false,
+            &mut out,
+        );
+        let sweep_land_at = f
+            .state
+            .sessions
+            .get(&2)
+            .unwrap()
+            .combat
+            .active_cast
+            .as_ref()
+            .expect("active Sweep cast")
+            .land_at_ms;
+        out.clear();
+        tick_combat(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            sweep_land_at,
+            &mut out,
+        );
+        let inv = equip_inventory_snapshot(&f.store, i64::from(sweeper_id));
+        assert!(
+            inv.iter()
+                .any(|&(id, amount)| id == SPOIL_ITEM_ID && amount == 1),
+            "no recorded attackers must keep Deep Blue inactive and award the spoil: {inv:?}"
+        );
+        assert!(
+            !f.state.npc_world.npcs.contains_key(&mob_id),
+            "corpse removed"
         );
     }
 

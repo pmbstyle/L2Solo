@@ -5,6 +5,13 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
+// Expected vector values come from independent reference formulas and public C4/L2Solo
+// references, never from calling Rust. crossCheck() replays the real pre-cutover JS
+// modules for the exp/death/quest/rates/karma/PvP families and for the D2
+// drops-deep-blue, drops-roll, spoil, inventory-capacity and shop-sell vectors;
+// economy-adena-stack and warehouse use reference_formula provenance only (Adena/stack/
+// warehouse arithmetic is proved in l2-economy-lean, with no JS replay hook).
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../..");
 const ORACLE_DIR = path.join(HERE, "oracle-vectors");
@@ -404,6 +411,237 @@ function servitorXmlCitation(skillId) {
   if ([1225, 1226, 1227, 1228, 1276, 1277, 1278].includes(id)) return "lisvus-skills-xml-1200-1299";
   if ([1331, 1332, 1333, 1334].includes(id)) return "lisvus-skills-xml-1300-1399";
   return null;
+}
+
+// ---- D2 economy, inventory and drop/spoil reference formulas ----
+// Transcribed from the pinned pre-cutover JS (`ProgressionRates.js`, `NpcRewards.js`,
+// `EconomyNative.js`, `InventoryLimits.js`, `NpcSellRules.js`) and C4 rules; values are
+// never produced by calling Rust. `crossCheck()` replays the real JS modules for the
+// drops-deep-blue, drops-roll, spoil, inventory-capacity and shop-sell vectors;
+// economy-adena-stack and warehouse use `reference_formula` only (Adena/stack/warehouse
+// arithmetic is proved in l2-economy-lean and has no JS replay hook).
+const MAX_ADENA = 2_147_483_647;
+const MAX_STACK = 2_147_483_647;
+const WAREHOUSE_DEPOSIT_FEE_PER_SLOT = 30;
+const MIN_DEEP_BLUE_CHANCE = 0.0001;
+const DEEP_BLUE_LEVEL_GAP = 9;
+const DEEP_BLUE_PENALTY_PER_LEVEL = 9;
+const DEEP_BLUE_CHANCE_DIVISOR = 3;
+
+function refDropGroupRate(group, kind, profile) {
+  if (kind === "drop" && group.epic === true) return profile.epicDrop;
+  const hasAdena = (group.items || []).some((item) => Number(item.selfId) === 57);
+  if (hasAdena) return profile.adena;
+  return kind === "spoil" ? profile.spoil : profile.drop;
+}
+function refAttackerLevel(level) {
+  const value = Number(level);
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+function refDeepBlueLevelGap(npcLevel, highestLevel) {
+  const normalized = Number(npcLevel);
+  return Number.isFinite(normalized) && normalized > 0 ? highestLevel - normalized : 0;
+}
+function refDeepBlueRule(npcLevel, killerLevel, attackerLevels = []) {
+  const levels = [killerLevel, ...attackerLevels]
+    .map(refAttackerLevel)
+    .filter((level) => level > 0);
+  const highestLevel = levels.length > 0 ? Math.max(...levels) : 0;
+  const levelGap = refDeepBlueLevelGap(npcLevel, highestLevel);
+  if (levelGap < DEEP_BLUE_LEVEL_GAP) {
+    return { active: false, highestLevel, levelGap, penaltyPercent: 0, chanceMultiplier: 1, minimumChance: 0 };
+  }
+  const penaltyPercent = (levelGap - (DEEP_BLUE_LEVEL_GAP - 1)) * DEEP_BLUE_PENALTY_PER_LEVEL;
+  return {
+    active: true,
+    highestLevel,
+    levelGap,
+    penaltyPercent,
+    chanceMultiplier: Math.max(0, (100 - penaltyPercent) / 100) / DEEP_BLUE_CHANCE_DIVISOR,
+    minimumChance: MIN_DEEP_BLUE_CHANCE,
+  };
+}
+function refAmountMultiplier(overall, rate) {
+  const scaled = Math.max(0, Number(overall) || 0) * numberOr(rate, 1);
+  return Math.max(1, scaled / 100);
+}
+function refRollGroup(overall, rate, rng, minimumChance = 0) {
+  const scaled = Math.max(0, Number(overall) || 0) * numberOr(rate, 1);
+  const chance = Math.min(100, Math.max(Math.max(0, Number(minimumChance) || 0), scaled));
+  return { hit: chance > 0 && rng() * 100 <= chance, chance, amountMultiplier: refAmountMultiplier(overall, rate) };
+}
+function refRewardGroupRoll(group, kind, profile, context, rng) {
+  const rule = refDeepBlueRule(context.npcLevel, context.killerLevel, context.attackerLevels || []);
+  const baseRate = refDropGroupRate(group, kind, profile);
+  let rate = baseRate;
+  if (rule.active) {
+    rate *= rule.chanceMultiplier;
+    if ((group.items || []).some((item) => Number(item.selfId) === 57)) {
+      rate = profile.drop > 0 ? rate / profile.drop : 0;
+    }
+  }
+  const roll = refRollGroup(group.overall, rate, rng, rule.minimumChance);
+  const amountRate = rule.active && kind === "drop" ? baseRate : rate;
+  return { ...roll, amountMultiplier: refAmountMultiplier(group.overall, amountRate), itemRate: baseRate, rule };
+}
+function refDropItemBaseChance(group, item) {
+  const groupChance = Math.max(0, Number(group?.overall) || 0);
+  const itemShare = Math.max(0, Number(item?.chance) || 0);
+  return groupChance * itemShare / 100;
+}
+function refDropItemSelectionWeight(group, item, rate) {
+  return Math.min(100, refDropItemBaseChance(group, item) * numberOr(rate, 1));
+}
+function refSelectDropItem(group, rate, rng) {
+  const weights = (group?.items || []).map((item) => refDropItemSelectionWeight(group, item, rate));
+  const weighted = (group?.items || [])
+    .map((item, index) => ({ item, index, weight: weights[index] }))
+    .filter((entry) => entry.weight > 0);
+  const total = weighted.reduce((sum, entry) => sum + entry.weight, 0);
+  if (total <= 0) return { selectedIndex: null, selectedItemId: null, weights, total, rngDraws: 0 };
+  const roll = rng() * total;
+  let partition = 0;
+  let selected = null;
+  for (const entry of weighted) {
+    partition += entry.weight;
+    if (roll < partition) { selected = entry; break; }
+  }
+  if (!selected) selected = weighted[weighted.length - 1];
+  return { selectedIndex: selected.index, selectedItemId: selected.item.selfId, weights, total, rngDraws: 1 };
+}
+function refDropAmountPlan(group, item, rate) {
+  const min = Math.max(0, Math.floor(Number(item?.min) || 0));
+  const max = Math.max(min, Math.floor(Number(item?.max) || min));
+  const scaledChance = Math.max(100, refDropItemBaseChance(group, item) * numberOr(rate, 1));
+  const guaranteed = Math.floor(scaledChance / 100);
+  return { min, max, guaranteed, remainder: scaledChance - guaranteed * 100, expectedRepeats: scaledChance / 100 };
+}
+function refRollDropAmount(group, item, rate, rng) {
+  const plan = refDropAmountPlan(group, item, rate);
+  let draws = 1; // the remainder draw is always consumed, even when remainder is 0
+  const repeats = plan.guaranteed + (rng() * 100 < plan.remainder ? 1 : 0);
+  let amount = 0;
+  for (let index = 0; index < repeats; index += 1) {
+    if (plan.min === plan.max) {
+      amount += plan.min;
+    } else {
+      amount += Math.floor(rng() * (plan.max - plan.min + 1)) + plan.min;
+      draws += 1;
+    }
+  }
+  return { amount: Math.max(1, amount), guaranteed: plan.guaranteed, remainder: plan.remainder, repeats, min: plan.min, max: plan.max, rngDraws: draws };
+}
+function refSpoilItemPlan(group, item, profile, context) {
+  const rule = refDeepBlueRule(context.npcLevel, context.killerLevel, context.attackerLevels || []);
+  const baseRate = refDropGroupRate(group, "spoil", profile);
+  let rate = baseRate;
+  if (rule.active) {
+    rate *= rule.chanceMultiplier;
+    if (Number(item.selfId) === 57) rate = profile.drop > 0 ? rate / profile.drop : 0;
+  }
+  const baseChance = refDropItemBaseChance(group, item);
+  const scaled = baseRate > 0 && baseChance > 0 ? Math.max(MIN_DEEP_BLUE_CHANCE, Math.round(baseChance * rate * 10000) / 10000) : 0;
+  const guaranteed = Math.floor(scaled / 100);
+  const remainder = scaled - guaranteed * 100;
+  const min = Math.max(1, Math.floor(Number(item.min) || 1));
+  const max = Math.max(min, Math.floor(Number(item.max) || min));
+  return {
+    min,
+    max,
+    guaranteed,
+    remainder,
+    scaledChance: scaled,
+    chance: Math.min(100, scaled) / 100,
+    expectedYield: scaled / 100 * (min + max) / 2,
+    minAmount: scaled > 0 ? Math.max(1, guaranteed) * min : 0,
+    maxAmount: (guaranteed + (remainder > 0 ? 1 : 0)) * max,
+  };
+}
+function refRollSpoilGroup(group, profile, context, rng) {
+  const landed = [];
+  let draws = 0;
+  const draw = (low, high) => {
+    if (low === high) return low;
+    draws += 1;
+    return Math.floor(rng() * (high - low + 1)) + low;
+  };
+  for (const item of group?.items || []) {
+    const plan = refSpoilItemPlan(group, item, profile, context);
+    let amount = plan.guaranteed > 0 ? draw(plan.min * plan.guaranteed, plan.max * plan.guaranteed) : 0;
+    draws += 1; // the remainder roll is always consumed
+    if (rng() * 100 < plan.remainder) amount += draw(plan.min, plan.max);
+    if (amount > 0) landed.push({ selfId: item.selfId, amount });
+  }
+  return { landed, rngDraws: draws };
+}
+function refInventoryCapacity(race, skillLevel = 0) {
+  return (Number(race) === 4 ? 100 : 80) + Math.max(0, Math.min(8, Number(skillLevel) || 0)) * 6;
+}
+function refTransferAdena(fromAdena, toAdena, amount) {
+  if (amount === 0 || fromAdena > MAX_ADENA || toAdena > MAX_ADENA) return null;
+  if (amount > fromAdena || amount > MAX_ADENA - toAdena) return null;
+  return { fromAdena: fromAdena - amount, toAdena: toAdena + amount };
+}
+function refSplitStack(current, take) {
+  if (take === 0 || current > MAX_STACK || take > current) return null;
+  return { first: current - take, second: take };
+}
+function refMergeStacks(dst, src, maxStack = MAX_STACK) {
+  if (maxStack === 0 || maxStack > MAX_STACK || dst > maxStack || src > MAX_STACK) return null;
+  const room = maxStack - dst;
+  const moved = src <= room ? src : room;
+  return { first: dst + moved, second: src - moved };
+}
+function refWarehouseDepositFee(slotCount) {
+  if (slotCount > Math.floor(MAX_ADENA / WAREHOUSE_DEPOSIT_FEE_PER_SLOT)) return null;
+  return slotCount * WAREHOUSE_DEPOSIT_FEE_PER_SLOT;
+}
+function refWarehouseDeposit(state, itemCount, fee) {
+  if (itemCount === 0 || state.invAdena > MAX_ADENA || state.whAdena > MAX_ADENA
+    || state.invItem > MAX_STACK || state.whItem > MAX_STACK) return null;
+  if (fee > state.invAdena || itemCount > state.invItem || itemCount > MAX_STACK - state.whItem) return null;
+  return {
+    invAdena: state.invAdena - fee,
+    whAdena: state.whAdena,
+    invItem: state.invItem - itemCount,
+    whItem: state.whItem + itemCount,
+  };
+}
+function refWarehouseWithdraw(state, itemCount) {
+  if (itemCount === 0 || state.invAdena > MAX_ADENA || state.whAdena > MAX_ADENA
+    || state.invItem > MAX_STACK || state.whItem > MAX_STACK) return null;
+  if (itemCount > state.whItem || itemCount > MAX_STACK - state.invItem) return null;
+  return {
+    invAdena: state.invAdena,
+    whAdena: state.whAdena,
+    invItem: state.invItem + itemCount,
+    whItem: state.whItem - itemCount,
+  };
+}
+function refWarehouseRoundTrip(state, depositCount, fee, withdrawCount) {
+  const deposited = refWarehouseDeposit(state, depositCount, fee);
+  if (deposited === null) return null;
+  return refWarehouseWithdraw(deposited, withdrawCount);
+}
+function refNpcBuyPrice(basePrice) {
+  const value = Number(basePrice);
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return Math.max(1, Math.floor(value / 2));
+}
+function refIsRegalia(selfId) {
+  const id = Number(selfId);
+  return id >= 6834 && id <= 6841;
+}
+function refCanSell(item) {
+  return !!item
+    && Number(item.selfId) !== 5789
+    && Number(item.selfId) !== 5790
+    && !refIsRegalia(item.selfId)
+    && item.kind !== "Other.Quest"
+    && Number(item.class2) !== 3
+    && item.petLocked !== true
+    && item.equipped !== true
+    && Number(item.selfId) !== 57;
 }
 
 function vec(ruleId, id, inputs, expected, arithmetic, citationIds, method) {
@@ -1185,6 +1423,537 @@ function buildNpcComparison() {
   addFile("npc-coefficient-comparison.json", makeFile(["exp.strong_type_reward"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_data_comparison"], citationIds: [] }, vectors));
 }
 
+function buildDropsDeepBlue() {
+  const citations = ["l2solo-js-progression-rates", "l2solo-js-npc-rewards", "l2solo-js-npc-received-hit", "lisvus-attackable"];
+  const vectors = [];
+  // Deep Blue rule matrix: gap thresholds, penalty, /3 multiplier and 0.0001% floor.
+  const ruleCases = [
+    { id: "gap-00-same-level", npcLevel: 10, killerLevel: 10, attackerLevels: [] },
+    { id: "gap-08-inactive-boundary", npcLevel: 10, killerLevel: 18, attackerLevels: [] },
+    { id: "gap-09-active-boundary", npcLevel: 10, killerLevel: 19, attackerLevels: [] },
+    { id: "gap-10", npcLevel: 10, killerLevel: 20, attackerLevels: [] },
+    { id: "gap-11", npcLevel: 10, killerLevel: 21, attackerLevels: [] },
+    { id: "gap-18", npcLevel: 10, killerLevel: 28, attackerLevels: [] },
+    { id: "gap-19-last-active-step", npcLevel: 10, killerLevel: 29, attackerLevels: [] },
+    { id: "gap-20-zero-multiplier", npcLevel: 10, killerLevel: 30, attackerLevels: [] },
+    { id: "gap-30-zero-multiplier", npcLevel: 10, killerLevel: 40, attackerLevels: [] },
+    { id: "gap-negative-inactive", npcLevel: 20, killerLevel: 10, attackerLevels: [] },
+    { id: "npc-level-zero-inactive", npcLevel: 0, killerLevel: 20, attackerLevels: [] },
+    { id: "fractional-levels-gap-9", npcLevel: 10.5, killerLevel: 19.5, attackerLevels: [] },
+    { id: "killer-missing-null", npcLevel: 10, killerLevel: null, attackerLevels: [] },
+    { id: "killer-missing-attacker-present", npcLevel: 10, killerLevel: null, attackerLevels: [20] },
+    { id: "invalid-levels-ignored", npcLevel: 10, killerLevel: 10, attackerLevels: [0, -5, 12, 22, 3] },
+    { id: "multi-non-last-higher", npcLevel: 10, killerLevel: 10, attackerLevels: [20] },
+    { id: "multi-non-last-higher-unsorted", npcLevel: 10, killerLevel: 11, attackerLevels: [12, 25, 14] },
+    { id: "multi-killer-highest", npcLevel: 10, killerLevel: 25, attackerLevels: [10, 12] },
+    { id: "multi-last-recorded-high", npcLevel: 10, killerLevel: 25, attackerLevels: [19] },
+    { id: "multi-boundary-collapses-to-8", npcLevel: 10, killerLevel: 17, attackerLevels: [18, 15] },
+    { id: "multi-boundary-9", npcLevel: 10, killerLevel: 17, attackerLevels: [19, 15] },
+    { id: "multi-duplicate-levels", npcLevel: 10, killerLevel: 19, attackerLevels: [19, 19, 19] },
+    { id: "summon-or-pet-attacker-level-high", npcLevel: 10, killerLevel: 10, attackerLevels: [12, 30] },
+  ];
+  for (const c of ruleCases) {
+    const expected = refDeepBlueRule(c.npcLevel, c.killerLevel, c.attackerLevels);
+    const inputs = { npcLevel: c.npcLevel, killerLevel: c.killerLevel, attackerLevels: c.attackerLevels };
+    const vector = vec("drop.deep_blue", c.id, inputs, expected, "f64+integer", citations, "reference_formula_checked_against_js");
+    if (c.id === "multi-non-last-higher") {
+      vector.notes = "D2-2 parity case: the last hitter is L10 (gap 0) but a L20 attacker damaged the NPC first, so JS deepBlueRule sees gap 10 -> 18% penalty. Native normal drops now use the recorded highest attacker level like JS; before the D2a fix only the last-hit killer level was passed.";
+    }
+    if (c.id === "multi-boundary-collapses-to-8") {
+      vector.notes = "Highest recorded level 18 gives gap 8 (< 9), so Deep Blue stays inactive even though a lower killer level was used for the final blow.";
+    }
+    vectors.push(vector);
+  }
+  const adenaGroup = (overall = 100) => ({ overall, epic: false, items: [{ selfId: 57, chance: 100, min: 10, max: 10 }] });
+  const itemGroup = (overall = 100) => ({ overall, epic: false, items: [{ selfId: 1060, chance: 100, min: 1, max: 1 }] });
+  const chanceCases = [
+    { id: "adena-x1-gap10-hit", general: {}, npcLevel: 10, killerLevel: 20, attackerLevels: [], group: adenaGroup(100), rngRoll: 0.2, kind: "drop" },
+    { id: "adena-x1-gap10-miss", general: {}, npcLevel: 10, killerLevel: 20, attackerLevels: [], group: adenaGroup(100), rngRoll: 0.3, kind: "drop" },
+    { id: "adena-x10-gap10-preset-cancels", general: { progressionPreset: "x10" }, npcLevel: 10, killerLevel: 20, attackerLevels: [], group: adenaGroup(100), rngRoll: 0.2, kind: "drop" },
+    { id: "item-x10-gap10-multiplied-by-preset", general: { progressionPreset: "x10" }, npcLevel: 10, killerLevel: 20, attackerLevels: [], group: itemGroup(100), rngRoll: 0.9, kind: "drop" },
+    { id: "adena-rate2-drop2-gap10", general: { adenaRate: 2, dropChanceRate: 2 }, npcLevel: 10, killerLevel: 20, attackerLevels: [], group: adenaGroup(100), rngRoll: 0.2, kind: "drop" },
+    { id: "adena-rate2-drop0-gap10-min-chance-hit", general: { adenaRate: 2, dropChanceRate: 0 }, npcLevel: 10, killerLevel: 20, attackerLevels: [], group: adenaGroup(100), rngRoll: 0, kind: "drop" },
+    { id: "adena-rate2-drop0-gap10-min-chance-miss", general: { adenaRate: 2, dropChanceRate: 0 }, npcLevel: 10, killerLevel: 20, attackerLevels: [], group: adenaGroup(100), rngRoll: 0.000002, kind: "drop" },
+    { id: "item-rate0-gap10-min-chance-miss", general: { dropChanceRate: 0 }, npcLevel: 10, killerLevel: 20, attackerLevels: [], group: itemGroup(100), rngRoll: 0.5, kind: "drop" },
+    { id: "item-x1-gap10-hit", general: {}, npcLevel: 10, killerLevel: 20, attackerLevels: [], group: itemGroup(100), rngRoll: 0.2, kind: "drop" },
+    { id: "item-x1-gap10-miss", general: {}, npcLevel: 10, killerLevel: 20, attackerLevels: [], group: itemGroup(100), rngRoll: 0.3, kind: "drop" },
+    { id: "item-x10-gap8-inactive", general: { progressionPreset: "x10" }, npcLevel: 10, killerLevel: 18, attackerLevels: [], group: itemGroup(100), rngRoll: 0.9, kind: "drop" },
+    { id: "adena-x1-gap8-inactive", general: {}, npcLevel: 10, killerLevel: 18, attackerLevels: [], group: adenaGroup(100), rngRoll: 0.9, kind: "drop" },
+    { id: "multi-attacker-adena-x1", general: {}, npcLevel: 10, killerLevel: 10, attackerLevels: [20], group: adenaGroup(100), rngRoll: 0.2, kind: "drop" },
+  ];
+  for (const c of chanceCases) {
+    const profile = refBuildProfile(null, c.general);
+    const context = { npcLevel: c.npcLevel, killerLevel: c.killerLevel, attackerLevels: c.attackerLevels };
+    const roll = refRewardGroupRoll(c.group, c.kind, profile, context, () => c.rngRoll);
+    const expected = {
+      chance: roll.chance,
+      hit: roll.hit,
+      amountMultiplier: roll.amountMultiplier,
+      itemRate: roll.itemRate,
+      deepBlue: {
+        active: roll.rule.active,
+        penaltyPercent: roll.rule.penaltyPercent,
+        chanceMultiplier: roll.rule.chanceMultiplier,
+        minimumChance: roll.rule.minimumChance,
+      },
+    };
+    const inputs = { npcLevel: c.npcLevel, killerLevel: c.killerLevel, attackerLevels: c.attackerLevels, general: c.general, group: c.group, kind: c.kind, rngRoll: c.rngRoll };
+    const vector = vec("drop.deep_blue", c.id, inputs, expected, "f64", citations, "reference_formula_checked_against_js");
+    if (c.id === "adena-x10-gap10-preset-cancels") {
+      vector.notes = "Adena normalization: x10 gives adenaRate=dropRate=10, so the active Deep Blue Adena rate is 10 * multiplier / 10 = multiplier; the preset does not cancel the retail penalty.";
+    }
+    if (c.id === "adena-rate2-drop0-gap10-min-chance-hit") {
+      vector.notes = "Adena path divides by the drop rate; when drop rate is 0 the rate becomes 0 and the active Deep Blue 0.0001% minimum chance is the only hit chance. overall=100 still multiplies the base rate for amountMultiplier.";
+    }
+    vectors.push(vector);
+  }
+  addFile("drops-deep-blue.json", makeFile(["drop.deep_blue"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
+}
+
+function buildDropsRoll() {
+  const citations = ["l2solo-js-progression-rates", "l2solo-js-npc-rewards", "lisvus-attackable"];
+  const vectors = [];
+  const adenaGroup = { overall: 100, epic: false, items: [{ selfId: 57, chance: 100, min: 1, max: 1 }] };
+  const itemGroup = { overall: 100, epic: false, items: [{ selfId: 1060, chance: 100, min: 1, max: 1 }] };
+  const epicItemGroup = { overall: 100, epic: true, items: [{ selfId: 6660, chance: 100, min: 1, max: 1 }] };
+  const epicAdenaGroup = { overall: 100, epic: true, items: [{ selfId: 57, chance: 100, min: 1, max: 1 }] };
+  const rateCases = [
+    { id: "drop-item-x1", group: itemGroup, kind: "drop", general: {} },
+    { id: "drop-adena-x1", group: adenaGroup, kind: "drop", general: {} },
+    { id: "spoil-adena-x1", group: adenaGroup, kind: "spoil", general: {} },
+    { id: "drop-item-x10", group: itemGroup, kind: "drop", general: { progressionPreset: "x10" } },
+    { id: "spoil-item-x10", group: itemGroup, kind: "spoil", general: { progressionPreset: "x10" } },
+    { id: "spoil-explicit-rate-x10", group: itemGroup, kind: "spoil", general: { progressionPreset: "x10", dropChanceRate: 5, spoilRate: 7 } },
+    { id: "spoil-rate-fallback-drop-x10", group: itemGroup, kind: "spoil", general: { progressionPreset: "x10", dropChanceRate: 5 } },
+    { id: "epic-item-x10-independent", group: epicItemGroup, kind: "drop", general: { progressionPreset: "x10" } },
+    { id: "epic-item-explicit-rate", group: epicItemGroup, kind: "drop", general: { progressionPreset: "x10", epicDropChanceRate: 2.5 } },
+    { id: "epic-ignored-for-spoil-kind", group: epicItemGroup, kind: "spoil", general: { progressionPreset: "x10" } },
+    { id: "epic-adena-drop-epic-wins", group: epicAdenaGroup, kind: "drop", general: { progressionPreset: "x10", epicDropChanceRate: 2.5 } },
+    { id: "epic-adena-spoil-adena-wins", group: epicAdenaGroup, kind: "spoil", general: { progressionPreset: "x10", epicDropChanceRate: 2.5 } },
+    { id: "zero-rates", group: itemGroup, kind: "drop", general: { adenaRate: 0, dropChanceRate: 0, spoilRate: 0, epicDropChanceRate: 0 } },
+    { id: "zero-adena-rate", group: adenaGroup, kind: "drop", general: { adenaRate: 0 } },
+    { id: "invalid-values-fallback", group: itemGroup, kind: "drop", general: { progressionPreset: "x10", adenaRate: -1, dropChanceRate: "bad", spoilRate: null, epicDropChanceRate: -5 } },
+    { id: "custom-rates-x1", group: itemGroup, kind: "spoil", general: { adenaRate: 3, dropChanceRate: 5, spoilRate: 7, epicDropChanceRate: 2.5 } },
+    { id: "preset-x50-defaults", group: itemGroup, kind: "drop", general: { progressionPreset: "x50" } },
+    { id: "adena-group-with-two-items", group: { overall: 100, epic: false, items: [{ selfId: 1060, chance: 50, min: 1, max: 1 }, { selfId: 57, chance: 50, min: 1, max: 1 }] }, kind: "drop", general: { progressionPreset: "x10", adenaRate: 4 } },
+  ];
+  for (const c of rateCases) {
+    const profile = refBuildProfile(null, c.general);
+    const expected = { rate: refDropGroupRate(c.group, c.kind, profile) };
+    const inputs = { group: c.group, kind: c.kind, general: c.general };
+    vectors.push(vec("drop.group_rate", c.id, inputs, expected, "f64", citations, "reference_formula_checked_against_js"));
+  }
+  const chanceCases = [
+    { id: "overall0-inactive-miss", group: { overall: 0, items: [{ selfId: 1060, chance: 100 }] }, general: {}, npcLevel: 10, killerLevel: 10, attackerLevels: [], rngRoll: 0 },
+    { id: "overall0-deep-blue-min-chance-hit", group: { overall: 0, items: [{ selfId: 1060, chance: 100 }] }, general: {}, npcLevel: 10, killerLevel: 20, attackerLevels: [], rngRoll: 0 },
+    { id: "overall100-max-roll-hit", group: { overall: 100, items: [{ selfId: 1060, chance: 100 }] }, general: {}, npcLevel: 10, killerLevel: 10, attackerLevels: [], rngRoll: 0.999999 },
+    { id: "overall1-tie-hit", group: { overall: 1, items: [{ selfId: 1060, chance: 100 }] }, general: {}, npcLevel: 10, killerLevel: 10, attackerLevels: [], rngRoll: 0.01 },
+    { id: "overall1-just-above-miss", group: { overall: 1, items: [{ selfId: 1060, chance: 100 }] }, general: {}, npcLevel: 10, killerLevel: 10, attackerLevels: [], rngRoll: 0.010001 },
+    { id: "overall50-tie-hit", group: { overall: 50, items: [{ selfId: 1060, chance: 100 }] }, general: {}, npcLevel: 10, killerLevel: 10, attackerLevels: [], rngRoll: 0.5 },
+    { id: "overall50-just-above-miss", group: { overall: 50, items: [{ selfId: 1060, chance: 100 }] }, general: {}, npcLevel: 10, killerLevel: 10, attackerLevels: [], rngRoll: 0.500001 },
+    { id: "overall50-x10-item-clamped-100", group: { overall: 50, items: [{ selfId: 1060, chance: 100 }] }, general: { progressionPreset: "x10" }, npcLevel: 10, killerLevel: 10, attackerLevels: [], rngRoll: 0.999 },
+    { id: "overall200-yield-chance-100", group: { overall: 200, items: [{ selfId: 1060, chance: 100 }] }, general: {}, npcLevel: 10, killerLevel: 10, attackerLevels: [], rngRoll: 0.999 },
+    { id: "overall150-chance-100", group: { overall: 150, items: [{ selfId: 1060, chance: 100 }] }, general: {}, npcLevel: 10, killerLevel: 10, attackerLevels: [], rngRoll: 0.999 },
+    { id: "epic-item-x10-rate2-clamped", group: { overall: 100, epic: true, items: [{ selfId: 6660, chance: 100 }] }, general: { progressionPreset: "x10", epicDropChanceRate: 2 }, npcLevel: 10, killerLevel: 10, attackerLevels: [], rngRoll: 0.999 },
+    { id: "adena-x10-gap10-tie-hit", group: adenaGroup, general: { progressionPreset: "x10" }, npcLevel: 10, killerLevel: 20, attackerLevels: [], rngRoll: 0.273333 },
+    { id: "adena-x10-gap10-miss", group: adenaGroup, general: { progressionPreset: "x10" }, npcLevel: 10, killerLevel: 20, attackerLevels: [], rngRoll: 0.2734 },
+    { id: "item-x10-gap10-clamped", group: itemGroup, general: { progressionPreset: "x10" }, npcLevel: 10, killerLevel: 20, attackerLevels: [], rngRoll: 0.999 },
+    { id: "item-x1-gap10-hit", group: itemGroup, general: {}, npcLevel: 10, killerLevel: 20, attackerLevels: [], rngRoll: 0.2733 },
+    { id: "item-x1-gap10-miss", group: itemGroup, general: {}, npcLevel: 10, killerLevel: 20, attackerLevels: [], rngRoll: 0.2734 },
+    { id: "multi-attacker-gap10", group: itemGroup, general: {}, npcLevel: 10, killerLevel: 10, attackerLevels: [20], rngRoll: 0.2734 },
+  ];
+  for (const c of chanceCases) {
+    const profile = refBuildProfile(null, c.general);
+    const context = { npcLevel: c.npcLevel, killerLevel: c.killerLevel, attackerLevels: c.attackerLevels };
+    const group = { ...c.group };
+    const kind = "drop";
+    const roll = refRewardGroupRoll(group, kind, profile, context, () => c.rngRoll);
+    const expected = {
+      chance: roll.chance,
+      hit: roll.hit,
+      amountMultiplier: roll.amountMultiplier,
+      itemRate: roll.itemRate,
+      deepBlue: {
+        active: roll.rule.active,
+        penaltyPercent: roll.rule.penaltyPercent,
+        chanceMultiplier: roll.rule.chanceMultiplier,
+        minimumChance: roll.rule.minimumChance,
+      },
+    };
+    const inputs = { group: c.group, kind, general: c.general, npcLevel: c.npcLevel, killerLevel: c.killerLevel, attackerLevels: c.attackerLevels, rngRoll: c.rngRoll };
+    const vector = vec("drop.chance_roll", c.id, inputs, expected, "f64", citations, "reference_formula_checked_against_js");
+    if (c.id === "overall0-deep-blue-min-chance-hit") {
+      vector.notes = "JS rollGroup computes chance = min(100, max(minimumChance, 0)) = 0.0001 even for overall 0 while Deep Blue is active, so a 0 overall group can still land at the minimum-chance floor with a 0 roll.";
+    }
+    vectors.push(vector);
+  }
+  // Item selection: weighted partition, 100 weight cap, zero-weight filtering, duplicates and null cases.
+  const selectionCases = [
+    { id: "equal-weights-roll0", group: { overall: 100, items: [{ selfId: 1060, chance: 50 }, { selfId: 1061, chance: 50 }] }, itemRate: 1, rngRoll: 0 },
+    { id: "equal-weights-quarter", group: { overall: 100, items: [{ selfId: 1060, chance: 50 }, { selfId: 1061, chance: 50 }] }, itemRate: 1, rngRoll: 0.25 },
+    { id: "equal-weights-tie-boundary", group: { overall: 100, items: [{ selfId: 1060, chance: 50 }, { selfId: 1061, chance: 50 }] }, itemRate: 1, rngRoll: 0.5 },
+    { id: "equal-weights-last", group: { overall: 100, items: [{ selfId: 1060, chance: 50 }, { selfId: 1061, chance: 50 }] }, itemRate: 1, rngRoll: 0.999 },
+    { id: "weights-10-20-70-first", group: { overall: 100, items: [{ selfId: 1060, chance: 10 }, { selfId: 1061, chance: 20 }, { selfId: 1062, chance: 70 }] }, itemRate: 1, rngRoll: 0.05 },
+    { id: "weights-10-20-70-second-boundary", group: { overall: 100, items: [{ selfId: 1060, chance: 10 }, { selfId: 1061, chance: 20 }, { selfId: 1062, chance: 70 }] }, itemRate: 1, rngRoll: 0.3 },
+    { id: "weights-10-20-70-third", group: { overall: 100, items: [{ selfId: 1060, chance: 10 }, { selfId: 1061, chance: 20 }, { selfId: 1062, chance: 70 }] }, itemRate: 1, rngRoll: 0.999 },
+    { id: "cap-100-first", group: { overall: 200, items: [{ selfId: 1060, chance: 50 }, { selfId: 1061, chance: 100 }] }, itemRate: 1, rngRoll: 0.499 },
+    { id: "cap-100-boundary", group: { overall: 200, items: [{ selfId: 1060, chance: 50 }, { selfId: 1061, chance: 100 }] }, itemRate: 1, rngRoll: 0.5 },
+    { id: "cap-100-item-rate2", group: { overall: 100, items: [{ selfId: 1060, chance: 100 }, { selfId: 1061, chance: 100 }] }, itemRate: 2, rngRoll: 0.75 },
+    { id: "zero-weight-filter-first-positive", group: { overall: 100, items: [{ selfId: 1060, chance: 0 }, { selfId: 1061, chance: 50 }, { selfId: 1062, chance: 50 }] }, itemRate: 1, rngRoll: 0 },
+    { id: "zero-weight-filter-last", group: { overall: 100, items: [{ selfId: 1060, chance: 0 }, { selfId: 1061, chance: 50 }, { selfId: 1062, chance: 50 }] }, itemRate: 1, rngRoll: 0.999 },
+    { id: "all-zero-overall-null", group: { overall: 0, items: [{ selfId: 1060, chance: 100 }] }, itemRate: 1, rngRoll: 0.5 },
+    { id: "all-zero-item-chance-null", group: { overall: 100, items: [{ selfId: 1060, chance: 0 }, { selfId: 1061, chance: 0 }] }, itemRate: 1, rngRoll: 0.5 },
+    { id: "item-rate-zero-null", group: { overall: 100, items: [{ selfId: 1060, chance: 100 }] }, itemRate: 0, rngRoll: 0.5 },
+    { id: "duplicate-item-ids-first", group: { overall: 100, items: [{ selfId: 1060, chance: 50 }, { selfId: 1060, chance: 50 }] }, itemRate: 1, rngRoll: 0.25 },
+    { id: "duplicate-item-ids-second", group: { overall: 100, items: [{ selfId: 1060, chance: 50 }, { selfId: 1060, chance: 50 }] }, itemRate: 1, rngRoll: 0.75 },
+    { id: "single-item-any-roll", group: { overall: 100, items: [{ selfId: 1060, chance: 100 }] }, itemRate: 1, rngRoll: 0.999 },
+    { id: "fractional-weights-boundary", group: { overall: 50, items: [{ selfId: 1060, chance: 33 }, { selfId: 1061, chance: 67 }] }, itemRate: 1, rngRoll: 0.33 },
+    { id: "fractional-weights-just-below", group: { overall: 50, items: [{ selfId: 1060, chance: 33 }, { selfId: 1061, chance: 67 }] }, itemRate: 1, rngRoll: 0.329 },
+    { id: "base-chance-capped-weight", group: { overall: 150, items: [{ selfId: 1060, chance: 100 }, { selfId: 1061, chance: 50 }] }, itemRate: 1, rngRoll: 0.5 },
+  ];
+  for (const c of selectionCases) {
+    const expected = refSelectDropItem(c.group, c.itemRate, () => c.rngRoll);
+    const inputs = { group: c.group, itemRate: c.itemRate, rngRoll: c.rngRoll };
+    const vector = vec("drop.item_selection", c.id, inputs, expected, "f64+integer", citations, "reference_formula_checked_against_js");
+    if (c.id === "all-zero-overall-null" || c.id === "all-zero-item-chance-null" || c.id === "item-rate-zero-null") {
+      vector.notes = "total <= 0 selects nothing and consumes no selection RNG draw (rngDraws 0).";
+    }
+    vectors.push(vector);
+  }
+  // Amount roll: guaranteed 100% repeats, remainder roll, min==max draw skip and max(1, amount).
+  const amountCases = [
+    { id: "base-guaranteed-1", item: { selfId: 1060, min: 7, max: 7 }, overall: 100, itemRate: 1, rngs: [0.5] },
+    { id: "x2-guaranteed-2", item: { selfId: 1060, min: 7, max: 7 }, overall: 100, itemRate: 2, rngs: [0.5] },
+    { id: "range-draw", item: { selfId: 1060, chance: 50, min: 3, max: 5 }, overall: 100, itemRate: 2, rngs: [0.5, 0.5] },
+    { id: "remainder-hit-2-repeats", item: { selfId: 1060, min: 2, max: 5 }, overall: 100, itemRate: 1.5, rngs: [0.4, 0.5, 0.75] },
+    { id: "remainder-miss-1-repeat", item: { selfId: 1060, min: 2, max: 5 }, overall: 100, itemRate: 1.5, rngs: [0.5, 0.5] },
+    { id: "guaranteed-2-range", item: { selfId: 1060, min: 1, max: 3 }, overall: 200, itemRate: 1, rngs: [0.5, 0, 0.5] },
+    { id: "min-eq-max-guaranteed-2", item: { selfId: 1060, min: 2, max: 2 }, overall: 200, itemRate: 1, rngs: [0.5] },
+    { id: "item-rate-zero-keeps-max100", item: { selfId: 1060, min: 4, max: 4 }, overall: 100, itemRate: 0, rngs: [0.5] },
+    { id: "overall-zero-keeps-max100", item: { selfId: 1060, min: 5, max: 5 }, overall: 0, itemRate: 1, rngs: [0.5] },
+    { id: "min-zero-max-zero-returns-1", item: { selfId: 1060, min: 0, max: 0 }, overall: 100, itemRate: 1, rngs: [0.5] },
+    { id: "min-zero-max-range", item: { selfId: 1060, min: 0, max: 2 }, overall: 100, itemRate: 1, rngs: [0.5, 0.5] },
+    { id: "fractional-min-max-floors", item: { selfId: 1060, min: 2.9, max: 5.9 }, overall: 100, itemRate: 1, rngs: [0.5, 0.75] },
+    { id: "overall-150-remainder-hit", item: { selfId: 1060, min: 1, max: 1 }, overall: 150, itemRate: 1, rngs: [0.4] },
+    { id: "overall-150-remainder-miss", item: { selfId: 1060, min: 1, max: 1 }, overall: 150, itemRate: 1, rngs: [0.5] },
+    { id: "overall-100-chance-33", item: { selfId: 1060, chance: 33, min: 5, max: 5 }, overall: 100, itemRate: 1, rngs: [0.5] },
+    { id: "range-upper-endpoint", item: { selfId: 1060, min: 1, max: 3 }, overall: 100, itemRate: 1, rngs: [0.5, 0.999] },
+    { id: "x50-overall-100-guaranteed-50", item: { selfId: 1060, min: 1, max: 1 }, overall: 100, itemRate: 50, rngs: [0.5] },
+  ];
+  for (const c of amountCases) {
+    const group = { overall: c.overall, items: [c.item] };
+    const expected = refRollDropAmount(group, c.item, c.itemRate, (() => { let i = 0; return () => c.rngs[i++] ?? 0; })());
+    const inputs = { group, itemIndex: 0, itemRate: c.itemRate, rngs: c.rngs };
+    const vector = vec("drop.amount_roll", c.id, inputs, expected, "f64+integer", citations, "reference_formula_checked_against_js");
+    if (c.id === "item-rate-zero-keeps-max100" || c.id === "overall-zero-keeps-max100") {
+      vector.notes = "dropAmountPlan clamps scaledChance to at least 100, so one guaranteed repeat and the remainder RNG draw are kept regardless of itemRate/overall.";
+    }
+    if (c.id === "min-zero-max-zero-returns-1") {
+      vector.notes = "dropAmountBounds allows min=max=0; rollDropAmount still returns max(1, amount) = 1.";
+    }
+    vectors.push(vector);
+  }
+  addFile("drops-roll.json", makeFile(["drop.group_rate", "drop.chance_roll", "drop.item_selection", "drop.amount_roll"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
+}
+
+function buildSpoil() {
+  const citations = ["l2solo-js-progression-rates", "l2solo-js-spoil-sweep", "l2solo-js-npc-rewards", "lisvus-attackable"];
+  const vectors = [];
+  const planCases = [
+    { id: "x1-100pct", overall: 100, item: { selfId: 1864, chance: 100, min: 1, max: 1 }, general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "x1-50pct-range", overall: 100, item: { selfId: 1864, chance: 50, min: 2, max: 5 }, general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "x1-100pct-range", overall: 100, item: { selfId: 1864, chance: 100, min: 2, max: 5 }, general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "overall-200-guaranteed-2", overall: 200, item: { selfId: 1864, chance: 100, min: 2, max: 3 }, general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "overall-150-half-remainder", overall: 150, item: { selfId: 1864, chance: 100, min: 2, max: 5 }, general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "spoil-rate-2", overall: 100, item: { selfId: 1864, chance: 30, min: 1, max: 2 }, general: { spoilRate: 2 }, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "rounding-tie-3125-rounds-up", overall: 100, item: { selfId: 1864, chance: 0.25, min: 1, max: 3 }, general: { spoilRate: 0.125 }, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "rounding-tie-15625-rounds-down", overall: 100, item: { selfId: 1864, chance: 0.25, min: 1, max: 3 }, general: { spoilRate: 0.0625 }, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "rounding-tie-9375-rounds-up", overall: 100, item: { selfId: 1864, chance: 0.25, min: 1, max: 3 }, general: { spoilRate: 0.375 }, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "floor-0001-below-half-unit", overall: 100, item: { selfId: 1864, chance: 0.01, min: 1, max: 1 }, general: { spoilRate: 0.001 }, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "deep-blue-gap10-item", overall: 100, item: { selfId: 1864, chance: 100, min: 1, max: 1 }, general: {}, context: { npcLevel: 10, killerLevel: 20, attackerLevels: [] } },
+    { id: "deep-blue-gap10-adena-x10", overall: 100, item: { selfId: 57, chance: 100, min: 10, max: 10 }, general: { progressionPreset: "x10" }, context: { npcLevel: 10, killerLevel: 20, attackerLevels: [] } },
+    { id: "deep-blue-gap8-inactive", overall: 100, item: { selfId: 1864, chance: 100, min: 1, max: 1 }, general: {}, context: { npcLevel: 10, killerLevel: 18, attackerLevels: [] } },
+    { id: "deep-blue-multi-attacker", overall: 100, item: { selfId: 1864, chance: 100, min: 1, max: 1 }, general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [20] } },
+    { id: "base-rate-zero", overall: 100, item: { selfId: 1864, chance: 100, min: 1, max: 1 }, general: { spoilRate: 0 }, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "base-chance-zero-overall0", overall: 0, item: { selfId: 1864, chance: 100, min: 1, max: 1 }, general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "item-chance-zero", overall: 100, item: { selfId: 1864, chance: 0, min: 1, max: 1 }, general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "min-max-zero-clamp", overall: 100, item: { selfId: 1864, chance: 100, min: 0, max: 0 }, general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "min-gt-max-clamp", overall: 100, item: { selfId: 1864, chance: 100, min: 5, max: 0 }, general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "fractional-min-max-floor", overall: 100, item: { selfId: 1864, chance: 100, min: 2.9, max: 5.9 }, general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "min-zero-max-3", overall: 100, item: { selfId: 1864, chance: 100, min: 0, max: 3 }, general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "high-rate-1005", overall: 100, item: { selfId: 1864, chance: 100, min: 2, max: 3 }, general: { spoilRate: 1.005 }, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+    { id: "x50-100pct-guaranteed-50", overall: 100, item: { selfId: 1864, chance: 100, min: 1, max: 1 }, general: { progressionPreset: "x50" }, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] } },
+  ];
+  for (const c of planCases) {
+    const group = { overall: c.overall, items: [c.item] };
+    const profile = refBuildProfile(null, c.general);
+    const plan = refSpoilItemPlan(group, c.item, profile, c.context);
+    const expected = { min: plan.min, max: plan.max, guaranteed: plan.guaranteed, remainder: plan.remainder, chance: plan.chance, expectedYield: plan.expectedYield, minAmount: plan.minAmount, maxAmount: plan.maxAmount };
+    const inputs = { mode: "plan", overall: c.overall, item: c.item, general: c.general, context: c.context };
+    const vector = vec("spoil.chance_and_amount", c.id, inputs, expected, "f64+integer", citations, "reference_formula_checked_against_js");
+    if (c.id === "rounding-tie-3125-rounds-up" || c.id === "rounding-tie-15625-rounds-down" || c.id === "rounding-tie-9375-rounds-up") {
+      vector.notes = "4-decimal round-half-up: exact 1e-4% units x.5 round toward +infinity; 312.5 -> 313, 937.5 -> 938, 156.25 -> 156.";
+    }
+    if (c.id === "deep-blue-gap10-adena-x10") {
+      vector.notes = "Deep Blue spoil Adena path: base rate is the Adena rate (10 at x10), then multiplied by the penalty and divided by drop rate 10, so the preset cancels and the retail penalty remains.";
+    }
+    vectors.push(vector);
+  }
+  const rollCases = [
+    { id: "two-guaranteed-min-eq-max", overall: 100, items: [{ selfId: 1864, chance: 100, min: 1, max: 1 }, { selfId: 1865, chance: 100, min: 2, max: 2 }], general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] }, rngs: [0.9, 0.9] },
+    { id: "remainder-hit-range", overall: 100, items: [{ selfId: 1864, chance: 50, min: 2, max: 5 }], general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] }, rngs: [0.4, 0.5] },
+    { id: "remainder-miss", overall: 100, items: [{ selfId: 1864, chance: 50, min: 2, max: 5 }], general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] }, rngs: [0.5, 0.5] },
+    { id: "high-rate-combined-range-and-remainder", overall: 150, items: [{ selfId: 1864, chance: 100, min: 2, max: 3 }], general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] }, rngs: [0.1, 0.4, 0.9] },
+    { id: "high-rate-combined-range-remainder-miss", overall: 150, items: [{ selfId: 1864, chance: 100, min: 2, max: 3 }], general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] }, rngs: [0.9, 0.5] },
+    { id: "deep-blue-gap10-miss", overall: 100, items: [{ selfId: 1864, chance: 100, min: 1, max: 1 }], general: {}, context: { npcLevel: 10, killerLevel: 20, attackerLevels: [] }, rngs: [0.3] },
+    { id: "deep-blue-gap10-hit", overall: 100, items: [{ selfId: 1864, chance: 100, min: 1, max: 1 }], general: {}, context: { npcLevel: 10, killerLevel: 20, attackerLevels: [] }, rngs: [0.2] },
+    { id: "deep-blue-adena-x10", overall: 100, items: [{ selfId: 57, chance: 100, min: 10, max: 10 }], general: { progressionPreset: "x10" }, context: { npcLevel: 10, killerLevel: 20, attackerLevels: [] }, rngs: [0.2] },
+    { id: "roll-deep-blue-gap8-inactive", overall: 100, items: [{ selfId: 1864, chance: 100, min: 1, max: 1 }], general: {}, context: { npcLevel: 10, killerLevel: 18, attackerLevels: [] }, rngs: [0.9] },
+    { id: "multi-row-independent", overall: 100, items: [{ selfId: 1864, chance: 50, min: 2, max: 5 }, { selfId: 1865, chance: 100, min: 1, max: 1 }, { selfId: 1866, chance: 0, min: 1, max: 1 }], general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] }, rngs: [0.4, 0.5, 0.9, 0.9] },
+    { id: "min-max-zero-clamp-roll", overall: 100, items: [{ selfId: 1864, chance: 100, min: 0, max: 0 }], general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] }, rngs: [0.9] },
+    { id: "rounding-tie-plan-roll", overall: 100, items: [{ selfId: 1864, chance: 0.25, min: 3, max: 7 }], general: { spoilRate: 0.125 }, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] }, rngs: [0.03, 0.5] },
+    { id: "roll-item-chance-zero", overall: 100, items: [{ selfId: 1864, chance: 0, min: 1, max: 1 }], general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] }, rngs: [0.9] },
+    { id: "zero-base-rate", overall: 100, items: [{ selfId: 1864, chance: 100, min: 1, max: 1 }], general: { spoilRate: 0 }, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] }, rngs: [0.9] },
+    { id: "two-rows-guaranteed-and-range", overall: 100, items: [{ selfId: 1864, chance: 100, min: 1, max: 2 }, { selfId: 1865, chance: 50, min: 2, max: 4 }], general: {}, context: { npcLevel: 10, killerLevel: 10, attackerLevels: [] }, rngs: [0.5, 0.9, 0.4, 0.5] },
+  ];
+  for (const c of rollCases) {
+    const group = { overall: c.overall, items: c.items };
+    const profile = refBuildProfile(null, c.general);
+    let idx = 0;
+    const expected = refRollSpoilGroup(group, profile, c.context, () => c.rngs[idx++] ?? 0);
+    const inputs = { mode: "roll", overall: c.overall, items: c.items, general: c.general, context: c.context, rngs: c.rngs };
+    const vector = vec("spoil.chance_and_amount", c.id, inputs, expected, "f64+integer", citations, "reference_formula_checked_against_js");
+    if (c.id === "remainder-miss") {
+      vector.notes = "The remainder roll is consumed for every spoil row; a miss adds no base draw and the row is omitted from landed rewards.";
+    }
+    vectors.push(vector);
+  }
+  addFile("spoil.json", makeFile(["spoil.chance_and_amount"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
+}
+function buildEconomyAdenaStack() {
+  const citations = ["l2solo-js-economy-native", "l2solo-rust-economy-verified", "l2solo-js-database-player-warehouse"];
+  const vectors = [];
+  const transferCases = [
+    { id: "zero-amount", from: 100, to: 50, amount: 0 },
+    { id: "amount-exceeds-from", from: 100, to: 50, amount: 101 },
+    { id: "sender-over-max", from: MAX_ADENA + 1, to: 0, amount: 1 },
+    { id: "receiver-over-max", from: 10, to: MAX_ADENA + 1, amount: 1 },
+    { id: "receiver-at-max-overflow", from: 10, to: MAX_ADENA, amount: 1 },
+    { id: "exact-cap-fill", from: 100, to: MAX_ADENA - 100, amount: 100 },
+    { id: "mid-transfer", from: 500, to: 200, amount: 150 },
+    { id: "from-max-to-zero", from: MAX_ADENA, to: 0, amount: MAX_ADENA },
+    { id: "from-max-to-one", from: MAX_ADENA, to: 0, amount: 1 },
+    { id: "one-to-zero", from: 1, to: 0, amount: 1 },
+    { id: "full-balance-to-cap", from: MAX_ADENA, to: 0, amount: MAX_ADENA - 1 },
+    { id: "from-zero", from: 0, to: 100, amount: 1 },
+  ];
+  for (const c of transferCases) {
+    const result = refTransferAdena(c.from, c.to, c.amount);
+    const expected = result === null ? { ok: false } : { ok: true, fromAdena: result.fromAdena, toAdena: result.toAdena };
+    const inputs = { fromAdena: c.from, toAdena: c.to, amount: c.amount };
+    vectors.push(vec("adena.wire_cap", "transfer-" + c.id, inputs, expected, "integer", citations, "reference_formula"));
+  }
+  const splitCases = [
+    { current: 100, take: 30 },
+    { current: 100, take: 0 },
+    { current: 100, take: 101 },
+    { current: MAX_STACK, take: 1 },
+    { current: MAX_STACK, take: MAX_STACK },
+    { current: MAX_STACK + 1, take: 1 },
+    { current: 0, take: 0 },
+    { current: 1, take: 1 },
+    { current: 100, take: 100 },
+  ];
+  for (const c of splitCases) {
+    const result = refSplitStack(c.current, c.take);
+    const expected = result === null ? { ok: false } : { ok: true, first: result.first, second: result.second };
+    const inputs = { op: "split", current: c.current, take: c.take };
+    vectors.push(vec("stack.split_merge_cap", "split-" + c.current + "-" + c.take, inputs, expected, "integer", citations, "reference_formula"));
+  }
+  const mergeCases = [
+    { dst: 10, src: 10, maxStack: 100 },
+    { dst: 60, src: 75, maxStack: 100 },
+    { dst: 100, src: 5, maxStack: 100 },
+    { dst: 0, src: MAX_STACK, maxStack: MAX_STACK },
+    { dst: MAX_STACK, src: MAX_STACK, maxStack: MAX_STACK },
+    { dst: 10, src: 10, maxStack: 0 },
+    { dst: 10, src: 10, maxStack: MAX_STACK + 1 },
+    { dst: 101, src: 10, maxStack: 100 },
+    { dst: 10, src: MAX_STACK + 1, maxStack: MAX_STACK },
+    { dst: 2_000_000_000, src: MAX_STACK - 2_000_000_000, maxStack: MAX_STACK },
+    { dst: 0, src: 0, maxStack: MAX_STACK },
+    { dst: 0, src: 1, maxStack: 1 },
+    { dst: 1, src: 0, maxStack: 1 },
+    { dst: 0, src: 5, maxStack: MAX_STACK },
+  ];
+  for (const c of mergeCases) {
+    const result = refMergeStacks(c.dst, c.src, c.maxStack);
+    const expected = result === null ? { ok: false } : { ok: true, first: result.first, second: result.second };
+    const inputs = { op: "merge", dst: c.dst, src: c.src, maxStack: c.maxStack };
+    vectors.push(vec("stack.split_merge_cap", "merge-" + c.dst + "-" + c.src + "-" + c.maxStack, inputs, expected, "integer", citations, "reference_formula"));
+  }
+  addFile("economy-adena-stack.json", makeFile(["adena.wire_cap", "stack.split_merge_cap"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
+}
+
+function buildWarehouse() {
+  const citations = ["l2solo-js-economy-native", "l2solo-rust-economy-verified", "l2solo-js-database-player-warehouse"];
+  const vectors = [];
+  const feeCases = [0, 1, 5, 100, 1000, 71_582_788, 71_582_789, MAX_ADENA];
+  for (const slotCount of feeCases) {
+    const fee = refWarehouseDepositFee(slotCount);
+    const expected = fee === null ? { ok: false } : { ok: true, fee };
+    const inputs = { slotCount };
+    vectors.push(vec("warehouse.deposit_fee", "fee-" + slotCount, inputs, expected, "integer", citations, "reference_formula"));
+  }
+  const state = (invAdena, whAdena, invItem, whItem) => ({ invAdena, whAdena, invItem, whItem });
+  const depositCases = [
+    { id: "basic", state: state(1000, 500, 200, 50), itemCount: 40, fee: 30 },
+    { id: "fee-only-line", state: state(30, 0, 1, 0), itemCount: 1, fee: 30 },
+    { id: "deposit-zero-items", state: state(1000, 0, 10, 0), itemCount: 0, fee: 0 },
+    { id: "deposit-more-than-inventory", state: state(1000, 0, 200, 50), itemCount: 201, fee: 30 },
+    { id: "fee-exceeds-adena", state: state(1000, 500, 200, 50), itemCount: 10, fee: 1001 },
+    { id: "deposit-zero-fee", state: state(0, 0, 10, 0), itemCount: 10, fee: 0 },
+    { id: "warehouse-near-cap-accepted", state: state(0, 0, 20, MAX_STACK - 10), itemCount: 10, fee: 0 },
+    { id: "warehouse-near-cap-overflow", state: state(0, 0, 20, MAX_STACK - 10), itemCount: 11, fee: 0 },
+    { id: "inv-adena-over-max", state: state(MAX_ADENA + 1, 0, 10, 0), itemCount: 1, fee: 0 },
+    { id: "wh-adena-over-max", state: state(0, MAX_ADENA + 1, 10, 0), itemCount: 1, fee: 0 },
+    { id: "inv-item-over-max", state: state(0, 0, MAX_STACK + 1, 0), itemCount: 1, fee: 0 },
+    { id: "wh-item-over-max", state: state(0, 0, 10, MAX_STACK + 1), itemCount: 1, fee: 0 },
+    { id: "adena-deposit-line-counted-in-items", state: state(100, 0, 3, 0), itemCount: 2, fee: 60 },
+  ];
+  for (const c of depositCases) {
+    const result = refWarehouseDeposit(c.state, c.itemCount, c.fee);
+    const expected = result === null ? { ok: false } : { ok: true, state: result };
+    const inputs = { op: "deposit", state: c.state, itemCount: c.itemCount, fee: c.fee };
+    const vector = vec("warehouse.deposit_withdraw_conservation", "deposit-" + c.id, inputs, expected, "integer", citations, "reference_formula");
+    if (c.id === "basic" || c.id === "warehouse-near-cap-accepted") {
+      vector.notes = "Conservation: inv_item + wh_item is unchanged; inv_adena decreases by exactly fee; wh_adena is unchanged.";
+    }
+    vectors.push(vector);
+  }
+  const withdrawCases = [
+    { id: "all-items", state: state(1000, 500, 160, 90), itemCount: 90 },
+    { id: "more-than-warehouse", state: state(1000, 500, 160, 90), itemCount: 91 },
+    { id: "withdraw-zero", state: state(1000, 500, 160, 90), itemCount: 0 },
+    { id: "partial", state: state(1000, 500, 160, 90), itemCount: 40 },
+    { id: "inventory-near-cap-accepted", state: state(0, 0, MAX_STACK - 5, 10), itemCount: 5 },
+    { id: "inventory-near-cap-overflow", state: state(0, 0, MAX_STACK - 5, 10), itemCount: 6 },
+    { id: "inv-adena-over-max", state: state(MAX_ADENA + 1, 0, 0, 10), itemCount: 1 },
+    { id: "wh-adena-over-max", state: state(0, MAX_ADENA + 1, 0, 10), itemCount: 1 },
+    { id: "wh-item-over-max", state: state(0, 0, 0, MAX_STACK + 1), itemCount: 1 },
+  ];
+  for (const c of withdrawCases) {
+    const result = refWarehouseWithdraw(c.state, c.itemCount);
+    const expected = result === null ? { ok: false } : { ok: true, state: result };
+    const inputs = { op: "withdraw", state: c.state, itemCount: c.itemCount };
+    const vector = vec("warehouse.deposit_withdraw_conservation", "withdraw-" + c.id, inputs, expected, "integer", citations, "reference_formula");
+    if (c.id === "all-items" || c.id === "partial") {
+      vector.notes = "Conservation: total items unchanged; Adena balances unchanged by a withdrawal.";
+    }
+    vectors.push(vector);
+  }
+  const roundTripCases = [
+    { id: "deposit-40-then-withdraw-40", state: state(1000, 500, 200, 50), depositCount: 40, fee: 30, withdrawCount: 40 },
+    { id: "deposit-40-then-withdraw-90", state: state(1000, 500, 200, 50), depositCount: 40, fee: 30, withdrawCount: 90 },
+    { id: "deposit-fails-first", state: state(10, 0, 200, 50), depositCount: 40, fee: 30, withdrawCount: 10 },
+    { id: "withdraw-fails-second", state: state(1000, 500, 200, 50), depositCount: 40, fee: 30, withdrawCount: 91 },
+  ];
+  for (const c of roundTripCases) {
+    const result = refWarehouseRoundTrip(c.state, c.depositCount, c.fee, c.withdrawCount);
+    const expected = result === null ? { ok: false } : { ok: true, state: result };
+    const inputs = { op: "roundtrip", state: c.state, depositCount: c.depositCount, fee: c.fee, withdrawCount: c.withdrawCount };
+    const vector = vec("warehouse.deposit_withdraw_conservation", "roundtrip-" + c.id, inputs, expected, "integer", citations, "reference_formula");
+    if (c.id === "deposit-40-then-withdraw-40") {
+      vector.notes = "Deposit then withdraw conserves total items (250 -> 250) while Adena drops by exactly the 30 fee; warehouse Adena is untouched.";
+    }
+    vectors.push(vector);
+  }
+  addFile("warehouse.json", makeFile(["warehouse.deposit_fee", "warehouse.deposit_withdraw_conservation"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
+}
+
+function buildInventoryCapacity() {
+  const citations = ["l2solo-js-inventory-limits"];
+  const vectors = [];
+  const cases = [
+    { race: 0, skillLevel: 0 },
+    { race: 1, skillLevel: 0 },
+    { race: 2, skillLevel: 0 },
+    { race: 3, skillLevel: 0 },
+    { race: 4, skillLevel: 0 },
+    { race: 5, skillLevel: 0 },
+    { race: 7, skillLevel: 0 },
+    { race: 0, skillLevel: -1 },
+    { race: 0, skillLevel: 1 },
+    { race: 0, skillLevel: 2 },
+    { race: 0, skillLevel: 4 },
+    { race: 0, skillLevel: 8 },
+    { race: 0, skillLevel: 9 },
+    { race: 0, skillLevel: 8.5 },
+    { race: 0, skillLevel: "4" },
+    { race: 0, skillLevel: null },
+    { race: 4, skillLevel: 1 },
+    { race: 4, skillLevel: 4 },
+    { race: 4, skillLevel: 8 },
+    { race: 4, skillLevel: 9 },
+    { race: "4", skillLevel: 8 },
+    { race: null, skillLevel: 8 },
+  ];
+  for (const c of cases) {
+    const capacity = refInventoryCapacity(c.race, c.skillLevel);
+    const expected = { capacity };
+    const inputs = { race: c.race, skillLevel: c.skillLevel };
+    const vector = vec("inventory.capacity", "capacity-race" + JSON.stringify(c.race) + "-level" + JSON.stringify(c.skillLevel), inputs, expected, "integer", citations, "reference_formula_checked_against_js");
+    if (c.race === 4 && c.skillLevel === 8) {
+      vector.notes = "Dwarf base 100 + 8 * 6 = 148 = MAX_CAPACITY (the inventory capacity used to bound item request batches).";
+    }
+    vectors.push(vector);
+  }
+  vectors.push(vec("inventory.capacity", "max-capacity-148", { race: 4, skillLevel: 8 }, { capacity: 148, maxCapacity: 148 }, "integer", citations, "reference_formula_checked_against_js"));
+  addFile("inventory-capacity.json", makeFile(["inventory.capacity"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
+}
+
+function buildShopSell() {
+  const citations = ["l2solo-js-npc-sell-rules", "l2solo-rust-c4-rules-verified", "l2solo-js-c4-rules-native", "l2solo-js-c4-beginner-shots"];
+  const vectors = [];
+  const priceCases = [0, -10, 1, 2, 3, 4, 5, 99, 100, 101, 163202, 999_999, 48_800_000, 2_147_483_646, 2_147_483_647];
+  for (const basePrice of priceCases) {
+    const npcBuyPrice = refNpcBuyPrice(basePrice);
+    const inputs = { basePrice };
+    const vector = vec("shop.sell_price_and_guards", "price-" + basePrice, inputs, { npcBuyPrice }, "integer", citations, "reference_formula_checked_against_js");
+    if (basePrice === 2_147_483_647) {
+      vector.notes = "Positive base price halves with floor; non-positive base returns 0. The pre-cutover JS NpcSellRules.npcBuyPrice delegates to the shared C4 helper (proven bounds via npc_buy_price_spec); exact floor(max(1, base/2)) is pinned by vectors and unit tests.";
+    }
+    vectors.push(vector);
+  }
+  const item = (selfId, kind, class2, petLocked, equipped, basePrice) => ({ selfId, kind, class2, petLocked, equipped, basePrice });
+  const eligibilityCases = [
+    { id: "normal-potion", item: item(1060, "Other.Potion", 5, false, false, 100), expected: true },
+    { id: "normal-weapon-fractional-base", item: item(51, "Weapon.Sword", 0, false, false, 101.9), expected: true },
+    { id: "adena", item: item(57, "Other.Money", 5, false, false, 1), expected: false },
+    { id: "beginner-soulshot-5789", item: item(5789, "Other.Shot", 5, false, false, 10), expected: false },
+    { id: "beginner-spiritshot-5790", item: item(5790, "Other.Shot", 5, false, false, 10), expected: false },
+    { id: "castle-regalia-low-6834", item: item(6834, "Other.Castle", 5, false, false, 100), expected: false },
+    { id: "castle-regalia-high-6841", item: item(6841, "Other.Castle", 5, false, false, 100), expected: false },
+    { id: "non-regalia-6842", item: item(6842, "Other.Castle", 5, false, false, 100), expected: true },
+    { id: "quest-kind", item: item(1060, "Other.Quest", 5, false, false, 100), expected: false },
+    { id: "class2-3", item: item(1060, "Other.Potion", 3, false, false, 100), expected: false },
+    { id: "pet-locked", item: item(2375, "Pet.Collar", 0, true, false, 100), expected: false },
+    { id: "equipped", item: item(51, "Weapon.Sword", 0, false, true, 100), expected: false },
+    { id: "zero-base-sellable", item: item(1060, "Other.Potion", 5, false, false, 0), expected: true },
+    { id: "negative-base-sellable", item: item(1060, "Other.Potion", 5, false, false, -5), expected: true },
+    { id: "regalia-and-equipped", item: item(6835, "Other.Castle", 5, false, true, 100), expected: false },
+  ];
+  for (const c of eligibilityCases) {
+    const sellable = refCanSell(c.item);
+    const expected = { sellable, npcBuyPrice: refNpcBuyPrice(c.item.basePrice) };
+    const inputs = { item: c.item };
+    const vector = vec("shop.sell_price_and_guards", "sellable-" + c.id, inputs, expected, "boolean+integer", citations, "reference_formula_checked_against_js");
+    if (sellable !== c.expected) throw new Error("sellability reference mismatch " + c.id);
+    vectors.push(vector);
+  }
+  addFile("shop-sell.json", makeFile(["shop.sell_price_and_guards"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
+}
+
 // Load the real pre-cutover JS modules from git when available and cross-check the transcription.
 function gitShow(relPath) {
   try {
@@ -1427,6 +2196,124 @@ function crossCheck() {
       assertClose(expected, v.expected, "kill tally scenario " + v.id);
     }
   }
+  // ---- D2 drop/spoil vectors vs the real pre-cutover ProgressionRates.js ----
+  const savedOptionsD2 = globalThis.options;
+  const savedEnvD2 = process.env.L2NODE_PROGRESSION_RATE;
+  const rngFrom = (rolls) => {
+    let i = 0;
+    const fn = () => rolls[i++] ?? 0;
+    fn.used = () => i;
+    return fn;
+  };
+  try {
+    const setD2Profile = (general) => {
+      globalThis.options = { default: { General: general || {} } };
+      delete process.env.L2NODE_PROGRESSION_RATE;
+      realRates.reset();
+    };
+    const deepBlueFile = JSON.parse(files.get("oracle-vectors/drops-deep-blue.json"));
+    for (const v of deepBlueFile.vectors) {
+      if (v.inputs.group === undefined) {
+        const rule = realRates.deepBlueRule({ npcLevel: v.inputs.npcLevel, killerLevel: v.inputs.killerLevel, attackerLevels: v.inputs.attackerLevels });
+        assertClose({ active: rule.active, highestLevel: rule.highestLevel, levelGap: rule.levelGap, penaltyPercent: rule.penaltyPercent, chanceMultiplier: rule.chanceMultiplier, minimumChance: rule.minimumChance }, v.expected, "deep blue " + v.id);
+      } else {
+        setD2Profile(v.inputs.general);
+        const rng = rngFrom([v.inputs.rngRoll]);
+        const roll = realRates.rewardGroupRoll(v.inputs.group, v.inputs.kind || "drop", { npcLevel: v.inputs.npcLevel, killerLevel: v.inputs.killerLevel, attackerLevels: v.inputs.attackerLevels }, rng);
+        assertClose({
+          chance: roll.chance,
+          hit: roll.hit,
+          amountMultiplier: roll.amountMultiplier,
+          itemRate: roll.itemRate,
+          deepBlue: { active: roll.rule.active, penaltyPercent: roll.rule.penaltyPercent, chanceMultiplier: roll.rule.chanceMultiplier, minimumChance: roll.rule.minimumChance },
+        }, v.expected, "deep blue chance " + v.id);
+      }
+    }
+    const dropRollFile = JSON.parse(files.get("oracle-vectors/drops-roll.json"));
+    for (const v of dropRollFile.vectors) {
+      if (v.ruleId === "drop.group_rate") {
+        setD2Profile(v.inputs.general);
+        assertClose({ rate: realRates.groupRate(v.inputs.group, v.inputs.kind) }, v.expected, "group rate " + v.id);
+      } else if (v.ruleId === "drop.chance_roll") {
+        setD2Profile(v.inputs.general);
+        const rng = rngFrom([v.inputs.rngRoll]);
+        const roll = realRates.rewardGroupRoll(v.inputs.group, v.inputs.kind || "drop", { npcLevel: v.inputs.npcLevel, killerLevel: v.inputs.killerLevel, attackerLevels: v.inputs.attackerLevels }, rng);
+        assertClose({
+          chance: roll.chance,
+          hit: roll.hit,
+          amountMultiplier: roll.amountMultiplier,
+          itemRate: roll.itemRate,
+          deepBlue: { active: roll.rule.active, penaltyPercent: roll.rule.penaltyPercent, chanceMultiplier: roll.rule.chanceMultiplier, minimumChance: roll.rule.minimumChance },
+        }, v.expected, "chance roll " + v.id);
+      } else if (v.ruleId === "drop.item_selection") {
+        const rng = rngFrom([v.inputs.rngRoll]);
+        const selected = realRates.selectDropItem(v.inputs.group, v.inputs.itemRate, rng);
+        const selectedIndex = selected === null ? null : v.inputs.group.items.indexOf(selected);
+        const weights = (v.inputs.group.items || []).map((item) => realRates.dropItemSelectionWeight(v.inputs.group, item, v.inputs.itemRate));
+        assertClose({ selectedIndex, selectedItemId: selected === null ? null : selected.selfId, weights, total: weights.reduce((a, b) => a + b, 0), rngDraws: rng.used() }, v.expected, "item selection " + v.id);
+      } else if (v.ruleId === "drop.amount_roll") {
+        const rng = rngFrom(v.inputs.rngs);
+        const item = v.inputs.group.items[v.inputs.itemIndex];
+        const amount = realRates.rollDropAmount(v.inputs.group, item, v.inputs.itemRate, rng);
+        assertClose({ amount, rngDraws: rng.used() }, { amount: v.expected.amount, rngDraws: v.expected.rngDraws }, "amount roll " + v.id);
+      }
+    }
+    const spoilFile = JSON.parse(files.get("oracle-vectors/spoil.json"));
+    for (const v of spoilFile.vectors) {
+      setD2Profile(v.inputs.general);
+      const context = v.inputs.context;
+      if (v.inputs.mode === "plan") {
+        const group = { overall: v.inputs.overall, items: [v.inputs.item] };
+        const plan = realRates.spoilItemPlan(group, v.inputs.item, context);
+        assertClose({ min: plan.min, max: plan.max, guaranteed: plan.guaranteed, remainder: plan.remainder, chance: plan.chance, expectedYield: plan.expectedYield, minAmount: plan.minAmount, maxAmount: plan.maxAmount }, v.expected, "spoil plan " + v.id);
+      } else {
+        const group = { overall: v.inputs.overall, items: v.inputs.items };
+        const rng = rngFrom(v.inputs.rngs);
+        const landed = realRates.rollSpoilGroup(group, context, rng).map(({ item, amount }) => ({ selfId: item.selfId, amount }));
+        assertClose({ landed, rngDraws: rng.used() }, v.expected, "spoil roll " + v.id);
+      }
+    }
+  } finally {
+    if (savedOptionsD2 === undefined) delete globalThis.options; else globalThis.options = savedOptionsD2;
+    if (savedEnvD2 === undefined) delete process.env.L2NODE_PROGRESSION_RATE; else process.env.L2NODE_PROGRESSION_RATE = savedEnvD2;
+    realRates.reset();
+  }
+  // ---- D2 inventory/shop vectors vs the real pre-cutover JS modules ----
+  const realInventoryLimits = loadPreCutover("src/GameServer/Inventory/InventoryLimits.js", {
+    require: (p) => { if (p === "../PrivateStoreLimits") return {}; throw new Error("unexpected require " + p); },
+  });
+  const realBeginnerShots = loadPreCutover("src/GameServer/Items/C4BeginnerShots.js");
+  const realSellRules = loadPreCutover("src/GameServer/Items/NpcSellRules.js", {
+    require: (p) => {
+      if (p === "./C4BeginnerShots") return realBeginnerShots;
+      if (p === "../C4RulesNative") return { npcBuyPrice: refNpcBuyPrice };
+      if (p === "../Siege/CastleServices") return { isRegalia: refIsRegalia };
+      throw new Error("unexpected require " + p);
+    },
+  });
+  if (!realInventoryLimits || !realBeginnerShots || !realSellRules) throw new Error("D2 JS cross-check module unavailable");
+  const capacityFile = JSON.parse(files.get("oracle-vectors/inventory-capacity.json"));
+  for (const v of capacityFile.vectors) {
+    assertClose({ capacity: realInventoryLimits.capacity(v.inputs.race, v.inputs.skillLevel) }, { capacity: v.expected.capacity }, "inventory capacity " + v.id);
+    if (v.expected.maxCapacity !== undefined) assertClose(realInventoryLimits.MAX_CAPACITY, v.expected.maxCapacity, "inventory MAX_CAPACITY");
+  }
+  const sellFile = JSON.parse(files.get("oracle-vectors/shop-sell.json"));
+  for (const v of sellFile.vectors) {
+    if (v.inputs.item === undefined) {
+      assertClose({ npcBuyPrice: realSellRules.npcBuyPrice(v.inputs.basePrice) }, v.expected, "npc buy price " + v.id);
+    } else {
+      const it = v.inputs.item;
+      const mock = {
+        fetchSelfId: () => it.selfId,
+        fetchKind: () => it.kind,
+        fetchClass2: () => it.class2,
+        fetchPetLocked: () => it.petLocked,
+        fetchEquipped: () => it.equipped,
+        fetchPrice: () => it.basePrice,
+      };
+      assertClose({ sellable: realSellRules.canSell(mock), npcBuyPrice: realSellRules.npcBuyPrice(it.basePrice) }, v.expected, "sell rules " + v.id);
+    }
+  }
 }
 
 function validateGeneratedFiles() {
@@ -1487,6 +2374,13 @@ buildServitorExpPenalty();
 buildResurrect();
 buildExpTableComparison();
 buildNpcComparison();
+buildDropsDeepBlue();
+buildDropsRoll();
+buildSpoil();
+buildEconomyAdenaStack();
+buildWarehouse();
+buildInventoryCapacity();
+buildShopSell();
 
 validateGeneratedFiles();
 crossCheck();

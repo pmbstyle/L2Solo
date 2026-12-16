@@ -7,7 +7,7 @@ rewards:
 
 * constants: `MIN_KARMA = 240`, `MAX_KARMA = 10000`, `XP_DIVIDER = 260`,
   `MIN_KARMA_LOST = 0`;
-* PK-kill karma: `min(10000, 240 * max(1, pk / 2) * max(1, actorLevel / victimLevel))`;
+* PK-kill karma: `min(10000, 240 * max(1, floor(pk / 2)) * max(1, floor(max(1, actorLevel) / max(1, victimLevel))))` (both levels are normalized with `max(1, level)` before the division);
 * EXP-driven karma wash: `max(0, floor(|exp| / 260))` and its cap by the
   karma held.
 
@@ -35,7 +35,7 @@ def minKarmaLost : Nat := 0
 `level.max(1)`. -/
 def normalizeLevel (level : Nat) : Nat := max 1 level
 
-/-- `Karma.pkKillKarma`: `min(10000, 240 * max(1, floor(pk / 2)) * max(1, floor(actorLevel / victimLevel)))`
+/-- `Karma.pkKillKarma`: `min(10000, 240 * max(1, floor(pk / 2)) * max(1, floor(max(1, actorLevel) / max(1, victimLevel))))`
 with both levels normalized by `normalizeLevel` before the division. -/
 def pkKillKarma (actorPk actorLevel victimLevel : Nat) : Nat :=
   min maxKarma

@@ -5496,7 +5496,7 @@
         "expected": 500000
       }
     ],
-    "note": "Positive sellable C4 item prices only. The JS helper clamps 0/negative input to 1, while the Rust helper returns 0 for non-positive prices; that unsellable-input edge is intentionally excluded from parity vectors."
+    "note": "Positive sellable C4 item prices only. At the designated 559c85a0b reference the pure-JS helper is Math.max(1, Math.floor(Number(basePrice || 0) * 0.5)), which clamps 0/negative input to 1; the final pre-cutover commit b7df731ac delegates to the shared C4 helper, which returns 0 for non-positive base prices and max(1, floor(base/2)) for positive prices. The non-positive edge is intentionally excluded from these positive-only parity vectors; the full price matrix including 0/negative is pinned in verification/c4/oracle-vectors/shop-sell.json."
   },
   "professions": {
     "secondProf": [
