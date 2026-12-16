@@ -541,13 +541,20 @@ impl GameClient {
     }
 
     fn recv_until_opcode(&mut self, target_opcode: u8) -> Vec<u8> {
-        for _ in 0..64 {
+        self.recv_until_opcode_bounded(target_opcode, 64)
+    }
+
+    // Reads until target_opcode, skipping up to max_packets - 1 other packets.
+    // Logout waits use a large budget so a busy AoI/bot packet stream cannot
+    // exhaust the skip count before the reply arrives.
+    fn recv_until_opcode_bounded(&mut self, target_opcode: u8, max_packets: usize) -> Vec<u8> {
+        for _ in 0..max_packets {
             let pkt = self.recv_packet();
             if pkt.first().copied() == Some(target_opcode) {
                 return pkt;
             }
         }
-        panic!("did not receive opcode 0x{target_opcode:02x}");
+        panic!("did not receive opcode 0x{target_opcode:02x} within {max_packets} packets");
     }
 
     /// Reads until `target_opcode` carries `actor_id` at `actor_offset`,
@@ -779,7 +786,9 @@ impl GameClient {
     fn send_logout_and_expect_success(&mut self) {
         let w = PacketWriter::new(0x09);
         self.send_packet(w.finish(false));
-        let resp = self.recv_until_opcode(0x7e);
+        // Tolerate a busy surrounding packet stream (living-world bots/AoI) while
+        // waiting for LogoutSuccess.
+        let resp = self.recv_until_opcode_bounded(0x7e, 4096);
         assert_eq!(resp.first().copied(), Some(0x7e));
     }
 }
@@ -2265,6 +2274,27 @@ fn read_character_progress_vitals(
     .expect("read characters progress and vitals")
 }
 
+// Deterministic override for the kill EXP tests: keep the living-world bots,
+// clans, observer and seasonal subsystems off so AoI traffic cannot flood the
+// wire assertions or the logout wait under CI load.
+const KILL_TEST_OVERRIDE_INI: &str = concat!(
+    "[Database]\n",
+    "checkpointIntervalMs = 60000\n\n",
+    "[BotPopulation]\nenabled = false\n\n",
+    "[ClanSimulation]\nenabled = false\n\n",
+    "[WorldObserver]\nenabled = false\n\n",
+    "[SevenSigns]\nenabled = false\n\n",
+    "[Sieges]\nenabled = false\n\n",
+    "[ClanWars]\nenabled = false\n",
+);
+
+fn spawn_kill_test_server(temp: &TempDirGuard, db_path: &Path, ready_file: &Path) -> ChildGuard {
+    let override_ini = temp.path().join("kill_test_override.ini");
+    fs::write(&override_ini, KILL_TEST_OVERRIDE_INI)
+        .expect("write deterministic kill-test override ini");
+    ChildGuard::spawn_with_config_override(db_path, ready_file, Some(&override_ini), &[])
+}
+
 fn login_packets_and_find_gremlin(
     c: &mut GameClient,
     player_loc: (i32, i32, i32),
@@ -2367,7 +2397,7 @@ fn kill_grants_exp_sp_with_packets_persistence_and_restart_over_live_subprocess(
     );
     let actor_id = char_id as i32;
 
-    let mut server1 = ChildGuard::spawn(&db_path, &ready_1, &[]);
+    let mut server1 = spawn_kill_test_server(&temp, &db_path, &ready_1);
     let (mut c1, ui, _items) = login_character_via_auth(
         server1.ready().auth_port,
         server1.ready().game_port,
@@ -2477,7 +2507,7 @@ fn kill_grants_exp_sp_with_packets_persistence_and_restart_over_live_subprocess(
     assert!(status.success(), "server1 clean shutdown failed: {status}");
 
     // Relogin after a clean restart restores the persisted progression.
-    let mut server2 = ChildGuard::spawn(&db_path, &ready_2, &[]);
+    let mut server2 = spawn_kill_test_server(&temp, &db_path, &ready_2);
     assert!(server2.ready().characters >= 1);
     let (mut c2, ui2, _items2) = login_character_via_auth(
         server2.ready().auth_port,
@@ -2529,7 +2559,7 @@ fn kill_level_up_emits_social_skills_refills_vitals_and_persists_over_live_subpr
     );
     let actor_id = char_id as i32;
 
-    let mut server = ChildGuard::spawn(&db_path, &ready, &[]);
+    let mut server = spawn_kill_test_server(&temp, &db_path, &ready);
     let (mut c, ui, _items) = login_character_via_auth(
         server.ready().auth_port,
         server.ready().game_port,
@@ -2761,7 +2791,7 @@ fn grade_penalty_weapon_reduces_kill_exp_over_live_subprocess() {
 
     // 1. Grade-penalty kill.
     {
-        let mut server = ChildGuard::spawn(&db_path, &ready_1, &[]);
+        let mut server = spawn_kill_test_server(&temp, &db_path, &ready_1);
         let (mut c, ui, _items) = login_character_via_auth(
             server.ready().auth_port,
             server.ready().game_port,
@@ -2813,7 +2843,7 @@ fn grade_penalty_weapon_reduces_kill_exp_over_live_subprocess() {
 
     // 2. Normal-gear control kill on a fresh world after restart.
     {
-        let mut server = ChildGuard::spawn(&db_path, &ready_2, &[]);
+        let mut server = spawn_kill_test_server(&temp, &db_path, &ready_2);
         let (mut c, ui, _items) = login_character_via_auth(
             server.ready().auth_port,
             server.ready().game_port,
