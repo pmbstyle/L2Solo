@@ -2954,12 +2954,33 @@ fn load_npc_strong_type_max_hp_muls(
 }
 
 /// Collects deduplicated `(npcId, skillId, level)` assignment rows from
-/// `data/Npcs/Skills/*.json` and `data/Pets/c4-quest-npcs.json#skills` in
-/// sorted-file order (the sources pre-cutover `NpcSkills.js` combines).
+/// `data/Npcs/Skills/*.json`, `data/Pets/c4-quest-npcs.json#skills` and
+/// `data/RaidBoss/c4_grand_bosses.json#skillRows` in sorted-file order (the
+/// sources pre-cutover `NpcSkills.js` combines). As in `NpcSkills.js`, regular
+/// rows for grand-boss NPC ids are skipped and their `skillRows` are appended
+/// afterwards; the `(npcId, skillId, level)` set dedupes any overlap.
 fn collect_npc_skill_bindings(data_dir: &Path) -> Result<Vec<(u32, i32, i32)>, DataLoadError> {
     let skills_dir = data_dir.join("Npcs").join("Skills");
     let mut out = Vec::new();
     let mut seen: HashSet<(u32, i32, i32)> = HashSet::new();
+    let grand_bosses_path = data_dir.join("RaidBoss").join("c4_grand_bosses.json");
+    let grand_bosses = if grand_bosses_path.exists() {
+        Some(read_json_file(&grand_bosses_path)?)
+    } else {
+        None
+    };
+    // `NpcSkills.js` filters regular rows whose npcId belongs to the grand-boss
+    // roster (their skills come from `c4_grand_bosses.json#skillRows`).
+    let epic_ids: HashSet<u32> = grand_bosses
+        .as_ref()
+        .and_then(|root| root.get("npcs"))
+        .and_then(JsonValue::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| row.get("selfId").and_then(JsonValue::as_u32))
+                .collect()
+        })
+        .unwrap_or_default();
     if skills_dir.exists() {
         let entries = fs::read_dir(&skills_dir).map_err(|err| DataLoadError::Io {
             path: skills_dir.clone(),
@@ -2980,9 +3001,9 @@ fn collect_npc_skill_bindings(data_dir: &Path) -> Result<Vec<(u32, i32, i32)>, D
         for path in files {
             let root = read_json_file(&path)?;
             if let Some(arr) = root.as_array() {
-                collect_npc_binding_rows(arr, &mut seen, &mut out);
+                collect_npc_binding_rows(arr, &epic_ids, &mut seen, &mut out);
             } else if let Some(rows) = root.get("rows").and_then(JsonValue::as_array) {
-                collect_npc_binding_rows(rows, &mut seen, &mut out);
+                collect_npc_binding_rows(rows, &epic_ids, &mut seen, &mut out);
             }
         }
     }
@@ -2990,14 +3011,23 @@ fn collect_npc_skill_bindings(data_dir: &Path) -> Result<Vec<(u32, i32, i32)>, D
     if quest_npcs_path.exists() {
         let root = read_json_file(&quest_npcs_path)?;
         if let Some(rows) = root.get("skills").and_then(JsonValue::as_array) {
-            collect_npc_binding_rows(rows, &mut seen, &mut out);
+            collect_npc_binding_rows(rows, &epic_ids, &mut seen, &mut out);
         }
+    }
+    if let Some(rows) = grand_bosses
+        .as_ref()
+        .and_then(|root| root.get("skillRows"))
+        .and_then(JsonValue::as_array)
+    {
+        let no_skip: HashSet<u32> = HashSet::new();
+        collect_npc_binding_rows(rows, &no_skip, &mut seen, &mut out);
     }
     Ok(out)
 }
 
 fn collect_npc_binding_rows(
     rows: &[JsonValue],
+    skip_npc_ids: &HashSet<u32>,
     seen: &mut HashSet<(u32, i32, i32)>,
     out: &mut Vec<(u32, i32, i32)>,
 ) {
@@ -3005,6 +3035,9 @@ fn collect_npc_binding_rows(
         let Some(npc_id) = row.get("npcId").and_then(JsonValue::as_u32) else {
             continue;
         };
+        if skip_npc_ids.contains(&npc_id) {
+            continue;
+        }
         let Some(skill_id_raw) = row.get("skillId").and_then(JsonValue::as_i64) else {
             continue;
         };
@@ -4263,8 +4296,9 @@ mod tests {
         // Data audit (verification/c4/oracle-vectors/damage-modifiers.json):
         // 2,362 loaded templates carry traits.race, 796 map to a player race
         // bonus stat, 365 are undead under NpcTraits.isUndead (348 traits.undead
-        // + 17 race 'undead' only) and 956 carry bound passive vulnerability
-        // stats. Synthetic gatekeeper/Seven Signs templates add none of these.
+        // + 17 race 'undead' only) and 960 carry bound passive vulnerability
+        // stats, including grand-boss rows from c4_grand_bosses.json#skillRows.
+        // Synthetic gatekeeper/Seven Signs templates add none of these.
         assert_eq!(
             templates.iter().filter(|t| !t.race.is_empty()).count(),
             2362,
@@ -4288,7 +4322,7 @@ mod tests {
                 .iter()
                 .filter(|t| t.passive_damage_modifiers != DamageModifierStats::default())
                 .count(),
-            956,
+            960,
             "templates with passive target/PvP damage modifiers"
         );
 
@@ -4337,6 +4371,27 @@ mod tests {
         assert_eq!(gremlin.race, "fairy");
         assert!(!gremlin.undead);
         assert_eq!(gremlin.passive_damage_modifiers, DamageModifierStats::default());
+
+        // Grand-boss bindings from c4_grand_bosses.json#skillRows: 12001 Queen
+        // Ant (4021 bow 0.2 + fire 1.5), 12169 Orfen (4062 bow 0.2 + fire 2.0),
+        // and 12054/12055 (4275 lvl 3 holy 1.2; both race-only undead).
+        let queen_ant = template(12001);
+        assert_eq!(queen_ant.race, "insect");
+        assert!(!queen_ant.undead);
+        assert!((queen_ant.passive_damage_modifiers.bow_wpn_vuln_mul - 0.2).abs() < 1e-12);
+        assert!((queen_ant.passive_damage_modifiers.fire_vuln_mul - 1.5).abs() < 1e-12);
+        let orfen = template(12169);
+        assert_eq!(orfen.race, "spirit");
+        assert!(!orfen.undead);
+        assert!((orfen.passive_damage_modifiers.bow_wpn_vuln_mul - 0.2).abs() < 1e-12);
+        assert!((orfen.passive_damage_modifiers.fire_vuln_mul - 2.0).abs() < 1e-12);
+        for (self_id, name) in [(12054, "Death Knight"), (12055, "Death Wraith")] {
+            let boss = template(self_id);
+            assert_eq!(boss.name, name);
+            assert_eq!(boss.race, "undead");
+            assert!(boss.undead, "{name} {self_id} is race-only undead");
+            assert!((boss.passive_damage_modifiers.holy_vuln_mul - 1.2).abs() < 1e-12);
+        }
     }
 
     #[test]
@@ -4355,7 +4410,9 @@ mod tests {
         // NPC 1: two different passive weaknesses; NPC 2: duplicate triple;
         // NPC 3: same stat key from two passives multiplies (0.5 * 1.1);
         // NPC 4: non-passive damage skill ignored; NPC 5: non-modifier passive;
-        // NPC 6: dagger vulnerability.
+        // NPC 6: dagger vulnerability; NPC 7: grand-boss id whose regular rows
+        // are skipped and skillRows appended (4274 + 4275 lvl 3, duplicate
+        // 4274 deduped; regular 4071 bow 0.5 for the same npc must be ignored).
         std::fs::write(
             skills.join("a.json"),
             r#"[
@@ -4367,8 +4424,20 @@ mod tests {
                 {"npcId":3,"skillId":4276,"level":1},
                 {"npcId":4,"skillId":1177,"level":1},
                 {"npcId":5,"skillId":4302,"level":1},
-                {"npcId":6,"skillId":4273,"level":2}
+                {"npcId":6,"skillId":4273,"level":2},
+                {"npcId":7,"skillId":4071,"level":3}
             ]"#,
+        )
+        .unwrap();
+        let raidboss = root.join("RaidBoss");
+        std::fs::create_dir_all(&raidboss).unwrap();
+        std::fs::write(
+            raidboss.join("c4_grand_bosses.json"),
+            r#"{"npcs":[{"selfId":7}],"skillRows":[
+                {"npcId":7,"skillId":4274,"level":1},
+                {"npcId":7,"skillId":4274,"level":1},
+                {"npcId":7,"skillId":4275,"level":3}
+            ]}"#,
         )
         .unwrap();
         let mods = load_npc_passive_damage_modifiers(&root).unwrap();
@@ -4394,5 +4463,13 @@ mod tests {
         assert!(mods.get(&5).is_none(), "non-modifier passive ignored");
         let npc6 = mods.get(&6).expect("npc 6 modifiers");
         close(npc6.dagger_wpn_vuln_mul, 0.7, "npc6 dagger");
+        let npc7 = mods.get(&7).expect("npc 7 grand-boss modifiers");
+        close(npc7.blunt_wpn_vuln_mul, 1.1, "npc7 grand-boss blunt");
+        close(npc7.holy_vuln_mul, 1.2, "npc7 grand-boss holy");
+        close(
+            npc7.bow_wpn_vuln_mul,
+            1.0,
+            "npc7 regular row for a grand-boss id must be skipped",
+        );
     }
 }

@@ -3947,6 +3947,103 @@ fn magic_skill_applies_elemental_vulnerability() {
     );
 }
 
+/// Grand-boss passive vulnerabilities loaded from
+/// `data/RaidBoss/c4_grand_bosses.json#skillRows` reach hot magic damage:
+/// Queen Ant 12001 (4021 fireVuln 1.5) and Orfen 12169 (4062 fireVuln 2.0)
+/// take extra fire damage, while race-only undead Death Knight 12054 and Death
+/// Wraith 12055 (4275 lvl 3 holyVuln 1.2) take extra Holy Strike 49 damage.
+#[test]
+fn grand_boss_passive_vulnerabilities_affect_hot_damage() {
+    let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let real = LoadedWorldData::load_from_dir(&data_dir).expect("real C4 data");
+    let boss = |id: u32| {
+        real.npc_templates
+            .get(&id)
+            .unwrap_or_else(|| panic!("NPC {id} template"))
+            .as_ref()
+    };
+    // Loader audit: all four grand bosses bind their vulnerability passives
+    // through c4_grand_bosses.json#skillRows rather than regular NPC rows.
+    for (id, name, race, undead, fire, bow, holy) in [
+        (12001, "Queen Ant", "insect", false, 1.5, 0.2, 1.0),
+        (12169, "Orfen", "spirit", false, 2.0, 0.2, 1.0),
+        (12054, "Death Knight", "undead", true, 1.0, 1.0, 1.2),
+        (12055, "Death Wraith", "undead", true, 1.0, 1.0, 1.2),
+    ] {
+        let template = boss(id);
+        assert_eq!(template.name, name);
+        assert_eq!(template.race, race);
+        assert_eq!(template.undead, undead, "{name} {id} undead");
+        assert!(
+            (template.passive_damage_modifiers.fire_vuln_mul - fire).abs() < 1e-12,
+            "{name} {id} fireVuln"
+        );
+        assert!(
+            (template.passive_damage_modifiers.bow_wpn_vuln_mul - bow).abs() < 1e-12,
+            "{name} {id} bowWpnVuln"
+        );
+        assert!(
+            (template.passive_damage_modifiers.holy_vuln_mul - holy).abs() < 1e-12,
+            "{name} {id} holyVuln"
+        );
+    }
+
+    // 1181 Flame Strike and 49 Holy Strike use the same magic roll order:
+    // r[0]/r[1] resist rolls (r[0] < 0.9 lands full) and r[2] magic crit
+    // (8 per-mille unarmed mage rate).
+    let magic_seed = seed_with_rolls(3, |r| r[0] < 0.9 && r[2] * 1000.0 >= 8.0);
+    let fire_weakness = |tag: &str, id: u32, expected_mul: f64| {
+        let template = boss(id);
+        let mut w = build_world(
+            tag,
+            WorldSpec {
+                skills: &[(1181, 1)],
+                mob_race: template.race.as_str(),
+                mob_undead: template.undead,
+                mob_passive_modifiers: template.passive_damage_modifiers,
+                ..base_spec()
+            },
+        );
+        let (damage, stats, cast) = cast_landed_damage(&mut w, 1181, magic_seed);
+        let raw = calc_magic_damage(stats.m_atk, cast.power, 32.0, false, false, false);
+        assert_eq!(
+            damage,
+            js_round(raw * expected_mul) as i32,
+            "{tag}: Flame Strike applies the grand-boss fireVuln {expected_mul}"
+        );
+    };
+    fire_weakness("tm_boss_12001_fire", 12001, 1.5);
+    fire_weakness("tm_boss_12169_fire", 12169, 2.0);
+
+    for (tag, id) in [
+        ("tm_boss_12054_holy", 12054),
+        ("tm_boss_12055_holy", 12055),
+    ] {
+        let template = boss(id);
+        let mut w = build_world(
+            tag,
+            WorldSpec {
+                skills: &[(49, 1)],
+                mob_race: template.race.as_str(),
+                mob_undead: template.undead,
+                mob_passive_modifiers: template.passive_damage_modifiers,
+                ..base_spec()
+            },
+        );
+        let (damage, stats, cast) = cast_landed_damage(&mut w, 49, magic_seed);
+        assert!(
+            cast.magic_skill,
+            "{tag}: Holy Strike 49 is a magic skill against a race-only undead boss"
+        );
+        let raw = calc_magic_damage(stats.m_atk, cast.power, 32.0, false, false, false);
+        assert_eq!(
+            damage,
+            js_round(raw * 1.2) as i32,
+            "{tag}: Holy Strike applies the grand-boss holyVuln 1.2"
+        );
+    }
+}
+
 /// A player carrying a PvP SA weapon (6602 Demon Splinter - Focus: pvp* 1.05)
 /// does not gain the bonus against a non-playable NPC target.
 #[test]
