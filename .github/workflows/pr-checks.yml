@@ -51,6 +51,9 @@ jobs:
       - name: Live TCP party and trade smoke
         run: node scripts/live-party-trade-smoke.js --binary target/release/l2-server
 
+      - name: Live TCP no-bots player-core smoke
+        run: node scripts/live-no-bots-smoke.js --binary target/release/l2-server
+
       - name: Check server scripts and bot tables
         run: |
           node scripts/check-syntax.js

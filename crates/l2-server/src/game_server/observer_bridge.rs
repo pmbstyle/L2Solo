@@ -1,6 +1,8 @@
 //! Publishes the native game/living-world state into the `WorldObserver`
 //! projection (`ObserverLive`).
 
+use std::collections::HashSet;
+
 use serde_json::{json, Value};
 
 use crate::data_loader::LoadedWorldData;
@@ -26,6 +28,42 @@ fn class_name(world: &LoadedWorldData, class_id: i32) -> String {
         .map(|m| m.class_name.clone())
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| format!("Class {class_id}"))
+}
+
+/// Clans the observer may merge as player-managed: not owned by the live bot
+/// simulation, not registered in `clan_simulation_clans`, and not a legacy bot
+/// clan (bot leader or every member is a bot account / `bot_life_state` row).
+/// Legacy rows stay in SQLite untouched; they are only left out of the
+/// player-managed observer projection.
+fn fetch_player_managed_clans(
+    store: &WorldStore,
+    live_bot_clan_ids: &HashSet<i64>,
+) -> Vec<(
+    crate::persistence::ClanRecord,
+    Vec<crate::persistence::ClanMemberRow>,
+)> {
+    let autonomous_ids = store.autonomous_clan_ids();
+    store
+        .fetch_clans()
+        .into_iter()
+        .filter(|clan| {
+            !live_bot_clan_ids.contains(&clan.id) && !autonomous_ids.contains(&clan.id)
+        })
+        .filter_map(|clan| {
+            let members = store.fetch_clan_members(clan.id);
+            let leader_is_bot = members
+                .iter()
+                .find(|member| member.id == clan.leader_id)
+                .map(|member| member.is_bot)
+                .unwrap_or_else(|| store.character_is_bot(clan.leader_id));
+            let all_members_are_bots =
+                !members.is_empty() && members.iter().all(|member| member.is_bot);
+            if leader_is_bot || all_members_are_bots {
+                return None;
+            }
+            Some((clan, members))
+        })
+        .collect()
 }
 
 pub(super) fn build_players(state: &WorldState, world: &LoadedWorldData, now_ms: u64) -> Vec<Value> {
@@ -267,24 +305,17 @@ pub(super) fn build_live(
     }
     // Player-managed clans live in the shared database; merge them read-only
     // into the observer projection without feeding them into the bot simulation.
-    let bot_clan_ids: std::collections::HashSet<i64> =
-        living.clans.iter().map(|c| c.id).collect();
+    let bot_clan_ids: HashSet<i64> = living.clans.iter().map(|c| c.id).collect();
     let player_clan_rows: Vec<(
         crate::persistence::ClanRecord,
         Vec<crate::persistence::ClanMemberRow>,
     )> = match store.lock() {
-        Ok(st) => st
-            .fetch_clans()
-            .into_iter()
-            .filter(|clan| !bot_clan_ids.contains(&clan.id))
-            .map(|clan| {
-                let members = st.fetch_clan_members(clan.id);
-                (clan, members)
-            })
-            .collect(),
+        Ok(st) => fetch_player_managed_clans(&st, &bot_clan_ids),
         Err(_) => Vec::new(),
     };
     for (clan, member_rows) in player_clan_rows {
+        let bot_members = member_rows.iter().filter(|m| m.is_bot).count();
+        let player_members = member_rows.len().saturating_sub(bot_members);
         let members: Vec<Value> = member_rows
             .iter()
             .map(|m| {
@@ -304,7 +335,8 @@ pub(super) fn build_live(
             .filter(|m| state.char_to_conn.contains_key(&m.id))
             .count();
         total_members += members.len();
-        total_players += members.len();
+        total_bots += bot_members;
+        total_players += player_members;
         total_online += online;
         player_clans += 1;
         bump_level(&mut levels, clan.level);
@@ -318,8 +350,8 @@ pub(super) fn build_live(
             "allyName": clan.ally_name,
             "members": members,
             "memberCount": members.len(),
-            "bots": 0,
-            "players": members.len(),
+            "bots": bot_members,
+            "players": player_members,
             "online": online,
             "autonomous": false,
             "playerManaged": true,
@@ -454,8 +486,175 @@ pub(super) fn build_live(
         market_stores: stores,
         market_transactions_recent,
         market_transactions_by_item,
+        bots_enabled: state.sim.config.bot_population.enabled,
         events,
         ..ObserverLive::default()
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::persistence::BotLifeRow;
+    use std::path::PathBuf;
+
+    fn temp_store(tag: &str) -> (PathBuf, Arc<Mutex<WorldStore>>) {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "l2-observer-clans-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (store, _) = WorldStore::open(&dir.join("world.sqlite")).unwrap();
+        (dir, Arc::new(Mutex::new(store)))
+    }
+
+    fn bot_life_row(character_id: i64, account: &str, name: &str) -> BotLifeRow {
+        BotLifeRow {
+            character_id,
+            account_name: account.to_string(),
+            character_name: name.to_string(),
+            level: 10,
+            class_id: 0,
+            exp: 500,
+            sp: 0,
+            adena: 0,
+            home_region: Some("human".to_string()),
+            current_region: Some("Talking Island".to_string()),
+            spot_id: Some("native_spot_test".to_string()),
+            activity: "hunting".to_string(),
+            phase: "cold".to_string(),
+            loc_x: -71_338,
+            loc_y: 258_271,
+            loc_z: -3_104,
+            hp: 400.0,
+            max_hp: 400.0,
+            mp: 300.0,
+            max_mp: 300.0,
+            party_id: None,
+            stats_json: "{}".to_string(),
+            updated_at: 1,
+        }
+    }
+
+    #[test]
+    fn player_managed_clan_merge_skips_legacy_bot_and_autonomous_clans() {
+        let (dir, store) = temp_store("legacy");
+        let db_path = dir.join("world.sqlite");
+        let (player_id, player_clan_id, legacy_clan_id, sim_clan_id) = {
+            let mut st = store.lock().unwrap();
+            let player_id = st
+                .create_bot_character(
+                    "headless_1",
+                    "HeadlessOne",
+                    0,
+                    0,
+                    0,
+                    10,
+                    (-71_338, 258_271, -3_104),
+                    400.0,
+                    400.0,
+                    300.0,
+                    300.0,
+                )
+                .unwrap();
+            let player_clan = st.create_clan("PlayerClan", player_id).unwrap();
+            // A real player-managed clan may contain bot members; it must stay
+            // player-managed and count those members as bots, not players.
+            let member_id = st
+                .create_bot_character(
+                    "bot_member_1",
+                    "BotMember",
+                    0,
+                    0,
+                    0,
+                    10,
+                    (-71_338, 258_271, -3_104),
+                    400.0,
+                    400.0,
+                    300.0,
+                    300.0,
+                )
+                .unwrap();
+            assert!(st.add_clan_member(member_id, player_clan.id, 0).unwrap());
+            let legacy_id = st
+                .create_bot_character(
+                    "bot_legacy_2",
+                    "LegacyBot2",
+                    0,
+                    0,
+                    0,
+                    10,
+                    (-71_338, 258_271, -3_104),
+                    400.0,
+                    400.0,
+                    300.0,
+                    300.0,
+                )
+                .unwrap();
+            st.upsert_bot_life_states(&[bot_life_row(legacy_id, "bot_legacy_2", "LegacyBot2")])
+                .unwrap();
+            let legacy_clan = st.create_clan("LegacyClan2", legacy_id).unwrap();
+            let sim_leader = st
+                .create_bot_character(
+                    "headless_2",
+                    "HeadlessTwo",
+                    0,
+                    0,
+                    0,
+                    10,
+                    (-71_338, 258_271, -3_104),
+                    400.0,
+                    400.0,
+                    300.0,
+                    300.0,
+                )
+                .unwrap();
+            let sim_clan = st.create_clan("SimClan", sim_leader).unwrap();
+            (player_id, player_clan.id, legacy_clan.id, sim_clan.id)
+        };
+        // Mark SimClan as an autonomous clan-simulation clan in SQLite.
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.execute(
+                "INSERT INTO clan_simulation_clans(clanId, mode, createdAt, updatedAt) \
+                 VALUES (?1, 'autonomous', 0, 0)",
+                rusqlite::params![sim_clan_id],
+            )
+            .unwrap();
+        }
+        let rows = {
+            let st = store.lock().unwrap();
+            fetch_player_managed_clans(&st, &HashSet::new())
+        };
+        assert_eq!(rows.len(), 1, "only the player-managed clan is merged");
+        assert_eq!(rows[0].0.id, player_clan_id);
+        assert_eq!(rows[0].1.len(), 2);
+        assert_eq!(
+            rows[0].1.iter().filter(|member| member.is_bot).count(),
+            1,
+            "bot members keep their marker inside a real player clan"
+        );
+        assert!(rows[0]
+            .1
+            .iter()
+            .any(|member| member.id == player_id && !member.is_bot));
+        // Legacy/autonomous rows stay in SQLite; only the observer merge skips them.
+        {
+            let st = store.lock().unwrap();
+            let clans = st.fetch_clans();
+            for name in ["PlayerClan", "LegacyClan2", "SimClan"] {
+                assert!(
+                    clans.iter().any(|clan| clan.name == name),
+                    "{name} must remain in SQLite"
+                );
+            }
+            assert!(clans.iter().any(|clan| clan.id == legacy_clan_id));
+            assert_eq!(st.load_bot_life_states().len(), 1);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

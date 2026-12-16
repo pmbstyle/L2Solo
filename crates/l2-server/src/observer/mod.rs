@@ -13,7 +13,10 @@
 //! actor objects / response fragments.  Empty fields fall back to a
 //! schema-compliant idle world (static merchant bot, static market, static
 //! castles, one raid boss), so a freshly started observer never returns
-//! malformed JSON.  Players are represented by the same compact object shape
+//! malformed JSON.  When the runtime runs with `[BotPopulation] enabled = false`
+//! it sets `ObserverLive::bots_enabled = false`, which suppresses the static
+//! demo merchant and market fallbacks so the observer reports an empty
+//! no-bots world.  Players are represented by the same compact object shape
 //! as `/observer/api/actor/player/:id` plus `party`/`vitals`; bots use the
 //! compact hot/cold actor shape described in the module documentation of
 //! `views.rs`.  The exact keys the observer reads from each value are
@@ -45,7 +48,7 @@ pub use server::ObserverServer;
 /// still produces the exact JSON schema expected by the WorldObserver
 /// front-end.  The runtime may publish as often as it likes; the observer
 /// swaps the whole value atomically through [`ObserverShared::set_live`].
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct ObserverLive {
     /// Observer epoch string advertised in status/bootstrap/changes.  When
     /// empty the observer uses its process-local epoch.
@@ -117,6 +120,45 @@ pub struct ObserverLive {
     pub mammon: Value,
     /// Optional area catalog override for bootstrap/snapshot `areas`.
     pub areas: Vec<Value>,
+    /// Whether the live bot population runtime is enabled. The idle observer
+    /// keeps a static demo merchant and fixed market listings for standalone
+    /// use; a server running with `[BotPopulation] enabled = false` sets this
+    /// to `false` so the observer reports no bots, merchants, or AFK stores.
+    pub bots_enabled: bool,
+}
+
+impl Default for ObserverLive {
+    fn default() -> Self {
+        Self {
+            epoch: String::new(),
+            revision: 0,
+            updated_at_ms: 0,
+            players: Vec::new(),
+            bots: Vec::new(),
+            population: Value::Null,
+            raid_bosses: Value::Null,
+            clans: Vec::new(),
+            clan_totals: Value::Null,
+            clan_wars: Value::Null,
+            clan_social: Value::Null,
+            sieges: Vec::new(),
+            market_items: Vec::new(),
+            market_stores: Vec::new(),
+            market_transactions_recent: Vec::new(),
+            market_transactions_by_item: Vec::new(),
+            market_transactions_by_town: Value::Null,
+            market_summary: Value::Null,
+            market_by_town: Value::Null,
+            market_economy: Value::Null,
+            market_store_history: Value::Null,
+            market_history: Value::Null,
+            market_history_scope: String::new(),
+            events: Vec::new(),
+            mammon: Value::Null,
+            areas: Vec::new(),
+            bots_enabled: true,
+        }
+    }
 }
 
 /// Shared observer state used by the HTTP handlers and by the game runtime.

@@ -1545,4 +1545,27 @@ mod native_section_tests {
         assert!(!cfg.seven_signs.bot_participation);
         assert_eq!(cfg.seven_signs.change_hour, 19);
     }
+
+    #[test]
+    fn tracked_c4_player_profile_disables_every_bot_subsystem() {
+        let profile = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../config/profiles/c4-player.ini");
+        let cfg = load_config_with_env(Some(&profile), None, None, &CliOverrides::default())
+            .expect("load tracked c4-player profile");
+        assert!(!cfg.bot_population.enabled, "[BotPopulation] enabled must be false");
+        assert!(!cfg.bot_population.background_resolver_enabled);
+        assert!(!cfg.bot_population.background_party_enabled);
+        assert!(!cfg.bot_population.opportunistic_raids_enabled);
+        assert!(!cfg.clan_simulation.enabled, "[ClanSimulation] enabled must be false");
+        assert!(!cfg.clan_wars.enabled, "[ClanWars] enabled must be false");
+        assert!(!cfg.sieges.enabled, "[Sieges] enabled must be false");
+        assert!(!cfg.sieges.bot_sieges, "[Sieges] botSieges must be false");
+        assert!(!cfg.seven_signs.bot_participation, "[SevenSigns] botParticipation must be false");
+        assert_eq!(cfg.storage.db_path, PathBuf::from("tmp/no-bots/nodel2.sqlite"));
+        assert_eq!(cfg.auth.port, 21106);
+        assert_eq!(cfg.game.port, 27777);
+        assert!(cfg.observer.enabled);
+        assert_eq!(cfg.observer.port, 28088);
+        assert!(cfg.game.allow_direct_zero_auth);
+    }
 }

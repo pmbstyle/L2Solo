@@ -591,3 +591,70 @@ fn http_routes_match_contract() {
 
     server.close();
 }
+
+#[test]
+fn disabled_bot_population_hides_static_observer_fallbacks() {
+    let f = fixture();
+    let idle = ObserverLive::default();
+    assert_eq!(
+        f.shared.bootstrap_json(&idle, NOW)["bots"].as_array().unwrap().len(),
+        1,
+        "standalone idle observer keeps its static demo merchant"
+    );
+    let idle_market = f.shared.market_json(&idle, NOW);
+    let idle_stores = idle_market["stores"].as_array().unwrap();
+    assert_eq!(
+        idle_stores.len(),
+        2,
+        "bot-enabled idle observer keeps both fixed market fallback stores"
+    );
+    assert!(idle_stores
+        .iter()
+        .any(|store| store["id"].as_str() == Some("fixed:ObserverTrader")));
+    assert!(idle_stores
+        .iter()
+        .any(|store| store["id"].as_str() == Some("fixed:ObserverBuyer")));
+    assert!(!idle_market["items"].as_array().unwrap().is_empty());
+    assert_eq!(
+        idle_market["transactions"]["recent"].as_array().unwrap().len(),
+        1,
+        "bot-enabled idle observer keeps its synthetic fixed-market transaction"
+    );
+    let idle_status = f.shared.status_json(&idle, NOW);
+    assert_eq!(
+        idle_status["population"]["marketState"]["fixed"]["wts"].as_f64(),
+        Some(1.0)
+    );
+    assert_eq!(
+        idle_status["population"]["marketState"]["fixed"]["wtb"].as_f64(),
+        Some(1.0)
+    );
+
+    let mut live = ObserverLive::default();
+    live.bots_enabled = false;
+    let bootstrap = f.shared.bootstrap_json(&live, NOW);
+    assert!(bootstrap["bots"].as_array().unwrap().is_empty());
+    assert_eq!(bootstrap["population"]["total"].as_f64(), Some(0.0));
+    let snapshot = f.shared.snapshot_json(&live, NOW);
+    assert!(snapshot["bots"].as_array().unwrap().is_empty());
+    assert_eq!(snapshot["population"]["merchants"].as_f64(), Some(0.0));
+    let changes = f.shared.changes_json(&live, NOW);
+    assert!(changes["actors"].as_array().unwrap().is_empty());
+    let market = f.shared.market_json(&live, NOW);
+    assert!(market["stores"].as_array().unwrap().is_empty());
+    assert!(market["items"].as_array().unwrap().is_empty());
+    assert!(market["transactions"]["recent"].as_array().unwrap().is_empty());
+    assert!(market["transactions"]["byItem"].as_array().unwrap().is_empty());
+    let status = f.shared.status_json(&live, NOW);
+    for key in ["hot", "cold", "merchants", "services", "parties", "total", "persisted"] {
+        assert_eq!(status["population"][key].as_f64(), Some(0.0), "population.{key}");
+    }
+    assert_eq!(
+        status["population"]["marketState"]["fixed"]["wts"].as_f64(),
+        Some(0.0)
+    );
+    assert_eq!(
+        status["population"]["marketState"]["fixed"]["wtb"].as_f64(),
+        Some(0.0)
+    );
+}
