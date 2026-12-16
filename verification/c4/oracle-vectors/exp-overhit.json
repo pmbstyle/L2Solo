@@ -1,0 +1,280 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "exp.overhit_bonus"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-overhit",
+      "lisvus-attackable",
+      "mobius-attackable"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "overhit-01",
+      "ruleId": "exp.overhit_bonus",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "eligible": true,
+        "overhitDamage": 100,
+        "targetMaxHp": 100
+      },
+      "expected": {
+        "eligible": true,
+        "baseExp": 29,
+        "bonusRatio": 0.25,
+        "bonusExp": 7,
+        "adjustedExp": 36
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overhit-02",
+      "ruleId": "exp.overhit_bonus",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "eligible": true,
+        "overhitDamage": 25,
+        "targetMaxHp": 200
+      },
+      "expected": {
+        "eligible": true,
+        "baseExp": 29,
+        "bonusRatio": 0.125,
+        "bonusExp": 4,
+        "adjustedExp": 33
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overhit-03",
+      "ruleId": "exp.overhit_bonus",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 30,
+        "eligible": true,
+        "overhitDamage": 25,
+        "targetMaxHp": 100
+      },
+      "expected": {
+        "eligible": true,
+        "baseExp": 30,
+        "bonusRatio": 0.25,
+        "bonusExp": 8,
+        "adjustedExp": 38
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overhit-04",
+      "ruleId": "exp.overhit_bonus",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 1,
+        "eligible": true,
+        "overhitDamage": 25,
+        "targetMaxHp": 100
+      },
+      "expected": {
+        "eligible": false,
+        "baseExp": 1,
+        "bonusRatio": 0.25,
+        "bonusExp": 0,
+        "adjustedExp": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overhit-05",
+      "ruleId": "exp.overhit_bonus",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "eligible": false,
+        "overhitDamage": 100,
+        "targetMaxHp": 100
+      },
+      "expected": {
+        "eligible": false,
+        "baseExp": 29,
+        "bonusRatio": 0,
+        "bonusExp": 0,
+        "adjustedExp": 29
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overhit-06",
+      "ruleId": "exp.overhit_bonus",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "eligible": true,
+        "overhitDamage": 0,
+        "targetMaxHp": 100
+      },
+      "expected": {
+        "eligible": false,
+        "baseExp": 29,
+        "bonusRatio": 0,
+        "bonusExp": 0,
+        "adjustedExp": 29
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overhit-07",
+      "ruleId": "exp.overhit_bonus",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "eligible": true,
+        "overhitDamage": 100,
+        "targetMaxHp": 0
+      },
+      "expected": {
+        "eligible": false,
+        "baseExp": 29,
+        "bonusRatio": 0,
+        "bonusExp": 0,
+        "adjustedExp": 29
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overhit-08",
+      "ruleId": "exp.overhit_bonus",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "eligible": true,
+        "overhitDamage": 100,
+        "targetMaxHp": 50
+      },
+      "expected": {
+        "eligible": true,
+        "baseExp": 29,
+        "bonusRatio": 0.25,
+        "bonusExp": 7,
+        "adjustedExp": 36
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overhit-09",
+      "ruleId": "exp.overhit_bonus",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "eligible": true,
+        "overhitDamage": 49,
+        "targetMaxHp": 200
+      },
+      "expected": {
+        "eligible": true,
+        "baseExp": 29,
+        "bonusRatio": 0.245,
+        "bonusExp": 7,
+        "adjustedExp": 36
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overhit-10",
+      "ruleId": "exp.overhit_bonus",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "eligible": true,
+        "overhitDamage": 50,
+        "targetMaxHp": 200
+      },
+      "expected": {
+        "eligible": true,
+        "baseExp": 29,
+        "bonusRatio": 0.25,
+        "bonusExp": 7,
+        "adjustedExp": 36
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    }
+  ]
+}

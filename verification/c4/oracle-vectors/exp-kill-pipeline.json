@@ -1,0 +1,947 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "exp.kill_pipeline_rounding"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-experience-reward",
+      "l2solo-js-mob-experience",
+      "l2solo-js-npc-died",
+      "l2solo-js-overhit",
+      "l2solo-js-party-math",
+      "lisvus-attackable",
+      "mobius-attackable"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "solo-gremlin-x1",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "participants": [
+          1
+        ],
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          1
+        ]
+      },
+      "expected": {
+        "rewardLevel": 1,
+        "gapExp": 29,
+        "gapSp": 2,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 29,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 29
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 29,
+            "sp": 2
+          }
+        ],
+        "grants": [
+          {
+            "index": 0,
+            "exp": 29,
+            "sp": 2
+          }
+        ],
+        "systemMessage361": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "solo-gremlin-rate100",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "participants": [
+          1
+        ],
+        "expRate": 100,
+        "spRate": 100,
+        "expMuls": [
+          1
+        ]
+      },
+      "expected": {
+        "rewardLevel": 1,
+        "gapExp": 29,
+        "gapSp": 2,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 29,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 29
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 29,
+            "sp": 2
+          }
+        ],
+        "grants": [
+          {
+            "index": 0,
+            "exp": 2900,
+            "sp": 200
+          }
+        ],
+        "systemMessage361": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "solo-level20-gap",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 20,
+        "npcLevel": 1,
+        "participants": [
+          20
+        ],
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          1
+        ]
+      },
+      "expected": {
+        "rewardLevel": 20,
+        "gapExp": 2.258710408856833,
+        "gapSp": 0.15577313164529882,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 2.258710408856833,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 2.258710408856833
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 2,
+            "sp": 0
+          }
+        ],
+        "grants": [
+          {
+            "index": 0,
+            "exp": 2,
+            "sp": 0
+          }
+        ],
+        "systemMessage361": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "solo-expMul-expertise",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "participants": [
+          1
+        ],
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          0.22
+        ]
+      },
+      "expected": {
+        "rewardLevel": 1,
+        "gapExp": 29,
+        "gapSp": 2,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 29,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 29
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 29,
+            "sp": 2
+          }
+        ],
+        "grants": [
+          {
+            "index": 0,
+            "exp": 6,
+            "sp": 2
+          }
+        ],
+        "systemMessage361": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "solo-overhit-cap",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "participants": [
+          1
+        ],
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          1
+        ],
+        "overhit": {
+          "eligible": true,
+          "overhitDamage": 100,
+          "targetMaxHp": 100
+        }
+      },
+      "expected": {
+        "rewardLevel": 1,
+        "gapExp": 29,
+        "gapSp": 2,
+        "overhit": {
+          "eligible": true,
+          "baseExp": 29,
+          "bonusRatio": 0.25,
+          "bonusExp": 7,
+          "adjustedExp": 36
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 36,
+            "sp": 2
+          }
+        ],
+        "grants": [
+          {
+            "index": 0,
+            "exp": 36,
+            "sp": 2
+          }
+        ],
+        "systemMessage361": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "solo-overhit-rounds-zero",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 1,
+        "baseSp": 0,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "participants": [
+          1
+        ],
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          1
+        ],
+        "overhit": {
+          "eligible": true,
+          "overhitDamage": 25,
+          "targetMaxHp": 100
+        }
+      },
+      "expected": {
+        "rewardLevel": 1,
+        "gapExp": 1,
+        "gapSp": 0,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 1,
+          "bonusRatio": 0.25,
+          "bonusExp": 0,
+          "adjustedExp": 1
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 1,
+            "sp": 0
+          }
+        ],
+        "grants": [
+          {
+            "index": 0,
+            "exp": 1,
+            "sp": 0
+          }
+        ],
+        "systemMessage361": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "solo-overhit-half-tie",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 30,
+        "baseSp": 0,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "participants": [
+          1
+        ],
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          1
+        ],
+        "overhit": {
+          "eligible": true,
+          "overhitDamage": 25,
+          "targetMaxHp": 100
+        }
+      },
+      "expected": {
+        "rewardLevel": 1,
+        "gapExp": 30,
+        "gapSp": 0,
+        "overhit": {
+          "eligible": true,
+          "baseExp": 30,
+          "bonusRatio": 0.25,
+          "bonusExp": 8,
+          "adjustedExp": 38
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 38,
+            "sp": 0
+          }
+        ],
+        "grants": [
+          {
+            "index": 0,
+            "exp": 38,
+            "sp": 0
+          }
+        ],
+        "systemMessage361": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "solo-overhit-after-gap",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 20,
+        "npcLevel": 1,
+        "participants": [
+          20
+        ],
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          1
+        ],
+        "overhit": {
+          "eligible": true,
+          "overhitDamage": 25,
+          "targetMaxHp": 100
+        }
+      },
+      "expected": {
+        "rewardLevel": 20,
+        "gapExp": 2.258710408856833,
+        "gapSp": 0.15577313164529882,
+        "overhit": {
+          "eligible": true,
+          "baseExp": 2.258710408856833,
+          "bonusRatio": 0.25,
+          "bonusExp": 1,
+          "adjustedExp": 3.258710408856833
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 3,
+            "sp": 0
+          }
+        ],
+        "grants": [
+          {
+            "index": 0,
+            "exp": 3,
+            "sp": 0
+          }
+        ],
+        "systemMessage361": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "party3-l1",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "participants": [
+          1,
+          1,
+          1
+        ],
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          1,
+          1,
+          1
+        ]
+      },
+      "expected": {
+        "rewardLevel": 1,
+        "gapExp": 29,
+        "gapSp": 2,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 29,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 29
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 13,
+            "sp": 1
+          },
+          {
+            "index": 1,
+            "exp": 13,
+            "sp": 1
+          },
+          {
+            "index": 2,
+            "exp": 13,
+            "sp": 1
+          }
+        ],
+        "grants": [
+          {
+            "index": 0,
+            "exp": 13,
+            "sp": 1
+          },
+          {
+            "index": 1,
+            "exp": 13,
+            "sp": 1
+          },
+          {
+            "index": 2,
+            "exp": 13,
+            "sp": 1
+          }
+        ],
+        "systemMessage361": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "party2-l20-l1-cutoff",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "participants": [
+          20,
+          1
+        ],
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          1,
+          1
+        ]
+      },
+      "expected": {
+        "rewardLevel": 20,
+        "gapExp": 2.258710408856833,
+        "gapSp": 0.15577313164529882,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 2.258710408856833,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 2.258710408856833
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 2,
+            "sp": 0
+          }
+        ],
+        "grants": [
+          {
+            "index": 0,
+            "exp": 2,
+            "sp": 0
+          }
+        ],
+        "systemMessage361": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "party2-overhit",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "participants": [
+          1,
+          1
+        ],
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          1,
+          1
+        ],
+        "overhit": {
+          "eligible": true,
+          "overhitDamage": 100,
+          "targetMaxHp": 100
+        }
+      },
+      "expected": {
+        "rewardLevel": 1,
+        "gapExp": 29,
+        "gapSp": 2,
+        "overhit": {
+          "eligible": true,
+          "baseExp": 29,
+          "bonusRatio": 0.25,
+          "bonusExp": 7,
+          "adjustedExp": 36
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 23,
+            "sp": 1
+          },
+          {
+            "index": 1,
+            "exp": 23,
+            "sp": 1
+          }
+        ],
+        "grants": [
+          {
+            "index": 0,
+            "exp": 23,
+            "sp": 1
+          },
+          {
+            "index": 1,
+            "exp": 23,
+            "sp": 1
+          }
+        ],
+        "systemMessage361": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "party2-expMul-half-tie",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 100,
+        "baseSp": 20,
+        "killerLevel": 20,
+        "npcLevel": 20,
+        "participants": [
+          20,
+          20
+        ],
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          1.5,
+          1
+        ]
+      },
+      "expected": {
+        "rewardLevel": 20,
+        "gapExp": 100,
+        "gapSp": 20,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 100,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 100
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 65,
+            "sp": 13
+          },
+          {
+            "index": 1,
+            "exp": 65,
+            "sp": 13
+          }
+        ],
+        "grants": [
+          {
+            "index": 0,
+            "exp": 98,
+            "sp": 13
+          },
+          {
+            "index": 1,
+            "exp": 65,
+            "sp": 13
+          }
+        ],
+        "systemMessage361": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "party2-rate-expMul",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 100,
+        "baseSp": 20,
+        "killerLevel": 20,
+        "npcLevel": 20,
+        "participants": [
+          20,
+          20
+        ],
+        "expRate": 2,
+        "spRate": 3,
+        "expMuls": [
+          1.5,
+          1
+        ]
+      },
+      "expected": {
+        "rewardLevel": 20,
+        "gapExp": 100,
+        "gapSp": 20,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 100,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 100
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 65,
+            "sp": 13
+          },
+          {
+            "index": 1,
+            "exp": 65,
+            "sp": 13
+          }
+        ],
+        "grants": [
+          {
+            "index": 0,
+            "exp": 195,
+            "sp": 39
+          },
+          {
+            "index": 1,
+            "exp": 130,
+            "sp": 39
+          }
+        ],
+        "systemMessage361": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "party3-expMul-mixed",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "participants": [
+          1,
+          1,
+          1
+        ],
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          1,
+          1.5,
+          0.22
+        ]
+      },
+      "expected": {
+        "rewardLevel": 1,
+        "gapExp": 29,
+        "gapSp": 2,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 29,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 29
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 13,
+            "sp": 1
+          },
+          {
+            "index": 1,
+            "exp": 13,
+            "sp": 1
+          },
+          {
+            "index": 2,
+            "exp": 13,
+            "sp": 1
+          }
+        ],
+        "grants": [
+          {
+            "index": 0,
+            "exp": 13,
+            "sp": 1
+          },
+          {
+            "index": 1,
+            "exp": 20,
+            "sp": 1
+          },
+          {
+            "index": 2,
+            "exp": 3,
+            "sp": 1
+          }
+        ],
+        "systemMessage361": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    }
+  ]
+}

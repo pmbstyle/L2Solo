@@ -1,0 +1,1411 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "death.exp_loss_brackets",
+    "death.quarter_penalty",
+    "death.level_interval_rounding"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-death-experience",
+      "l2solo-rust-c4-rules-verified",
+      "lisvus-experience",
+      "lisvus-pc-death",
+      "mobius-experience-loss-xml",
+      "mobius-experience-xml",
+      "mobius-player"
+    ],
+    "deathTables": {
+      "c4": [
+        0,
+        68,
+        363,
+        1168,
+        2884,
+        6038,
+        11287,
+        19423,
+        31378,
+        48229,
+        71201,
+        101676,
+        141192,
+        191452,
+        254327,
+        331864,
+        426284,
+        539995,
+        675590,
+        835854,
+        1023775,
+        1242536,
+        1495531,
+        1786365,
+        2118860,
+        2497059,
+        2925229,
+        3407873,
+        3949727,
+        4555766,
+        5231213,
+        5981539,
+        6812472,
+        7729999,
+        8740372,
+        9850111,
+        11066012,
+        12395149,
+        13844879,
+        15422851,
+        17137002,
+        18995573,
+        21007103,
+        23180442,
+        25524751,
+        28049509,
+        30764519,
+        33679907,
+        36806133,
+        40153995,
+        45524865,
+        51262204,
+        57383682,
+        63907585,
+        70852742,
+        80700339,
+        91162131,
+        102265326,
+        114038008,
+        126509030,
+        146307211,
+        167243291,
+        189363788,
+        212716741,
+        237351413,
+        271973532,
+        308441375,
+        346825235,
+        387197529,
+        429632402,
+        474205751,
+        532692055,
+        606319094,
+        696376867,
+        804219972,
+        931275828,
+        1151275834,
+        1511275834,
+        2099275834,
+        4200000000
+      ],
+      "flat1000": [
+        0,
+        1000,
+        2000,
+        3000,
+        4000,
+        5000,
+        6000,
+        7000,
+        8000,
+        9000,
+        10000,
+        11000,
+        12000,
+        13000,
+        14000,
+        15000,
+        16000,
+        17000,
+        18000,
+        19000,
+        20000,
+        21000,
+        22000,
+        23000,
+        24000,
+        25000,
+        26000,
+        27000,
+        28000,
+        29000,
+        30000,
+        31000,
+        32000,
+        33000,
+        34000,
+        35000,
+        36000,
+        37000,
+        38000,
+        39000,
+        40000,
+        41000,
+        42000,
+        43000,
+        44000,
+        45000,
+        46000,
+        47000,
+        48000,
+        49000,
+        50000,
+        51000,
+        52000,
+        53000,
+        54000,
+        55000,
+        56000,
+        57000,
+        58000,
+        59000,
+        60000,
+        61000,
+        62000,
+        63000,
+        64000,
+        65000,
+        66000,
+        67000,
+        68000,
+        69000,
+        70000,
+        71000,
+        72000,
+        73000,
+        74000,
+        75000,
+        76000,
+        77000,
+        78000,
+        79000,
+        80000
+      ],
+      "tieTable": [
+        0,
+        4,
+        9,
+        34,
+        34
+      ]
+    }
+  },
+  "vectors": [
+    {
+      "id": "bracket-l1",
+      "ruleId": "death.exp_loss_brackets",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 1,
+        "quarterPenalty": false
+      },
+      "expected": {
+        "bps": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player",
+          "mobius-experience-loss-xml"
+        ]
+      }
+    },
+    {
+      "id": "quarter-l1",
+      "ruleId": "death.quarter_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 1,
+        "quarterPenalty": true
+      },
+      "expected": {
+        "bps": 250
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "bracket-l2",
+      "ruleId": "death.exp_loss_brackets",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 2,
+        "quarterPenalty": false
+      },
+      "expected": {
+        "bps": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player",
+          "mobius-experience-loss-xml"
+        ]
+      }
+    },
+    {
+      "id": "quarter-l2",
+      "ruleId": "death.quarter_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 2,
+        "quarterPenalty": true
+      },
+      "expected": {
+        "bps": 250
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "bracket-l4",
+      "ruleId": "death.exp_loss_brackets",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 4,
+        "quarterPenalty": false
+      },
+      "expected": {
+        "bps": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player",
+          "mobius-experience-loss-xml"
+        ]
+      }
+    },
+    {
+      "id": "quarter-l4",
+      "ruleId": "death.quarter_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 4,
+        "quarterPenalty": true
+      },
+      "expected": {
+        "bps": 250
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "bracket-l5",
+      "ruleId": "death.exp_loss_brackets",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 5,
+        "quarterPenalty": false
+      },
+      "expected": {
+        "bps": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player",
+          "mobius-experience-loss-xml"
+        ]
+      }
+    },
+    {
+      "id": "quarter-l5",
+      "ruleId": "death.quarter_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 5,
+        "quarterPenalty": true
+      },
+      "expected": {
+        "bps": 250
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "bracket-l19",
+      "ruleId": "death.exp_loss_brackets",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 19,
+        "quarterPenalty": false
+      },
+      "expected": {
+        "bps": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player",
+          "mobius-experience-loss-xml"
+        ]
+      }
+    },
+    {
+      "id": "quarter-l19",
+      "ruleId": "death.quarter_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 19,
+        "quarterPenalty": true
+      },
+      "expected": {
+        "bps": 250
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "bracket-l20",
+      "ruleId": "death.exp_loss_brackets",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 20,
+        "quarterPenalty": false
+      },
+      "expected": {
+        "bps": 700
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player",
+          "mobius-experience-loss-xml"
+        ]
+      }
+    },
+    {
+      "id": "quarter-l20",
+      "ruleId": "death.quarter_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 20,
+        "quarterPenalty": true
+      },
+      "expected": {
+        "bps": 175
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "bracket-l39",
+      "ruleId": "death.exp_loss_brackets",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 39,
+        "quarterPenalty": false
+      },
+      "expected": {
+        "bps": 700
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player",
+          "mobius-experience-loss-xml"
+        ]
+      }
+    },
+    {
+      "id": "quarter-l39",
+      "ruleId": "death.quarter_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 39,
+        "quarterPenalty": true
+      },
+      "expected": {
+        "bps": 175
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "bracket-l40",
+      "ruleId": "death.exp_loss_brackets",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 40,
+        "quarterPenalty": false
+      },
+      "expected": {
+        "bps": 400
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player",
+          "mobius-experience-loss-xml"
+        ]
+      }
+    },
+    {
+      "id": "quarter-l40",
+      "ruleId": "death.quarter_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 40,
+        "quarterPenalty": true
+      },
+      "expected": {
+        "bps": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "bracket-l78",
+      "ruleId": "death.exp_loss_brackets",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 78,
+        "quarterPenalty": false
+      },
+      "expected": {
+        "bps": 400
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player",
+          "mobius-experience-loss-xml"
+        ]
+      }
+    },
+    {
+      "id": "quarter-l78",
+      "ruleId": "death.quarter_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 78,
+        "quarterPenalty": true
+      },
+      "expected": {
+        "bps": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "bracket-l79",
+      "ruleId": "death.exp_loss_brackets",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 79,
+        "quarterPenalty": false
+      },
+      "expected": {
+        "bps": 400
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player",
+          "mobius-experience-loss-xml"
+        ]
+      }
+    },
+    {
+      "id": "quarter-l79",
+      "ruleId": "death.quarter_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 79,
+        "quarterPenalty": true
+      },
+      "expected": {
+        "bps": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "c4-l1",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 1,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "expBefore": 1000
+      },
+      "expected": {
+        "interval": 68,
+        "bps": 1000,
+        "loss": 7,
+        "expAfter": 993,
+        "expLost": 7,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "c4-l2",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 2,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "expBefore": 1000
+      },
+      "expected": {
+        "interval": 295,
+        "bps": 1000,
+        "loss": 30,
+        "expAfter": 970,
+        "expLost": 30,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "c4-l2-quarter",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 2,
+        "maxLevel": 78,
+        "quarterPenalty": true,
+        "expBefore": 1000
+      },
+      "expected": {
+        "interval": 295,
+        "bps": 250,
+        "loss": 7,
+        "expAfter": 993,
+        "expLost": 7,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "c4-l10",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 10,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "expBefore": 100000
+      },
+      "expected": {
+        "interval": 22972,
+        "bps": 1000,
+        "loss": 2297,
+        "expAfter": 97703,
+        "expLost": 2297,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "c4-l10-quarter",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 10,
+        "maxLevel": 78,
+        "quarterPenalty": true,
+        "expBefore": 100000
+      },
+      "expected": {
+        "interval": 22972,
+        "bps": 250,
+        "loss": 574,
+        "expAfter": 99426,
+        "expLost": 574,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "c4-l19",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 19,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "expBefore": 1000000
+      },
+      "expected": {
+        "interval": 160264,
+        "bps": 1000,
+        "loss": 16026,
+        "expAfter": 983974,
+        "expLost": 16026,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "c4-l20",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 20,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "expBefore": 1000000
+      },
+      "expected": {
+        "interval": 187921,
+        "bps": 700,
+        "loss": 13154,
+        "expAfter": 986846,
+        "expLost": 13154,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "c4-l20-quarter",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 20,
+        "maxLevel": 78,
+        "quarterPenalty": true,
+        "expBefore": 1000000
+      },
+      "expected": {
+        "interval": 187921,
+        "bps": 175,
+        "loss": 3289,
+        "expAfter": 996711,
+        "expLost": 3289,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "c4-l39",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 39,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "expBefore": 10000000
+      },
+      "expected": {
+        "interval": 1577972,
+        "bps": 700,
+        "loss": 110458,
+        "expAfter": 9889542,
+        "expLost": 110458,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "c4-l40",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 40,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "expBefore": 10000000
+      },
+      "expected": {
+        "interval": 1714151,
+        "bps": 400,
+        "loss": 68566,
+        "expAfter": 9931434,
+        "expLost": 68566,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "c4-l40-quarter",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 40,
+        "maxLevel": 78,
+        "quarterPenalty": true,
+        "expBefore": 10000000
+      },
+      "expected": {
+        "interval": 1714151,
+        "bps": 100,
+        "loss": 17142,
+        "expAfter": 9982858,
+        "expLost": 17142,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "c4-l78-max",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 78,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "expBefore": 5000000000
+      },
+      "expected": {
+        "interval": 360000000,
+        "bps": 400,
+        "loss": 14400000,
+        "expAfter": 4985600000,
+        "expLost": 14400000,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "c4-l78-max-quarter",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 78,
+        "maxLevel": 78,
+        "quarterPenalty": true,
+        "expBefore": 5000000000
+      },
+      "expected": {
+        "interval": 360000000,
+        "bps": 100,
+        "loss": 3600000,
+        "expAfter": 4996400000,
+        "expLost": 3600000,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "c4-l10-cap10",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 10,
+        "maxLevel": 10,
+        "quarterPenalty": false,
+        "expBefore": 100000
+      },
+      "expected": {
+        "interval": 16851,
+        "bps": 1000,
+        "loss": 1685,
+        "expAfter": 98315,
+        "expLost": 1685,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "c4-l11-cap10",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "c4",
+        "level": 11,
+        "maxLevel": 10,
+        "quarterPenalty": false,
+        "expBefore": 100000
+      },
+      "expected": {
+        "interval": 16851,
+        "bps": 1000,
+        "loss": 1685,
+        "expAfter": 98315,
+        "expLost": 1685,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "flat-l10",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "flat1000",
+        "level": 10,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "expBefore": 5000
+      },
+      "expected": {
+        "interval": 1000,
+        "bps": 1000,
+        "loss": 100,
+        "expAfter": 4900,
+        "expLost": 100,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "flat-l10-quarter",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "flat1000",
+        "level": 10,
+        "maxLevel": 78,
+        "quarterPenalty": true,
+        "expBefore": 5000
+      },
+      "expected": {
+        "interval": 1000,
+        "bps": 250,
+        "loss": 25,
+        "expAfter": 4975,
+        "expLost": 25,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "flat-l20",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "flat1000",
+        "level": 20,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "expBefore": 5000
+      },
+      "expected": {
+        "interval": 1000,
+        "bps": 700,
+        "loss": 70,
+        "expAfter": 4930,
+        "expLost": 70,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "flat-l20-quarter",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "flat1000",
+        "level": 20,
+        "maxLevel": 78,
+        "quarterPenalty": true,
+        "expBefore": 5000
+      },
+      "expected": {
+        "interval": 1000,
+        "bps": 175,
+        "loss": 18,
+        "expAfter": 4982,
+        "expLost": 18,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "flat-l40",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "flat1000",
+        "level": 40,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "expBefore": 5000
+      },
+      "expected": {
+        "interval": 1000,
+        "bps": 400,
+        "loss": 40,
+        "expAfter": 4960,
+        "expLost": 40,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "flat-l40-quarter",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "flat1000",
+        "level": 40,
+        "maxLevel": 78,
+        "quarterPenalty": true,
+        "expBefore": 5000
+      },
+      "expected": {
+        "interval": 1000,
+        "bps": 100,
+        "loss": 10,
+        "expAfter": 4990,
+        "expLost": 10,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "tie-l1",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "tieTable",
+        "level": 1,
+        "maxLevel": 4,
+        "quarterPenalty": false,
+        "expBefore": 1000
+      },
+      "expected": {
+        "interval": 4,
+        "bps": 1000,
+        "loss": 0,
+        "expAfter": 1000,
+        "expLost": 0,
+        "eligible": false,
+        "reason": "no_experience_to_lose"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "tie-l2",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "tieTable",
+        "level": 2,
+        "maxLevel": 4,
+        "quarterPenalty": false,
+        "expBefore": 1000
+      },
+      "expected": {
+        "interval": 5,
+        "bps": 1000,
+        "loss": 1,
+        "expAfter": 999,
+        "expLost": 1,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "tie-l3",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "tieTable",
+        "level": 3,
+        "maxLevel": 4,
+        "quarterPenalty": false,
+        "expBefore": 1000
+      },
+      "expected": {
+        "interval": 25,
+        "bps": 1000,
+        "loss": 3,
+        "expAfter": 997,
+        "expLost": 3,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "tie-l4-max",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "tieTable",
+        "level": 4,
+        "maxLevel": 4,
+        "quarterPenalty": false,
+        "expBefore": 1000
+      },
+      "expected": {
+        "interval": 25,
+        "bps": 1000,
+        "loss": 3,
+        "expAfter": 997,
+        "expLost": 3,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "flat-l10-floor",
+      "ruleId": "death.level_interval_rounding",
+      "arithmetic": "integer",
+      "inputs": {
+        "tableId": "flat1000",
+        "level": 10,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "expBefore": 50
+      },
+      "expected": {
+        "interval": 1000,
+        "bps": 1000,
+        "loss": 100,
+        "expAfter": 0,
+        "expLost": 50,
+        "eligible": true,
+        "reason": "c4_death_penalty"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js_float_order",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    }
+  ]
+}

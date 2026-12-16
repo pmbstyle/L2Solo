@@ -1,0 +1,73 @@
+import Init
+
+/-! # Chronicle 4 reward specification
+
+Clean-room exact-rational model of the C4 reward pipeline:
+
+* `calcAcquiredExp = level^2 * coefficient`;
+* level-gap factor `(5/6)^(gap - 5)` for `gap > 5`, otherwise `1`;
+* overhit bonus ratio `min(1/4, overhitDamage / targetMaxHp)` and
+  `adjusted = base + round(base * ratio)`;
+* solo pipeline ordering: round the party/solo share first, then multiply by
+  `expRate` (and `expMul`) and round again.
+
+The exact round-half-up function models JavaScript `Math.round` for rational
+inputs. Runtime `f64` arithmetic (including `powf` and the finest floating-point
+rounding bits), the disabled-overhit/eligibility flag plumbing, and `u64` range
+clamping are tested-only through the oracle vectors; no floating-point or `powf`
+behaviour is claimed here. -/
+
+namespace C4Spec.Rewards
+
+/-- Exact round-half-up: `floor(x + 1/2)`. -/
+def roundHalfUp (x : Rat) : Int := Rat.floor (x + 1 / 2)
+
+/-- JavaScript-style `max(0, Math.round(x))` over exact rationals. -/
+def roundHalfUpClamped (x : Rat) : Nat := (max 0 (roundHalfUp x)).toNat
+
+/-- `Formulas.calcAcquiredExp`: acquired base EXP is `level^2 * coefficient`. -/
+def calcAcquiredExpRat (level : Nat) (coefficient : Rat) : Rat :=
+  ((level * level : Nat) : Rat) * coefficient
+
+/-- Integer-coefficient version of `calcAcquiredExpRat`. -/
+def calcAcquiredExpNat (level coefficient : Nat) : Nat :=
+  level * level * coefficient
+
+/-- C4 level-gap factor for a killer at `killerLevel` and a target at
+`targetLevel`: `1` when the gap is at most 5, otherwise `(5/6)^(gap - 5)`. -/
+def gapFactor (killerLevel targetLevel : Nat) : Rat :=
+  if killerLevel ≤ targetLevel + 5 then 1
+  else (5 / 6 : Rat) ^ (killerLevel - targetLevel - 5)
+
+/-- `OverhitReward` bonus ratio: `min(1/4, damage / maxHp)`. -/
+def overhitRatio (overhitDamage targetMaxHp : Rat) : Rat :=
+  if overhitDamage / targetMaxHp ≤ 1 / 4 then overhitDamage / targetMaxHp
+  else 1 / 4
+
+/-- Overhit bonus: `round(baseExp * ratio)`. -/
+def overhitBonus (baseExp overhitDamage targetMaxHp : Rat) : Rat :=
+  ((roundHalfUp (baseExp * overhitRatio overhitDamage targetMaxHp) : Int) : Rat)
+
+/-- Adjusted EXP after overhit: `baseExp + round(baseExp * ratio)`. -/
+def adjustedExp (baseExp overhitDamage targetMaxHp : Rat) : Rat :=
+  baseExp + overhitBonus baseExp overhitDamage targetMaxHp
+
+/-- One local reward share after the round-before-rate pipeline:
+`max(0, round(share * rate * expMul))` for an already-integral rounded share. -/
+def soloPipelineFromShare (share : Nat) (expRate expMul : Rat) : Nat :=
+  roundHalfUpClamped (((share : Nat) : Rat) * expRate * expMul)
+
+/-- Solo EXP pipeline: round the share first, then apply rate and `expMul`. -/
+def soloPipelineExp (adjusted : Rat) (expRate expMul : Rat) : Nat :=
+  soloPipelineFromShare (roundHalfUpClamped adjusted) expRate expMul
+
+/-- Solo SP pipeline: round the share first, then apply `spRate`. -/
+def soloPipelineSp (gapSp spRate : Rat) : Nat :=
+  soloPipelineFromShare (roundHalfUpClamped gapSp) spRate 1
+
+/-- Ordering comparator used only to show that rounding before rates matters:
+multiply first and round once at the end. -/
+def rateThenRoundExp (adjusted expRate expMul : Rat) : Nat :=
+  roundHalfUpClamped (adjusted * expRate * expMul)
+
+end C4Spec.Rewards

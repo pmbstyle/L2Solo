@@ -1,0 +1,1814 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "exp.experience_table"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-experience-data",
+      "lisvus-experience",
+      "mobius-experience-xml"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "level-01",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 1,
+        "l2soloThreshold": 0
+      },
+      "expected": {
+        "lisvusThreshold": 0,
+        "mobiusThreshold": 0,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-02",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 2,
+        "l2soloThreshold": 68
+      },
+      "expected": {
+        "lisvusThreshold": 68,
+        "mobiusThreshold": 68,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-03",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 3,
+        "l2soloThreshold": 363
+      },
+      "expected": {
+        "lisvusThreshold": 363,
+        "mobiusThreshold": 363,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-04",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 4,
+        "l2soloThreshold": 1168
+      },
+      "expected": {
+        "lisvusThreshold": 1168,
+        "mobiusThreshold": 1168,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-05",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 5,
+        "l2soloThreshold": 2884
+      },
+      "expected": {
+        "lisvusThreshold": 2884,
+        "mobiusThreshold": 2884,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-06",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 6,
+        "l2soloThreshold": 6038
+      },
+      "expected": {
+        "lisvusThreshold": 6038,
+        "mobiusThreshold": 6038,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-07",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 7,
+        "l2soloThreshold": 11287
+      },
+      "expected": {
+        "lisvusThreshold": 11287,
+        "mobiusThreshold": 11287,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-08",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 8,
+        "l2soloThreshold": 19423
+      },
+      "expected": {
+        "lisvusThreshold": 19423,
+        "mobiusThreshold": 19423,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-09",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 9,
+        "l2soloThreshold": 31378
+      },
+      "expected": {
+        "lisvusThreshold": 31378,
+        "mobiusThreshold": 31378,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-10",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 10,
+        "l2soloThreshold": 48229
+      },
+      "expected": {
+        "lisvusThreshold": 48229,
+        "mobiusThreshold": 48229,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-11",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 11,
+        "l2soloThreshold": 71201
+      },
+      "expected": {
+        "lisvusThreshold": 71201,
+        "mobiusThreshold": 71201,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-12",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 12,
+        "l2soloThreshold": 101676
+      },
+      "expected": {
+        "lisvusThreshold": 101676,
+        "mobiusThreshold": 101676,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-13",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 13,
+        "l2soloThreshold": 141192
+      },
+      "expected": {
+        "lisvusThreshold": 141192,
+        "mobiusThreshold": 141192,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-14",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 14,
+        "l2soloThreshold": 191452
+      },
+      "expected": {
+        "lisvusThreshold": 191452,
+        "mobiusThreshold": 191452,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-15",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 15,
+        "l2soloThreshold": 254327
+      },
+      "expected": {
+        "lisvusThreshold": 254327,
+        "mobiusThreshold": 254327,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-16",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 16,
+        "l2soloThreshold": 331864
+      },
+      "expected": {
+        "lisvusThreshold": 331864,
+        "mobiusThreshold": 331864,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-17",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 17,
+        "l2soloThreshold": 426284
+      },
+      "expected": {
+        "lisvusThreshold": 426284,
+        "mobiusThreshold": 426284,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-18",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 18,
+        "l2soloThreshold": 539995
+      },
+      "expected": {
+        "lisvusThreshold": 539995,
+        "mobiusThreshold": 539995,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-19",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 19,
+        "l2soloThreshold": 675590
+      },
+      "expected": {
+        "lisvusThreshold": 675590,
+        "mobiusThreshold": 675590,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-20",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 20,
+        "l2soloThreshold": 835854
+      },
+      "expected": {
+        "lisvusThreshold": 835854,
+        "mobiusThreshold": 835854,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-21",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 21,
+        "l2soloThreshold": 1023775
+      },
+      "expected": {
+        "lisvusThreshold": 1023775,
+        "mobiusThreshold": 1023775,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-22",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 22,
+        "l2soloThreshold": 1242536
+      },
+      "expected": {
+        "lisvusThreshold": 1242536,
+        "mobiusThreshold": 1242536,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-23",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 23,
+        "l2soloThreshold": 1495531
+      },
+      "expected": {
+        "lisvusThreshold": 1495531,
+        "mobiusThreshold": 1495531,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-24",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 24,
+        "l2soloThreshold": 1786365
+      },
+      "expected": {
+        "lisvusThreshold": 1786365,
+        "mobiusThreshold": 1786365,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-25",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 25,
+        "l2soloThreshold": 2118860
+      },
+      "expected": {
+        "lisvusThreshold": 2118860,
+        "mobiusThreshold": 2118860,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-26",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 26,
+        "l2soloThreshold": 2497059
+      },
+      "expected": {
+        "lisvusThreshold": 2497059,
+        "mobiusThreshold": 2497059,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-27",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 27,
+        "l2soloThreshold": 2925229
+      },
+      "expected": {
+        "lisvusThreshold": 2925229,
+        "mobiusThreshold": 2925229,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-28",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 28,
+        "l2soloThreshold": 3407873
+      },
+      "expected": {
+        "lisvusThreshold": 3407873,
+        "mobiusThreshold": 3407873,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-29",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 29,
+        "l2soloThreshold": 3949727
+      },
+      "expected": {
+        "lisvusThreshold": 3949727,
+        "mobiusThreshold": 3949727,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-30",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 30,
+        "l2soloThreshold": 4555766
+      },
+      "expected": {
+        "lisvusThreshold": 4555766,
+        "mobiusThreshold": 4555766,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-31",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 31,
+        "l2soloThreshold": 5231213
+      },
+      "expected": {
+        "lisvusThreshold": 5231213,
+        "mobiusThreshold": 5231213,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-32",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 32,
+        "l2soloThreshold": 5981539
+      },
+      "expected": {
+        "lisvusThreshold": 5981539,
+        "mobiusThreshold": 5981539,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-33",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 33,
+        "l2soloThreshold": 6812472
+      },
+      "expected": {
+        "lisvusThreshold": 6812472,
+        "mobiusThreshold": 6812472,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-34",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 34,
+        "l2soloThreshold": 7729999
+      },
+      "expected": {
+        "lisvusThreshold": 7729999,
+        "mobiusThreshold": 7729999,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-35",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 35,
+        "l2soloThreshold": 8740372
+      },
+      "expected": {
+        "lisvusThreshold": 8740372,
+        "mobiusThreshold": 8740372,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-36",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 36,
+        "l2soloThreshold": 9850111
+      },
+      "expected": {
+        "lisvusThreshold": 9850111,
+        "mobiusThreshold": 9850111,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-37",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 37,
+        "l2soloThreshold": 11066012
+      },
+      "expected": {
+        "lisvusThreshold": 11066012,
+        "mobiusThreshold": 11066012,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-38",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 38,
+        "l2soloThreshold": 12395149
+      },
+      "expected": {
+        "lisvusThreshold": 12395149,
+        "mobiusThreshold": 12395149,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-39",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 39,
+        "l2soloThreshold": 13844879
+      },
+      "expected": {
+        "lisvusThreshold": 13844879,
+        "mobiusThreshold": 13844879,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-40",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 40,
+        "l2soloThreshold": 15422851
+      },
+      "expected": {
+        "lisvusThreshold": 15422851,
+        "mobiusThreshold": 15422851,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-41",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 41,
+        "l2soloThreshold": 17137002
+      },
+      "expected": {
+        "lisvusThreshold": 17137002,
+        "mobiusThreshold": 17137002,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-42",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 42,
+        "l2soloThreshold": 18995573
+      },
+      "expected": {
+        "lisvusThreshold": 18995573,
+        "mobiusThreshold": 18995573,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-43",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 43,
+        "l2soloThreshold": 21007103
+      },
+      "expected": {
+        "lisvusThreshold": 21007103,
+        "mobiusThreshold": 21007103,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-44",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 44,
+        "l2soloThreshold": 23180442
+      },
+      "expected": {
+        "lisvusThreshold": 23180442,
+        "mobiusThreshold": 23180442,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-45",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 45,
+        "l2soloThreshold": 25524751
+      },
+      "expected": {
+        "lisvusThreshold": 25524751,
+        "mobiusThreshold": 25524751,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-46",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 46,
+        "l2soloThreshold": 28049509
+      },
+      "expected": {
+        "lisvusThreshold": 28049509,
+        "mobiusThreshold": 28049509,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-47",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 47,
+        "l2soloThreshold": 30764519
+      },
+      "expected": {
+        "lisvusThreshold": 30764519,
+        "mobiusThreshold": 30764519,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-48",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 48,
+        "l2soloThreshold": 33679907
+      },
+      "expected": {
+        "lisvusThreshold": 33679907,
+        "mobiusThreshold": 33679907,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-49",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 49,
+        "l2soloThreshold": 36806133
+      },
+      "expected": {
+        "lisvusThreshold": 36806133,
+        "mobiusThreshold": 36806133,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-50",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 50,
+        "l2soloThreshold": 40153995
+      },
+      "expected": {
+        "lisvusThreshold": 40153995,
+        "mobiusThreshold": 40153995,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-51",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 51,
+        "l2soloThreshold": 45524865
+      },
+      "expected": {
+        "lisvusThreshold": 45524865,
+        "mobiusThreshold": 45524865,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-52",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 52,
+        "l2soloThreshold": 51262204
+      },
+      "expected": {
+        "lisvusThreshold": 51262204,
+        "mobiusThreshold": 51262204,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-53",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 53,
+        "l2soloThreshold": 57383682
+      },
+      "expected": {
+        "lisvusThreshold": 57383682,
+        "mobiusThreshold": 57383682,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-54",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 54,
+        "l2soloThreshold": 63907585
+      },
+      "expected": {
+        "lisvusThreshold": 63907585,
+        "mobiusThreshold": 63907585,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-55",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 55,
+        "l2soloThreshold": 70852742
+      },
+      "expected": {
+        "lisvusThreshold": 70852742,
+        "mobiusThreshold": 70852742,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-56",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 56,
+        "l2soloThreshold": 80700339
+      },
+      "expected": {
+        "lisvusThreshold": 80700339,
+        "mobiusThreshold": 80700339,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-57",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 57,
+        "l2soloThreshold": 91162131
+      },
+      "expected": {
+        "lisvusThreshold": 91162131,
+        "mobiusThreshold": 91162131,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-58",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 58,
+        "l2soloThreshold": 102265326
+      },
+      "expected": {
+        "lisvusThreshold": 102265326,
+        "mobiusThreshold": 102265326,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-59",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 59,
+        "l2soloThreshold": 114038008
+      },
+      "expected": {
+        "lisvusThreshold": 114038008,
+        "mobiusThreshold": 114038008,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-60",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 60,
+        "l2soloThreshold": 126509030
+      },
+      "expected": {
+        "lisvusThreshold": 126509030,
+        "mobiusThreshold": 126509030,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-61",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 61,
+        "l2soloThreshold": 146307211
+      },
+      "expected": {
+        "lisvusThreshold": 146307211,
+        "mobiusThreshold": 146307211,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-62",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 62,
+        "l2soloThreshold": 167243291
+      },
+      "expected": {
+        "lisvusThreshold": 167243291,
+        "mobiusThreshold": 167243291,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-63",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 63,
+        "l2soloThreshold": 189363788
+      },
+      "expected": {
+        "lisvusThreshold": 189363788,
+        "mobiusThreshold": 189363788,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-64",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 64,
+        "l2soloThreshold": 212716741
+      },
+      "expected": {
+        "lisvusThreshold": 212716741,
+        "mobiusThreshold": 212716741,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-65",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 65,
+        "l2soloThreshold": 237351413
+      },
+      "expected": {
+        "lisvusThreshold": 237351413,
+        "mobiusThreshold": 237351413,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-66",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 66,
+        "l2soloThreshold": 271973532
+      },
+      "expected": {
+        "lisvusThreshold": 271973532,
+        "mobiusThreshold": 271973532,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-67",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 67,
+        "l2soloThreshold": 308441375
+      },
+      "expected": {
+        "lisvusThreshold": 308441375,
+        "mobiusThreshold": 308441375,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-68",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 68,
+        "l2soloThreshold": 346825235
+      },
+      "expected": {
+        "lisvusThreshold": 346825235,
+        "mobiusThreshold": 346825235,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-69",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 69,
+        "l2soloThreshold": 387197529
+      },
+      "expected": {
+        "lisvusThreshold": 387197529,
+        "mobiusThreshold": 387197529,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-70",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 70,
+        "l2soloThreshold": 429632402
+      },
+      "expected": {
+        "lisvusThreshold": 429632402,
+        "mobiusThreshold": 429632402,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-71",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 71,
+        "l2soloThreshold": 474205751
+      },
+      "expected": {
+        "lisvusThreshold": 474205751,
+        "mobiusThreshold": 474205751,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-72",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 72,
+        "l2soloThreshold": 532692055
+      },
+      "expected": {
+        "lisvusThreshold": 532692055,
+        "mobiusThreshold": 532692055,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-73",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 73,
+        "l2soloThreshold": 606319094
+      },
+      "expected": {
+        "lisvusThreshold": 606319094,
+        "mobiusThreshold": 606319094,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-74",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 74,
+        "l2soloThreshold": 696376867
+      },
+      "expected": {
+        "lisvusThreshold": 696376867,
+        "mobiusThreshold": 696376867,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-75",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 75,
+        "l2soloThreshold": 804219972
+      },
+      "expected": {
+        "lisvusThreshold": 804219972,
+        "mobiusThreshold": 804219972,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-76",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 76,
+        "l2soloThreshold": 931275828
+      },
+      "expected": {
+        "lisvusThreshold": 931275828,
+        "mobiusThreshold": 931275828,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-77",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 77,
+        "l2soloThreshold": 1151275834
+      },
+      "expected": {
+        "lisvusThreshold": 1151275834,
+        "mobiusThreshold": 1151275834,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    },
+    {
+      "id": "level-78",
+      "ruleId": "exp.experience_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 78,
+        "l2soloThreshold": 1511275834
+      },
+      "expected": {
+        "lisvusThreshold": 1511275834,
+        "mobiusThreshold": 1511275834,
+        "lisvusMatchesMobius": true,
+        "l2soloMatchesReferences": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "lisvus-experience",
+          "mobius-experience-xml"
+        ]
+      }
+    }
+  ]
+}
