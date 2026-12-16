@@ -996,4 +996,28 @@ mod tests {
         assert!(!provokes_npc("enemy", None, "blow"));
         assert!(provokes_npc("enemy", None, "damage"));
     }
+
+    #[test]
+    fn arcane_chaos_shares_multi_debuff_stack_with_vortex_skills() {
+        // Positive control: the four Vortex skills and Dark Vortex share the C4
+        // multi_debuff slot (stackFamily multiple_debuff, stackOrder 1).
+        let fire = resolve_rule(1339, 1, "Fire Vortex", 140.0, 30_000.0, true, 900.0);
+        assert_eq!(fire.stack_family.as_deref(), Some("multiple_debuff"));
+        assert_eq!(fire.stack_order, Some(1.0));
+
+        // RED: Arcane Chaos (1338) has C4 abnormal_type multi_debuff and must
+        // share the same stack family/order so it cannot stack with a Vortex.
+        let arcane = resolve_rule(1338, 1, "Arcane Chaos", 40.0, 30_000.0, true, 600.0);
+        assert_eq!(
+            arcane.stack_family.as_deref(),
+            Some("multiple_debuff"),
+            "Arcane Chaos (1338) must share the C4 multi_debuff stack family"
+        );
+        assert_eq!(arcane.stack_order, Some(1.0));
+
+        // Negative control: a control debuff keeps its own family/order.
+        let stun = resolve_rule(100, 1, "Stun Attack", 30.0, 9_000.0, false, 40.0);
+        assert_eq!(stun.stack_family.as_deref(), Some("Stun"));
+        assert_eq!(stun.stack_order, Some(1.0));
+    }
 }
