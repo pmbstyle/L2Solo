@@ -1,20 +1,20 @@
 {
   "schemaVersion": 2,
   "baseline": {
-    "worktreeCommit": "834e0d8ae07b4eec49abc9595f553321118713ed",
+    "worktreeCommit": "99d33cf0670d2dc6d262c98bfd871754a3227b28",
     "preCutoverJsCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
     "referenceCommits": {
       "lisvus": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
       "mobiusC4": "0da629c65fb3a7cf01487c176fcfedccb6255305",
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
-    "generated": "2026-12-16",
-    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers, D4 restart destination/ValidatePosition/fall-damage world slice",
+    "generated": "2026-12-17",
+    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-4 warehouse capacity/Expand Storage, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers, D4 restart destination/ValidatePosition/fall-damage world slice",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
       "specAudit": "C4Spec/CheckAxioms.lean",
-      "specTheoremAudits": 510,
+      "specTheoremAudits": 557,
       "refinementCrate": "crates/l2-c4-refinement-lean",
       "refinementAudit": "C4Refinement/CheckAxioms.lean",
       "refinementTheoremAudits": 9,
@@ -27,7 +27,7 @@
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (510 theorem audits on this branch after adding C4Spec.Karma, C4Spec.Pvp, Quest Adena floor, C4Spec.Drops Deep Blue/spoil, C4Spec.Npc Strong Type max HP proofs, the M2-2 custom explicit no-penalty reason proofs, the M2-3 resurrection restoration/mass/pet/entitlement proofs, C4Spec.Trade receiver capacity proofs, C4Spec.Economy castle shop tax/treasury proofs, C4Spec.Shots shot stock/load/multiplier proofs and C4Spec.Movement/Restart world-slice component proofs) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp, Drops, Npc, Trade, Economy, Shots, Movement and Restart have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only."
+      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (557 theorem audits on this branch after adding C4Spec.Karma, C4Spec.Pvp, Quest Adena floor, C4Spec.Drops Deep Blue/spoil, C4Spec.Npc Strong Type max HP proofs, the M2-2 custom explicit no-penalty reason proofs, the M2-3 resurrection restoration/mass/pet/entitlement proofs, C4Spec.Trade receiver capacity proofs, C4Spec.Economy castle shop tax/treasury proofs, C4Spec.Shots shot stock/load/multiplier proofs and C4Spec.Movement/Restart world-slice component proofs and C4Spec.Warehouse capacity/ExStorage/admission proofs) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp, Drops, Npc, Trade, Economy, Shots, Movement, Restart and Warehouse have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only."
     }
   },
   "authorityOrder": [
@@ -8056,17 +8056,17 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "compute_wh_deposit_fee",
-            "lines": "3301-3318"
+            "lines": "3300-3317"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "warehouse_deposit_batch",
-            "lines": "4776-4937"
+            "lines": "4780-4946"
           },
           {
             "path": "crates/l2-server/src/game_server/warehouse.rs",
             "symbol": "on_warehouse_deposit",
-            "lines": "310-421"
+            "lines": "311-440"
           }
         ]
       },
@@ -8254,22 +8254,22 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "warehouse_deposit_batch",
-            "lines": "4776-4937"
+            "lines": "4780-4946"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "warehouse_withdraw_batch",
-            "lines": "4941-5166"
+            "lines": "4950-5179"
           },
           {
             "path": "crates/l2-server/src/game_server/warehouse.rs",
             "symbol": "on_warehouse_deposit",
-            "lines": "310-421"
+            "lines": "311-440"
           },
           {
             "path": "crates/l2-server/src/game_server/warehouse.rs",
             "symbol": "on_warehouse_withdraw",
-            "lines": "424-565"
+            "lines": "443-583"
           }
         ]
       },
@@ -8297,11 +8297,6 @@
         "notes": "Aeneas-extracted l2-economy-verified warehouse functions are proved in l2-economy-lean: warehouse_deposit_fee_spec (fee = slot_count * 30 <= MAX_ADENA), warehouse_deposit_spec and warehouse_withdraw_spec (item conservation, exact fee accounting and caps) and deposit_then_withdraw_spec (round-trip conservation). Player SQL persistence reimplements the flow and remains tested-only."
       },
       "knownDivergences": [
-        {
-          "classification": "implementation_gap",
-          "severity": "medium",
-          "summary": "Player warehouse capacity is a fixed 300 slots (DEFAULT_PLAYER_WAREHOUSE_SLOTS) and ignores race and Expand Storage (skill 1371), while C4 base storage is 100/120 + 6 per level (max 148/168). Tracked in https://github.com/TON14/L2Solo/issues/319 (D2-4); this rule covers conservation, not the capacity policy."
-        },
         {
           "classification": "implementation_gap",
           "severity": "low",
@@ -8349,21 +8344,409 @@
           "warehouseWithdraw"
         ]
       },
-      "dataAudit": "warehouse.json deposit/withdraw/round-trip vectors: base deposit, fee-only line, zero/over-inventory items, fee > Adena, zero fee, near-cap accept/overflow, over-MAX inputs, withdrawal partial/full/over, and deposit-then-withdraw conservation; provenance from EconomyNative/DatabasePlayerWarehouse and verified core.",
+      "dataAudit": "warehouse.json deposit/withdraw/round-trip vectors: base deposit, fee-only line, zero/over-inventory items, fee > Adena, zero fee, near-cap accept/overflow, over-MAX inputs, withdrawal partial/full/over, and deposit-then-withdraw conservation; provenance from EconomyNative/DatabasePlayerWarehouse and verified core. Personal warehouse capacity/admission boundaries are pinned by warehouse-capacity.json under warehouse.capacity.",
       "leanSpecModule": "crates/l2-economy-lean/EconomyLean/Proofs.lean",
       "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Pure deposit/withdraw/round-trip conservation and caps are proved and vector-pinned. Remaining gaps: SQL runtime reimplementation (tested-only), legacy non-stackable row slot counting, and the D2-4 warehouse capacity policy (issue 319).",
+      "gapNotes": "Pure deposit/withdraw/round-trip conservation and caps are proved and vector-pinned. Remaining gaps: SQL runtime reimplementation (tested-only) and legacy non-stackable row slot counting. Personal warehouse capacity, Expand Storage 1371, ExStorageMaxCount and deposit/withdraw admission policy are covered by warehouse.capacity (C4 formula plus optional legacy playerWarehouseSlots override, issue 319).",
       "owner": "m3-d2",
+      "issue": null
+    },
+    {
+      "id": "warehouse.capacity",
+      "title": "Personal warehouse capacity and ExStorageMaxCount (C4 race base + Expand Storage 1371)",
+      "description": "Player personal warehouse capacity follows C4: base 100 slots for non-dwarfs, 120 for dwarfs (race 4), plus 6 slots per Expand Storage (skill 1371) level clamped to 0..8, giving maxima 148/168. A warehouse row always occupies one slot; merging into an existing stackable row costs zero new slots and is admitted even when the warehouse is at or above capacity (legacy migrated rows), while adding a new row requires occupied + newRows <= capacity. Withdrawal is not limited by warehouse capacity; it checks the receiver inventory slot capacity (80/100 base plus 6 per Expand Inventory 1372 level, max 128/148) and carried weight. ExStorageMaxCount composes inventory capacity, effective warehouse capacity, clan warehouse 20 + 6*clamp(1371), private sell/buy 3/4 + dwarf + clamp(1370), and recipe limits 50 + 6*clamp(1368/1369). Policy decision: native L2Solo now defaults to the C4 formula; the pre-cutover JS player path defaulted to the flat configured 300 slots while its bot path used the C4 formula. [GameServer] playerWarehouseSlots remains an explicit legacy override (1..=1000, matching pre-cutover JS validation; blank/unset keeps the C4 formula), and invalid values are rejected at startup (pre-cutover JS silently fell back to 300).",
+      "formula": "capacity(race, expandStorageLevel) = (race == 4 ? 120 : 100) + clamp(expandStorageLevel, 0, 8) * 6 (max 148 non-dwarf / 168 dwarf); effectiveCapacity = legacyPlayerWarehouseSlots ?? capacity; warehouseDepositFits(capacity, occupied, newSlots) = (newSlots == 0) || (occupied + newSlots <= capacity); inventoryWithdrawFits(inventoryCapacity(race, expandInventoryLevel), occupied, newSlots) = (newSlots == 0) || (occupied + newSlots <= capacity); ExStorageMaxCount = [inventoryCapacity(race, 1372 level), effectiveCapacity, 20 + 6*clamp(1371, 0, 8), 3 + (race == 4 ? 1 : 0) + clamp(1370, 0, 8), 4 + (race == 4 ? 1 : 0) + clamp(1370, 0, 8), 50 + 6*clamp(1368, 0, 8), 50 + 6*clamp(1369, 0, 8)]",
+      "authority": "C4 public authority: L2J Lisvus L2PcInstance.getWareHouseLimit (race base 100/120 + calcStat(WH_LIM)) and PcWarehouse.validateCapacity (row count <= limit), Config WAREHOUSE_SLOTS_NO_DWARF=100 / WAREHOUSE_SLOTS_DWARF=120 and Expand Storage skill 1371 whLimit 6..48 > C4 patch-notes Expand Storage table 100->148 / dwarf 120->168 as recorded in D2 discovery > pre-cutover L2Solo JS PersonalWarehouseLimits/Response exStorageMaxCount parity reference (player default 300 recorded as policy divergence)",
+      "referenceSources": [
+        {
+          "citationId": "lisvus-pc-warehouse-limit",
+          "symbol": "getWareHouseLimit",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java"
+        },
+        {
+          "citationId": "lisvus-pc-warehouse",
+          "symbol": "validateCapacity",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/itemcontainer/PcWarehouse.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/itemcontainer/PcWarehouse.java"
+        },
+        {
+          "citationId": "lisvus-config",
+          "symbol": "WAREHOUSE_SLOTS_NO_DWARF",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/Config.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/Config.java"
+        },
+        {
+          "citationId": "lisvus-config",
+          "symbol": "WAREHOUSE_SLOTS_DWARF",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/Config.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/Config.java"
+        },
+        {
+          "citationId": "lisvus-skills-xml-1300-1399",
+          "symbol": "skill 1371 Expand Storage whLimit 6..48",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "datapack/data/stats/skills/1300-1399.xml",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/1300-1399.xml"
+        },
+        {
+          "citationId": "lisvus-skills-xml-1300-1399",
+          "symbol": "skill 1372 Expand Inventory inventoryLimit 6..48",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "datapack/data/stats/skills/1300-1399.xml",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/1300-1399.xml"
+        },
+        {
+          "citationId": "l2solo-js-personal-warehouse-limits",
+          "symbol": "forActor",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Warehouse/PersonalWarehouseLimits.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Warehouse/PersonalWarehouseLimits.js"
+        },
+        {
+          "citationId": "l2solo-js-personal-warehouse-limits",
+          "symbol": "playerCapacity",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Warehouse/PersonalWarehouseLimits.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Warehouse/PersonalWarehouseLimits.js"
+        },
+        {
+          "citationId": "l2solo-js-response-index",
+          "symbol": "exStorageMaxCount",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Network/Response/index.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Response/index.js"
+        },
+        {
+          "citationId": "l2solo-js-inventory-limits",
+          "symbol": "capacity",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Inventory/InventoryLimits.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Inventory/InventoryLimits.js"
+        },
+        {
+          "citationId": "l2solo-js-private-store-limits",
+          "symbol": "tradeLimit",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/PrivateStoreLimits.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/PrivateStoreLimits.js"
+        },
+        {
+          "citationId": "l2solo-js-default-config",
+          "symbol": "playerWarehouseSlots",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "config/default.ini",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/config/default.ini"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "config/default.ini",
+          "src/GameServer/Inventory/InventoryLimits.js",
+          "src/GameServer/Network/Response/index.js",
+          "src/GameServer/PrivateStoreLimits.js",
+          "src/GameServer/Warehouse/PersonalWarehouseLimits.js"
+        ],
+        "symbols": [
+          "capacity",
+          "clanCapacity",
+          "exStorageMaxCount",
+          "forActor",
+          "isPlayer",
+          "playerCapacity",
+          "playerWarehouseSlots",
+          "skillLevel",
+          "tradeLimit"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-server/src/warehouse_limits.rs",
+            "symbol": "personal_warehouse_capacity",
+            "lines": "63-70"
+          },
+          {
+            "path": "crates/l2-server/src/warehouse_limits.rs",
+            "symbol": "effective_personal_warehouse_capacity",
+            "lines": "76-85"
+          },
+          {
+            "path": "crates/l2-server/src/warehouse_limits.rs",
+            "symbol": "legacy_player_warehouse_slots_valid",
+            "lines": "90-92"
+          },
+          {
+            "path": "crates/l2-server/src/warehouse_limits.rs",
+            "symbol": "warehouse_deposit_fits",
+            "lines": "99-101"
+          },
+          {
+            "path": "crates/l2-server/src/warehouse_limits.rs",
+            "symbol": "inventory_withdraw_fits",
+            "lines": "107-109"
+          },
+          {
+            "path": "crates/l2-server/src/warehouse_limits.rs",
+            "symbol": "inventory_capacity",
+            "lines": "115-118"
+          },
+          {
+            "path": "crates/l2-server/src/warehouse_limits.rs",
+            "symbol": "clan_warehouse_limit",
+            "lines": "122-124"
+          },
+          {
+            "path": "crates/l2-server/src/warehouse_limits.rs",
+            "symbol": "private_sell_limit",
+            "lines": "128-130"
+          },
+          {
+            "path": "crates/l2-server/src/warehouse_limits.rs",
+            "symbol": "private_buy_limit",
+            "lines": "134-136"
+          },
+          {
+            "path": "crates/l2-server/src/warehouse_limits.rs",
+            "symbol": "recipe_limit",
+            "lines": "140-142"
+          },
+          {
+            "path": "crates/l2-server/src/warehouse_limits.rs",
+            "symbol": "ex_storage_max_count",
+            "lines": "162-184"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/persistence.rs",
+            "symbol": "tx_inventory_slot_limit",
+            "lines": "3643-3657"
+          },
+          {
+            "path": "crates/l2-server/src/persistence.rs",
+            "symbol": "warehouse_deposit_batch",
+            "lines": "4780-4946"
+          },
+          {
+            "path": "crates/l2-server/src/persistence.rs",
+            "symbol": "warehouse_withdraw_batch",
+            "lines": "4950-5179"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/warehouse.rs",
+            "symbol": "on_warehouse_deposit",
+            "lines": "311-440"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/warehouse.rs",
+            "symbol": "on_warehouse_withdraw",
+            "lines": "443-583"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/private_store.rs",
+            "symbol": "send_ex_storage_max_count",
+            "lines": "120-150"
+          },
+          {
+            "path": "crates/l2-server/src/config.rs",
+            "symbol": "build_server_config",
+            "lines": "780-1164"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/warehouse-capacity.json"
+      ],
+      "arithmetic": "integer capacity and admission formulas; i32 skill reads, SQLite row counts and INI parsing tested-only",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Warehouse.lean",
+        "definitions": [
+          "C4Spec.Warehouse.clampExpandLevel",
+          "C4Spec.Warehouse.warehouseCapacity",
+          "C4Spec.Warehouse.warehouseCapacityAt",
+          "C4Spec.Warehouse.effectiveWarehouseCapacity",
+          "C4Spec.Warehouse.legacyWarehouseSlotsValid",
+          "C4Spec.Warehouse.inventoryCapacity",
+          "C4Spec.Warehouse.clanWarehouseLimit",
+          "C4Spec.Warehouse.privateSellLimit",
+          "C4Spec.Warehouse.privateBuyLimit",
+          "C4Spec.Warehouse.recipeLimit",
+          "C4Spec.Warehouse.ExStorageMaxCount",
+          "C4Spec.Warehouse.exStorageMaxCount",
+          "C4Spec.Warehouse.warehouseDepositFits",
+          "C4Spec.Warehouse.inventoryWithdrawFits"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Warehouse.clampExpandLevel_le_eight",
+          "C4Spec.Proofs.Warehouse.clampExpandLevel_known",
+          "C4Spec.Proofs.Warehouse.clampExpandLevel_mono",
+          "C4Spec.Proofs.Warehouse.warehouseCapacity_eq_at",
+          "C4Spec.Proofs.Warehouse.warehouseCapacity_def",
+          "C4Spec.Proofs.Warehouse.warehouseCapacity_nonDwarf_zero",
+          "C4Spec.Proofs.Warehouse.warehouseCapacity_dwarf_zero",
+          "C4Spec.Proofs.Warehouse.warehouseCapacity_nonDwarf_max",
+          "C4Spec.Proofs.Warehouse.warehouseCapacity_dwarf_max",
+          "C4Spec.Proofs.Warehouse.warehouseCapacity_clamped_high",
+          "C4Spec.Proofs.Warehouse.warehouseCapacity_negative_level",
+          "C4Spec.Proofs.Warehouse.warehouseCapacity_bounds",
+          "C4Spec.Proofs.Warehouse.warehouseCapacity_nonDwarf_bounds",
+          "C4Spec.Proofs.Warehouse.warehouseCapacity_dwarf_bounds",
+          "C4Spec.Proofs.Warehouse.warehouseCapacity_monotone",
+          "C4Spec.Proofs.Warehouse.warehouseCapacityAt_step",
+          "C4Spec.Proofs.Warehouse.effectiveWarehouseCapacity_none",
+          "C4Spec.Proofs.Warehouse.effectiveWarehouseCapacity_some",
+          "C4Spec.Proofs.Warehouse.legacyWarehouseSlotsValid_known",
+          "C4Spec.Proofs.Warehouse.warehouseDepositFits_iff",
+          "C4Spec.Proofs.Warehouse.warehouseDepositFits_merge",
+          "C4Spec.Proofs.Warehouse.warehouseDepositFits_new_row_iff",
+          "C4Spec.Proofs.Warehouse.warehouseDepositFits_new_row_at_capacity",
+          "C4Spec.Proofs.Warehouse.warehouseDepositFits_mono_capacity",
+          "C4Spec.Proofs.Warehouse.inventoryWithdrawFits_merge",
+          "C4Spec.Proofs.Warehouse.inventoryWithdrawFits_new_row_at_capacity",
+          "C4Spec.Proofs.Warehouse.inventoryCapacity_bounds",
+          "C4Spec.Proofs.Warehouse.inventoryCapacity_max",
+          "C4Spec.Proofs.Warehouse.clanWarehouseLimit_bounds",
+          "C4Spec.Proofs.Warehouse.clanWarehouseLimit_known",
+          "C4Spec.Proofs.Warehouse.exStorageMaxCount_inventory",
+          "C4Spec.Proofs.Warehouse.exStorageMaxCount_warehouse",
+          "C4Spec.Proofs.Warehouse.exStorageMaxCount_clanWarehouse",
+          "C4Spec.Proofs.Warehouse.exStorageMaxCount_privateSell",
+          "C4Spec.Proofs.Warehouse.exStorageMaxCount_privateBuy",
+          "C4Spec.Proofs.Warehouse.exStorageMaxCount_dwarfRecipe",
+          "C4Spec.Proofs.Warehouse.exStorageMaxCount_commonRecipe",
+          "C4Spec.Proofs.Warehouse.exStorageMaxCount_human_default",
+          "C4Spec.Proofs.Warehouse.exStorageMaxCount_dwarf_expanded",
+          "C4Spec.Proofs.Warehouse.exStorageMaxCount_legacy_override"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Warehouse.lean models the race bases, 0..8 level clamp, 6-per-level capacity, 148/168 maxima, legacy override, ExStorageMaxCount composition and deposit/withdraw admission over exact integers; C4Spec/Proofs/Warehouse.lean adds 47 audited theorems. Rust pure helpers in l2-server/src/warehouse_limits.rs mirror the model; INI parsing, i32 skill reads and SQLite row counts are tested-only."
+      },
+      "knownDivergences": [
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "Policy decision (D2-4, issue 319): pre-cutover JS PersonalWarehouseLimits.playerCapacity() defaulted to the flat configurable playerWarehouseSlots=300 for player sessions, while the native default now follows the C4 race/Expand Storage formula (100/120 + 6 per 1371 level, max 148/168). Setting playerWarehouseSlots=300 explicitly restores the legacy flat capacity; the default INI key is blank so the C4 formula applies.",
+          "citations": [
+            "l2solo-js-personal-warehouse-limits",
+            "l2solo-js-default-config",
+            "l2solo-js-response-index"
+          ]
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "Invalid playerWarehouseSlots values: pre-cutover JS playerCapacity() falls back to 300 for non-integer or out-of-range values, while the native INI parser rejects invalid values at startup (ConfigError). Valid values 1..=1000 match the pre-cutover range; blank/unset selects the C4 formula.",
+          "citations": [
+            "l2solo-js-personal-warehouse-limits",
+            "l2solo-js-default-config"
+          ]
+        },
+        {
+          "classification": "implementation_edge",
+          "severity": "low",
+          "summary": "Accounts that migrated from the former 300-slot policy may already hold more than the C4 capacity (up to 300 rows). Existing rows are preserved: merging into an existing stackable row and withdrawing remain allowed, but adding new rows is refused until the row count drops below capacity.",
+          "citations": [
+            "l2solo-js-personal-warehouse-limits"
+          ]
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "Native has no clan warehouse deposit/withdraw runtime (D2-9, cross-link https://github.com/TON14/L2Solo/issues/291); ExStorageMaxCount keeps the C4/JS packet clan field 20 + 6*clamp(1371) while pre-cutover PersonalWarehouseLimits.clanCapacity defaults to a separate 150-slot clan warehouse policy.",
+          "citations": [
+            "l2solo-js-personal-warehouse-limits",
+            "l2solo-js-response-index"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-default-config",
+        "l2solo-js-inventory-limits",
+        "l2solo-js-personal-warehouse-limits",
+        "l2solo-js-private-store-limits",
+        "l2solo-js-response-index",
+        "lisvus-config",
+        "lisvus-pc-warehouse",
+        "lisvus-pc-warehouse-limit",
+        "lisvus-skills-xml-1300-1399"
+      ],
+      "domain": "D2",
+      "inScope": true,
+      "semanticOwner": "l2-server warehouse_limits pure helper + warehouse/persistence/private-store/config runtime (capacity consumer)",
+      "c4Authority": "C4 public authority: L2J Lisvus getWareHouseLimit/PcWarehouse.validateCapacity/Expand Storage 1371 whLimit/Config warehouse bases > C4 patch-notes Expand Storage table > pre-cutover L2Solo JS parity reference (player 300 policy recorded as divergence)",
+      "model": "C4Spec/Warehouse.lean exact integer model of clamp, race base, 6-per-level capacity, 148/168 maxima, monotonicity, legacy override, ExStorageMaxCount composition and deposit/withdraw admission; C4Spec/Proofs/Warehouse.lean adds 47 audited theorems. Rust pure helpers in l2-server/src/warehouse_limits.rs mirror the model; INI parsing, i32 skill reads and SQLite row counts are tested-only through warehouse-capacity.json and Rust tests.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-server/src/warehouse_limits.rs::personal_warehouse_capacity",
+          "crates/l2-server/src/warehouse_limits.rs::effective_personal_warehouse_capacity",
+          "crates/l2-server/src/warehouse_limits.rs::legacy_player_warehouse_slots_valid",
+          "crates/l2-server/src/warehouse_limits.rs::warehouse_deposit_fits",
+          "crates/l2-server/src/warehouse_limits.rs::inventory_withdraw_fits",
+          "crates/l2-server/src/warehouse_limits.rs::inventory_capacity",
+          "crates/l2-server/src/warehouse_limits.rs::clan_warehouse_limit",
+          "crates/l2-server/src/warehouse_limits.rs::private_sell_limit",
+          "crates/l2-server/src/warehouse_limits.rs::private_buy_limit",
+          "crates/l2-server/src/warehouse_limits.rs::recipe_limit",
+          "crates/l2-server/src/warehouse_limits.rs::ex_storage_max_count"
+        ],
+        "runtime": [
+          "crates/l2-server/src/persistence.rs::tx_inventory_slot_limit",
+          "crates/l2-server/src/persistence.rs::warehouse_deposit_batch",
+          "crates/l2-server/src/persistence.rs::warehouse_withdraw_batch",
+          "crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit",
+          "crates/l2-server/src/game_server/warehouse.rs::on_warehouse_withdraw",
+          "crates/l2-server/src/game_server/private_store.rs::send_ex_storage_max_count",
+          "crates/l2-server/src/config.rs::build_server_config"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "config/default.ini",
+          "src/GameServer/Inventory/InventoryLimits.js",
+          "src/GameServer/Network/Response/index.js",
+          "src/GameServer/PrivateStoreLimits.js",
+          "src/GameServer/Warehouse/PersonalWarehouseLimits.js"
+        ],
+        "symbols": [
+          "capacity",
+          "clanCapacity",
+          "exStorageMaxCount",
+          "forActor",
+          "isPlayer",
+          "playerCapacity",
+          "playerWarehouseSlots",
+          "skillLevel",
+          "tradeLimit"
+        ]
+      },
+      "dataAudit": "warehouse-capacity.json pins C4 capacity samples for races {0,1,2,3,4,5,7,-1} and Expand Storage 1371 levels {-1,0,1,2,4,8,9} (100/120 bases and 148/168 maxima), legacy override cases (1, 300, 1000), a recorded pre-cutover JS player-default 300 divergence vector, ExStorageMaxCount 7-field composition for human/dwarf default/expanded/mixed/clamped cases, and deposit/withdraw exact-capacity/merge/legacy-over-capacity admission boundaries. Capacity/ExStorage components are cross-checked against real PersonalWarehouseLimits.forActor/playerCapacity, InventoryLimits.capacity and PrivateStoreLimits.tradeLimit; the 13 admission vectors use reference_formula from the proved C4Spec/Warehouse model and are not JS-replayed.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Warehouse.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "D2-4 personal warehouse capacity, Expand Storage 1371, ExStorageMaxCount fields, deposit/withdraw pure admission and the playerWarehouseSlots config/default policy are implemented, C4Spec-proved (47 theorems) and vector/test-covered; issue 319 tracks the D2-4 PR. Remaining residual: native clan warehouse runtime absent (D2-9, cross-link issue 291; ExStorage clan field matches the C4/JS packet 20+6*1371), SQL row-count/config reading tested-only, and pre-cutover JS default 300 retained only as an explicit 1..=1000 legacy override.",
+      "owner": "m3-warehouse",
       "issue": "https://github.com/TON14/L2Solo/issues/319"
     },
     {
       "id": "inventory.capacity",
       "title": "Inventory slot capacity (80/100 base plus 6 per Expand Inventory level)",
-      "description": "Inventory slot capacity follows the C4 table: base 80 for non-dwarfs, 100 for dwarfs (race 4), plus 6 per Expand Inventory (skill 1372) level clamped to 0..8, giving a maximum of 128 for non-dwarfs and 148 for dwarfs. MAX_CAPACITY = capacity(4, 8) = 148 also bounds item request batches. ExStorageMaxCount composes this inventory capacity with the warehouse, clan warehouse, private sell/buy (Expand Trade 1370) and recipe limits; the warehouse field is a separate policy tracked under D2-4. Purchases, crafting, pickups, warehouse withdrawals, trade receipts and private-store purchases enforce the capacity.",
+      "description": "Inventory slot capacity follows the C4 table: base 80 for non-dwarfs, 100 for dwarfs (race 4), plus 6 per Expand Inventory (skill 1372) level clamped to 0..8, giving a maximum of 128 for non-dwarfs and 148 for dwarfs. MAX_CAPACITY = capacity(4, 8) = 148 also bounds item request batches. ExStorageMaxCount composes this inventory capacity with the effective warehouse field (C4 race/Expand Storage 1371 or legacy override), clan warehouse 20 + 6*1371, private sell/buy (Expand Trade 1370) and recipe limits; the warehouse capacity policy is covered by warehouse.capacity. Purchases, crafting, pickups, warehouse withdrawals, trade receipts and private-store purchases enforce the capacity.",
       "formula": "capacity(race, expandInventoryLevel) = (race == 4 ? 100 : 80) + clamp(expandInventoryLevel, 0, 8) * 6; MAX_CAPACITY = capacity(4, 8) = 148",
       "authority": "C4 patch-notes inventory capacity table (80/100 base, +6 per Expand Inventory level, max 128/148) as recorded in the D2 discovery notes > pre-cutover L2Solo JS InventoryLimits.capacity/forActor/MAX_CAPACITY as parity reference",
       "referenceSources": [
@@ -8405,19 +8788,19 @@
           {
             "path": "crates/l2-server/src/game_server/packets.rs",
             "symbol": "inventory_limit",
-            "lines": "196-200"
+            "lines": "196-198"
           }
         ],
         "runtime": [
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "tx_inventory_slot_limit",
-            "lines": "3644-3653"
+            "lines": "3643-3657"
           },
           {
             "path": "crates/l2-server/src/game_server/private_store.rs",
             "symbol": "send_ex_storage_max_count",
-            "lines": "125-146"
+            "lines": "120-150"
           },
           {
             "path": "crates/l2-server/src/game_server/shop.rs",
@@ -8446,7 +8829,7 @@
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "ExStorageMaxCount sends warehouse = 300 for players (D2-4 policy) and clan warehouse = 20 + 6 * skill 1371; the clan-warehouse base differs from pre-cutover JS PersonalWarehouseLimits.clanCapacity default 150, and native has no clan-warehouse runtime. Tracked under D2-4/warehouse open-gap rows, not the inventory capacity formula."
+          "summary": "ExStorageMaxCount warehouse field now follows the C4 race/Expand Storage 1371 formula (or an explicit legacy playerWarehouseSlots override) as registered under warehouse.capacity; the clan warehouse field remains 20 + 6*clamp(1371) matching pre-cutover JS Response.exStorageMaxCount, while JS PersonalWarehouseLimits.clanCapacity default 150 has no native clan warehouse runtime (D2-9)."
         }
       ],
       "citationIds": [
@@ -8456,7 +8839,7 @@
       "inScope": true,
       "semanticOwner": "l2-server packets/persistence/private-store/shop/warehouse runtime (capacity consumer)",
       "c4Authority": "C4 inventory capacity table (80/100 base + 6 per Expand Inventory level, max 128/148) as recorded in D2 discovery; pre-cutover L2Solo JS InventoryLimits as parity reference",
-      "model": "No Lean model: simple integer capacity formula pinned by inventory-capacity.json vectors cross-checked against real InventoryLimits.capacity/MAX_CAPACITY; ExStorageMaxCount composition tested-only at runtime.",
+      "model": "Inventory capacity formula is pinned by inventory-capacity.json vectors cross-checked against real InventoryLimits.capacity/MAX_CAPACITY; ExStorageMaxCount composition is modeled in C4Spec/Warehouse.lean under warehouse.capacity (the inventory formula itself is not a separate Lean rule here).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/packets.rs::inventory_limit"
@@ -8486,7 +8869,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Inventory capacity formula matches C4/JS exactly (clamp 0..8, race 4 dwarf, +6/level) and MAX_CAPACITY = 148; vectors pin the matrix. C4 patch-notes URL and Lisvus skill 1372 citation are pending; ExStorageMaxCount warehouse/clan fields are covered by D2-4/warehouse rows.",
+      "gapNotes": "Inventory capacity formula matches C4/JS exactly (clamp 0..8, race 4 dwarf, +6/level) and MAX_CAPACITY = 148; vectors pin the matrix. C4 patch-notes URL and Lisvus skill 1372 citation are pending; ExStorageMaxCount warehouse field follows warehouse.capacity (C4 formula or legacy override) and the clan field matches the JS packet 20+6*1371 with no native clan warehouse runtime.",
       "owner": "m3-d2",
       "issue": null
     },
@@ -13325,6 +13708,23 @@
         "l2solo-js-bot-trade-service",
         "l2solo-js-inventory-limits",
         "l2solo-rust-economy-verified"
+      ]
+    },
+    "oracle-vectors/warehouse-capacity.json": {
+      "sha256": "3bc8d41b3c41086d41fe8520a96f10996355a5106223c648bd8f97054ef8349d",
+      "rules": [
+        "warehouse.capacity"
+      ],
+      "citationIds": [
+        "l2solo-js-default-config",
+        "l2solo-js-inventory-limits",
+        "l2solo-js-personal-warehouse-limits",
+        "l2solo-js-private-store-limits",
+        "l2solo-js-response-index",
+        "lisvus-config",
+        "lisvus-pc-warehouse",
+        "lisvus-pc-warehouse-limit",
+        "lisvus-skills-xml-1300-1399"
       ]
     },
     "oracle-vectors/warehouse.json": {

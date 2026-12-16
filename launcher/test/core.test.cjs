@@ -166,6 +166,24 @@ test('settings preserve comments, unknown overrides and secrets while validating
     }
 });
 
+test('player warehouse slots accept blank or 1..1000 and reject invalid overrides', async () => {
+    const root = await installed();
+    await put(root, 'config/default.ini', await fs.promises.readFile(path.resolve(__dirname, '../../config/default.ini'), 'utf8'));
+    const change = value => ({ section: 'GameServer', key: 'playerWarehouseSlots', value });
+    assert.equal(previewConfig(root, [change('')]).GameServer.playerWarehouseSlots, '', 'blank keeps the C4 race/Expand Storage formula');
+    for (const [value, stored] of [['1', '1'], ['300', '300'], ['1000', '1000'], [' 300 ', '300']]) {
+        assert.equal(previewConfig(root, [change(value)]).GameServer.playerWarehouseSlots, stored);
+    }
+    for (const value of ['0', '1001', '-1', '300.5', 'abc']) {
+        assert.throws(() => previewConfig(root, [change(value)]), /playerWarehouseSlots/);
+        await assert.rejects(saveSettings(root, [change(value)]), /playerWarehouseSlots/);
+    }
+    await saveSettings(root, [change('300')]);
+    assert.equal(readConfig(root).GameServer.playerWarehouseSlots, '300');
+    await saveSettings(root, [change('')]);
+    assert.equal(readConfig(root).GameServer.playerWarehouseSlots, '');
+});
+
 test('Seven Signs settings survive a save and reject invalid cycles and party sizes', async () => {
     const root = await installed();
     await put(root, 'config/default.ini', await fs.promises.readFile(path.resolve(__dirname, '../../config/default.ini'), 'utf8'));

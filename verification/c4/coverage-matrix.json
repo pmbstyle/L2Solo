@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "title": "C4 Reference Model Coverage Matrix",
-  "generated": "2026-12-16",
+  "generated": "2026-12-17",
   "registry": "rule-registry.json",
   "citations": "citations.json",
-  "scope": "C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers registered; D4 restart destination/ValidatePosition/fall-damage world slice",
-  "matrixCommitBase": "834e0d8ae07b4eec49abc9595f553321118713ed",
+  "scope": "C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-4 warehouse capacity/Expand Storage, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers registered; D4 restart destination/ValidatePosition/fall-damage world slice",
+  "matrixCommitBase": "99d33cf0670d2dc6d262c98bfd871754a3227b28",
   "baseline": {
-    "worktreeCommit": "834e0d8ae07b4eec49abc9595f553321118713ed",
+    "worktreeCommit": "99d33cf0670d2dc6d262c98bfd871754a3227b28",
     "preCutoverJsCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
     "referenceCommits": {
       "lisvus": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
@@ -3077,16 +3077,23 @@
       "ruleId": null,
       "domain": "D2",
       "area": "Warehouse and fees",
-      "title": "Warehouse deposit/withdraw fees and conservation (residual after D2a)",
+      "title": "Warehouse fees, conservation and residual eligibility/clan gaps (after D2-4)",
       "inScope": true,
-      "formula": "Registered: warehouse.deposit_fee = per-line 30 Adena (slot_count*30 <= MAX_ADENA) and warehouse.deposit_withdraw_conservation (item conservation, exact fee debit, withdrawal conservation, caps). Residual: warehouse capacity policy (fixed 300 vs C4 Expand Storage), clan warehouse runtime, eligibility/blocked-state guards.",
-      "model": "l2-economy-lean proves warehouse_deposit_fee_spec, warehouse_deposit_spec, warehouse_withdraw_spec and deposit_then_withdraw_spec; vectors pin fee/deposit/withdraw/round-trip boundaries. Capacity policy and SQL persistence remain runtime/tested-only.",
+      "formula": "Registered: warehouse.deposit_fee = per-line 30 Adena (slot_count*30 <= MAX_ADENA); warehouse.deposit_withdraw_conservation = item conservation, exact fee debit, withdrawal conservation and caps; warehouse.capacity = C4 race base 100/120 + 6 per Expand Storage 1371 level (max 148/168), ExStorageMaxCount fields, legacy playerWarehouseSlots override and deposit/withdraw admission. Residual: clan warehouse runtime, eligibility/blocked-state guards, SQL-equivalence of the persistence transition and canonical deposit-dialog fee citation.",
+      "model": "l2-economy-lean proves warehouse_deposit_fee_spec, warehouse_deposit_spec, warehouse_withdraw_spec and deposit_then_withdraw_spec; C4Spec/Warehouse.lean proves the capacity/ExStorage/admission model; vectors pin fee/deposit/withdraw/round-trip and capacity boundaries. SQL persistence, config parsing and residual eligibility/clan gaps remain tested-only or unimplemented.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "l2-economy-verified (warehouse pure core) + l2-server persistence/warehouse runtime",
       "publicCitations": [
-        "l2solo-js-economy-native",
         "l2solo-js-database-player-warehouse",
-        "l2solo-rust-economy-verified"
+        "l2solo-js-default-config",
+        "l2solo-js-economy-native",
+        "l2solo-js-personal-warehouse-limits",
+        "l2solo-js-response-index",
+        "l2solo-rust-economy-verified",
+        "lisvus-config",
+        "lisvus-pc-warehouse",
+        "lisvus-pc-warehouse-limit",
+        "lisvus-skills-xml-1300-1399"
       ],
       "citationRationale": "No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.",
       "leanSpecModule": null,
@@ -3130,13 +3137,13 @@
           "warehouseWithdraw"
         ]
       },
-      "dataAudit": "D2a vectors: fee 0..MAX_ADENA boundary, deposit/withdraw/round-trip conservation and cap failures. Residual: canonical Lisvus dialog fee citation pending; warehouse capacity/ExStorage matrix not yet vectorised.",
+      "dataAudit": "warehouse.json fee 0..MAX_ADENA boundary, deposit/withdraw/round-trip conservation and cap failures; warehouse-capacity.json C4 capacity samples, legacy override policy, ExStorageMaxCount fields, JS player-default 300 divergence and admission boundaries. Residual: canonical Lisvus deposit-dialog fee citation pending; eligibility/pet-locked/blocked-state and clan warehouse runtime not vectorised.",
       "gapStatus": "partial",
       "owner": "m3-d2",
-      "issue": "https://github.com/TON14/L2Solo/issues/319",
-      "plan": "Remaining: decide and implement warehouse capacity policy (C4 100/120 + 6*1371 vs configurable 300; #319) and reconcile ExStorage warehouse/clan fields; pin Lisvus RequestDepositItem/dialog citation; wire or prove SQL-equivalence of persistence transition (D2-7); add item eligibility/pet-locked and blocked-state guards (D2-6); clan warehouse feature decision (D2-9).",
+      "issue": null,
+      "plan": "Remaining: pin canonical Lisvus RequestDepositItem/dialog fee citation; wire or prove SQL-equivalence of the persistence transition (D2-7); add item eligibility/pet-locked and blocked-state guards (D2-6, adjacent issue 322); clan warehouse runtime feature decision (D2-9, cross-link issue 291).",
       "crossDomains": [],
-      "gapNotes": "D2a registered warehouse.deposit_fee and warehouse.deposit_withdraw_conservation as proven core rules with vectors. Remaining: personal warehouse capacity is fixed at 300 slots and ignores race/Expand Storage 1371 (D2-4, issue 319); canonical C4/Lisvus 30-Adena dialog citation pending; SQL runtime reimplements the pure transition (D2-7, no issue); clan warehouse runtime absent (D2-9, no issue; cross-link #291); eligibility/pet-locked/blocked-state guards (D2-6, adjacent #322)."
+      "gapNotes": "D2a registered warehouse.deposit_fee and warehouse.deposit_withdraw_conservation; D2-4 (warehouse.capacity) adds the C4 race/Expand Storage capacity, ExStorageMaxCount fields, pure deposit/withdraw admission and the playerWarehouseSlots config/default policy (issue 319). Remaining: canonical C4/Lisvus 30-Adena dialog citation pending; SQL runtime reimplements the pure conservation transition (D2-7, no issue); clan warehouse runtime absent (D2-9, no issue; cross-link issue 291); eligibility/pet-locked/blocked-state guards (D2-6, adjacent issue 322)."
     },
     {
       "rowId": "D2.trade-escrow",
@@ -6719,14 +6726,139 @@
           "warehouseWithdraw"
         ]
       },
-      "dataAudit": "warehouse.json deposit/withdraw/round-trip vectors: base deposit, fee-only line, zero/over-inventory items, fee > Adena, zero fee, near-cap accept/overflow, over-MAX inputs, withdrawal partial/full/over, and deposit-then-withdraw conservation; provenance from EconomyNative/DatabasePlayerWarehouse and verified core.",
+      "dataAudit": "warehouse.json deposit/withdraw/round-trip vectors: base deposit, fee-only line, zero/over-inventory items, fee > Adena, zero fee, near-cap accept/overflow, over-MAX inputs, withdrawal partial/full/over, and deposit-then-withdraw conservation; provenance from EconomyNative/DatabasePlayerWarehouse and verified core. Personal warehouse capacity/admission boundaries are pinned by warehouse-capacity.json under warehouse.capacity.",
       "gapStatus": "partial",
-      "gapNotes": "Pure deposit/withdraw/round-trip conservation and caps are proved and vector-pinned. Remaining gaps: SQL runtime reimplementation (tested-only), legacy non-stackable row slot counting, and the D2-4 warehouse capacity policy (issue 319).",
+      "gapNotes": "Pure deposit/withdraw/round-trip conservation and caps are proved and vector-pinned. Remaining gaps: SQL runtime reimplementation (tested-only) and legacy non-stackable row slot counting. Personal warehouse capacity, Expand Storage 1371, ExStorageMaxCount and deposit/withdraw admission policy are covered by warehouse.capacity (C4 formula plus optional legacy playerWarehouseSlots override, issue 319).",
       "owner": "m3-d2",
-      "issue": "https://github.com/TON14/L2Solo/issues/319",
+      "issue": null,
       "crossDomains": [
         "D4",
         "D5"
+      ]
+    },
+    {
+      "rowId": "warehouse.capacity",
+      "ruleId": "warehouse.capacity",
+      "domain": "D2",
+      "area": "Warehouse and fees",
+      "crossDomains": [],
+      "title": "Personal warehouse capacity and ExStorageMaxCount (C4 race base + Expand Storage 1371)",
+      "inScope": true,
+      "formula": "capacity(race, expandStorageLevel) = (race == 4 ? 120 : 100) + clamp(expandStorageLevel, 0, 8) * 6 (max 148 non-dwarf / 168 dwarf); effectiveCapacity = legacyPlayerWarehouseSlots ?? capacity; warehouseDepositFits(capacity, occupied, newSlots) = (newSlots == 0) || (occupied + newSlots <= capacity); inventoryWithdrawFits(inventoryCapacity(race, expandInventoryLevel), occupied, newSlots) = (newSlots == 0) || (occupied + newSlots <= capacity); ExStorageMaxCount = [inventoryCapacity(race, 1372 level), effectiveCapacity, 20 + 6*clamp(1371, 0, 8), 3 + (race == 4 ? 1 : 0) + clamp(1370, 0, 8), 4 + (race == 4 ? 1 : 0) + clamp(1370, 0, 8), 50 + 6*clamp(1368, 0, 8), 50 + 6*clamp(1369, 0, 8)]",
+      "model": "C4Spec/Warehouse.lean exact integer model of clamp, race base, 6-per-level capacity, 148/168 maxima, monotonicity, legacy override, ExStorageMaxCount composition and deposit/withdraw admission; C4Spec/Proofs/Warehouse.lean adds 47 audited theorems. Rust pure helpers in l2-server/src/warehouse_limits.rs mirror the model; INI parsing, i32 skill reads and SQLite row counts are tested-only through warehouse-capacity.json and Rust tests.",
+      "c4Authority": "C4 public authority: L2J Lisvus getWareHouseLimit/PcWarehouse.validateCapacity/Expand Storage 1371 whLimit/Config warehouse bases > C4 patch-notes Expand Storage table > pre-cutover L2Solo JS parity reference (player 300 policy recorded as divergence)",
+      "semanticOwner": "l2-server warehouse_limits pure helper + warehouse/persistence/private-store/config runtime (capacity consumer)",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Warehouse.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "classification": "tested-only",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-server/src/warehouse_limits.rs::personal_warehouse_capacity",
+          "crates/l2-server/src/warehouse_limits.rs::effective_personal_warehouse_capacity",
+          "crates/l2-server/src/warehouse_limits.rs::legacy_player_warehouse_slots_valid",
+          "crates/l2-server/src/warehouse_limits.rs::warehouse_deposit_fits",
+          "crates/l2-server/src/warehouse_limits.rs::inventory_withdraw_fits",
+          "crates/l2-server/src/warehouse_limits.rs::inventory_capacity",
+          "crates/l2-server/src/warehouse_limits.rs::clan_warehouse_limit",
+          "crates/l2-server/src/warehouse_limits.rs::private_sell_limit",
+          "crates/l2-server/src/warehouse_limits.rs::private_buy_limit",
+          "crates/l2-server/src/warehouse_limits.rs::recipe_limit",
+          "crates/l2-server/src/warehouse_limits.rs::ex_storage_max_count"
+        ],
+        "runtime": [
+          "crates/l2-server/src/persistence.rs::tx_inventory_slot_limit",
+          "crates/l2-server/src/persistence.rs::warehouse_deposit_batch",
+          "crates/l2-server/src/persistence.rs::warehouse_withdraw_batch",
+          "crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit",
+          "crates/l2-server/src/game_server/warehouse.rs::on_warehouse_withdraw",
+          "crates/l2-server/src/game_server/private_store.rs::send_ex_storage_max_count",
+          "crates/l2-server/src/config.rs::build_server_config"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "config/default.ini",
+          "src/GameServer/Inventory/InventoryLimits.js",
+          "src/GameServer/Network/Response/index.js",
+          "src/GameServer/PrivateStoreLimits.js",
+          "src/GameServer/Warehouse/PersonalWarehouseLimits.js"
+        ],
+        "symbols": [
+          "capacity",
+          "clanCapacity",
+          "exStorageMaxCount",
+          "forActor",
+          "isPlayer",
+          "playerCapacity",
+          "playerWarehouseSlots",
+          "skillLevel",
+          "tradeLimit"
+        ]
+      },
+      "dataAudit": "warehouse-capacity.json pins C4 capacity samples for races {0,1,2,3,4,5,7,-1} and Expand Storage 1371 levels {-1,0,1,2,4,8,9} (100/120 bases and 148/168 maxima), legacy override cases (1, 300, 1000), a recorded pre-cutover JS player-default 300 divergence vector, ExStorageMaxCount 7-field composition for human/dwarf default/expanded/mixed/clamped cases, and deposit/withdraw exact-capacity/merge/legacy-over-capacity admission boundaries. Capacity/ExStorage components are cross-checked against real PersonalWarehouseLimits.forActor/playerCapacity, InventoryLimits.capacity and PrivateStoreLimits.tradeLimit; the 13 admission vectors use reference_formula from the proved C4Spec/Warehouse model and are not JS-replayed.",
+      "gapStatus": "partial",
+      "owner": "m3-warehouse",
+      "issue": "https://github.com/TON14/L2Solo/issues/319",
+      "gapNotes": "D2-4 personal warehouse capacity, Expand Storage 1371, ExStorageMaxCount fields, deposit/withdraw pure admission and the playerWarehouseSlots config/default policy are implemented, C4Spec-proved (47 theorems) and vector/test-covered; issue 319 tracks the D2-4 PR. Remaining residual: native clan warehouse runtime absent (D2-9, cross-link issue 291; ExStorage clan field matches the C4/JS packet 20+6*1371), SQL row-count/config reading tested-only, and pre-cutover JS default 300 retained only as an explicit 1..=1000 legacy override.",
+      "publicCitations": [
+        "l2solo-js-default-config",
+        "l2solo-js-inventory-limits",
+        "l2solo-js-personal-warehouse-limits",
+        "l2solo-js-private-store-limits",
+        "l2solo-js-response-index",
+        "lisvus-config",
+        "lisvus-pc-warehouse",
+        "lisvus-pc-warehouse-limit",
+        "lisvus-skills-xml-1300-1399"
+      ],
+      "leanTheorems": [
+        "C4Spec.Proofs.Warehouse.clampExpandLevel_le_eight",
+        "C4Spec.Proofs.Warehouse.clampExpandLevel_known",
+        "C4Spec.Proofs.Warehouse.clampExpandLevel_mono",
+        "C4Spec.Proofs.Warehouse.warehouseCapacity_eq_at",
+        "C4Spec.Proofs.Warehouse.warehouseCapacity_def",
+        "C4Spec.Proofs.Warehouse.warehouseCapacity_nonDwarf_zero",
+        "C4Spec.Proofs.Warehouse.warehouseCapacity_dwarf_zero",
+        "C4Spec.Proofs.Warehouse.warehouseCapacity_nonDwarf_max",
+        "C4Spec.Proofs.Warehouse.warehouseCapacity_dwarf_max",
+        "C4Spec.Proofs.Warehouse.warehouseCapacity_clamped_high",
+        "C4Spec.Proofs.Warehouse.warehouseCapacity_negative_level",
+        "C4Spec.Proofs.Warehouse.warehouseCapacity_bounds",
+        "C4Spec.Proofs.Warehouse.warehouseCapacity_nonDwarf_bounds",
+        "C4Spec.Proofs.Warehouse.warehouseCapacity_dwarf_bounds",
+        "C4Spec.Proofs.Warehouse.warehouseCapacity_monotone",
+        "C4Spec.Proofs.Warehouse.warehouseCapacityAt_step",
+        "C4Spec.Proofs.Warehouse.effectiveWarehouseCapacity_none",
+        "C4Spec.Proofs.Warehouse.effectiveWarehouseCapacity_some",
+        "C4Spec.Proofs.Warehouse.legacyWarehouseSlotsValid_known",
+        "C4Spec.Proofs.Warehouse.warehouseDepositFits_iff",
+        "C4Spec.Proofs.Warehouse.warehouseDepositFits_merge",
+        "C4Spec.Proofs.Warehouse.warehouseDepositFits_new_row_iff",
+        "C4Spec.Proofs.Warehouse.warehouseDepositFits_new_row_at_capacity",
+        "C4Spec.Proofs.Warehouse.warehouseDepositFits_mono_capacity",
+        "C4Spec.Proofs.Warehouse.inventoryWithdrawFits_merge",
+        "C4Spec.Proofs.Warehouse.inventoryWithdrawFits_new_row_at_capacity",
+        "C4Spec.Proofs.Warehouse.inventoryCapacity_bounds",
+        "C4Spec.Proofs.Warehouse.inventoryCapacity_max",
+        "C4Spec.Proofs.Warehouse.clanWarehouseLimit_bounds",
+        "C4Spec.Proofs.Warehouse.clanWarehouseLimit_known",
+        "C4Spec.Proofs.Warehouse.exStorageMaxCount_inventory",
+        "C4Spec.Proofs.Warehouse.exStorageMaxCount_warehouse",
+        "C4Spec.Proofs.Warehouse.exStorageMaxCount_clanWarehouse",
+        "C4Spec.Proofs.Warehouse.exStorageMaxCount_privateSell",
+        "C4Spec.Proofs.Warehouse.exStorageMaxCount_privateBuy",
+        "C4Spec.Proofs.Warehouse.exStorageMaxCount_dwarfRecipe",
+        "C4Spec.Proofs.Warehouse.exStorageMaxCount_commonRecipe",
+        "C4Spec.Proofs.Warehouse.exStorageMaxCount_human_default",
+        "C4Spec.Proofs.Warehouse.exStorageMaxCount_dwarf_expanded",
+        "C4Spec.Proofs.Warehouse.exStorageMaxCount_legacy_override"
+      ],
+      "refinementTheorems": [],
+      "oracleVectors": [
+        "oracle-vectors/warehouse-capacity.json"
       ]
     },
     {
@@ -6737,7 +6869,7 @@
       "title": "Inventory slot capacity (80/100 base plus 6 per Expand Inventory level)",
       "inScope": true,
       "formula": "capacity(race, expandInventoryLevel) = (race == 4 ? 100 : 80) + clamp(expandInventoryLevel, 0, 8) * 6; MAX_CAPACITY = capacity(4, 8) = 148",
-      "model": "No Lean model: simple integer capacity formula pinned by inventory-capacity.json vectors cross-checked against real InventoryLimits.capacity/MAX_CAPACITY; ExStorageMaxCount composition tested-only at runtime.",
+      "model": "Inventory capacity formula is pinned by inventory-capacity.json vectors cross-checked against real InventoryLimits.capacity/MAX_CAPACITY; ExStorageMaxCount composition is modeled in C4Spec/Warehouse.lean under warehouse.capacity (the inventory formula itself is not a separate Lean rule here).",
       "c4Authority": "C4 inventory capacity table (80/100 base + 6 per Expand Inventory level, max 128/148) as recorded in D2 discovery; pre-cutover L2Solo JS InventoryLimits as parity reference",
       "semanticOwner": "l2-server packets/persistence/private-store/shop/warehouse runtime (capacity consumer)",
       "publicCitations": [
@@ -6777,7 +6909,7 @@
       },
       "dataAudit": "inventory-capacity.json vectors: races 0/1/2/3/4/5/7 and string/null races, skill levels -1/0/1/2/4/8/9/8.5/string/null, dwarf vs non-dwarf and MAX_CAPACITY 148; cross-checked against real InventoryLimits.capacity.",
       "gapStatus": "closed",
-      "gapNotes": "Inventory capacity formula matches C4/JS exactly (clamp 0..8, race 4 dwarf, +6/level) and MAX_CAPACITY = 148; vectors pin the matrix. C4 patch-notes URL and Lisvus skill 1372 citation are pending; ExStorageMaxCount warehouse/clan fields are covered by D2-4/warehouse rows.",
+      "gapNotes": "Inventory capacity formula matches C4/JS exactly (clamp 0..8, race 4 dwarf, +6/level) and MAX_CAPACITY = 148; vectors pin the matrix. C4 patch-notes URL and Lisvus skill 1372 citation are pending; ExStorageMaxCount warehouse field follows warehouse.capacity (C4 formula or legacy override) and the clan field matches the JS packet 20+6*1371 with no native clan warehouse runtime.",
       "owner": "m3-d2",
       "issue": null,
       "crossDomains": [

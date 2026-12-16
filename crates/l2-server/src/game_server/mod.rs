@@ -3102,7 +3102,11 @@ mod tests {
         let mut ex_r = PacketReader::new(&ex_pkt);
         assert_eq!(ex_r.read_h().unwrap(), 0x2e);
         assert_eq!(ex_r.read_d().unwrap(), 80, "human inventory limit");
-        assert_eq!(ex_r.read_d().unwrap(), 300, "player warehouse limit");
+        assert_eq!(
+            ex_r.read_d().unwrap(),
+            100,
+            "player warehouse limit (C4 non-dwarf base 100 + 6 * Expand Storage 1371 level)"
+        );
         assert_eq!(ex_r.read_d().unwrap(), 20, "clan warehouse limit");
         assert_eq!(ex_r.read_d().unwrap(), 3, "private sell limit");
         assert_eq!(ex_r.read_d().unwrap(), 4, "private buy limit");

@@ -138,6 +138,13 @@ function validate(section, key, value, label) {
         || Number(value) > range[1] || (range[2] && !Number.isInteger(Number(value))))) {
         throw new Error(`${key} must be ${range[2] ? 'a whole number' : 'a number'} between ${range[0]} and ${range[1]}.`);
     }
+    if (section === 'GameServer' && key === 'playerWarehouseSlots') {
+        const trimmed = value.trim();
+        if (trimmed && (!/^\d+$/.test(trimmed) || Number(trimmed) < 1 || Number(trimmed) > 1000)) {
+            throw new Error(`${label} must be a whole number from 1 to 1000, or blank to use the C4 race/Expand Storage formula.`);
+        }
+        return trimmed;
+    }
     if (section === 'Sieges' && Object.hasOwn(siegeTimeUnits, key)) {
         const { storedMinutes, displayMinutes } = siegeTimeUnits[key];
         const minutes = Number(value) * displayMinutes;

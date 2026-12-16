@@ -13,6 +13,7 @@ import C4Spec.Restart
 import C4Spec.Trade
 import C4Spec.Economy
 import C4Spec.Shots
+import C4Spec.Warehouse
 import C4Spec.Proofs.Progression
 import C4Spec.Proofs.Rewards
 import C4Spec.Proofs.Party
@@ -28,3 +29,4 @@ import C4Spec.Proofs.Restart
 import C4Spec.Proofs.Trade
 import C4Spec.Proofs.Economy
 import C4Spec.Proofs.Shots
+import C4Spec.Proofs.Warehouse

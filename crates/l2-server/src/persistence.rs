@@ -2598,7 +2598,6 @@ pub struct EquipStateChange {
 }
 
 pub const MAX_WAREHOUSE_LINES: usize = 100;
-pub const DEFAULT_PLAYER_WAREHOUSE_SLOTS: usize = 300;
 pub const WAREHOUSE_DEPOSIT_FEE_PER_SLOT: i64 =
     l2_economy_verified::WAREHOUSE_DEPOSIT_FEE_PER_SLOT as i64;
 
@@ -3651,7 +3650,10 @@ fn tx_inventory_slot_limit(tx: &Transaction<'_>, character_id: i64, race: i32) -
         .optional()
         .map_err(sql_err)?
         .unwrap_or(0);
-    Ok(((if race == 4 { 100 } else { 80 }) + expand_inv_level.clamp(0, 8) * 6).max(0) as usize)
+    Ok(crate::warehouse_limits::inventory_capacity(
+        race,
+        expand_inv_level,
+    ))
 }
 
 fn tx_require_character(tx: &Transaction<'_>, character_id: i64) -> io::Result<()> {
@@ -4771,7 +4773,9 @@ impl WorldStore {
     }
 
     /// Atomically deposits `lines` from `character_id`'s `items` into `account_warehouse_items`,
-    /// enforcing `player_wh_capacity` and deducting `fee_per_slot * lines.len()` Adena
+    /// enforcing `player_wh_capacity` (the caller passes the C4 effective personal
+    /// warehouse capacity from `crate::warehouse_limits`, or a legacy explicit
+    /// override) and deducting `fee_per_slot * lines.len()` Adena
     /// (`DatabasePlayerWarehouse.js::transferPlayerWarehouseBatch` mode=`deposit`).
     pub fn warehouse_deposit_batch(
         &mut self,
@@ -4875,7 +4879,12 @@ impl WorldStore {
                     |r| r.get(0),
                 )
                 .map_err(|e| WarehouseError::Io(sql_err(e)))?;
-            if target.is_none() && (slots.max(0) as usize) >= player_wh_capacity {
+            let new_slots = usize::from(target.is_none());
+            if !crate::warehouse_limits::warehouse_deposit_fits(
+                player_wh_capacity,
+                slots.max(0) as usize,
+                new_slots,
+            ) {
                 return Err(WarehouseError::WarehouseFull);
             }
 
@@ -5086,7 +5095,11 @@ impl WorldStore {
             added_load += entry.mass * (entry.amount as f64);
         }
 
-        if added_slots > 0 && current_slots.saturating_add(added_slots) > slot_limit {
+        if !crate::warehouse_limits::inventory_withdraw_fits(
+            slot_limit,
+            current_slots,
+            added_slots,
+        ) {
             return Err(WarehouseError::InventoryFull);
         }
         if added_load > 0.0 && max_load.is_finite() && max_load > 0.0 {
@@ -7958,7 +7971,7 @@ mod tests {
                     amount: 80,
                     stackable: true,
                 }],
-                DEFAULT_PLAYER_WAREHOUSE_SLOTS,
+                crate::warehouse_limits::personal_warehouse_capacity(0, 0),
                 WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
             )
             .unwrap_err(),
@@ -7994,7 +8007,7 @@ mod tests {
                         stackable: false,
                     },
                 ],
-                DEFAULT_PLAYER_WAREHOUSE_SLOTS,
+                crate::warehouse_limits::personal_warehouse_capacity(0, 0),
                 WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
             )
             .unwrap();
@@ -8435,7 +8448,7 @@ mod tests {
                     amount: i64::from(i32::MAX) - 29,
                     stackable: true,
                 }],
-                DEFAULT_PLAYER_WAREHOUSE_SLOTS,
+                crate::warehouse_limits::personal_warehouse_capacity(0, 0),
                 WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
             )
             .unwrap_err(),
@@ -8463,7 +8476,7 @@ mod tests {
                     amount: i64::from(i32::MAX) - WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
                     stackable: true,
                 }],
-                DEFAULT_PLAYER_WAREHOUSE_SLOTS,
+                crate::warehouse_limits::personal_warehouse_capacity(0, 0),
                 WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
             )
             .unwrap();
@@ -8477,6 +8490,378 @@ mod tests {
             .items
             .iter()
             .all(|i| i.self_id != 57));
+    }
+
+    #[test]
+    fn c4_warehouse_capacity_and_expand_skill_boundaries() {
+        let dir = TempDirGuard::new("warehouse_c4_cap");
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.set_world_data(Arc::clone(&world_data));
+        s.ensure_account("headless_1", "pw").unwrap();
+        let hero = s
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "WhCapHuman".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 5,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 32.0,
+                max_cp: 32.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        let human_cap = crate::warehouse_limits::personal_warehouse_capacity(0, 0);
+        assert_eq!(human_cap, 100);
+        let mut lines = Vec::new();
+        for idx in 0..99u32 {
+            let item = s
+                .add_item(
+                    hero.id,
+                    AddItemSpec {
+                        self_id: 9000 + idx,
+                        name: format!("Cap Filler {idx}"),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 7,
+                        stackable: false,
+                    },
+                )
+                .unwrap()
+                .pop()
+                .unwrap();
+            lines.push(WarehouseLineSpec {
+                item_id: item.id,
+                self_id: 9000 + idx,
+                amount: 1,
+                stackable: false,
+            });
+        }
+        let potion = s
+            .add_item(
+                hero.id,
+                AddItemSpec {
+                    self_id: 1060,
+                    name: "Lesser Healing Potion".to_string(),
+                    amount: 5,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+        lines.push(WarehouseLineSpec {
+            item_id: potion.id,
+            self_id: 1060,
+            amount: 1,
+            stackable: true,
+        });
+        let wh = s
+            .warehouse_deposit_batch(hero.id, "headless_1", &lines, human_cap, 0)
+            .unwrap();
+        assert_eq!(wh.len(), 100, "C4 non-dwarf base warehouse capacity is 100 rows");
+
+        // New row at exact capacity is refused; merge at capacity still works.
+        let new_item = s
+            .add_item(
+                hero.id,
+                AddItemSpec {
+                    self_id: 9100,
+                    name: "Cap New".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 7,
+                    stackable: false,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(
+            s.warehouse_deposit_batch(
+                hero.id,
+                "headless_1",
+                &[WarehouseLineSpec {
+                    item_id: new_item.id,
+                    self_id: 9100,
+                    amount: 1,
+                    stackable: false,
+                }],
+                human_cap,
+                0,
+            )
+            .unwrap_err(),
+            WarehouseError::WarehouseFull
+        );
+        let merged = s
+            .warehouse_deposit_batch(
+                hero.id,
+                "headless_1",
+                &[WarehouseLineSpec {
+                    item_id: potion.id,
+                    self_id: 1060,
+                    amount: 1,
+                    stackable: true,
+                }],
+                human_cap,
+                0,
+            )
+            .unwrap();
+        assert_eq!(merged.len(), 100);
+        assert_eq!(merged.iter().find(|i| i.self_id == 1060).unwrap().amount, 2);
+
+        // Legacy migration edge: a warehouse already over the C4 capacity (for
+        // example 101 rows from the old 300-slot policy) still allows merges and
+        // withdrawals but refuses new rows.
+        let legacy_extra = s
+            .add_item(
+                hero.id,
+                AddItemSpec {
+                    self_id: 9101,
+                    name: "Legacy Extra".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 7,
+                    stackable: false,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+        let over = s
+            .warehouse_deposit_batch(
+                hero.id,
+                "headless_1",
+                &[WarehouseLineSpec {
+                    item_id: legacy_extra.id,
+                    self_id: 9101,
+                    amount: 1,
+                    stackable: false,
+                }],
+                300,
+                0,
+            )
+            .unwrap();
+        assert_eq!(over.len(), 101);
+        let another = s
+            .add_item(
+                hero.id,
+                AddItemSpec {
+                    self_id: 9102,
+                    name: "Legacy New".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 7,
+                    stackable: false,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(
+            s.warehouse_deposit_batch(
+                hero.id,
+                "headless_1",
+                &[WarehouseLineSpec {
+                    item_id: another.id,
+                    self_id: 9102,
+                    amount: 1,
+                    stackable: false,
+                }],
+                human_cap,
+                0,
+            )
+            .unwrap_err(),
+            WarehouseError::WarehouseFull
+        );
+        let legacy_merge = s
+            .warehouse_deposit_batch(
+                hero.id,
+                "headless_1",
+                &[WarehouseLineSpec {
+                    item_id: potion.id,
+                    self_id: 1060,
+                    amount: 1,
+                    stackable: true,
+                }],
+                human_cap,
+                0,
+            )
+            .unwrap();
+        assert_eq!(legacy_merge.len(), 101, "merge at 101/100 rows still succeeds");
+        assert_eq!(legacy_merge.iter().find(|i| i.self_id == 1060).unwrap().amount, 3);
+
+        // Legacy over-capacity withdrawal: a migrated account holding 101 rows
+        // (> C4 capacity 100) may withdraw rows; withdrawal is bounded by the
+        // receiver inventory capacity/weight, not by warehouse capacity.
+        let legacy_filler = legacy_merge.iter().find(|i| i.self_id == 9000).unwrap();
+        let after_over_capacity_withdraw = s
+            .warehouse_withdraw_batch(
+                hero.id,
+                "headless_1",
+                &[WarehouseLineSpec {
+                    item_id: legacy_filler.id,
+                    self_id: 9000,
+                    amount: 1,
+                    stackable: false,
+                }],
+                100_000.0,
+            )
+            .unwrap();
+        assert_eq!(
+            after_over_capacity_withdraw.len(),
+            100,
+            "legacy 101/100-row warehouse permits withdrawal down to C4 capacity"
+        );
+        assert!(s
+            .character_by_id(hero.id)
+            .unwrap()
+            .items
+            .iter()
+            .any(|i| i.self_id == 9000 && i.amount == 1));
+
+        // Withdraw capacity uses the pure inventory formula with the Expand
+        // Inventory (1372) skill level read from the database: dwarf race 4 with
+        // level 8 has capacity 148 (not the human base 80 or dwarf base 100).
+        s.ensure_account("headless_2", "pw").unwrap();
+        let dwarf = s
+            .create_character(NewCharacterSpec {
+                username: "headless_2".to_string(),
+                name: "WhCapDwarf".to_string(),
+                class_id: 53,
+                race: 4,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 5,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 32.0,
+                max_cp: 32.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_skills: vec![NewSkillSpec {
+                    self_id: 1372,
+                    name: "Expand Inventory".to_string(),
+                    passive: true,
+                    level: 8,
+                }],
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        let sword_a = s
+            .add_item(
+                dwarf.id,
+                AddItemSpec {
+                    self_id: 2000,
+                    name: "Withdraw Sword A".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 7,
+                    stackable: false,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+        let sword_b = s
+            .add_item(
+                dwarf.id,
+                AddItemSpec {
+                    self_id: 2001,
+                    name: "Withdraw Sword B".to_string(),
+                    amount: 1,
+                    enchant: 10,
+                    slot: 7,
+                    stackable: false,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+        let dwarf_wh = s
+            .warehouse_deposit_batch(
+                dwarf.id,
+                "headless_2",
+                &[
+                    WarehouseLineSpec { item_id: sword_a.id, self_id: 2000, amount: 1, stackable: false },
+                    WarehouseLineSpec { item_id: sword_b.id, self_id: 2001, amount: 1, stackable: false },
+                ],
+                crate::warehouse_limits::personal_warehouse_capacity(4, 8),
+                0,
+            )
+            .unwrap();
+        assert_eq!(dwarf_wh.len(), 2);
+        let wh_a = dwarf_wh.iter().find(|i| i.self_id == 2000).unwrap().id;
+        let wh_b = dwarf_wh.iter().find(|i| i.self_id == 2001).unwrap().id;
+        for idx in 0..147u32 {
+            s.add_item(
+                dwarf.id,
+                AddItemSpec {
+                    self_id: 9200 + idx,
+                    name: format!("Bag Filler {idx}"),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 7,
+                    stackable: false,
+                },
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            s.warehouse_withdraw_batch(
+                dwarf.id,
+                "headless_2",
+                &[
+                    WarehouseLineSpec { item_id: wh_a, self_id: 2000, amount: 1, stackable: false },
+                    WarehouseLineSpec { item_id: wh_b, self_id: 2001, amount: 1, stackable: false },
+                ],
+                100_000.0,
+            )
+            .unwrap_err(),
+            WarehouseError::InventoryFull,
+            "147 + 2 > 148 inventory capacity for dwarf with Expand Inventory 8"
+        );
+        let after_one = s
+            .warehouse_withdraw_batch(
+                dwarf.id,
+                "headless_2",
+                &[WarehouseLineSpec { item_id: wh_a, self_id: 2000, amount: 1, stackable: false }],
+                100_000.0,
+            )
+            .unwrap();
+        assert_eq!(after_one.len(), 1);
+        assert_eq!(
+            s.warehouse_withdraw_batch(
+                dwarf.id,
+                "headless_2",
+                &[WarehouseLineSpec { item_id: wh_b, self_id: 2001, amount: 1, stackable: false }],
+                100_000.0,
+            )
+            .unwrap_err(),
+            WarehouseError::InventoryFull,
+            "148 + 1 > 148 inventory capacity"
+        );
     }
 
     #[test]

@@ -172,10 +172,13 @@
       "symbols": [
         "PARTY_XP_CUTOFF_METHOD",
         "PARTY_XP_CUTOFF_PERCENT",
-        "PARTY_XP_CUTOFF_LEVEL"
+        "PARTY_XP_CUTOFF_LEVEL",
+        "WAREHOUSE_SLOTS_NO_DWARF",
+        "WAREHOUSE_SLOTS_DWARF",
+        "WAREHOUSE_SLOTS_CLAN"
       ],
       "contentSha256": "57d72ab64589d2949130eee649a5ded0613fe8211796b89eb313c938a3852a1a",
-      "notes": "L2J Lisvus default PartyXpCutoffMethod is percentage (3.0); the AUTO branch matches PartyRewardMath."
+      "notes": "L2J Lisvus default PartyXpCutoffMethod is percentage (3.0); the AUTO branch matches PartyRewardMath. Warehouse defaults: MaximumWarehouseSlotsForNoDwarf=100, MaximumWarehouseSlotsForDwarf=120, MaximumWarehouseSlotsForClan=200."
     },
     "mobius-attackable": {
       "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Attackable.java",
@@ -1191,10 +1194,12 @@
         "skill 1331 expPenalty 0.05",
         "skill 1332 expPenalty 0.05",
         "skill 1333 expPenalty 0.05",
-        "skill 1334 expPenalty 0.15"
+        "skill 1334 expPenalty 0.15",
+        "skill 1371 Expand Storage whLimit 6..48",
+        "skill 1372 Expand Inventory inventoryLimit 6..48"
       ],
       "contentSha256": "654f54f7798842475ed59b382341a6ad9f9b238e514432b4fd74d8be9053878c",
-      "notes": "Lisvus skill XML 1300-1399.xml: expPenalty values for summon/servitor skills."
+      "notes": "Lisvus skill XML 1300-1399.xml: expPenalty values for summon/servitor skills. Expand Storage (1371) and Expand Inventory (1372) are 8-level passives with power 6 12 18 24 30 36 42 48 adding whLimit and inventoryLimit."
     },
     "l2solo-js-received-hit": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/ReceivedHit.js",
@@ -2166,10 +2171,11 @@
         "SOULSHOT_GRADES",
         "soulshotGrade",
         "soulshotFlags",
-        "skillStarted"
+        "skillStarted",
+        "exStorageMaxCount"
       ],
       "contentSha256": "c43edc0eeda3acc2da925386b921fc7f74c7cfb798e4a0307891eef08d0edd0b",
-      "notes": "Pre-cutover JS response builders: HITFLAG_USESS (0x10), weapon-rank soulshot grade bits 0..5, attack soulshotFlags and the 0x48 skillStarted charge animation (level 1, 0 hit/reuse)."
+      "notes": "Pre-cutover JS response builders: HITFLAG_USESS (0x10), weapon-rank soulshot grade bits 0..5, attack soulshotFlags and the 0x48 skillStarted charge animation (level 1, 0 hit/reuse). Also composes ExStorageMaxCount: inventory from InventoryLimits.forActor (1372), warehouse from WarehouseLimits.forActor (flat configured player capacity default 300 for player sessions, C4 race/1371 formula for bots), clan warehouse 20 + 6 * 1371, private sell/buy from PrivateStoreLimits (1370), dwarf/common recipe limits 50 + 6 * 1368/1369."
     },
     "lisvus-formulas-combat": {
       "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java",
@@ -2292,6 +2298,73 @@
         "ValidatePosition"
       ],
       "notes": "Public Lisvus C4 ValidatePosition handler (HTTP 200 at the pinned commit during D4 discovery); authority for movement admission and underground/fall handling."
+    },
+    "l2solo-js-personal-warehouse-limits": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Warehouse/PersonalWarehouseLimits.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Warehouse/PersonalWarehouseLimits.js",
+      "symbols": [
+        "isPlayer",
+        "playerCapacity",
+        "clanCapacity",
+        "forActor"
+      ],
+      "contentSha256": "9a1c9502bc204fa8f0018dfc88334a68beb5b069a266a99fdf8dae593ffe7321",
+      "notes": "Pre-cutover JS warehouse limits: player accounts use the flat configurable playerWarehouseSlots value defaulting to 300; bot actors use the C4 formula (race 4 ? 120 : 100) + 6 per Expand Storage (skill 1371) level clamped to 0..8. clanCapacity defaults to 150 for the unimplemented native clan warehouse."
+    },
+    "l2solo-js-private-store-limits": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/PrivateStoreLimits.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/PrivateStoreLimits.js",
+      "symbols": [
+        "EXPAND_TRADE",
+        "tradeLimit",
+        "skillLevel",
+        "forActor"
+      ],
+      "contentSha256": "f76e642b01747bc81483688a4caff9f30320d7a4d3365ffa099a04d64afab25c",
+      "notes": "Pre-cutover JS private store limit: base 3 (sell) or 4 (buy) + (dwarf ? 1 : 0) + 1 per Expand Trade (skill 1370) integer level clamped 0..8; also the shared skillLevel helper used by InventoryLimits and WarehouseLimits."
+    },
+    "l2solo-js-default-config": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/config/default.ini",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "config/default.ini",
+      "symbols": [
+        "playerWarehouseSlots"
+      ],
+      "contentSha256": "4d1cead131c6295ac52dc80614cc6cab61ced2551a96471642960a752c12d826",
+      "notes": "Pre-cutover JS [GameServer] playerWarehouseSlots default is 300 (flat personal warehouse slots shared per account); bot warehouses remain separate."
+    },
+    "lisvus-pc-warehouse": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/itemcontainer/PcWarehouse.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/itemcontainer/PcWarehouse.java",
+      "symbols": [
+        "validateCapacity"
+      ],
+      "contentSha256": "559e6e6c7e0fb45d7de4ad79240926133e4f214d3ff7f4a4a23bb614cc8a061a",
+      "notes": "L2J Lisvus personal warehouse capacity admission: (_items.size() + slots) <= _owner.getWareHouseLimit(); each warehouse row counts as one slot regardless of stackability."
+    },
+    "lisvus-pc-warehouse-limit": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+      "symbols": [
+        "getWareHouseLimit",
+        "getInventoryLimit"
+      ],
+      "contentSha256": "296449ce9f1448f5b82f8b473230fea7eebc8082fa555485d9fd097b95ea2c8c",
+      "notes": "L2J Lisvus getWareHouseLimit = (dwarf ? Config.WAREHOUSE_SLOTS_DWARF : Config.WAREHOUSE_SLOTS_NO_DWARF) + calcStat(WH_LIM); getInventoryLimit = (dwarf ? 100 : 80) + calcStat(INV_LIM). Expand Storage (1371) adds 6..48 whLimit; Expand Inventory (1372) adds 6..48 inventoryLimit."
     }
   },
   "oracleVectorFiles": {
@@ -2833,6 +2906,23 @@
         "l2solo-js-bot-trade-service",
         "l2solo-js-inventory-limits",
         "l2solo-rust-economy-verified"
+      ]
+    },
+    "oracle-vectors/warehouse-capacity.json": {
+      "sha256": "3bc8d41b3c41086d41fe8520a96f10996355a5106223c648bd8f97054ef8349d",
+      "rules": [
+        "warehouse.capacity"
+      ],
+      "citationIds": [
+        "l2solo-js-default-config",
+        "l2solo-js-inventory-limits",
+        "l2solo-js-personal-warehouse-limits",
+        "l2solo-js-private-store-limits",
+        "l2solo-js-response-index",
+        "lisvus-config",
+        "lisvus-pc-warehouse",
+        "lisvus-pc-warehouse-limit",
+        "lisvus-skills-xml-1300-1399"
       ]
     },
     "oracle-vectors/warehouse.json": {
