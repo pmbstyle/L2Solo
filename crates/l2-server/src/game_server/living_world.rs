@@ -11,7 +11,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use l2_bot_ai_core::combat_policy::rest_limits;
-use l2_bot_ai_planning_core::spot_table_math::exp_gap_factor;
 use l2_bot_economy_core::market_counters::is_valid_town;
 use l2_bot_economy_core::price_anchor::npc_buy_price;
 use l2_bot_ops_core::bot_roles::{infer_role, ActorRoleInput};
@@ -22,7 +21,6 @@ use l2_cold_resolver_core::cold_seeder_gov::base_for_index;
 use l2_population_state_core::party_status_retention::normalize_membership;
 use l2_spot_eval_core::town_ways::flat_dist;
 use l2_wish_core::admit::{admit_gear, AdmitParams};
-use l2_cold_world_core::rates::deep_blue_rule;
 use l2_cold_world_core::rewards::mob_experience_rewards;
 use l2_cold_world_core::rng::{ColdRng, FastRng};
 use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
@@ -611,9 +609,6 @@ fn make_bot(
         || is_dwarf
         || seq.is_multiple_of(9);
     if merchant {
-        bot.merchant_title = Some(MARKET_ITEMS[(seq % MARKET_ITEMS.len() as u64) as usize]
-            .1
-            .to_string());
         bot.activity = "merchant".to_string();
         if let Some(town_def) = l2_bot_ops_core::leveling_routes::TOWNS
             .iter()
@@ -648,6 +643,9 @@ fn make_bot(
     });
     let id = created?;
     bot.id = id;
+    if bot.activity == "merchant" {
+        bot.merchant_title = Some(market_item_for_bot(id).1.to_string());
+    }
     // Native-created bots get the class starter equipment persisted so their
     // CharInfo carries real C4 display gear like migrated JS-era bots.
     provision_bot_starter_gear(world, store, id, bot.class_id);
@@ -724,6 +722,12 @@ pub(super) fn market_stock_for_bot(bot: &BotState) -> i64 {
         .max(0)
 }
 
+/// Deterministic market item for a bot merchant, derived from its character id
+/// so the advertised store title and the listing always describe the same item.
+fn market_item_for_bot(bot_id: i64) -> (u32, &'static str) {
+    MARKET_ITEMS[(hash64(bot_id as u64) % MARKET_ITEMS.len() as u64) as usize]
+}
+
 /// Resets a bot's cold-resolution window so dead time never catches up in one
 /// burst after a death/revive transition.
 pub(super) fn reset_bot_resolve_window(bot: &mut BotState, now_ms: i64) {
@@ -742,7 +746,7 @@ pub(super) fn market_listing_for_bot(
     if stock <= 0 {
         return None;
     }
-    let (self_id, name) = MARKET_ITEMS[(hash64(bot.id as u64) % MARKET_ITEMS.len() as u64) as usize];
+    let (self_id, name) = market_item_for_bot(bot.id);
     let base_price = world
         .static_world
         .get_item(self_id)
@@ -1085,7 +1089,7 @@ impl LivingWorld {
                 deaths: 0,
                 town: restored_town,
                 merchant_title: if restored_merchant {
-                    Some("WTS".to_string())
+                    Some(market_item_for_bot(row.character_id).1.to_string())
                 } else {
                     None
                 },
@@ -1347,7 +1351,10 @@ impl LivingWorld {
             bot.phase = if near { "hot".to_string() } else { "cold".to_string() };
         }
 
-        // Parallel cold resolution: only bots whose resolve timer is due.
+        // Parallel cold resolution: only non-dead hunting bots whose resolve
+        // timer is due. AFK merchants stand in town with an open store and must
+        // not resolve cold kills (their stale or placeholder mob fields are not
+        // a hunting spot).
         let preset = preset_multiplier(&config.general.progression_preset);
         let exp_mult = (preset * config.general.exp_rate).max(0.0);
         let sp_mult = (preset * config.general.sp_rate).max(0.0);
@@ -1356,7 +1363,10 @@ impl LivingWorld {
             .bots
             .iter()
             .enumerate()
-            .filter_map(|(i, b)| (!b.dead && now_ms >= b.next_resolve_ms).then_some(i))
+            .filter_map(|(i, b)| {
+                (!b.dead && b.activity != "merchant" && now_ms >= b.next_resolve_ms)
+                    .then_some(i)
+            })
             .collect();
         if !due_indices.is_empty() {
             let snapshots: Vec<BotState> = due_indices.iter().map(|&i| self.bots[i].clone()).collect();
@@ -2340,20 +2350,15 @@ fn simulate_cold_bot(
         let exp_table = world.static_world.experience();
         let rest = rest_limits(false, false);
         for _ in 0..whole {
-            let mut mob_exp = bot.mob_exp;
-            let mob_sp = bot.mob_sp;
-            let rule = deep_blue_rule(bot.mob_level, f64::from(level));
-            if rule.active {
-                mob_exp *= (100.0 - rule.penalty_percent).max(0.0) / 100.0;
-            }
+            // MobExperience.rewards already applies the C4 level-gap factor
+            // once; Deep Blue scales drop/spoil chance, not EXP.
             let (gain_exp, gain_sp) = mob_experience_rewards(
-                mob_exp,
-                mob_sp,
+                bot.mob_exp,
+                bot.mob_sp,
                 f64::from(level),
                 bot.mob_level,
             );
-            let gap = exp_gap_factor(f64::from(level) - bot.mob_level);
-            let gain_exp = gain_exp * gap.max(0.0) * exp_mult;
+            let gain_exp = gain_exp * exp_mult;
             let gain_sp = gain_sp * sp_mult;
             exp = exp.saturating_add(gain_exp.round() as i64);
             sp = sp.saturating_add(gain_sp.round() as i64);
@@ -2933,6 +2938,319 @@ mod tests {
 
         drop(living2);
         drop(store2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn cold_progress_bot(level: i32, mob_level: f64, mob_exp: f64, mob_sp: f64) -> BotState {
+        BotState {
+            id: 2_000_000,
+            account: "bot_pop_test".to_string(),
+            name: "ExpBot".to_string(),
+            class_id: 0,
+            race: 0,
+            sex: 0,
+            level,
+            exp: 0,
+            sp: 0,
+            adena: 0,
+            hp: 80.0,
+            max_hp: 80.0,
+            mp: 30.0,
+            max_mp: 30.0,
+            home_region: "human".to_string(),
+            current_region: "Talking Island".to_string(),
+            spot_id: "native_spot_test".to_string(),
+            spot_x: 0,
+            spot_y: 0,
+            spot_z: 0,
+            mob_id: 100,
+            mob_name: "TestMob".to_string(),
+            mob_level,
+            mob_exp,
+            mob_sp,
+            mob_max_hp: 1.0,
+            activity: "hunting".to_string(),
+            phase: "cold".to_string(),
+            role: "dps".to_string(),
+            loc_x: 0,
+            loc_y: 0,
+            loc_z: 0,
+            target_x: 0,
+            target_y: 0,
+            target_z: 0,
+            kill_progress: 0.0,
+            next_resolve_ms: 1_200,
+            last_resolved_ms: 0,
+            clan_id: 0,
+            party_id: None,
+            dead: false,
+            respawn_at_ms: 0,
+            kills: 0,
+            deaths: 0,
+            town: "Talking Island".to_string(),
+            merchant_title: None,
+            market_stock: None,
+            market_revision: 1,
+            move_started_ms: 0,
+            move_ends_ms: 0,
+            move_from: (0, 0, 0),
+            observing_raid: None,
+            route: Vec::new(),
+        }
+    }
+
+    // Kill EXP applies the C4 level-gap factor once, and Deep Blue (mob 9+
+    // levels below) scales drop/spoil chance only, never EXP.
+    #[test]
+    fn cold_bot_exp_penalizes_level_gap_once_and_never_applies_deep_blue_to_exp() {
+        let world = LoadedWorldData::minimal_builtin();
+        // dt = 1200 ms and mob_max_hp = 1.0 resolves exactly one kill (kill_ms
+        // clamps to 1200 ms), so the expected EXP is a single kill reward.
+        let now = 1_200i64;
+        let expected = |killer: i32, mob: f64| {
+            let (exp, sp) =
+                mob_experience_rewards(100.0, 20.0, f64::from(killer), mob);
+            (exp.round() as i64, sp.round() as i64)
+        };
+
+        // Positive control: a gap of 3 has no gap factor in either formula.
+        let close = cold_progress_bot(15, 12.0, 100.0, 20.0);
+        let close_delta = simulate_cold_bot(&close, &world, now, 1.0, 1.0, 1.0);
+        assert_eq!(close_delta.kills, 1, "fixture must resolve exactly one kill");
+        assert_eq!((close_delta.exp, close_delta.sp), (100, 20), "gap 3 literals");
+        assert_eq!(
+            (close_delta.exp, close_delta.sp),
+            expected(15, 12.0),
+            "gap 3 exp/sp must equal MobExperience.rewards once"
+        );
+
+        // Gap 7: MobExperience.rewards already applies (5/6)^(gap-5); the same
+        // factor must not be applied a second time.
+        let far = cold_progress_bot(15, 8.0, 100.0, 20.0);
+        let far_delta = simulate_cold_bot(&far, &world, now, 1.0, 1.0, 1.0);
+        assert_eq!(far_delta.kills, 1, "fixture must resolve exactly one kill");
+        // Literal golden values for one 100 EXP / 20 SP kill at gap 7:
+        // exp 100*(5/6)^2 -> 69, sp 20*(5/6)^2 -> 14.
+        assert_eq!((far_delta.exp, far_delta.sp), (69, 14), "gap 7 literals");
+        assert_eq!(
+            (far_delta.exp, far_delta.sp),
+            expected(15, 8.0),
+            "gap 7 exp/sp must apply the level-gap factor exactly once"
+        );
+
+        // Gap 10 (Deep Blue): the Deep Blue rule scales drop/spoil chance, not EXP.
+        let deep = cold_progress_bot(20, 10.0, 100.0, 20.0);
+        let deep_delta = simulate_cold_bot(&deep, &world, now, 1.0, 1.0, 1.0);
+        assert_eq!(deep_delta.kills, 1, "fixture must resolve exactly one kill");
+        // Literal golden values at gap 10: exp 100*(5/6)^5 -> 40, sp 20*(5/6)^5 -> 8.
+        assert_eq!((deep_delta.exp, deep_delta.sp), (40, 8), "gap 10 literals");
+        assert_eq!(
+            (deep_delta.exp, deep_delta.sp),
+            expected(20, 10.0),
+            "Deep Blue must not apply a drop-chance penalty to EXP/SP"
+        );
+    }
+
+    // A merchant's advertised title must describe the item its store sells.
+    #[test]
+    fn merchant_store_title_matches_listed_item() {
+        let (dir, store, world) = temp_dir("merchant-title");
+        // Dwarf Fighter is always a merchant; the title and listing must agree
+        // for every character id, not only when seq and id indices coincide.
+        for (seq, level) in [(1u64, 5i32), (3u64, 5i32)] {
+            let bot = make_bot(&world, &[], &store, seq, "dwarf", 0, Some(level), 1_000)
+                .expect("create dwarf merchant");
+            let title = bot.merchant_title.clone().expect("dwarf merchant title");
+            let listing = market_listing_for_bot(&world, &bot).expect("merchant listing");
+            assert_eq!(
+                listing.name, title,
+                "bot store title must match the item sold (seq {seq}, id {})",
+                bot.id
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // Restoring a persisted merchant keeps its advertised title consistent with
+    // the listing instead of collapsing every store to "WTS".
+    #[test]
+    fn restored_merchant_title_matches_listed_item() {
+        let (dir, store, world) = temp_dir("merchant-title-restore");
+        let now = 5_000_000i64;
+        let bot = make_bot(&world, &[], &store, 1, "dwarf", 0, Some(5), now)
+            .expect("create dwarf merchant");
+        let title = bot.merchant_title.clone().expect("merchant title");
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[bot_life_row(&bot, now)])
+            .expect("persist bot life row");
+
+        let mut living = LivingWorld::default();
+        living.tick(&world, &profession_config(), &store, now + 1_000, &[]);
+        let restored = living
+            .bots
+            .iter()
+            .find(|b| b.id == bot.id)
+            .expect("merchant restored");
+        assert_eq!(restored.merchant_title.as_deref(), Some(title.as_str()));
+        let listing = market_listing_for_bot(&world, restored).expect("restored merchant listing");
+        assert_eq!(listing.name, title);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[allow(clippy::field_reassign_with_default)]
+    fn single_bot_living(
+        tag: &str,
+        region: &str,
+        level: i32,
+        activity: &str,
+        now: i64,
+    ) -> (
+        PathBuf,
+        Arc<Mutex<WorldStore>>,
+        Arc<LoadedWorldData>,
+        SimulationConfig,
+        LivingWorld,
+    ) {
+        let (dir, store, world) = temp_dir(tag);
+        let config = profession_config();
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        living.spots = build_spots(&world);
+        living.next_wave_ms = now + 1_000_000;
+        living.next_party_ms = now + 1_000_000;
+        living.next_clan_review_ms = now + 1_000_000;
+        living.next_raid_review_ms = now + 1_000_000;
+        living.next_siege_tick_ms = now + 1_000_000;
+        living.next_market_ms = now + 1_000_000;
+        living.next_persist_ms = now + 1_000_000;
+        let mut bot = make_bot(&world, &[], &store, 0, region, 0, Some(level), now)
+            .expect("create single bot");
+        bot.activity = activity.to_string();
+        bot.merchant_title = if activity == "merchant" {
+            Some("WTS".to_string())
+        } else {
+            None
+        };
+        // Placeholder mob fields that a restored merchant keeps because restore
+        // skips apply_spot for merchants.
+        bot.mob_level = 1.0;
+        bot.mob_exp = 0.0;
+        bot.mob_sp = 0.0;
+        bot.mob_max_hp = 1.0;
+        bot.kill_progress = 0.0;
+        bot.last_resolved_ms = now - 5_000;
+        bot.next_resolve_ms = now;
+        bot.kills = 0;
+        bot.deaths = 0;
+        bot.exp = 0;
+        bot.adena = 0;
+        let id = bot.id;
+        living.by_id.insert(id, 0);
+        living.bots.push(bot);
+        (dir, store, world, config, living)
+    }
+
+    // AFK merchants stand in town with a private store; they must not cold-hunt
+    // (restored merchants carry placeholder mob stats and would otherwise report
+    // phantom 0-EXP kills and Adena every resolve).
+    #[test]
+    fn afk_merchant_does_not_cold_hunt_or_gain_phantom_kills() {
+        let now = 5_000_000i64;
+        let (dir, store, world, config, mut living) =
+            single_bot_living("merchant-cold", "dwarf", 10, "merchant", now);
+        living.tick(&world, &config, &store, now + 5_000, &[]);
+        assert_eq!(
+            living.bots[0].kills, 0,
+            "AFK merchant must not resolve cold kills"
+        );
+        assert_eq!(
+            living.bots[0].adena, 0,
+            "AFK merchant must not gain phantom kill Adena"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // Positive control: the same placeholder mob stats resolve kills for a hunter.
+    #[test]
+    fn hunter_with_placeholder_mob_stats_resolves_kills_positive_control() {
+        let now = 5_000_000i64;
+        let (dir, store, world, config, mut living) =
+            single_bot_living("hunter-cold-pc", "human", 5, "hunting", now);
+        living.tick(&world, &config, &store, now + 5_000, &[]);
+        assert!(
+            living.bots[0].kills > 0,
+            "hunting bot resolves its cold kills"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // New merchants created by make_bot and merchants restored through
+    // bot_life_state must not resolve cold kills or Adena on due resolves.
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn new_and_restored_merchants_do_not_cold_hunt() {
+        let (dir, store, world) = temp_dir("merchant-cold-natural");
+        let config = profession_config();
+        let now = 5_000_000i64;
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        living.spots = build_spots(&world);
+        living.next_wave_ms = now + 1_000_000;
+        living.next_party_ms = now + 1_000_000;
+        living.next_clan_review_ms = now + 1_000_000;
+        living.next_raid_review_ms = now + 1_000_000;
+        living.next_siege_tick_ms = now + 1_000_000;
+        living.next_market_ms = now + 1_000_000;
+        living.next_persist_ms = now + 1_000_000;
+
+        // New merchant: make_bot leaves the hunting-spot mob stats on the bot.
+        let mut bot = make_bot(&world, &[], &store, 0, "dwarf", 0, Some(10), now)
+            .expect("create new merchant");
+        assert_eq!(bot.activity, "merchant");
+        assert!(bot.mob_max_hp > 0.0 && bot.mob_level > 0.0);
+        bot.last_resolved_ms = now - 60_000;
+        bot.next_resolve_ms = now;
+        bot.kills = 0;
+        bot.adena = 0;
+        let id = bot.id;
+        living.by_id.insert(id, 0);
+        living.bots.push(bot);
+        living.tick(&world, &config, &store, now + 5_000, &[]);
+        let new_merchant = &living.bots[0];
+        assert_eq!(
+            new_merchant.kills, 0,
+            "new merchant must not cold-hunt its stale spot"
+        );
+        assert_eq!(
+            new_merchant.adena, 0,
+            "new merchant must not gain cold kill Adena"
+        );
+
+        // Restore the merchant from bot_life_state and hit due resolves.
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[bot_life_row(new_merchant, now + 5_000)])
+            .expect("persist merchant life row");
+        let mut restored = LivingWorld::default();
+        restored.tick(&world, &config, &store, now + 10_000, &[]);
+        restored.tick(&world, &config, &store, now + 20_000, &[]);
+        let restored_merchant = restored
+            .bots
+            .iter()
+            .find(|b| b.id == id)
+            .expect("merchant restored");
+        assert_eq!(restored_merchant.activity, "merchant");
+        assert_eq!(
+            restored_merchant.kills, 0,
+            "restored merchant must not resolve phantom cold kills"
+        );
+        assert_eq!(
+            restored_merchant.adena, 0,
+            "restored merchant must not gain phantom Adena"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

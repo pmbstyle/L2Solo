@@ -419,6 +419,7 @@ fn build_bot_view_from(
 ) -> BotActorView {
     let mut ch = db_char.unwrap_or_else(|| fallback_character(bot, world));
     ch.level = bot.level.max(1);
+    ch.class_id = i32::try_from(bot.class_id).unwrap_or(ch.class_id);
     ch.clan_id = bot.clan_id;
     // Native-created bots without persisted equipment fall back to the class
     // starter display gear so the client still renders a real C4 character.
@@ -575,6 +576,38 @@ fn relation_changed_packet(state: &WorldState, viewer_clan_id: i64, bot_id: i64)
         viewer_clan_id,
         bot_id,
     )
+}
+
+/// Whether a viewer may auto-attack a bot: positive karma or a declared clan
+/// war. Mirrors the RelationChanged auto-attackable bit; neutral bots require
+/// an explicit Ctrl/force attack.
+pub(super) fn bot_relation_attackable(
+    state: &WorldState,
+    viewer_clan_id: i64,
+    bot_id: i64,
+) -> bool {
+    let living = &state.sim.living;
+    let Some(&idx) = living.by_id.get(&bot_id) else {
+        return false;
+    };
+    let bot = &living.bots[idx];
+    let bot_karma = living
+        .bot_visibility
+        .views
+        .get(&bot_id)
+        .map(|v| v.view.karma)
+        .unwrap_or(0);
+    if bot_karma > 0 {
+        return true;
+    }
+    viewer_clan_id != 0
+        && bot.clan_id != 0
+        && viewer_clan_id != bot.clan_id
+        && living
+            .clans
+            .iter()
+            .find(|c| c.id == bot.clan_id)
+            .is_some_and(|c| c.at_war_with.contains(&viewer_clan_id))
 }
 
 fn bot_char_info_from(
@@ -1512,21 +1545,26 @@ pub(super) fn sync_visible_bots(
             !char_to_conn.contains_key(&bot.id) && should_track_bot(bot, &players, watch_sq, aoi_sq)
         })
         .collect();
-    // Rebuild actor views only for newly tracked or level/clan-changed bots.
+    // Rebuild actor views only for newly tracked or level/clan/class-changed bots.
     let mut rebuild: Vec<usize> = Vec::new();
     for (idx, bot) in bots.iter().enumerate() {
         if !decisions[idx] {
             continue;
         }
         let needs_view = match bot_visibility.views.get(&bot.id) {
-            Some(cached) => cached.view.level != bot.level || cached.view.clan_id != bot.clan_id,
+            Some(cached) => {
+                cached.view.level != bot.level
+                    || cached.view.clan_id != bot.clan_id
+                    || cached.view.class_id
+                        != i32::try_from(bot.class_id).unwrap_or(cached.view.class_id)
+            }
             None => true,
         };
         if needs_view {
             rebuild.push(idx);
         }
     }
-    // Bots already known to viewers whose view is rebuilt (clan/level change)
+    // Bots already known to viewers whose view is rebuilt (clan/level/class change)
     // get a fresh CharInfo + RelationChanged after the rebuild.
     let mut updated_views: Vec<i64> = Vec::new();
     for &idx in &rebuild {
@@ -3692,21 +3730,40 @@ mod tests {
         );
         assert_eq!(session.target_id, Some(999_999));
 
-        // Valid bot target starts the cast (0x48).
+        // Neutral bot target without Ctrl/war/karma must be rejected before any
+        // cast starts.
         {
             let session = state.sessions.get_mut(&1).unwrap();
             session.target_id = Some(BOT_ID as i32);
             session.player_approach = None;
         }
+        let mut denied = Vec::new();
+        super::super::skills::handle_skill_use_request(
+            &world, &store, &mut state, 1, 1177, false, &mut denied,
+        );
+        assert!(
+            packets(&denied)
+                .iter()
+                .any(|p| p.first().copied() == Some(0x25)),
+            "neutral bot skill target without ctrl should yield ActionFailed"
+        );
+        assert!(
+            packets(&denied)
+                .iter()
+                .all(|p| p.first().copied() != Some(0x48)),
+            "neutral bot skill target without ctrl must not start a cast"
+        );
+
+        // Ctrl-targeted bot starts the cast (0x48).
         let mut out2 = Vec::new();
         super::super::skills::handle_skill_use_request(
-            &world, &store, &mut state, 1, 1177, false, &mut out2,
+            &world, &store, &mut state, 1, 1177, true, &mut out2,
         );
         assert!(
             packets(&out2)
                 .iter()
                 .any(|p| p.first().copied() == Some(0x48)),
-            "offensive skill on a known bot should start the cast"
+            "ctrl-targeted offensive skill on a known bot should start the cast"
         );
 
         // Deterministic landed hit kills a low-HP bot.
@@ -3968,5 +4025,335 @@ mod tests {
             "sold-out refreshes CharInfo for viewers"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn char_info_class_for_actor(pkts: &[Vec<u8>], actor_id: i32) -> Option<i32> {
+        for pkt in pkts {
+            if pkt.first().copied() != Some(0x03) {
+                continue;
+            }
+            let mut r = PacketReader::new(pkt);
+            let _x = r.read_d().ok()?;
+            let _y = r.read_d().ok()?;
+            let _z = r.read_d().ok()?;
+            let _boat = r.read_d().ok()?;
+            let id = r.read_d().ok()?;
+            if id != actor_id {
+                continue;
+            }
+            let _name = r.read_s().ok()?;
+            let _race = r.read_d().ok()?;
+            let _sex = r.read_d().ok()?;
+            return r.read_d().ok();
+        }
+        None
+    }
+
+    fn empty_runtime(
+        world_data: Arc<LoadedWorldData>,
+        store: Arc<Mutex<WorldStore>>,
+    ) -> super::super::GameRuntime {
+        super::super::GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data: Arc::clone(&world_data),
+            store,
+            admissions: crate::auth_server::SessionAdmissionBook::new(),
+            state: Mutex::new(empty_state(&world_data)),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), std::sync::Condvar::new()),
+        }
+    }
+
+    fn attacked_or_approaching(state: &WorldState, pkts: &[Vec<u8>]) -> bool {
+        state
+            .sessions
+            .get(&1)
+            .is_some_and(|s| s.player_approach.is_some())
+            || pkts.iter().any(|p| {
+                p.first().copied() == Some(0x05)
+                    && PacketReader::new(p).read_d().ok() == Some(PLAYER_ID as i32)
+            })
+    }
+
+    #[derive(Debug)]
+    struct ViewClassCase {
+        class_id: i32,
+        char_info_class: Option<i32>,
+        p_def: f64,
+        m_def: f64,
+    }
+
+    fn promoted_view_case(
+        tag: &str,
+        mirror_class_before_sync: bool,
+        new_class: u32,
+    ) -> ViewClassCase {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir");
+        let (dir, store) = temp_store(tag);
+        let (old_hp, old_mp, _) = world.vitals_for(0, 19);
+        let bot_db_id = store
+            .lock()
+            .unwrap()
+            .create_bot_character(
+                "bot_pop_test",
+                "TestBot",
+                0,
+                0,
+                0,
+                19,
+                (-71318, 258271, -3104),
+                old_hp,
+                old_hp,
+                old_mp,
+                old_mp,
+            )
+            .expect("create persisted bot character");
+        assert_eq!(bot_db_id, BOT_ID);
+        let mut state = empty_state(&world);
+        {
+            let mut bot = make_test_bot(&world, 0, -71318, 258271, -3104);
+            bot.level = 19;
+            bot.max_hp = old_hp;
+            bot.hp = old_hp;
+            bot.max_mp = old_mp;
+            bot.mp = old_mp;
+            bot.role = "dps".to_string();
+            state.sim.living.by_id.insert(BOT_ID, 0);
+            state.sim.living.bots.push(bot);
+        }
+        let mut out = Vec::new();
+        sync_visible_bots(&world, &store, &mut state, 0, 3200.0, &mut out);
+        state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .known_bots
+            .insert(BOT_ID);
+
+        let (new_hp, new_mp, _) = world.vitals_for(new_class, 20);
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.level = 20;
+            bot.class_id = new_class;
+            bot.role = if new_class == 10 {
+                "mage".to_string()
+            } else {
+                "archer".to_string()
+            };
+            bot.max_hp = new_hp;
+            bot.hp = new_hp;
+            bot.max_mp = new_mp;
+            bot.mp = new_mp;
+        }
+        if mirror_class_before_sync {
+            store
+                .lock()
+                .unwrap()
+                .update_class_and_vitals(BOT_ID, new_class as i32, new_hp, new_hp, new_mp, new_mp)
+                .expect("mirror promoted classId");
+        } else {
+            assert_eq!(
+                store
+                    .lock()
+                    .unwrap()
+                    .character_by_id(BOT_ID)
+                    .unwrap()
+                    .class_id,
+                0,
+                "fixture: async persistence has not mirrored classId yet"
+            );
+        }
+        let mut out2 = Vec::new();
+        sync_visible_bots(&world, &store, &mut state, 0, 3200.0, &mut out2);
+        let view = &state.sim.living.bot_visibility.views[&BOT_ID].view;
+        let result = ViewClassCase {
+            class_id: view.class_id,
+            char_info_class: char_info_class_for_actor(&packets(&out2), BOT_ID as i32),
+            p_def: view.combat.p_def,
+            m_def: view.combat.m_def,
+        };
+        let _ = std::fs::remove_dir_all(&dir);
+        result
+    }
+
+    // A hot bot promoted while a player is watching must broadcast its promoted
+    // class even before the async bot-life persist mirrors characters.classId.
+    #[test]
+    fn promoted_hot_bot_view_uses_new_class_before_async_persist() {
+        // Positive control: once characters.classId is mirrored, the rebuild is correct.
+        let control = promoted_view_case("promoted-control", true, 7);
+        assert_eq!(control.class_id, 7);
+        assert_eq!(control.char_info_class, Some(7));
+
+        // Tick promotion happens before the async bot-life persist mirrors classId.
+        let stale = promoted_view_case("promoted-stale", false, 7);
+        assert_eq!(
+            stale.char_info_class,
+            Some(7),
+            "broadcast CharInfo must carry the promoted class"
+        );
+        assert_eq!(stale.class_id, 7, "rebuilt view must use the bot's promoted class");
+        assert_eq!(
+            stale.p_def, control.p_def,
+            "cached p_def must match the mirrored-class positive control"
+        );
+        assert_eq!(
+            stale.m_def, control.m_def,
+            "cached m_def must match the mirrored-class positive control"
+        );
+    }
+
+    // A class change whose class template stats differ (fighter p_def 80 vs
+    // mystic p_def 54) must refresh the cached combat stats before async persist.
+    #[test]
+    fn class_change_view_refreshes_class_derived_combat_stats() {
+        let fighter = promoted_view_case("classstat-fighter", true, 0);
+        let control = promoted_view_case("classstat-control", true, 10);
+        assert_ne!(
+            control.p_def, fighter.p_def,
+            "fixture: class 10 and class 0 p_def must differ"
+        );
+        assert_eq!(control.char_info_class, Some(10));
+        let stale = promoted_view_case("classstat-stale", false, 10);
+        assert_eq!(stale.class_id, 10);
+        assert_eq!(stale.char_info_class, Some(10));
+        assert_eq!(
+            stale.p_def, control.p_def,
+            "cached p_def must follow the live class 10 template, not stale DB class 0"
+        );
+        assert_eq!(
+            stale.m_def, control.m_def,
+            "cached m_def must match the mirrored-class positive control"
+        );
+    }
+
+    // A neutral bot is not auto-attackable: a plain second Action click must not
+    // start an attack; a Ctrl-attack (0x0a) may.
+    #[test]
+    fn neutral_bot_not_attackable_without_ctrl_or_war() {
+        let world = LoadedWorldData::minimal_builtin();
+        let (dir, store) = temp_store("neutral-attack");
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71318, 258271, -3104, None);
+        state.sessions.get_mut(&1).unwrap().target_id = Some(BOT_ID as i32);
+        let world_data = Arc::new(world);
+        let rt = empty_runtime(Arc::clone(&world_data), Arc::clone(&store));
+        let mut out = Vec::new();
+        rt.on_action(&mut state, 1, BOT_ID as i32, &mut out);
+        let pkts = packets(&out);
+        assert!(
+            pkts.iter().any(|p| p.first().copied() == Some(0x25)),
+            "plain second click on a neutral bot should return ActionFailed"
+        );
+        assert!(
+            state.sessions.get(&1).unwrap().player_approach.is_none(),
+            "neutral bot must not start an approach on a plain second click"
+        );
+        assert!(
+            pkts.iter().all(|p| {
+                if p.first().copied() != Some(0x05) {
+                    return true;
+                }
+                let mut r = PacketReader::new(p);
+                r.read_d().ok() != Some(PLAYER_ID as i32)
+            }),
+            "neutral bot must not be attacked without ctrl/war/karma"
+        );
+
+        // Positive control: the Ctrl-attack path (0x0a, ctrl=true) is allowed.
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.player_approach = None;
+            s.skill_approach = None;
+            s.combat.reset();
+            s.target_id = Some(BOT_ID as i32);
+        }
+        let mut out2 = Vec::new();
+        rt.on_attack_request(&mut state, 1, BOT_ID as i32, true, &mut out2);
+        let pkts2 = packets(&out2);
+        assert!(
+            attacked_or_approaching(&state, &pkts2),
+            "ctrl-attack on a neutral bot should attack or approach"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // Positive controls: a hostile bot relation (positive karma or a declared
+    // clan war) is auto-attackable without Ctrl, matching RelationChanged.
+    #[test]
+    fn hostile_bot_relation_allows_attack_without_ctrl() {
+        // Bot with positive karma.
+        {
+            let world = LoadedWorldData::minimal_builtin();
+            let (dir, store) = temp_store("hostile-karma");
+            let mut state = empty_state(&world);
+            add_tracked_bot(&mut state, &world, -71318, 258271, -3104, None);
+            state
+                .sim
+                .living
+                .bot_visibility
+                .views
+                .get_mut(&BOT_ID)
+                .unwrap()
+                .view
+                .karma = 5;
+            state.sessions.get_mut(&1).unwrap().target_id = Some(BOT_ID as i32);
+            let world_data = Arc::new(world);
+            let rt = empty_runtime(Arc::clone(&world_data), Arc::clone(&store));
+            let mut out = Vec::new();
+            rt.on_action(&mut state, 1, BOT_ID as i32, &mut out);
+            let pkts = packets(&out);
+            assert!(
+                attacked_or_approaching(&state, &pkts),
+                "positive-karma bot should be attackable on a plain second click"
+            );
+            assert!(
+                pkts.iter().all(|p| p.first().copied() != Some(0x25)),
+                "hostile attack must not be rejected with ActionFailed"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        // Bot clan at war with the viewer clan.
+        {
+            let world = LoadedWorldData::minimal_builtin();
+            let (dir, store) = temp_store("hostile-war");
+            let mut state = empty_state(&world);
+            add_tracked_bot(&mut state, &world, -71318, 258271, -3104, None);
+            state
+                .sessions
+                .get_mut(&1)
+                .unwrap()
+                .actor
+                .as_mut()
+                .unwrap()
+                .clan_id = 100;
+            state.sim.living.bots[0].clan_id = 200;
+            state.sim.living.clans.push(SimClan {
+                id: 200,
+                name: "EnemyClan".to_string(),
+                level: 1,
+                leader_id: BOT_ID,
+                members: vec![BOT_ID],
+                founded_at: 0,
+                at_war_with: vec![100],
+            });
+            state.sessions.get_mut(&1).unwrap().target_id = Some(BOT_ID as i32);
+            let world_data = Arc::new(world);
+            let rt = empty_runtime(Arc::clone(&world_data), Arc::clone(&store));
+            let mut out = Vec::new();
+            rt.on_action(&mut state, 1, BOT_ID as i32, &mut out);
+            let pkts = packets(&out);
+            assert!(
+                attacked_or_approaching(&state, &pkts),
+                "clan-war enemy bot should be attackable on a plain second click"
+            );
+            assert!(
+                pkts.iter().all(|p| p.first().copied() != Some(0x25)),
+                "hostile attack must not be rejected with ActionFailed"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }

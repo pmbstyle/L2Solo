@@ -1728,13 +1728,17 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
             .any(|&(actor, bits)| actor == hunter_id as i32 && (bits & 0xC0) == 0xC0),
         "expected clan-leader RelationChanged for NearbyBot: {relations:?}"
     );
-    // Merchant bots advertise their private sell store immediately.
+    // Merchant bots advertise their private sell store immediately. The title
+    // is validated against the item the opened store lists in Phase 3.
     let expected_msg_op: u8 = 0x9c;
+    let merchant_store_title = store_messages
+        .iter()
+        .find(|(actor, _, op)| *actor == merchant_id as i32 && *op == expected_msg_op)
+        .map(|(_, title, _)| title.clone())
+        .expect("expected PrivateStoreMsg for MerchantBot");
     assert!(
-        store_messages.iter().any(|(actor, title, op)| {
-            *actor == merchant_id as i32 && title == "WTS" && *op == expected_msg_op
-        }),
-        "expected PrivateStoreMsg for MerchantBot: {store_messages:?}"
+        !merchant_store_title.is_empty(),
+        "merchant store title must not be empty"
     );
     // NearbyBot walks toward its hunting spot: MoveToLocation (0x01) reaches the player.
     assert!(
@@ -1825,6 +1829,18 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
     assert_eq!(row.object_id, merchant_id as i32);
     assert!(row.count >= 1, "bot store has stock: {row:?}");
     assert!(row.price > 0, "bot store row has price: {row:?}");
+    // The PrivateStoreMsg title must match the item the store actually lists.
+    let expected_item_name = match row.self_id {
+        1835 => "Soulshot: No Grade",
+        2509 => "Spiritshot: No Grade",
+        1060 => "Lesser Healing Potion",
+        1463 => "Soulshot: D-Grade",
+        other => panic!("unexpected bot merchant item selfId {other}"),
+    };
+    assert_eq!(
+        merchant_store_title, expected_item_name,
+        "PrivateStoreMsg title must describe the listed bot store item"
+    );
 
     // Phase 3b: buy one item from the bot store; verify ItemList/UserInfo/SystemMessage
     // and that the buyer's Adena dropped while the bought item appeared.
@@ -1928,14 +1944,15 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
             .collect::<Vec<_>>()
     );
 
-    // Phase 4b: player attacks the stationary bot (Attack request 0x0a): Attack 0x05
-    // from the player plus a bot StatusUpdate (0x0e) after the hit lands.
+    // Phase 4b: player Ctrl-attacks the neutral stationary bot (Attack request 0x0a
+    // with actionId = 1): Attack 0x05 from the player plus a bot StatusUpdate (0x0e)
+    // after the hit lands.
     c1.send_attack_request(
         merchant_id as i32,
         merchant_loc.0,
         merchant_loc.1,
         merchant_loc.2,
-        0,
+        1,
     );
     let attack_packets = c1.collect_packets_for(Duration::from_millis(1500));
     let atk = attack_packets
