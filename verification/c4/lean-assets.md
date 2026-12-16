@@ -287,8 +287,9 @@ sorry/admit scans are clean. Builds passed
 - **Script/YAML lint:** `bash -n` on `extract-lean.sh`, `check-proofs.sh` and `verify.sh`;
   workflow YAML parsed with PyYAML (`BaseLoader` and `safe_load`), including the 42 path filters,
   3 jobs and the 5-key matrix; `git diff --check` clean. Changed files were scanned for absolute
-  home paths, private-reference tokens and credential patterns: none (the only `/home/` match is
-  the pre-existing safety-check regex in `extract-lean.sh`).
+  home paths, private-reference tokens and credential patterns: none (the only absolute-home-path
+  pattern is the pre-existing safety-check regex in `extract-lean.sh`, which inspects Aeneas
+  output for local paths rather than naming one).
 
 ### 7.3 Disk, CI and residual notes
 
