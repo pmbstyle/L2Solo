@@ -4,6 +4,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { collectD2Audit, parseRecipeCsv } from "./data-audit/check_item_inventory_integrity.mjs";
 
 // Expected vector values come from independent reference formulas and public C4/L2Solo
 // references, never from calling Rust. crossCheck() replays the real pre-cutover JS
@@ -2467,6 +2468,104 @@ function buildShopSell() {
   addFile("shop-sell.json", makeFile(["shop.sell_price_and_guards"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
 }
 
+// ---- D2 data-invariant audit vectors (data-derived baseline, issue 318) ----
+let d2DataAudit = null;
+function buildD2DataBaseline() {
+  const audit = collectD2Audit();
+  d2DataAudit = audit;
+  const e = audit.expected;
+  const catalogCitations = ["l2solo-js-item-template-index", "l2solo-js-datacache", "l2solo-js-item", "l2solo-data-items-tree"];
+  const recipeCitations = ["l2solo-js-c4-recipe-items", "l2solo-data-recipes-csv"];
+  const rewardCitations = ["l2solo-js-datacache", "l2solo-js-npc-rewards", "l2solo-js-quest-npcs-data", "l2solo-data-rewards-tree", "l2solo-data-grand-bosses"];
+  const shopCitations = ["l2solo-js-npc-shop-buy-lists", "l2solo-js-item-template-index", "l2solo-js-c4-late-town-gatekeepers", "l2solo-rust-data-loader", "l2solo-data-shop-buy-lists", "l2solo-data-npcs-tree"];
+  const method = "data_census_checked_against_baseline";
+  const vectors = [];
+  vectors.push(vec("item.data_reference_integrity", "item-catalog-census", { audit: "item_catalog_census", scope: "data/Items/{Armors,Weapons,Others}/*.json plus data/RaidBoss/c4_grand_bosses.json items[]" }, {
+    subdirectories: e.itemCatalog.subdirectories,
+    unexpectedSubdirectories: e.itemCatalog.unexpectedSubdirectories,
+    missingSubdirectories: e.itemCatalog.missingSubdirectories,
+    files: e.itemCatalog.files,
+    nonArrayFiles: e.itemCatalog.nonArrayFiles,
+    arrayRows: e.itemCatalog.arrayRows,
+    rowsWithoutValidSelfId: e.itemCatalog.rowsWithoutValidSelfId,
+    uniqueSelfIds: e.itemCatalog.uniqueSelfIds,
+    fullCatalogSelfIds: e.itemCatalog.fullCatalogSelfIds,
+    grandBossItemIds: e.itemCatalog.grandBossItemIds,
+    grandBossOverlapsCatalog: e.itemCatalog.grandBossOverlapsCatalog,
+  }, "integer+data_census", catalogCitations, method));
+  vectors.push(vec("item.data_reference_integrity", "duplicate-self-ids", { audit: "duplicate_item_self_ids", scope: "first-match-wins duplicate rows across the item catalogs" }, { count: e.itemCatalog.duplicates.length, entries: e.itemCatalog.duplicates }, "integer+data_census", catalogCitations, method));
+  vectors.push(vec("item.data_reference_integrity", "stackable-flag-census", { audit: "item_stackable_flag_census", scope: "unique data/Items templates plus the grand-boss overlay" }, e.itemStackableFlags, "integer+data_census", catalogCitations, method));
+  vectors.push(vec("item.data_reference_integrity", "price-mass-bounds", { audit: "item_price_mass_bounds", scope: "all physical item rows plus the effective first-match catalog" }, e.itemPriceMass, "integer+data_census", catalogCitations, method));
+  vectors.push(vec("item.data_reference_integrity", "recipe-reference-closure", { audit: "recipe_item_reference_closure", scope: "data/Recipes/recipes.csv references against the full item catalog" }, e.recipeReferenceClosure, "integer+data_census", recipeCitations.concat(["l2solo-js-item-template-index"]), method));
+  vectors.push(vec("item.data_reference_integrity", "reward-reference-closure", { audit: "npc_reward_spoil_reference_closure", scope: "data/Npcs/Rewards/*.json" }, e.rewards, "integer+data_census", rewardCitations, method));
+  vectors.push(vec("item.data_reference_integrity", "quest-reward-and-epic-drop-closure", { audit: "quest_reward_and_epic_drop_reference_closure", scope: "data/Pets/c4-quest-npcs.json rewards[] and data/RaidBoss/c4_grand_bosses.json epicDrops[]" }, { questRewards: e.questRewards, epicDrops: e.epicDrops }, "integer+data_census", rewardCitations, method));
+  vectors.push(vec("item.data_reference_integrity", "shop-buy-list-closure", { audit: "npc_shop_buy_list_reference_closure", scope: "embedded buy-list data table, NPC/fallback references and raw NPC rows" }, e.shopBuyLists, "integer+data_census", shopCitations, method));
+  vectors.push(vec("craft.recipe_data", "recipe-census", { audit: "recipe_csv_census", scope: "data/Recipes/recipes.csv" }, e.recipes, "integer+data_census", recipeCitations, method));
+  const collision = vec("craft.recipe_data", "recipe-lookup-collision", { audit: "recipe_scroll_lookup_collision", scope: "duplicate recipeItemId first-match-wins lookup" }, {
+    uniqueRecipeIds: e.recipes.uniqueRecipeIds,
+    uniqueRecipeItemIds: e.recipes.uniqueRecipeItemIds,
+    duplicateRecipeIds: e.recipes.duplicateRecipeIds,
+    duplicateRecipeItemIds: e.recipes.duplicateRecipeItemIds,
+  }, "integer+data_census", ["l2solo-js-c4-recipe-items", "l2solo-js-item-template-index", "l2solo-data-recipes-csv"], method);
+  collision.notes = "Pre-cutover C4RecipeItems.loadRecipeItems keeps the first row per recipeItemId: scroll 5008 selects recipe 138 and recipe 436 is shadowed by the lookup even though both rows carry the same craft fields.";
+  vectors.push(collision);
+  const { recipes: parsedRecipes } = parseRecipeCsv();
+  const parsedById = new Map(parsedRecipes.map((recipe) => [recipe.recipeId, recipe]));
+  const anchors = {
+    1: { productId: 17, productCount: 500, mpCost: 30, successRate: 100 },
+    143: { productId: 1341, productCount: 650, mpCost: 80, successRate: 100 },
+    680: { type: "common", recipeItemId: 6920, productId: 6909, mpCost: 75, successRate: 100 },
+    782: { type: "common", recipeItemId: 7700, productId: 7696, mpCost: 138, successRate: 100 },
+  };
+  for (const recipeId of [1, 138, 436, 143, 680, 782]) {
+    const recipe = parsedById.get(recipeId);
+    if (!recipe) throw new Error("recipe parse example missing recipeId " + recipeId);
+    for (const [key, value] of Object.entries(anchors[recipeId] || {})) {
+      if (JSON.stringify(recipe[key]) !== JSON.stringify(value)) throw new Error("recipe parse example " + recipeId + " anchor " + key + " drifted");
+    }
+    vectors.push(vec("craft.recipe_data", "recipe-parse-" + recipeId, { recipeId }, {
+      type: recipe.type,
+      name: recipe.name,
+      recipeId: recipe.recipeId,
+      recipeItemId: recipe.recipeItemId,
+      level: recipe.level,
+      materials: recipe.materials,
+      productId: recipe.productId,
+      productCount: recipe.productCount,
+      npcFee: recipe.npcFee,
+      mpCost: recipe.mpCost,
+      successRate: recipe.successRate,
+    }, "integer+data_parse", recipeCitations, "data_parse_census"));
+  }
+  addFile("item-data-invariants.json", makeFile(["item.data_reference_integrity", "craft.recipe_data"], {
+    generator: "verification/c4/gen-oracle-vectors.mjs",
+    referenceCommit: JS_REF_COMMIT,
+    dataBaseline: "verification/c4/data-audit/d2-baseline.json",
+    methods: ["data_census", "data_parse"],
+    citationIds: [],
+  }, vectors));
+}
+
+function crossCheckD2DataBaseline() {
+  if (!d2DataAudit) throw new Error("D2 data audit snapshot was not collected");
+  const baselinePath = path.join(HERE, "data-audit", "d2-baseline.json");
+  if (!fs.existsSync(baselinePath)) throw new Error("D2 data audit baseline missing: verification/c4/data-audit/d2-baseline.json");
+  const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
+  if (!baseline || typeof baseline !== "object" || typeof baseline.expected !== "object" || typeof baseline.sourceFiles !== "object") throw new Error("D2 data audit baseline is malformed");
+  const errors = [];
+  const expectedSource = baseline.sourceFiles || {};
+  const currentSource = d2DataAudit.sourceFiles || {};
+  for (const rel of [...new Set([...Object.keys(expectedSource), ...Object.keys(currentSource)])].sort()) {
+    if (expectedSource[rel] !== currentSource[rel]) errors.push("sourceFiles " + rel + ": baseline " + String(expectedSource[rel]).slice(0, 12) + " vs current " + String(currentSource[rel]).slice(0, 12));
+  }
+  if (JSON.stringify(baseline.expected) !== JSON.stringify(d2DataAudit.expected)) {
+    errors.push("expected snapshot differs from the computed audit snapshot (run the data-audit script --check for the detailed diff)");
+  }
+  if (errors.length) {
+    throw new Error("D2 data audit baseline is stale or drifted; review the data change and refresh the baseline before regenerating vectors:\n  - " + errors.join("\n  - "));
+  }
+}
+
 // Load the real pre-cutover JS modules from git when available and cross-check the transcription.
 function gitShow(relPath) {
   try {
@@ -3080,9 +3179,11 @@ buildEconomyAdenaStack();
 buildWarehouse();
 buildInventoryCapacity();
 buildShopSell();
+buildD2DataBaseline();
 
 validateGeneratedFiles();
 crossCheck();
+crossCheckD2DataBaseline();
 
 const oracleHashes = new Map();
 for (const [rel, text] of [...files].sort(([a], [b]) => a.localeCompare(b))) {

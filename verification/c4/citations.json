@@ -1487,6 +1487,198 @@
       ],
       "contentSha256": "baf61c9bdebde9ade82f27d28fd7955c1e465c91e18a1b9b014b06afd42fe350",
       "notes": "Pre-cutover JS cold adapter: ensureNpcCold registers per-NPC max_hp_mul from NpcSkills.templateMaxHpMultiplierFor for cold rewards; native production cold bots instead consume living_world::build_spots."
+    },
+    "l2solo-js-c4-recipe-items": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4RecipeItems.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Items/C4RecipeItems.js",
+      "symbols": [
+        "RECIPE_DATA_PATH",
+        "loadRecipeItems",
+        "resolve",
+        "resolveByRecipeId",
+        "resolveByProductId",
+        "nativeSource"
+      ],
+      "contentSha256": "a9c5a546c2f936b6830bc1131c248e5090bcdbb66c04c3ac25201839792a12ec",
+      "notes": "Pre-cutover recipe loader: reads data/Recipes/recipes.csv through the native recipe parser and resolves first-match-wins by recipeItemId, recipeId and productId."
+    },
+    "l2solo-js-item-template-index": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Item/ItemTemplateIndex.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Item/ItemTemplateIndex.js",
+      "symbols": [
+        "indexFor",
+        "find",
+        "findStrict",
+        "findRequired"
+      ],
+      "contentSha256": "289cd85cdcea361d8737f5ea7e78a35fb426ca416aafc521ca536ab12dd70789",
+      "notes": "Pre-cutover item catalog index: first-match-wins for duplicate selfIds (Array.find semantics and strict/numeric maps keep the first row)."
+    },
+    "l2solo-js-datacache": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/DataCache.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/DataCache.js",
+      "symbols": [
+        "items",
+        "npcRewards",
+        "loadModel"
+      ],
+      "contentSha256": "ddd46140a73df62bef5455500e45b03d97f8bac7eb6b4fbb034ccafcdc51b9af",
+      "notes": "Pre-cutover data cache: named item catalog load order with base files, c4_* overrides and the grand-boss item overlay, plus npcRewards row order (quest NPC rewards, rewards.json minus selfId 135, then zone reward files)."
+    },
+    "l2solo-js-npc-shop-buy-lists": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/NpcShopBuyLists.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/Generics/NpcShopBuyLists.js",
+      "symbols": [
+        "fetchForNpc",
+        "rowForNpc",
+        "rowsForNpc",
+        "npcIds",
+        "fetchFallback",
+        "allEntries"
+      ],
+      "contentSha256": "0a90cd1f68ed63974248e8ec02c1eb5fd5dbd4135d547a566471a03dd94a26d7",
+      "notes": "Pre-cutover NPC shop consumer: hydrates the embedded buy lists, falls back to template price when basePrice is absent, and exposes per-NPC, fallback and all-entry views."
+    },
+    "l2solo-js-item": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Item/Item.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Item/Item.js",
+      "symbols": [
+        "fetchStackable",
+        "fetchConsumable"
+      ],
+      "contentSha256": "d59974203bdacf3897d19d29b110bf7388e70e151b9aa90fde36aba2afb86a6f",
+      "notes": "Pre-cutover item facade: fetchStackable returns model.stackable ?? false, so items without an explicit etc.stackable flag default to non-stackable there while other loaders treat the absence differently."
+    },
+    "l2solo-js-c4-late-town-gatekeepers": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/C4LateTownGatekeepers.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/C4LateTownGatekeepers.js",
+      "symbols": [
+        "townNpc",
+        "npcs",
+        "spawns"
+      ],
+      "contentSha256": "d20c4dc46fca0edd38a7d3a6e7e3b6f0b5f6ac431dc95ccb5864ba794c780ec8",
+      "notes": "Pre-cutover inline late-town NPC catalog: merchant rows 8256 (Leon, Trader) and 8300 (Drumond, Trader) are defined in code rather than under data/Npcs and are the only shop NPC ids not found in data/Npcs raw rows."
+    },
+    "l2solo-data-recipes-csv": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Recipes/recipes.csv",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/Recipes/recipes.csv",
+      "symbols": [
+        "recipeId",
+        "recipeItemId",
+        "level",
+        "materials",
+        "productId",
+        "productCount",
+        "npcFee",
+        "mpCost",
+        "successRate"
+      ],
+      "contentSha256": "834f858d4747960a161768fe47eddc6399f6355a2e34c24d29419d545293ec7f",
+      "notes": "Audited recipe catalog snapshot: 782 semicolon-delimited recipe rows. The same file content is pinned at the pre-cutover JS reference commit."
+    },
+    "l2solo-data-items-tree": {
+      "url": "https://github.com/TON14/L2Solo/tree/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Items",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/Items",
+      "symbols": [
+        "Armors",
+        "Weapons",
+        "Others"
+      ],
+      "notes": "Audited item catalog snapshot: 74 JSON catalogs under Armors/Weapons/Others; the per-file SHA-256 manifest is recorded in verification/c4/data-audit/d2-baseline.json."
+    },
+    "l2solo-data-rewards-tree": {
+      "url": "https://github.com/TON14/L2Solo/tree/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Npcs/Rewards",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/Npcs/Rewards",
+      "symbols": [
+        "rewards.json",
+        "zone reward files"
+      ],
+      "notes": "Audited NPC reward/spoil snapshot: 51 JSON files (rewards.json plus 50 zone reward files); the per-file SHA-256 manifest is recorded in verification/c4/data-audit/d2-baseline.json."
+    },
+    "l2solo-data-shop-buy-lists": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/crates/l2-items-core/src/npc_shop_buy_lists_data.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "crates/l2-items-core/src/npc_shop_buy_lists_data.rs",
+      "symbols": [
+        "LIST_0..LIST_86",
+        "ALL_LISTS",
+        "NPC_SHOPS",
+        "FALLBACK_SHOPS"
+      ],
+      "contentSha256": "7a2afb04719dea467d05c54cc9faacc75e5a2b991de2bb9823285e3a2d9e74f9",
+      "notes": "Embedded generated NPC shop buy-list data table (parsed as data, not executed): 87 lists, 100 NPC shops and 8 fallback keys. Its provenance generator is still not tracked; recorded as a follow-up in the D2 data audit."
+    },
+    "l2solo-data-grand-bosses": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/RaidBoss/c4_grand_bosses.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/RaidBoss/c4_grand_bosses.json",
+      "symbols": [
+        "items",
+        "epicDrops"
+      ],
+      "contentSha256": "5cb195450d2c71f633804549444dec805f6596364950a687760eef095e9bf292",
+      "notes": "Grand-boss overlay data: three items (6660, 6661, 6662) appended after the regular catalog and three epicDrops rows (NPCs 12001, 12052, 12169)."
+    },
+    "l2solo-data-npcs-tree": {
+      "url": "https://github.com/TON14/L2Solo/tree/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Npcs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/Npcs",
+      "symbols": [
+        "npcs.json",
+        "c4_*.json"
+      ],
+      "notes": "Raw NPC data snapshot scanned for shop NPC reference closure: 98 of 100 NPC shop ids resolve here; the remaining two (8256, 8300) resolve through the inline late-town NPC table. All 65 top-level data/Npcs JSON files are hashed in the D2 data-audit source manifest."
+    },
+    "l2solo-rust-data-loader": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/crates/l2-server/src/data_loader.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "crates/l2-server/src/data_loader.rs",
+      "symbols": [
+        "load_item_directory",
+        "load_grand_boss_items",
+        "load_recipes",
+        "load_npc_rewards",
+        "NPC_REWARD_ZONE_FILES",
+        "LATE_TOWN_NPC_SPAWNS"
+      ],
+      "contentSha256": "e51555aa97e1dc1a9b3dc819d854ad7b49e05aa2e2523c85ca1ef0df6735e694",
+      "notes": "Native data loader contract used by the audit for load order and manifest closure: base item files before c4_* overrides, grand-boss overlay after catalogs, the reward file manifest, and the inline late-town NPC table. The loader source is hashed in the D2 data-audit source manifest."
     }
   },
   "oracleVectorFiles": {
@@ -1663,6 +1855,30 @@
       ],
       "citationIds": [
         "l2solo-js-inventory-limits"
+      ]
+    },
+    "oracle-vectors/item-data-invariants.json": {
+      "sha256": "b77c94c8e89d218e8c3916993310ba90f3c8d432835f2f6bd6c5fd8ee2e1b565",
+      "rules": [
+        "item.data_reference_integrity",
+        "craft.recipe_data"
+      ],
+      "citationIds": [
+        "l2solo-data-grand-bosses",
+        "l2solo-data-items-tree",
+        "l2solo-data-npcs-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-data-rewards-tree",
+        "l2solo-data-shop-buy-lists",
+        "l2solo-js-c4-late-town-gatekeepers",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-datacache",
+        "l2solo-js-item",
+        "l2solo-js-item-template-index",
+        "l2solo-js-npc-rewards",
+        "l2solo-js-npc-shop-buy-lists",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-rust-data-loader"
       ]
     },
     "oracle-vectors/karma-exp-wash.json": {

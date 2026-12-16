@@ -24,6 +24,15 @@ on:
       - 'data/Npcs/c4_mobius_monsters.json'
       - 'data/Npcs/Skills/c4_mobius_monsters.json'
       - 'data/Templates/Experience/experience.json'
+      - 'data/Items/**'
+      - 'data/Recipes/**'
+      - 'data/Npcs/*.json'
+      - 'data/Npcs/Rewards/**'
+      - 'data/Pets/c4-quest-npcs.json'
+      - 'data/RaidBoss/c4_grand_bosses.json'
+      - 'crates/l2-items-core/src/npc_shop_buy_lists_data.rs'
+      - 'crates/l2-items-core/src/recipe_items.rs'
+      - 'crates/l2-server/src/data_loader.rs'
       - '.github/workflows/c4-verification.yml'
   workflow_dispatch:
 
@@ -64,6 +73,9 @@ jobs:
 
       - name: Coverage matrix and registry schema closure check
         run: python3 verification/c4/check-coverage.py --check
+
+      - name: D2 item/recipe/reward/shop data-invariant baseline check
+        run: node verification/c4/data-audit/check_item_inventory_integrity.mjs --check
 
   c4-refinement:
     name: C4 refinement bridge proofs

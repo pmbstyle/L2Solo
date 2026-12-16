@@ -231,8 +231,14 @@ D2a drop/spoil/economy/inventory oracle vectors now live under `verification/c4/
 inventory-capacity and shop-sell vectors are cross-checked in the generator against the real
 pre-cutover JS modules (`ProgressionRates.js`, `InventoryLimits.js`, `NpcSellRules.js`);
 `economy-adena-stack.json` and `warehouse.json` use `reference_formula` provenance only
-(Adena/stack/warehouse arithmetic is proved in `l2-economy-lean`, not JS-replayed). The legacy
-fixtures below remain runtime regression consumers.
+(Adena/stack/warehouse arithmetic is proved in `l2-economy-lean`, not JS-replayed). The D2
+data-invariant audit vectors live in `verification/c4/oracle-vectors/item-data-invariants.json`
+(16 data-census and parsed-recipe vectors for `item.data_reference_integrity` and
+`craft.recipe_data`) and are gated by
+`verification/c4/data-audit/check_item_inventory_integrity.mjs --check` against
+`verification/c4/data-audit/d2-baseline.json`; they audit repository data and pre-cutover
+lookup semantics rather than runtime formulas and are not consumed by the Rust crate tests.
+The legacy fixtures below remain runtime regression consumers.
 
 All families are consumed by `c4_reference_vectors.rs`, which runs in PR CI as part of
 `cargo test --workspace --locked`. The deterministic integer rules are additionally

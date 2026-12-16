@@ -321,7 +321,9 @@ skill lookup have no Aeneas model and stay `tested-only`.
 
 ### 8.2 Tested only / oracle vectors
 
-`verification/c4/rule-registry.json` has 41 rules (30 classified `tested-only`, 11 `proven`:`
+`verification/c4/rule-registry.json` has 43 rules (30 classified `tested-only`, 11 `proven`
+and 2 `open-gap` data baselines: the `open-gap` rules `item.data_reference_integrity` and
+`craft.recipe_data` pin the D2 data-invariant baseline under issue 318). The `proven` rules are
 the `l2-c4-rules-verified` death EXP-loss bracket/quartering functions and servitor EXP penalty
 table, `progression.max_level` / `progression.exp_cap_award` / `progression.level_resolution`
 proven via `C4Spec/Progression` + `ProgressionLean` + `C4Refinement`, the D2a
@@ -331,14 +333,20 @@ proven via `C4Spec/Progression` + `ProgressionLean` + `C4Refinement`, the D2a
 `death.penalty_context_derivation` and `death.karma_item_drop` are the M2-2 tested-only rules pinned by
 `death-context-derivation.json` (35 vectors) and `pk-item-drop.json` (52 vectors), cross-checked
 against pre-cutover `Die.js`/`PkDropPolicy.js` and consumed by `c4_death_oracle_vectors.rs`.
-`verification/c4/oracle-vectors/` contains 27 files / 1526 vectors with provenance from public C4
+`verification/c4/oracle-vectors/` contains 28 files / 1542 vectors with provenance from public C4
 references and the pre-cutover JS reference; expected values are never computed by Rust. `gen-oracle-vectors.mjs --check` verifies semantic drift (1e-9 relative tolerance
 for f64 fields) and committed hashes; `check-citations.py --check` validates citation closure,
 vector hashes and forbidden-token hygiene. `verification/c4/coverage-matrix.json` (and generated
-`coverage-matrix.md`) maps all 103 rows — 41 registry rules, 53 open-gap/residual areas, 2
-data-verified controls and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
+`coverage-matrix.md`) maps all 103 rows — 43 registry rules (30 tested-only, 11 proven, 2 open-gap
+data baselines), 51 planned/residual open-gap areas plus the 2 open-gap rules (53 open-gap rows),
+2 data-verified controls and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
 enforces 0 unmapped rows, registry/citation/vector/Lean closure, per-rule vector membership and
-status consistency. G-07 preset xN and `L2NODE_PROGRESSION_RATE` env override, blank-quest-rate INI
+status consistency. `node verification/c4/data-audit/check_item_inventory_integrity.mjs --check`
+gates the read-only D2 data baseline (195-file SHA-256 manifest, including the loader source and all read `data/Npcs` files, 16 audit vectors): 6,089 item rows
+-> 6,084 unique ids + 3 grand-boss items, 5 duplicate selfIds, 3,763/651/1,670 (+3) explicit
+true/false/missing stackable flags, 0 bad prices/masses, 782 recipe rows with 133 recipes / 179
+distinct missing ids in 634 references, 3,368 reward rows / 8,178 groups (11 overall > 100),
+87 shop lists / 100 NPCs / 3,832 entries with 0 missing templates and 0 bad base prices. G-07 preset xN and `L2NODE_PROGRESSION_RATE` env override, blank-quest-rate INI
 semantics, over-cap policy, the raw stage-gives Adena exception, the D2-2 attacker-level fix, the
 scatter geodata landing simplification (R-D2-1), the 0.0001%-per-million Deep Blue floor
 equivalence, overall > 100 yield semantics and the D2-4 warehouse 300-slot policy are recorded in
@@ -387,7 +395,8 @@ context wiring and PvP player-vs-player kill credit (tracked by issue 295), serv
 site; G-05, issue 322), pet/summon reward shares, reference-emulator divergences, the JS-only
 `L2NODE_PROGRESSION_RATE` QA override, and the D2 open gaps: Grand Boss drop context (issue 336),
 DoT attacker-level recording (issue 293), NPC castle tax/treasury (issue 317), recipe item
-references (issue 318), warehouse capacity policy (issue 319), trade capacity/overweight give-away
+references and catalog/stackable data gaps (issue 318; read-only baseline green, data fix open),
+warehouse capacity policy (issue 319), trade capacity/overweight give-away
 parity (issue 320), enchant config (issue 321), item/pet metadata guards (issue 322),
 crafting/shop/trade/enchant rule registration, and the canonical item/shop data audit (D2-11). The Lean asset inventory of the
 eight promoted proof pairs is in `verification/c4/lean-assets.md` (three canonical, five promoted
