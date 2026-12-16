@@ -1,0 +1,3345 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "stats.effect_stat_keys",
+    "damage.target_modifiers",
+    "pvp.damage_multiplier"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_formula_checked_against_js",
+      "reference_data_and_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-alligator-island-data",
+      "l2solo-js-ancient-battleground-data",
+      "l2solo-js-antharas-lair-data",
+      "l2solo-js-attack",
+      "l2solo-js-c4-weapon-sa",
+      "l2solo-js-cold-combat-profile",
+      "l2solo-js-equipment-skills-data",
+      "l2solo-js-hit-rules",
+      "l2solo-js-legacy-npc-data",
+      "l2solo-js-npc-data",
+      "l2solo-js-npc-skills",
+      "l2solo-js-npc-skills-data",
+      "l2solo-js-npc-traits",
+      "l2solo-js-npcs-data",
+      "l2solo-js-quest-npcs-data",
+      "l2solo-js-raid-bosses-data",
+      "l2solo-js-skill-knowledgebase",
+      "l2solo-js-skill-rules-data",
+      "l2solo-js-weapon-sa-data",
+      "lisvus-formulas-combat"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "multiplicative-target-pvp-stat-stacking",
+      "ruleId": "stats.effect_stat_keys",
+      "arithmetic": "f64",
+      "inputs": {
+        "source": "EffectStatModifiers::apply_stat multiplication (EffectStats.multiplier)",
+        "entries": [
+          {
+            "key": "pAtkUndeadMul",
+            "value": 1.3
+          },
+          {
+            "key": "pAtkUndeadMul",
+            "value": 1.2
+          },
+          {
+            "key": "pAtk-animals",
+            "value": 1.5
+          },
+          {
+            "key": "pAtk-monsters",
+            "value": 1.5
+          },
+          {
+            "key": "pAtk-mcreatures",
+            "value": 1.5
+          },
+          {
+            "key": "pAtk-dragons",
+            "value": 1.5
+          },
+          {
+            "key": "pAtk-giants",
+            "value": 1.5
+          },
+          {
+            "key": "pAtk-insects",
+            "value": 1.5
+          },
+          {
+            "key": "pAtk-plants",
+            "value": 1.5
+          },
+          {
+            "key": "bowWpnVuln",
+            "value": 0.84
+          },
+          {
+            "key": "bowWpnVuln",
+            "value": 0.5
+          },
+          {
+            "key": "bluntWpnVuln",
+            "value": 1.1
+          },
+          {
+            "key": "daggerWpnVuln",
+            "value": 0.7
+          },
+          {
+            "key": "fireVuln",
+            "value": 1.2
+          },
+          {
+            "key": "waterVuln",
+            "value": 1.3
+          },
+          {
+            "key": "windVuln",
+            "value": 1.4
+          },
+          {
+            "key": "earthVuln",
+            "value": 1.5
+          },
+          {
+            "key": "holyVuln",
+            "value": 0.8
+          },
+          {
+            "key": "darkVuln",
+            "value": 0.9
+          },
+          {
+            "key": "pvpPhysDmg",
+            "value": 1.05
+          },
+          {
+            "key": "pvpPhysDmg",
+            "value": 1.02
+          },
+          {
+            "key": "pvpPhysSkillsDmg",
+            "value": 1.05
+          },
+          {
+            "key": "pvpMagicalDmg",
+            "value": 1.05
+          }
+        ]
+      },
+      "expected": {
+        "modifiers": {
+          "pAtkUndeadMul": 1.56,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5,
+          "bowWpnVuln": 0.42,
+          "bluntWpnVuln": 1.1,
+          "daggerWpnVuln": 0.7,
+          "fireVuln": 1.2,
+          "waterVuln": 1.3,
+          "windVuln": 1.4,
+          "earthVuln": 1.5,
+          "holyVuln": 0.8,
+          "darkVuln": 0.9,
+          "pvpPhysDmg": 1.0710000000000002,
+          "pvpPhysSkillsDmg": 1.05,
+          "pvpMagicalDmg": 1.05
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "additive-resist-stat-stacking",
+      "ruleId": "stats.effect_stat_keys",
+      "arithmetic": "f64",
+      "inputs": {
+        "source": "EffectStatModifiers::apply_stat addition (EffectStats.add)",
+        "entries": [
+          {
+            "key": "bleedResist",
+            "value": 30
+          },
+          {
+            "key": "bleedResist",
+            "value": 10
+          },
+          {
+            "key": "poisonResist",
+            "value": 40
+          },
+          {
+            "key": "rootResist",
+            "value": 50
+          },
+          {
+            "key": "sleepResist",
+            "value": 60
+          },
+          {
+            "key": "mentalResist",
+            "value": 70
+          },
+          {
+            "key": "stunResist",
+            "value": 20
+          },
+          {
+            "key": "cancelResist",
+            "value": 5
+          },
+          {
+            "key": "fireResist",
+            "value": 15
+          },
+          {
+            "key": "waterResist",
+            "value": 16
+          },
+          {
+            "key": "windResist",
+            "value": 17
+          },
+          {
+            "key": "earthResist",
+            "value": 18
+          },
+          {
+            "key": "holyResist",
+            "value": 19
+          },
+          {
+            "key": "darkResist",
+            "value": 20
+          }
+        ]
+      },
+      "expected": {
+        "modifiers": {
+          "bleedResist": 40,
+          "poisonResist": 40,
+          "rootResist": 50,
+          "sleepResist": 60,
+          "mentalResist": 70,
+          "stunResist": 20,
+          "cancelResist": 5,
+          "fireResist": 15,
+          "waterResist": 16,
+          "windResist": 17,
+          "earthResist": 18,
+          "holyResist": 19,
+          "darkResist": 20
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "data-audit-modifier-key-domain",
+      "ruleId": "stats.effect_stat_keys",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "modifier_stat_key_domain",
+        "implementedKeys": [
+          "bleedResist",
+          "bluntWpnVuln",
+          "bowWpnVuln",
+          "cancelResist",
+          "daggerWpnVuln",
+          "darkResist",
+          "darkVuln",
+          "earthResist",
+          "earthVuln",
+          "fireResist",
+          "fireVuln",
+          "holyResist",
+          "holyVuln",
+          "mentalResist",
+          "pAtk-animals",
+          "pAtk-dragons",
+          "pAtk-giants",
+          "pAtk-insects",
+          "pAtk-mcreatures",
+          "pAtk-monsters",
+          "pAtk-plants",
+          "pAtkUndeadMul",
+          "poisonResist",
+          "pvpMagicalDmg",
+          "pvpPhysDmg",
+          "pvpPhysSkillsDmg",
+          "rootResist",
+          "sleepResist",
+          "stunResist",
+          "waterResist",
+          "waterVuln",
+          "windResist",
+          "windVuln"
+        ],
+        "sources": [
+          "data/Items/weapon_sa.json",
+          "crates/l2-items-core/src/equipment_skills_data.rs",
+          "crates/l2-items-core/src/armor_sets.rs",
+          "crates/l2-skills-core/src/skill_rules_data.rs"
+        ],
+        "relation": "multiplicative keys (attacker bonuses, target weapon/element vulnerabilities, PvP damage) multiply, default 1; trait resistance keys add, default 0"
+      },
+      "expected": {
+        "implementedKeys": [
+          "bleedResist",
+          "bluntWpnVuln",
+          "bowWpnVuln",
+          "cancelResist",
+          "daggerWpnVuln",
+          "darkResist",
+          "darkVuln",
+          "earthResist",
+          "earthVuln",
+          "fireResist",
+          "fireVuln",
+          "holyResist",
+          "holyVuln",
+          "mentalResist",
+          "pAtk-animals",
+          "pAtk-dragons",
+          "pAtk-giants",
+          "pAtk-insects",
+          "pAtk-mcreatures",
+          "pAtk-monsters",
+          "pAtk-plants",
+          "pAtkUndeadMul",
+          "poisonResist",
+          "pvpMagicalDmg",
+          "pvpPhysDmg",
+          "pvpPhysSkillsDmg",
+          "rootResist",
+          "sleepResist",
+          "stunResist",
+          "waterResist",
+          "waterVuln",
+          "windResist",
+          "windVuln"
+        ],
+        "handledExistingModifierKeys": [
+          "reflectDam"
+        ],
+        "sources": [
+          "data/Items/weapon_sa.json",
+          "crates/l2-items-core/src/equipment_skills_data.rs",
+          "crates/l2-items-core/src/armor_sets.rs",
+          "crates/l2-skills-core/src/skill_rules_data.rs"
+        ],
+        "weaponSaOccurrences": {
+          "pvpPhysDmg": 48,
+          "pvpPhysSkillsDmg": 48,
+          "pvpMagicalDmg": 48
+        },
+        "equipmentSkillOccurrences": {
+          "fireVuln": 1,
+          "earthVuln": 1,
+          "pvpPhysDmg": 68,
+          "pvpPhysSkillsDmg": 68,
+          "pvpMagicalDmg": 68
+        },
+        "armorSetOccurrences": {
+          "daggerWpnVuln": 1
+        },
+        "skillRuleOccurrences": {
+          "pAtkUndeadMul": 3,
+          "pAtk-animals": 2,
+          "pAtk-monsters": 2,
+          "pAtk-mcreatures": 1,
+          "pAtk-dragons": 2,
+          "pAtk-giants": 1,
+          "pAtk-insects": 2,
+          "pAtk-plants": 2,
+          "bowWpnVuln": 5,
+          "bluntWpnVuln": 1,
+          "daggerWpnVuln": 1,
+          "fireVuln": 11,
+          "waterVuln": 7,
+          "windVuln": 8,
+          "earthVuln": 5,
+          "holyVuln": 3,
+          "darkVuln": 6,
+          "pvpMagicalDmg": 1,
+          "bleedResist": 1,
+          "poisonResist": 1,
+          "rootResist": 1,
+          "sleepResist": 1,
+          "mentalResist": 1,
+          "stunResist": 1
+        },
+        "handledExistingModifierKeyOccurrences": {
+          "reflectDam": {
+            "weaponSa": 0,
+            "equipmentSkills": 3,
+            "armorSets": 1,
+            "skillRules": 14
+          }
+        },
+        "resistKeysWithDataSource": [
+          "bleedResist",
+          "poisonResist",
+          "rootResist",
+          "sleepResist",
+          "mentalResist",
+          "stunResist"
+        ],
+        "resistKeysWithoutDataSource": [
+          "cancelResist",
+          "fireResist",
+          "waterResist",
+          "windResist",
+          "earthResist",
+          "holyResist",
+          "darkResist"
+        ],
+        "unhandledModifierKeysBySource": {
+          "weaponSa": [
+            "absorbDam",
+            "atkReuseMul"
+          ],
+          "equipmentSkills": [
+            "absorbDam",
+            "absorbDamMul",
+            "bleedVuln",
+            "derangementVuln",
+            "gainHpMul",
+            "mCritRate",
+            "poisonVuln",
+            "reflectSkillMagic",
+            "reflectSkillPhysic",
+            "rootVuln",
+            "sleepVuln",
+            "stunVuln"
+          ],
+          "armorSets": [
+            "absorbDam",
+            "bleedVuln",
+            "breathAdd",
+            "cancelAdd",
+            "gainHpMul",
+            "paralyzeVuln",
+            "poisonVuln",
+            "rootVuln",
+            "sleepVuln",
+            "stunVuln"
+          ],
+          "skillRules": [
+            "absorbDam",
+            "bleedVuln",
+            "breathAdd",
+            "cancelAdd",
+            "cancelVuln",
+            "confusionVuln",
+            "debuffVuln",
+            "derangementVuln",
+            "gainHpMul",
+            "paralyzeVuln",
+            "poisonVuln",
+            "reflectSkillMagic",
+            "reflectSkillPhysic",
+            "rootVuln",
+            "shieldDefAngle",
+            "sleepVuln",
+            "stunVuln",
+            "valakasVuln"
+          ]
+        }
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data"
+        ]
+      },
+      "notes": "Remaining modifier-family keys still ignored by EffectStatModifiers::apply_stat are listed under unhandledModifierKeysBySource (weapon SA, equipment item skills, armor sets and skill rules), including armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, skill-rule valakasVuln and trait effect vulnerabilities. reflectDam is already handled by apply_stat and is reported under handledExistingModifierKeyOccurrences, not as unhandled; physicalDmg/magicalDmg do not occur in these data sources. Seven of the 13 resist keys (cancelResist plus the six elemental resists) have no current data source; the accumulator still supports them for the full snapshot."
+    },
+    {
+      "id": "magic-element-fire",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": true,
+          "skill": true,
+          "trait": "fire",
+          "weaponKind": "Weapon.Sword",
+          "race": "animal",
+          "undead": true
+        },
+        "targetStats": {
+          "fireVuln": 1.2,
+          "waterVuln": 1.3,
+          "windVuln": 0.7,
+          "earthVuln": 1.1,
+          "holyVuln": 1.4,
+          "darkVuln": 0.9
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-element-water",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": true,
+          "skill": true,
+          "trait": "water",
+          "weaponKind": "Weapon.Sword",
+          "race": "animal",
+          "undead": true
+        },
+        "targetStats": {
+          "fireVuln": 1.2,
+          "waterVuln": 1.3,
+          "windVuln": 0.7,
+          "earthVuln": 1.1,
+          "holyVuln": 1.4,
+          "darkVuln": 0.9
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-element-wind",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": true,
+          "skill": true,
+          "trait": "wind",
+          "weaponKind": "Weapon.Sword",
+          "race": "animal",
+          "undead": true
+        },
+        "targetStats": {
+          "fireVuln": 1.2,
+          "waterVuln": 1.3,
+          "windVuln": 0.7,
+          "earthVuln": 1.1,
+          "holyVuln": 1.4,
+          "darkVuln": 0.9
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 0.7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-element-earth",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": true,
+          "skill": true,
+          "trait": "earth",
+          "weaponKind": "Weapon.Sword",
+          "race": "animal",
+          "undead": true
+        },
+        "targetStats": {
+          "fireVuln": 1.2,
+          "waterVuln": 1.3,
+          "windVuln": 0.7,
+          "earthVuln": 1.1,
+          "holyVuln": 1.4,
+          "darkVuln": 0.9
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-element-holy",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": true,
+          "skill": true,
+          "trait": "holy",
+          "weaponKind": "Weapon.Sword",
+          "race": "animal",
+          "undead": true
+        },
+        "targetStats": {
+          "fireVuln": 1.2,
+          "waterVuln": 1.3,
+          "windVuln": 0.7,
+          "earthVuln": 1.1,
+          "holyVuln": 1.4,
+          "darkVuln": 0.9
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-element-dark",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": true,
+          "skill": true,
+          "trait": "dark",
+          "weaponKind": "Weapon.Sword",
+          "race": "animal",
+          "undead": true
+        },
+        "targetStats": {
+          "fireVuln": 1.2,
+          "waterVuln": 1.3,
+          "windVuln": 0.7,
+          "earthVuln": 1.1,
+          "holyVuln": 1.4,
+          "darkVuln": 0.9
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 0.9
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-non-element-buff",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": true,
+          "skill": true,
+          "trait": "buff",
+          "weaponKind": "Weapon.Sword",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "fireVuln": 1.2,
+          "waterVuln": 1.3,
+          "windVuln": 0.7,
+          "earthVuln": 1.1,
+          "holyVuln": 1.4,
+          "darkVuln": 0.9
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-non-element-physical",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": true,
+          "skill": true,
+          "trait": "physical",
+          "weaponKind": "Weapon.Sword",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "fireVuln": 1.2,
+          "waterVuln": 1.3,
+          "windVuln": 0.7,
+          "earthVuln": 1.1,
+          "holyVuln": 1.4,
+          "darkVuln": 0.9
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-non-element-empty",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": true,
+          "skill": true,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "fireVuln": 1.2,
+          "waterVuln": 1.3,
+          "windVuln": 0.7,
+          "earthVuln": 1.1,
+          "holyVuln": 1.4,
+          "darkVuln": 0.9
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-ignores-undead-and-race",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": true,
+          "skill": true,
+          "trait": "fire",
+          "weaponKind": "Weapon.Sword",
+          "race": "animal",
+          "undead": true
+        },
+        "targetStats": {
+          "fireVuln": 1.2,
+          "waterVuln": 1.3,
+          "windVuln": 0.7,
+          "earthVuln": 1.1,
+          "holyVuln": 1.4,
+          "darkVuln": 0.9
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "weapon-bow-weapon",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Bow",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5,
+          "bluntWpnVuln": 1.1,
+          "daggerWpnVuln": 0.7,
+          "fireVuln": 1.2
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 0.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "weapon-bow-trait-skill",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": true,
+          "trait": "bow",
+          "weaponKind": "Weapon.Sword",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5,
+          "bluntWpnVuln": 1.1,
+          "daggerWpnVuln": 0.7,
+          "fireVuln": 1.2
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 0.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "weapon-bow-trait-non-skill",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "bow",
+          "weaponKind": "Weapon.Sword",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5,
+          "bluntWpnVuln": 1.1,
+          "daggerWpnVuln": 0.7,
+          "fireVuln": 1.2
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 0.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "weapon-blunt-weapon",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Blunt",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5,
+          "bluntWpnVuln": 1.1,
+          "daggerWpnVuln": 0.7,
+          "fireVuln": 1.2
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 1.1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "weapon-big-blunt-weapon",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.BigBlunt",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5,
+          "bluntWpnVuln": 1.1,
+          "daggerWpnVuln": 0.7,
+          "fireVuln": 1.2
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 1.1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "weapon-knife-weapon",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Knife",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5,
+          "bluntWpnVuln": 1.1,
+          "daggerWpnVuln": 0.7,
+          "fireVuln": 1.2
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 0.7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "weapon-dagger-trait-skill",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": true,
+          "trait": "dagger",
+          "weaponKind": "Weapon.Sword",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5,
+          "bluntWpnVuln": 1.1,
+          "daggerWpnVuln": 0.7,
+          "fireVuln": 1.2
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 0.7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "weapon-dagger-trait-non-skill",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "dagger",
+          "weaponKind": "Weapon.Sword",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5,
+          "bluntWpnVuln": 1.1,
+          "daggerWpnVuln": 0.7,
+          "fireVuln": 1.2
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "weapon-dual-weapon",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Dual",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5,
+          "bluntWpnVuln": 1.1,
+          "daggerWpnVuln": 0.7,
+          "fireVuln": 1.2
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "weapon-pole-weapon",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Pole",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5,
+          "bluntWpnVuln": 1.1,
+          "daggerWpnVuln": 0.7,
+          "fireVuln": 1.2
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "weapon-unarmed",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Unarmed",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5,
+          "bluntWpnVuln": 1.1,
+          "daggerWpnVuln": 0.7,
+          "fireVuln": 1.2
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "weapon-unknown-weapon-kind",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5,
+          "bluntWpnVuln": 1.1,
+          "daggerWpnVuln": 0.7,
+          "fireVuln": 1.2
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "weapon-bow-precedence-over-blunt",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": true,
+          "trait": "bow",
+          "weaponKind": "Weapon.Blunt",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5,
+          "bluntWpnVuln": 1.1,
+          "daggerWpnVuln": 0.7,
+          "fireVuln": 1.2
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 0.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "race-animal",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "animal",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "race-beast",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "beast",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "race-construct",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "construct",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "race-dragon",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "dragon",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "race-giant",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "giant",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "race-insect",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "insect",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "race-plant",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "plant",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "race-unmapped-humanoid",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "humanoid",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "race-unmapped-demonic",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "demonic",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "race-unmapped-castle_guard",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "castle_guard",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "race-unmapped-human",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "human",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "race-unmapped-empty",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "race-case-insensitive",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "Animal",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "race-and-undead-compose",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "animal",
+          "undead": true
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.9500000000000002
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "undead-only",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "undead",
+          "undead": true
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "undead-false-with-undead-race",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "undead",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5,
+          "pAtk-monsters": 1.5,
+          "pAtk-mcreatures": 1.5,
+          "pAtk-dragons": 1.5,
+          "pAtk-giants": 1.5,
+          "pAtk-insects": 1.5,
+          "pAtk-plants": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "composition-knife-undead-animal",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Knife",
+          "race": "animal",
+          "undead": true
+        },
+        "targetStats": {
+          "daggerWpnVuln": 0.7
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.3649999999999998
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "composition-bow-undead-animal",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Bow",
+          "race": "animal",
+          "undead": true
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 0.9750000000000001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "composition-magic-fire-weakness",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": true,
+          "skill": true,
+          "trait": "fire",
+          "weaponKind": "Weapon.Sword",
+          "race": "animal",
+          "undead": true
+        },
+        "targetStats": {
+          "fireVuln": 1.2
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3
+        }
+      },
+      "expected": {
+        "modifier": 1.2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "data-audit-loaded-npc-traits",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "loaded_npc_traits",
+        "scope": "data/Npcs/**, data/Pets/c4-quest-npcs.json and data/RaidBoss/c4_grand_bosses.json (npcs overlay replacing the 12 placeholders; skillRows appended after regular rows); loader adds 32 synthetic gatekeeper and 26 Seven Signs templates without race/undead/passive stats",
+        "undeadRule": "NpcTraits.isUndead: traits.undead === true || race === undead",
+        "raceBonusRule": "only animal, beast, construct, dragon, giant, insect and plant map to an attacker race-bonus stat"
+      },
+      "expected": {
+        "loadedTemplates": 3808,
+        "baseTemplates": 3750,
+        "syntheticGatekeeperTemplates": 32,
+        "sevenSignsStaticTemplates": 26,
+        "racePresent": 2362,
+        "raceMapped": 796,
+        "raceMappedByRace": {
+          "plant": 38,
+          "insect": 164,
+          "beast": 194,
+          "construct": 196,
+          "dragon": 29,
+          "animal": 151,
+          "giant": 24
+        },
+        "raceUnmappedByRace": {
+          "humanoid": 631,
+          "undead": 365,
+          "fairy": 41,
+          "demonic": 209,
+          "castle_guard": 141,
+          "etc": 6,
+          "human": 5,
+          "spirit": 58,
+          "divine": 100,
+          "mercenary": 10
+        },
+        "undeadFlag": 348,
+        "undeadJs": 365,
+        "raceOnlyUndead": 17,
+        "examples": [
+          {
+            "selfId": 409,
+            "name": "Soul Scavenger",
+            "sourcePath": "data/Npcs/npcs.json",
+            "race": "undead",
+            "undeadFlag": false,
+            "undead": true
+          },
+          {
+            "selfId": 15,
+            "name": "Marsh Zombie",
+            "sourcePath": "data/Npcs/c4_legacy_monsters.json",
+            "race": "undead",
+            "undeadFlag": true,
+            "undead": true
+          },
+          {
+            "selfId": 956,
+            "name": "Past Knight",
+            "sourcePath": "data/Npcs/c4_ancient_battleground.json",
+            "race": "undead",
+            "undeadFlag": true,
+            "undead": true
+          },
+          {
+            "selfId": 1086,
+            "name": "Bloody Liviona",
+            "sourcePath": "data/Npcs/c4_antharas_lair.json",
+            "race": "construct",
+            "undeadFlag": false,
+            "undead": false
+          },
+          {
+            "selfId": 135,
+            "name": "Alligator",
+            "sourcePath": "data/Npcs/c4_alligator_island.json",
+            "race": "beast",
+            "undeadFlag": false,
+            "undead": false
+          },
+          {
+            "selfId": 921,
+            "name": "Maille Lizardman Guard",
+            "sourcePath": "data/Pets/c4-quest-npcs.json",
+            "race": "humanoid",
+            "undeadFlag": false,
+            "undead": false
+          },
+          {
+            "selfId": 5189,
+            "name": "Soul of Tree Guardian",
+            "sourcePath": "data/Pets/c4-quest-npcs.json",
+            "race": "undead",
+            "undeadFlag": true,
+            "undead": true
+          },
+          {
+            "selfId": 5198,
+            "name": "Gremlin",
+            "sourcePath": "data/Npcs/c4_mobius_monsters.json",
+            "race": "fairy",
+            "undeadFlag": false,
+            "undead": false
+          },
+          {
+            "selfId": 10044,
+            "name": "Barion",
+            "sourcePath": "data/Npcs/c4_raid_bosses.json",
+            "race": "undead",
+            "undeadFlag": false,
+            "undead": true
+          },
+          {
+            "selfId": 794,
+            "name": "Blade Stakato",
+            "sourcePath": "data/Npcs/c4_mobius_monsters.json",
+            "race": "insect",
+            "undeadFlag": false,
+            "undead": false
+          },
+          {
+            "selfId": 5165,
+            "name": "Abyssal Jewel 1",
+            "sourcePath": "data/Npcs/c4_legacy_monsters.json",
+            "race": "construct",
+            "undeadFlag": false,
+            "undead": false
+          },
+          {
+            "selfId": 12001,
+            "name": "Queen Ant",
+            "sourcePath": "data/RaidBoss/c4_grand_bosses.json",
+            "race": "insect",
+            "undeadFlag": false,
+            "undead": false
+          },
+          {
+            "selfId": 12169,
+            "name": "Orfen",
+            "sourcePath": "data/RaidBoss/c4_grand_bosses.json",
+            "race": "spirit",
+            "undeadFlag": false,
+            "undead": false
+          },
+          {
+            "selfId": 12054,
+            "name": "Death Knight",
+            "sourcePath": "data/RaidBoss/c4_grand_bosses.json",
+            "race": "undead",
+            "undeadFlag": false,
+            "undead": true
+          },
+          {
+            "selfId": 12055,
+            "name": "Death Wraith",
+            "sourcePath": "data/RaidBoss/c4_grand_bosses.json",
+            "race": "undead",
+            "undeadFlag": false,
+            "undead": true
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-npc-traits",
+          "l2solo-js-npc-skills",
+          "l2solo-js-npc-data",
+          "l2solo-js-npcs-data",
+          "l2solo-js-legacy-npc-data",
+          "l2solo-js-ancient-battleground-data",
+          "l2solo-js-antharas-lair-data",
+          "l2solo-js-alligator-island-data",
+          "l2solo-js-raid-bosses-data",
+          "l2solo-js-quest-npcs-data"
+        ]
+      }
+    },
+    {
+      "id": "data-audit-loaded-npc-passive-modifiers",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "loaded_npc_passive_modifiers",
+        "scope": "data/Npcs/Skills/*.json (grand-boss regular rows skipped), data/Pets/c4-quest-npcs.json#skills, data/RaidBoss/c4_grand_bosses.json#skillRows and data/KnowledgeBase/skills.json passive stats resolved for loaded NPC templates after the Grand Boss overlay; 32 synthetic gatekeeper + 26 Seven Signs templates carry no passive modifiers",
+        "formula": "per template: multiply every bound passive target-bonus/vulnerability stat (default 1)"
+      },
+      "expected": {
+        "passiveModifiedTemplates": 960,
+        "modifierKeyTemplateCounts": {
+          "bowWpnVuln": 300,
+          "holyVuln": 389,
+          "fireVuln": 139,
+          "darkVuln": 235,
+          "daggerWpnVuln": 136,
+          "bluntWpnVuln": 249,
+          "windVuln": 117,
+          "earthVuln": 12,
+          "waterVuln": 26
+        },
+        "contributingSkills": [
+          "4009:2",
+          "4009:3",
+          "4010:3",
+          "4011:3",
+          "4021:1",
+          "4062:1",
+          "4071:2",
+          "4071:3",
+          "4071:4",
+          "4071:5",
+          "4122:1",
+          "4273:2",
+          "4273:3",
+          "4274:1",
+          "4275:1",
+          "4275:3",
+          "4276:1",
+          "4279:1",
+          "4279:2",
+          "4280:2",
+          "4281:2",
+          "4282:2",
+          "4333:3",
+          "4336:3",
+          "4337:4"
+        ],
+        "examples": [
+          {
+            "selfId": 409,
+            "name": "Soul Scavenger",
+            "modifiers": {
+              "holyVuln": 1.2
+            }
+          },
+          {
+            "selfId": 15,
+            "name": "Marsh Zombie",
+            "modifiers": {
+              "holyVuln": 1.2,
+              "bowWpnVuln": 0.5
+            }
+          },
+          {
+            "selfId": 956,
+            "name": "Past Knight",
+            "modifiers": {
+              "holyVuln": 1.2,
+              "bluntWpnVuln": 1.1
+            }
+          },
+          {
+            "selfId": 1086,
+            "name": "Bloody Liviona",
+            "modifiers": {
+              "windVuln": 1.15,
+              "bowWpnVuln": 1.1
+            }
+          },
+          {
+            "selfId": 135,
+            "name": "Alligator",
+            "modifiers": {
+              "bowWpnVuln": 0.5
+            }
+          },
+          {
+            "selfId": 921,
+            "name": "Maille Lizardman Guard",
+            "modifiers": {
+              "bowWpnVuln": 0.5
+            }
+          },
+          {
+            "selfId": 5189,
+            "name": "Soul of Tree Guardian",
+            "modifiers": {
+              "holyVuln": 1.2
+            }
+          },
+          {
+            "selfId": 10044,
+            "name": "Barion",
+            "modifiers": {
+              "holyVuln": 1.2
+            }
+          },
+          {
+            "selfId": 794,
+            "name": "Blade Stakato",
+            "modifiers": {
+              "fireVuln": 1.15
+            }
+          },
+          {
+            "selfId": 12001,
+            "name": "Queen Ant",
+            "modifiers": {
+              "bowWpnVuln": 0.2,
+              "fireVuln": 1.5
+            }
+          },
+          {
+            "selfId": 12169,
+            "name": "Orfen",
+            "modifiers": {
+              "bowWpnVuln": 0.2,
+              "fireVuln": 2
+            }
+          },
+          {
+            "selfId": 12054,
+            "name": "Death Knight",
+            "modifiers": {
+              "holyVuln": 1.2
+            }
+          },
+          {
+            "selfId": 12055,
+            "name": "Death Wraith",
+            "modifiers": {
+              "holyVuln": 1.2
+            }
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-npc-skills",
+          "l2solo-js-npc-skills-data",
+          "l2solo-js-skill-knowledgebase",
+          "l2solo-js-cold-combat-profile",
+          "l2solo-js-ancient-battleground-data",
+          "l2solo-js-antharas-lair-data",
+          "l2solo-js-alligator-island-data",
+          "l2solo-js-raid-bosses-data",
+          "l2solo-js-quest-npcs-data",
+          "l2solo-js-npc-data"
+        ]
+      }
+    },
+    {
+      "id": "npc-956-blunt-undead-bonus",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Blunt",
+          "race": "undead",
+          "undead": true
+        },
+        "targetStats": {
+          "holyVuln": 1.2,
+          "bluntWpnVuln": 1.1
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3
+        }
+      },
+      "expected": {
+        "modifier": 1.4300000000000002
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "npc-956-sword-undead-bonus",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "undead",
+          "undead": true
+        },
+        "targetStats": {
+          "holyVuln": 1.2,
+          "bluntWpnVuln": 1.1
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3
+        }
+      },
+      "expected": {
+        "modifier": 1.3
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "npc-956-holy-magic-weakness",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": true,
+          "skill": true,
+          "trait": "holy",
+          "weaponKind": "Weapon.Sword",
+          "race": "undead",
+          "undead": true
+        },
+        "targetStats": {
+          "holyVuln": 1.2,
+          "bluntWpnVuln": 1.1
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3
+        }
+      },
+      "expected": {
+        "modifier": 1.2
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "npc-1086-bow-weakness",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Bow",
+          "race": "construct",
+          "undead": false
+        },
+        "targetStats": {
+          "windVuln": 1.15,
+          "bowWpnVuln": 1.1
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 1.1
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "npc-1086-wind-magic-weakness",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": true,
+          "skill": true,
+          "trait": "wind",
+          "weaponKind": "Weapon.Sword",
+          "race": "construct",
+          "undead": false
+        },
+        "targetStats": {
+          "windVuln": 1.15,
+          "bowWpnVuln": 1.1
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 1.15
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "npc-135-bow-weakness-with-beast-bonus",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Bow",
+          "race": "beast",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5
+        },
+        "attackerStats": {
+          "pAtk-monsters": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 0.75
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "npc-921-quest-bow-weakness",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Bow",
+          "race": "humanoid",
+          "undead": false
+        },
+        "targetStats": {
+          "bowWpnVuln": 0.5
+        },
+        "attackerStats": {}
+      },
+      "expected": {
+        "modifier": 0.5
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "npc-409-race-only-undead-bonus",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "undead",
+          "undead": true
+        },
+        "targetStats": {
+          "holyVuln": 1.2
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3
+        }
+      },
+      "expected": {
+        "modifier": 1.3
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "npc-10044-boss-race-only-undead-bonus",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "undead",
+          "undead": true
+        },
+        "targetStats": {
+          "holyVuln": 1.2
+        },
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3
+        }
+      },
+      "expected": {
+        "modifier": 1.3
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "npc-5198-gremlin-control",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "fairy",
+          "undead": false
+        },
+        "targetStats": {},
+        "attackerStats": {
+          "pAtkUndeadMul": 1.3,
+          "pAtk-animals": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "npc-794-insect-physical-bonus",
+      "ruleId": "damage.target_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "hit": {
+          "magic": false,
+          "skill": false,
+          "trait": "",
+          "weaponKind": "Weapon.Sword",
+          "race": "insect",
+          "undead": false
+        },
+        "targetStats": {
+          "fireVuln": 1.15
+        },
+        "attackerStats": {
+          "pAtk-insects": 1.5
+        }
+      },
+      "expected": {
+        "modifier": 1.5
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "playable-melee",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "kind": "melee",
+        "attackerId": 2000000,
+        "targetId": 2100000,
+        "attackerStats": {
+          "pvpPhysDmg": 1.05,
+          "pvpPhysSkillsDmg": 1.06,
+          "pvpMagicalDmg": 1.07
+        }
+      },
+      "expected": {
+        "multiplier": 1.05
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "playable-skill",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "kind": "skill",
+        "attackerId": 2000000,
+        "targetId": 2100000,
+        "attackerStats": {
+          "pvpPhysDmg": 1.05,
+          "pvpPhysSkillsDmg": 1.06,
+          "pvpMagicalDmg": 1.07
+        }
+      },
+      "expected": {
+        "multiplier": 1.06
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "playable-magic",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "kind": "magic",
+        "attackerId": 2000000,
+        "targetId": 2100000,
+        "attackerStats": {
+          "pvpPhysDmg": 1.05,
+          "pvpPhysSkillsDmg": 1.06,
+          "pvpMagicalDmg": 1.07
+        }
+      },
+      "expected": {
+        "multiplier": 1.07
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "npc-attacker-melee",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": false,
+        "targetPlayable": true,
+        "kind": "melee",
+        "attackerId": 1000000,
+        "targetId": 2100000,
+        "attackerStats": {
+          "pvpPhysDmg": 1.05,
+          "pvpPhysSkillsDmg": 1.06,
+          "pvpMagicalDmg": 1.07
+        }
+      },
+      "expected": {
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "npc-target-melee",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": false,
+        "kind": "melee",
+        "attackerId": 2000000,
+        "targetId": 1000000,
+        "attackerStats": {
+          "pvpPhysDmg": 1.05,
+          "pvpPhysSkillsDmg": 1.06,
+          "pvpMagicalDmg": 1.07
+        }
+      },
+      "expected": {
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "npc-both-melee",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": false,
+        "targetPlayable": false,
+        "kind": "melee",
+        "attackerId": 1000000,
+        "targetId": 1000000,
+        "attackerStats": {
+          "pvpPhysDmg": 1.05,
+          "pvpPhysSkillsDmg": 1.06,
+          "pvpMagicalDmg": 1.07
+        }
+      },
+      "expected": {
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "npc-attacker-skill",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": false,
+        "targetPlayable": true,
+        "kind": "skill",
+        "attackerId": 1000000,
+        "targetId": 2100000,
+        "attackerStats": {
+          "pvpPhysDmg": 1.05,
+          "pvpPhysSkillsDmg": 1.06,
+          "pvpMagicalDmg": 1.07
+        }
+      },
+      "expected": {
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "npc-target-skill",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": false,
+        "kind": "skill",
+        "attackerId": 2000000,
+        "targetId": 1000000,
+        "attackerStats": {
+          "pvpPhysDmg": 1.05,
+          "pvpPhysSkillsDmg": 1.06,
+          "pvpMagicalDmg": 1.07
+        }
+      },
+      "expected": {
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "npc-both-skill",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": false,
+        "targetPlayable": false,
+        "kind": "skill",
+        "attackerId": 1000000,
+        "targetId": 1000000,
+        "attackerStats": {
+          "pvpPhysDmg": 1.05,
+          "pvpPhysSkillsDmg": 1.06,
+          "pvpMagicalDmg": 1.07
+        }
+      },
+      "expected": {
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "npc-attacker-magic",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": false,
+        "targetPlayable": true,
+        "kind": "magic",
+        "attackerId": 1000000,
+        "targetId": 2100000,
+        "attackerStats": {
+          "pvpPhysDmg": 1.05,
+          "pvpPhysSkillsDmg": 1.06,
+          "pvpMagicalDmg": 1.07
+        }
+      },
+      "expected": {
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "npc-target-magic",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": false,
+        "kind": "magic",
+        "attackerId": 2000000,
+        "targetId": 1000000,
+        "attackerStats": {
+          "pvpPhysDmg": 1.05,
+          "pvpPhysSkillsDmg": 1.06,
+          "pvpMagicalDmg": 1.07
+        }
+      },
+      "expected": {
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "npc-both-magic",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": false,
+        "targetPlayable": false,
+        "kind": "magic",
+        "attackerId": 1000000,
+        "targetId": 1000000,
+        "attackerStats": {
+          "pvpPhysDmg": 1.05,
+          "pvpPhysSkillsDmg": 1.06,
+          "pvpMagicalDmg": 1.07
+        }
+      },
+      "expected": {
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "identity-no-blanket-halving",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "kind": "melee",
+        "attackerId": 2000000,
+        "targetId": 2100000,
+        "attackerStats": {
+          "pvpPhysDmg": 1,
+          "pvpPhysSkillsDmg": 1,
+          "pvpMagicalDmg": 1
+        }
+      },
+      "expected": {
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "stacked-focus-sa-melee",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "kind": "melee",
+        "attackerId": 2000000,
+        "targetId": 2100000,
+        "attackerStats": {
+          "pvpPhysDmg": 1.0710000000000002,
+          "pvpPhysSkillsDmg": 1.05,
+          "pvpMagicalDmg": 1.05
+        }
+      },
+      "expected": {
+        "multiplier": 1.0710000000000002
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "missing-stat-defaults-to-one",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "kind": "skill",
+        "attackerId": 2000000,
+        "targetId": 2100000,
+        "attackerStats": {}
+      },
+      "expected": {
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "id-threshold-below",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "attackerPlayable": false,
+        "targetPlayable": true,
+        "attackerId": 1999999,
+        "targetId": 2000000,
+        "kind": "melee",
+        "attackerStats": {
+          "pvpPhysDmg": 1.05
+        }
+      },
+      "expected": {
+        "attackerPlayable": false,
+        "targetPlayable": true,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "id-threshold-at",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "attackerId": 2000000,
+        "targetId": 2100000,
+        "kind": "melee",
+        "attackerStats": {
+          "pvpPhysDmg": 1.05
+        }
+      },
+      "expected": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "multiplier": 1.05
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "id-threshold-above",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "attackerId": 2100000,
+        "targetId": 2200000,
+        "kind": "melee",
+        "attackerStats": {
+          "pvpPhysDmg": 1.05
+        }
+      },
+      "expected": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "multiplier": 1.05
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "id-threshold-target-npc",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": false,
+        "attackerId": 2000000,
+        "targetId": 1999999,
+        "kind": "melee",
+        "attackerStats": {
+          "pvpPhysDmg": 1.05
+        }
+      },
+      "expected": {
+        "attackerPlayable": true,
+        "targetPlayable": false,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-attack",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "data-audit-pvp-damage-sources",
+      "ruleId": "pvp.damage_multiplier",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "pvp_damage_stat_sources",
+        "scope": "data/Items/weapon_sa.json weapon stats and crates/l2-items-core/src/equipment_skills_data.rs equipment item skill stats",
+        "channelRule": "melee -> pvpPhysDmg, physical skill/blow -> pvpPhysSkillsDmg, magic -> pvpMagicalDmg"
+      },
+      "expected": {
+        "weaponSaPvpWeaponCount": 48,
+        "weaponSaPvpWeaponIds": [
+          4831,
+          4833,
+          5233,
+          5600,
+          5604,
+          5606,
+          5609,
+          5611,
+          5612,
+          5613,
+          5616,
+          5626,
+          5627,
+          5628,
+          5632,
+          5634,
+          5635,
+          5639,
+          5640,
+          5642,
+          5645,
+          5646,
+          5705,
+          5706,
+          6580,
+          6581,
+          6583,
+          6584,
+          6586,
+          6587,
+          6588,
+          6589,
+          6590,
+          6591,
+          6592,
+          6593,
+          6595,
+          6596,
+          6598,
+          6600,
+          6601,
+          6602,
+          6604,
+          6605,
+          6607,
+          6609,
+          7576,
+          7578
+        ],
+        "weaponSaPvpValues": [
+          1.05
+        ],
+        "weaponSaPvpKeyOccurrences": {
+          "pvpPhysDmg": 48,
+          "pvpPhysSkillsDmg": 48,
+          "pvpMagicalDmg": 48
+        },
+        "equipmentSkillPvpKeyOccurrences": {
+          "pvpPhysDmg": 68,
+          "pvpPhysSkillsDmg": 68,
+          "pvpMagicalDmg": 68
+        },
+        "examples": {
+          "4831": {
+            "name": "Carnage Bow - Critical Bleed",
+            "stats": {
+              "pvpPhysDmg": 1.05,
+              "pvpPhysSkillsDmg": 1.05,
+              "pvpMagicalDmg": 1.05
+            }
+          },
+          "6602": {
+            "name": "Demon Splinter - Focus",
+            "stats": {
+              "pCritRateAdd": 80,
+              "pvpPhysDmg": 1.05,
+              "pvpPhysSkillsDmg": 1.05,
+              "pvpMagicalDmg": 1.05
+            }
+          },
+          "6607": {
+            "name": "Heavens Divider - Focus",
+            "stats": {
+              "pCritRateAdd": 84,
+              "pvpPhysDmg": 1.05,
+              "pvpPhysSkillsDmg": 1.05,
+              "pvpMagicalDmg": 1.05
+            }
+          }
+        }
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-equipment-skills-data"
+        ]
+      }
+    }
+  ]
+}

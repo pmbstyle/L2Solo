@@ -5329,6 +5329,566 @@ function buildShopSell() {
   addFile("shop-sell.json", makeFile(["shop.sell_price_and_guards"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
 }
 
+// D3a target/PvP/race/undead damage modifiers and modifier stat keys (#330/#293)
+// ---------------------------------------------------------------------------
+const DM_ATTACKER_KEYS = ['pAtkUndeadMul', 'pAtk-animals', 'pAtk-monsters', 'pAtk-mcreatures', 'pAtk-dragons', 'pAtk-giants', 'pAtk-insects', 'pAtk-plants'];
+const DM_VULN_KEYS = ['bowWpnVuln', 'bluntWpnVuln', 'daggerWpnVuln', 'fireVuln', 'waterVuln', 'windVuln', 'earthVuln', 'holyVuln', 'darkVuln'];
+const DM_PVP_KEYS = ['pvpPhysDmg', 'pvpPhysSkillsDmg', 'pvpMagicalDmg'];
+const DM_RESIST_KEYS = ['bleedResist', 'poisonResist', 'rootResist', 'sleepResist', 'mentalResist', 'stunResist', 'cancelResist', 'fireResist', 'waterResist', 'windResist', 'earthResist', 'holyResist', 'darkResist'];
+const DM_IMPLEMENTED_KEYS = [...DM_ATTACKER_KEYS, ...DM_VULN_KEYS, ...DM_PVP_KEYS, ...DM_RESIST_KEYS];
+const DM_MULT_KEYS = new Set([...DM_ATTACKER_KEYS, ...DM_VULN_KEYS, ...DM_PVP_KEYS]);
+const DM_ELEMENTAL_TRAITS = ['fire', 'water', 'wind', 'earth', 'holy', 'dark'];
+const DM_RACE_STATS = { animal: 'pAtk-animals', beast: 'pAtk-monsters', construct: 'pAtk-mcreatures', dragon: 'pAtk-dragons', giant: 'pAtk-giants', insect: 'pAtk-insects', plant: 'pAtk-plants' };
+// Keys that already have a field/arm in EffectStatModifiers::apply_stat but are
+// outside the target/PvP/race/undead/vulnerability/resist subset. They are not
+// "unhandled": the census reports their occurrences separately.
+const DM_HANDLED_EXISTING_KEYS = ['reflectDam'];
+const DM_MODIFIER_KEY_RE = /^(?:pAtkUndeadMul|pAtk-[a-z]+|pvp[A-Za-z]+Dmg|[A-Za-z]+WpnVuln|[A-Za-z]+Vuln|[A-Za-z]+Resist|shieldDefAngle|absorbDam(?:Mul)?|atkReuseMul|mCritRate|reflectSkill[A-Za-z]+|cancelAdd|reflectDam|breathAdd|gainHpMul)$/;
+const DM_SOURCE_FILES = {
+  weaponSa: 'data/Items/weapon_sa.json',
+  equipmentSkills: 'crates/l2-items-core/src/equipment_skills_data.rs',
+  armorSets: 'crates/l2-items-core/src/armor_sets.rs',
+  skillRules: 'crates/l2-skills-core/src/skill_rules_data.rs'
+};
+
+function dmElementVulnStat(trait) {
+  return DM_ELEMENTAL_TRAITS.includes(trait) ? trait + 'Vuln' : null;
+}
+function dmWeaponVulnStat(weaponKind = '', trait = '', skill = false) {
+  if (trait === 'bow' || weaponKind === 'Weapon.Bow') return 'bowWpnVuln';
+  if (weaponKind === 'Weapon.Blunt' || weaponKind === 'Weapon.BigBlunt') return 'bluntWpnVuln';
+  if (weaponKind === 'Weapon.Knife' || (skill && trait === 'dagger')) return 'daggerWpnVuln';
+  return null;
+}
+function dmRaceStat(race) {
+  return DM_RACE_STATS[String(race || '').toLowerCase()] || null;
+}
+function refTargetModifier(hit, targetMul, attackerMul) {
+  if (hit.magic) {
+    const stat = dmElementVulnStat(hit.trait);
+    return stat ? targetMul(stat) : 1;
+  }
+  const weapon = dmWeaponVulnStat(hit.weaponKind, hit.trait, hit.skill === true);
+  let modifier = weapon ? targetMul(weapon) : 1;
+  if (hit.undead === true) modifier *= attackerMul('pAtkUndeadMul');
+  const race = dmRaceStat(hit.race);
+  if (race) modifier *= attackerMul(race);
+  return modifier;
+}
+function refPvpMultiplier(attackerPlayable, targetPlayable, kind, attackerStats) {
+  if (!(attackerPlayable && targetPlayable)) return 1;
+  const stat = kind === 'magic' ? 'pvpMagicalDmg' : kind === 'skill' ? 'pvpPhysSkillsDmg' : 'pvpPhysDmg';
+  const value = Number(attackerStats && attackerStats[stat]);
+  return Number.isFinite(value) ? value : 1;
+}
+function isPlayableEntityId(id) {
+  return Number(id) >= 2000000;
+}
+function accumulateModifierStats(entries) {
+  const out = {};
+  for (const [key, value] of entries) {
+    if (!Number.isFinite(value)) continue;
+    if (DM_MULT_KEYS.has(key)) {
+      out[key] = (out[key] === undefined ? 1 : out[key]) * value;
+    } else if (DM_RESIST_KEYS.includes(key)) {
+      out[key] = (out[key] === undefined ? 0 : out[key]) + value;
+    } else {
+      throw new Error('unknown implemented modifier stat key ' + key);
+    }
+  }
+  return out;
+}
+
+function collectNpcDamageModifierAudit() {
+  // Template load precedence mirrors l2-server data_loader::load_npc_templates.
+  const templates = new Map();
+  const addTemplates = (rows, sourcePath, skip) => {
+    for (const row of rows || []) {
+      if (!row || typeof row.selfId !== 'number' || !row.template) continue;
+      if (skip && skip(row)) continue;
+      if (templates.has(row.selfId)) continue;
+      const traits = row.traits && typeof row.traits === 'object' ? row.traits : {};
+      const race = String(traits.race || '');
+      const undeadFlag = traits.undead === true;
+      templates.set(row.selfId, {
+        selfId: row.selfId,
+        name: row.template.name || '',
+        sourcePath,
+        race,
+        raceLower: race.toLowerCase(),
+        undeadFlag,
+        undead: undeadFlag || race.toLowerCase() === 'undead'
+      });
+    }
+  };
+  const exists = (rel) => fs.existsSync(path.join(REPO_ROOT, rel));
+  for (const name of ['c4_christmas.json', 'c4_heine.json', 'c4_goddard_rune.json', 'c4_symbol_makers.json']) {
+    const rel = 'data/Npcs/' + name;
+    if (exists(rel)) addTemplates(readRepoJson(rel), rel);
+  }
+  const questNpcs = readRepoJson('data/Pets/c4-quest-npcs.json');
+  addTemplates(questNpcs.npcs || [], 'data/Pets/c4-quest-npcs.json');
+  const legacyRows = readRepoJson('data/Npcs/c4_legacy_monsters.json');
+  const legacyIds = new Set((legacyRows || []).map((row) => row && row.selfId));
+  addTemplates(readRepoJson('data/Npcs/npcs.json'), 'data/Npcs/npcs.json', (row) => legacyIds.has(row.selfId) || row.selfId === 135);
+  addTemplates(legacyRows, 'data/Npcs/c4_legacy_monsters.json');
+  if (exists('data/Npcs/summons.json')) addTemplates(readRepoJson('data/Npcs/summons.json'), 'data/Npcs/summons.json');
+  const skipExtra = new Set(['c4_christmas.json', 'c4_heine.json', 'c4_goddard_rune.json', 'c4_symbol_makers.json', 'c4_legacy_monsters.json', 'c4_mobius_monsters.json', 'c4_heine_shops.json', 'c4_goddard_rune_shops.json', 'c4_goddard_rune_source.json']);
+  for (const name of fs.readdirSync(path.join(REPO_ROOT, 'data/Npcs')).filter((n) => n.startsWith('c4_') && n.endsWith('.json') && !skipExtra.has(n)).sort()) {
+    addTemplates(readRepoJson('data/Npcs/' + name), 'data/Npcs/' + name);
+  }
+  for (const name of ['c4_mobius_monsters.json', 'clan_halls.json']) {
+    const rel = 'data/Npcs/' + name;
+    if (exists(rel)) addTemplates(readRepoJson(rel), rel);
+  }
+
+  // Grand-boss overlay: the loader removes the 12 placeholder rows and appends
+  // data/RaidBoss/c4_grand_bosses.json#npcs (raw C4 traits/race, overlay names).
+  const grandBosses = readRepoJson('data/RaidBoss/c4_grand_bosses.json');
+  for (const row of grandBosses.npcs || []) {
+    if (!row || typeof row.selfId !== 'number' || !row.template) continue;
+    const traits = row.traits && typeof row.traits === 'object' ? row.traits : {};
+    const race = String(traits.race || '');
+    const undeadFlag = traits.undead === true;
+    templates.set(row.selfId, {
+      selfId: row.selfId,
+      name: row.template.name || '',
+      sourcePath: 'data/RaidBoss/c4_grand_bosses.json',
+      race,
+      raceLower: race.toLowerCase(),
+      undeadFlag,
+      undead: undeadFlag || race.toLowerCase() === 'undead'
+    });
+  }
+  // The loader also appends 32 synthetic gatekeeper templates (4 late-town +
+  // 28 ziggurat) and 26 Seven Signs static NPCs; they carry no race, undead or
+  // passive-modifier stats, so the modifier audits below count them only in
+  // loadedTemplates (matching l2-server data_loader test 3808 total).
+  const syntheticGatekeeperTemplates = 32;
+  const sevenSignsStaticTemplates = 26;
+  const loadedTemplates = templates.size + syntheticGatekeeperTemplates + sevenSignsStaticTemplates;
+  // Deduplicated (npcId, skillId, level) assignment rows in loader order.
+  // NpcSkills.js skips regular rows for grand-boss NPC ids and appends
+  // c4_grand_bosses.json#skillRows afterwards, so the loader audit does the same.
+  // The grand-boss skillTemplates override the regular templates for the same
+  // skill ids, but the KB semantic stats used here are resolved by skill id and
+  // level (the overriding templates carry no extra semantic stats).
+  const epicIds = new Set((grandBosses.npcs || []).map((row) => row && row.selfId).filter((id) => typeof id === 'number'));
+  const bindings = [];
+  const seenBindings = new Set();
+  const addBindings = (rows, skipNpcIds) => {
+    for (const row of rows || []) {
+      if (!row || typeof row.npcId !== 'number' || typeof row.skillId !== 'number') continue;
+      if (skipNpcIds && skipNpcIds.has(row.npcId)) continue;
+      const level = Number.isFinite(row.level) ? Math.max(1, Math.trunc(row.level)) : 1;
+      const key = row.npcId + ':' + row.skillId + ':' + level;
+      if (seenBindings.has(key)) continue;
+      seenBindings.add(key);
+      bindings.push({ npcId: row.npcId, skillId: row.skillId, level });
+    }
+  };
+  const skillsDir = path.join(REPO_ROOT, 'data/Npcs/Skills');
+  for (const name of fs.readdirSync(skillsDir).filter((n) => n.endsWith('.json')).sort()) {
+    const root = readRepoJson('data/Npcs/Skills/' + name);
+    if (Array.isArray(root)) addBindings(root, epicIds);
+    else if (root && Array.isArray(root.rows)) addBindings(root.rows, epicIds);
+  }
+  addBindings(questNpcs.skills || [], epicIds);
+  addBindings(grandBosses.skillRows || [], null);
+
+  const kb = new Map();
+  for (const row of readRepoJson('data/KnowledgeBase/skills.json')) {
+    if (row && typeof row.id === 'number' && typeof row.level === 'number') kb.set(row.id + ':' + row.level, row);
+  }
+  // Passive skills resolve multiplicatively for target/attacker/PvP multipliers.
+  const modifiersByNpc = new Map();
+  const contributingSkills = new Set();
+  for (const b of bindings) {
+    const row = kb.get(b.skillId + ':' + b.level);
+    const semantic = row && row.semantic;
+    if (!semantic || semantic.skillType !== 'passive') continue;
+    const stats = semantic.stats || {};
+    for (const [key, value] of Object.entries(stats)) {
+      if (!DM_MULT_KEYS.has(key) || typeof value !== 'number' || !Number.isFinite(value)) continue;
+      contributingSkills.add(b.skillId + ':' + b.level);
+      let entry = modifiersByNpc.get(b.npcId);
+      if (!entry) {
+        entry = {};
+        modifiersByNpc.set(b.npcId, entry);
+      }
+      entry[key] = (entry[key] === undefined ? 1 : entry[key]) * value;
+    }
+  }
+
+  const raceMappedByRace = {};
+  const raceUnmappedByRace = {};
+  const modifierKeyTemplateCounts = {};
+  let racePresent = 0;
+  let raceMapped = 0;
+  let undeadFlag = 0;
+  let undeadJs = 0;
+  let raceOnlyUndead = 0;
+  let passiveModifiedTemplates = 0;
+  const loadedModifiers = new Map();
+  for (const template of templates.values()) {
+    if (template.race) {
+      racePresent += 1;
+      const stat = dmRaceStat(template.race);
+      if (stat) {
+        raceMapped += 1;
+        raceMappedByRace[template.raceLower] = (raceMappedByRace[template.raceLower] || 0) + 1;
+      } else {
+        raceUnmappedByRace[template.raceLower] = (raceUnmappedByRace[template.raceLower] || 0) + 1;
+      }
+    }
+    if (template.undeadFlag) undeadFlag += 1;
+    if (template.undead) undeadJs += 1;
+    if (!template.undeadFlag && template.undead) raceOnlyUndead += 1;
+    const modifiers = modifiersByNpc.get(template.selfId);
+    if (modifiers && Object.keys(modifiers).length > 0) {
+      passiveModifiedTemplates += 1;
+      loadedModifiers.set(template.selfId, modifiers);
+      for (const key of Object.keys(modifiers)) modifierKeyTemplateCounts[key] = (modifierKeyTemplateCounts[key] || 0) + 1;
+    }
+  }
+  const exampleIds = [409, 15, 956, 1086, 135, 921, 5189, 5198, 10044, 794, 5165, 12001, 12169, 12054, 12055];
+  const examples = exampleIds.map((selfId) => {
+    const template = templates.get(selfId);
+    if (!template) throw new Error('NPC modifier audit example missing ' + selfId);
+    return {
+      selfId,
+      name: template.name,
+      sourcePath: template.sourcePath,
+      race: template.race,
+      undeadFlag: template.undeadFlag,
+      undead: template.undead,
+      modifiers: loadedModifiers.get(selfId) || {}
+    };
+  });
+  return {
+    templates,
+    loadedTemplates,
+    syntheticGatekeeperTemplates,
+    sevenSignsStaticTemplates,
+    loadedModifiers,
+    racePresent,
+    raceMapped,
+    raceMappedByRace,
+    raceUnmappedByRace,
+    undeadFlag,
+    undeadJs,
+    raceOnlyUndead,
+    passiveModifiedTemplates,
+    modifierKeyTemplateCounts,
+    contributingSkills: [...contributingSkills].sort(),
+    examples
+  };
+}
+
+function collectModifierKeyDomainAudit() {
+  const sortKeys = (keys) => [...new Set(keys)].sort();
+  const isUnhandledFamily = (key) =>
+    DM_MODIFIER_KEY_RE.test(key) &&
+    !DM_IMPLEMENTED_KEYS.includes(key) &&
+    !DM_HANDLED_EXISTING_KEYS.includes(key);
+  const countQuoted = (src, key) => (src.match(new RegExp('"' + key + '"', 'g')) || []).length;
+
+  // Weapon Special Ability stats (numeric map entries, including conditional stats).
+  const weaponSa = readRepoJson(DM_SOURCE_FILES.weaponSa);
+  const weaponSaOccurrences = {};
+  const weaponSaHandledExisting = {};
+  const weaponSaUnhandled = [];
+  const scanWeaponStats = (stats) => {
+    for (const [key, value] of Object.entries(stats || {})) {
+      if (typeof value !== 'number') continue;
+      if (DM_IMPLEMENTED_KEYS.includes(key)) weaponSaOccurrences[key] = (weaponSaOccurrences[key] || 0) + 1;
+      else if (DM_HANDLED_EXISTING_KEYS.includes(key)) weaponSaHandledExisting[key] = (weaponSaHandledExisting[key] || 0) + 1;
+      else if (DM_MODIFIER_KEY_RE.test(key)) weaponSaUnhandled.push(key);
+    }
+  };
+  for (const weapon of Object.values(weaponSa.weapons || {})) {
+    scanWeaponStats(weapon.stats);
+    for (const entry of weapon.conditionalStats || []) scanWeaponStats(entry.stats);
+  }
+
+  // Rust stat tables: equipment item skills, armor-set skills and skill rules.
+  const equipmentSrc = fs.readFileSync(path.join(REPO_ROOT, DM_SOURCE_FILES.equipmentSkills), 'utf8');
+  const armorSetSrc = fs.readFileSync(path.join(REPO_ROOT, DM_SOURCE_FILES.armorSets), 'utf8');
+  const skillRuleSrc = fs.readFileSync(path.join(REPO_ROOT, DM_SOURCE_FILES.skillRules), 'utf8');
+  const countImplemented = (src) => {
+    const out = {};
+    for (const key of DM_IMPLEMENTED_KEYS) {
+      const count = countQuoted(src, key);
+      if (count > 0) out[key] = count;
+    }
+    return out;
+  };
+  const countHandledExisting = (src) => {
+    const out = {};
+    for (const key of DM_HANDLED_EXISTING_KEYS) {
+      const count = countQuoted(src, key);
+      if (count > 0) out[key] = count;
+    }
+    return out;
+  };
+  const equipmentSkillOccurrences = countImplemented(equipmentSrc);
+  const armorSetOccurrences = countImplemented(armorSetSrc);
+  const skillRuleOccurrences = countImplemented(skillRuleSrc);
+  const equipmentHandled = countHandledExisting(equipmentSrc);
+  const armorSetHandled = countHandledExisting(armorSetSrc);
+  const skillRuleHandled = countHandledExisting(skillRuleSrc);
+  const equipmentKeyNames = [...equipmentSrc.matchAll(/key: "([A-Za-z0-9_-]+)"/g)].map((m) => m[1]);
+  const armorSetKeyNames = [...armorSetSrc.matchAll(/key: "([A-Za-z0-9_-]+)"/g)].map((m) => m[1]);
+  const skillRuleKeyNames = [...skillRuleSrc.matchAll(/"([A-Za-z0-9_-]+)"/g)].map((m) => m[1]);
+
+  // Resistance keys that currently have no numeric data occurrence in any of the
+  // four stat sources (the accumulator still supports them for the full snapshot).
+  const resistOccurrences = {};
+  for (const key of DM_RESIST_KEYS) {
+    resistOccurrences[key] =
+      (weaponSaOccurrences[key] || 0) +
+      (equipmentSkillOccurrences[key] || 0) +
+      (armorSetOccurrences[key] || 0) +
+      (skillRuleOccurrences[key] || 0);
+  }
+  const resistKeysWithDataSource = DM_RESIST_KEYS.filter((key) => resistOccurrences[key] > 0);
+  const resistKeysWithoutDataSource = DM_RESIST_KEYS.filter((key) => resistOccurrences[key] === 0);
+
+  return {
+    implementedKeys: [...DM_IMPLEMENTED_KEYS].sort(),
+    handledExistingModifierKeys: [...DM_HANDLED_EXISTING_KEYS].sort(),
+    sources: Object.values(DM_SOURCE_FILES),
+    weaponSaOccurrences,
+    equipmentSkillOccurrences,
+    armorSetOccurrences,
+    skillRuleOccurrences,
+    handledExistingModifierKeyOccurrences: {
+      reflectDam: {
+        weaponSa: weaponSaHandledExisting.reflectDam || 0,
+        equipmentSkills: equipmentHandled.reflectDam || 0,
+        armorSets: armorSetHandled.reflectDam || 0,
+        skillRules: skillRuleHandled.reflectDam || 0
+      }
+    },
+    resistKeysWithDataSource,
+    resistKeysWithoutDataSource,
+    unhandledModifierKeysBySource: {
+      weaponSa: sortKeys(weaponSaUnhandled),
+      equipmentSkills: sortKeys(equipmentKeyNames.filter(isUnhandledFamily)),
+      armorSets: sortKeys(armorSetKeyNames.filter(isUnhandledFamily)),
+      skillRules: sortKeys(skillRuleKeyNames.filter(isUnhandledFamily))
+    }
+  };
+}
+
+function buildDamageModifiers() {
+  const vectors = [];
+  const hitCitations = ['l2solo-js-hit-rules', 'l2solo-js-attack', 'lisvus-formulas-combat'];
+  const pvpCitations = ['l2solo-js-c4-weapon-sa', 'l2solo-js-attack', 'l2solo-js-weapon-sa-data', 'l2solo-js-equipment-skills-data'];
+  const npcAudit = collectNpcDamageModifierAudit();
+  const keyAudit = collectModifierKeyDomainAudit();
+
+  // ---- stats.effect_stat_keys: multiplier/additive accumulation from the snapshot ----
+  const mulEntries = [
+    ['pAtkUndeadMul', 1.3], ['pAtkUndeadMul', 1.2],
+    ['pAtk-animals', 1.5], ['pAtk-monsters', 1.5], ['pAtk-mcreatures', 1.5],
+    ['pAtk-dragons', 1.5], ['pAtk-giants', 1.5], ['pAtk-insects', 1.5], ['pAtk-plants', 1.5],
+    ['bowWpnVuln', 0.84], ['bowWpnVuln', 0.5], ['bluntWpnVuln', 1.1], ['daggerWpnVuln', 0.7],
+    ['fireVuln', 1.2], ['waterVuln', 1.3], ['windVuln', 1.4], ['earthVuln', 1.5], ['holyVuln', 0.8], ['darkVuln', 0.9],
+    ['pvpPhysDmg', 1.05], ['pvpPhysDmg', 1.02], ['pvpPhysSkillsDmg', 1.05], ['pvpMagicalDmg', 1.05],
+  ];
+  vectors.push(vec('stats.effect_stat_keys', 'multiplicative-target-pvp-stat-stacking', {
+    source: 'EffectStatModifiers::apply_stat multiplication (EffectStats.multiplier)',
+    entries: mulEntries.map(([key, value]) => ({ key, value })),
+  }, { modifiers: accumulateModifierStats(mulEntries) }, 'f64', hitCitations, 'reference_formula'));
+  const resistEntries = [
+    ['bleedResist', 30.0], ['bleedResist', 10.0], ['poisonResist', 40.0], ['rootResist', 50.0],
+    ['sleepResist', 60.0], ['mentalResist', 70.0], ['stunResist', 20.0], ['cancelResist', 5.0],
+    ['fireResist', 15.0], ['waterResist', 16.0], ['windResist', 17.0], ['earthResist', 18.0],
+    ['holyResist', 19.0], ['darkResist', 20.0],
+  ];
+  vectors.push(vec('stats.effect_stat_keys', 'additive-resist-stat-stacking', {
+    source: 'EffectStatModifiers::apply_stat addition (EffectStats.add)',
+    entries: resistEntries.map(([key, value]) => ({ key, value })),
+  }, { modifiers: accumulateModifierStats(resistEntries) }, 'f64', hitCitations, 'reference_formula'));
+  vectors.push(vec('stats.effect_stat_keys', 'data-audit-modifier-key-domain', {
+    audit: 'modifier_stat_key_domain',
+    implementedKeys: [...DM_IMPLEMENTED_KEYS].sort(),
+    sources: [
+      'data/Items/weapon_sa.json',
+      'crates/l2-items-core/src/equipment_skills_data.rs',
+      'crates/l2-items-core/src/armor_sets.rs',
+      'crates/l2-skills-core/src/skill_rules_data.rs',
+    ],
+    relation: 'multiplicative keys (attacker bonuses, target weapon/element vulnerabilities, PvP damage) multiply, default 1; trait resistance keys add, default 0',
+  }, keyAudit, 'integer+data_census', hitCitations.concat(['l2solo-js-skill-rules-data', 'l2solo-js-equipment-skills-data', 'l2solo-js-weapon-sa-data']), 'reference_data_comparison'));
+  vectors[vectors.length - 1].notes =
+    'Remaining modifier-family keys still ignored by EffectStatModifiers::apply_stat are listed under unhandledModifierKeysBySource (weapon SA, equipment item skills, armor sets and skill rules), including armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, skill-rule valakasVuln and trait effect vulnerabilities. reflectDam is already handled by apply_stat and is reported under handledExistingModifierKeyOccurrences, not as unhandled; physicalDmg/magicalDmg do not occur in these data sources. Seven of the 13 resist keys (cancelResist plus the six elemental resists) have no current data source; the accumulator still supports them for the full snapshot.';
+
+  // ---- damage.target_modifiers: HitRules.targetModifier matrix ----
+  const targetVec = (id, hit, targetStats, attackerStats, method = 'reference_formula_checked_against_js') => {
+    const expected = refTargetModifier(hit, (stat) => (Number.isFinite(Number(targetStats && targetStats[stat])) ? Number(targetStats[stat]) : 1), (stat) => (Number.isFinite(Number(attackerStats && attackerStats[stat])) ? Number(attackerStats[stat]) : 1));
+    vectors.push(vec('damage.target_modifiers', id, { hit, targetStats, attackerStats }, { modifier: expected }, 'f64', hitCitations, method));
+  };
+  const baseHit = { magic: false, skill: false, trait: '', weaponKind: 'Weapon.Sword', race: '', undead: false };
+  const allElements = { fireVuln: 1.2, waterVuln: 1.3, windVuln: 0.7, earthVuln: 1.1, holyVuln: 1.4, darkVuln: 0.9 };
+  const elementAttacker = { pAtkUndeadMul: 1.3, 'pAtk-animals': 1.5 };
+  for (const trait of ['fire', 'water', 'wind', 'earth', 'holy', 'dark']) {
+    targetVec('magic-element-' + trait, { ...baseHit, magic: true, skill: true, trait, undead: true, race: 'animal' }, allElements, elementAttacker);
+  }
+  for (const trait of ['buff', 'physical', '']) {
+    targetVec('magic-non-element-' + (trait || 'empty'), { ...baseHit, magic: true, skill: true, trait: trait || '' }, allElements, elementAttacker);
+  }
+  targetVec('magic-ignores-undead-and-race', { ...baseHit, magic: true, skill: true, trait: 'fire', race: 'animal', undead: true }, allElements, elementAttacker);
+
+  const weaponTarget = { bowWpnVuln: 0.5, bluntWpnVuln: 1.1, daggerWpnVuln: 0.7, fireVuln: 1.2 };
+  const weaponCases = [
+    ['bow-weapon', { ...baseHit, weaponKind: 'Weapon.Bow' }],
+    ['bow-trait-skill', { ...baseHit, trait: 'bow', skill: true }],
+    ['bow-trait-non-skill', { ...baseHit, trait: 'bow', skill: false }],
+    ['blunt-weapon', { ...baseHit, weaponKind: 'Weapon.Blunt' }],
+    ['big-blunt-weapon', { ...baseHit, weaponKind: 'Weapon.BigBlunt' }],
+    ['knife-weapon', { ...baseHit, weaponKind: 'Weapon.Knife' }],
+    ['dagger-trait-skill', { ...baseHit, trait: 'dagger', skill: true }],
+    ['dagger-trait-non-skill', { ...baseHit, trait: 'dagger', skill: false }],
+    ['dual-weapon', { ...baseHit, weaponKind: 'Weapon.Dual' }],
+    ['pole-weapon', { ...baseHit, weaponKind: 'Weapon.Pole' }],
+    ['unarmed', { ...baseHit, weaponKind: 'Weapon.Unarmed' }],
+    ['unknown-weapon-kind', { ...baseHit, weaponKind: '' }],
+    ['bow-precedence-over-blunt', { ...baseHit, weaponKind: 'Weapon.Blunt', trait: 'bow', skill: true }],
+  ];
+  for (const [id, hit] of weaponCases) targetVec('weapon-' + id, hit, weaponTarget, {});
+
+  const raceAttacker = { pAtkUndeadMul: 1.3, 'pAtk-animals': 1.5, 'pAtk-monsters': 1.5, 'pAtk-mcreatures': 1.5, 'pAtk-dragons': 1.5, 'pAtk-giants': 1.5, 'pAtk-insects': 1.5, 'pAtk-plants': 1.5 };
+  for (const race of Object.keys(DM_RACE_STATS)) {
+    targetVec('race-' + race, { ...baseHit, race, weaponKind: 'Weapon.Sword' }, {}, raceAttacker);
+  }
+  for (const race of ['humanoid', 'demonic', 'castle_guard', 'human', '']) {
+    targetVec('race-unmapped-' + (race || 'empty'), { ...baseHit, race }, {}, raceAttacker);
+  }
+  targetVec('race-case-insensitive', { ...baseHit, race: 'Animal' }, {}, raceAttacker);
+  targetVec('race-and-undead-compose', { ...baseHit, race: 'animal', undead: true }, {}, raceAttacker);
+  targetVec('undead-only', { ...baseHit, race: 'undead', undead: true }, {}, raceAttacker);
+  targetVec('undead-false-with-undead-race', { ...baseHit, race: 'undead', undead: false }, {}, raceAttacker);
+  targetVec('composition-knife-undead-animal', { ...baseHit, weaponKind: 'Weapon.Knife', race: 'animal', undead: true }, { daggerWpnVuln: 0.7 }, { pAtkUndeadMul: 1.3, 'pAtk-animals': 1.5 });
+  targetVec('composition-bow-undead-animal', { ...baseHit, weaponKind: 'Weapon.Bow', race: 'animal', undead: true }, { bowWpnVuln: 0.5 }, { pAtkUndeadMul: 1.3, 'pAtk-animals': 1.5 });
+  targetVec('composition-magic-fire-weakness', { ...baseHit, magic: true, skill: true, trait: 'fire', race: 'animal', undead: true }, { fireVuln: 1.2 }, { pAtkUndeadMul: 1.3 });
+
+  // Data audit: loaded NPC traits and bound passive vulnerability stats.
+  vectors.push(vec('damage.target_modifiers', 'data-audit-loaded-npc-traits', {
+    audit: 'loaded_npc_traits',
+    scope: 'data/Npcs/**, data/Pets/c4-quest-npcs.json and data/RaidBoss/c4_grand_bosses.json (npcs overlay replacing the 12 placeholders; skillRows appended after regular rows); loader adds 32 synthetic gatekeeper and 26 Seven Signs templates without race/undead/passive stats',
+    undeadRule: 'NpcTraits.isUndead: traits.undead === true || race === undead',
+    raceBonusRule: 'only animal, beast, construct, dragon, giant, insect and plant map to an attacker race-bonus stat',
+  }, {
+    loadedTemplates: npcAudit.loadedTemplates,
+    baseTemplates: npcAudit.templates.size,
+    syntheticGatekeeperTemplates: npcAudit.syntheticGatekeeperTemplates,
+    sevenSignsStaticTemplates: npcAudit.sevenSignsStaticTemplates,
+    racePresent: npcAudit.racePresent,
+    raceMapped: npcAudit.raceMapped,
+    raceMappedByRace: npcAudit.raceMappedByRace,
+    raceUnmappedByRace: npcAudit.raceUnmappedByRace,
+    undeadFlag: npcAudit.undeadFlag,
+    undeadJs: npcAudit.undeadJs,
+    raceOnlyUndead: npcAudit.raceOnlyUndead,
+    examples: npcAudit.examples.map((e) => ({ selfId: e.selfId, name: e.name, sourcePath: e.sourcePath, race: e.race, undeadFlag: e.undeadFlag, undead: e.undead })),
+  }, 'integer+data_census', ['l2solo-js-npc-traits', 'l2solo-js-npc-skills', 'l2solo-js-npc-data', 'l2solo-js-npcs-data', 'l2solo-js-legacy-npc-data', 'l2solo-js-ancient-battleground-data', 'l2solo-js-antharas-lair-data', 'l2solo-js-alligator-island-data', 'l2solo-js-raid-bosses-data', 'l2solo-js-quest-npcs-data'], 'reference_data_comparison'));
+  vectors.push(vec('damage.target_modifiers', 'data-audit-loaded-npc-passive-modifiers', {
+    audit: 'loaded_npc_passive_modifiers',
+    scope: 'data/Npcs/Skills/*.json (grand-boss regular rows skipped), data/Pets/c4-quest-npcs.json#skills, data/RaidBoss/c4_grand_bosses.json#skillRows and data/KnowledgeBase/skills.json passive stats resolved for loaded NPC templates after the Grand Boss overlay; 32 synthetic gatekeeper + 26 Seven Signs templates carry no passive modifiers',
+    formula: 'per template: multiply every bound passive target-bonus/vulnerability stat (default 1)',
+  }, {
+    passiveModifiedTemplates: npcAudit.passiveModifiedTemplates,
+    modifierKeyTemplateCounts: npcAudit.modifierKeyTemplateCounts,
+    contributingSkills: npcAudit.contributingSkills,
+    examples: npcAudit.examples.filter((e) => Object.keys(e.modifiers).length > 0).map((e) => ({ selfId: e.selfId, name: e.name, modifiers: e.modifiers })),
+  }, 'integer+data_census', ['l2solo-js-npc-skills', 'l2solo-js-npc-skills-data', 'l2solo-js-skill-knowledgebase', 'l2solo-js-cold-combat-profile', 'l2solo-js-ancient-battleground-data', 'l2solo-js-antharas-lair-data', 'l2solo-js-alligator-island-data', 'l2solo-js-raid-bosses-data', 'l2solo-js-quest-npcs-data', 'l2solo-js-npc-data'], 'reference_data_comparison'));
+
+  // Data examples: real loaded NPC target stats combined with hit terms.
+  const npcExample = (id, label, hit, attackerStats) => {
+    const template = npcAudit.templates.get(id);
+    if (!template) throw new Error('NPC target example missing ' + id);
+    const targetStats = { ...(npcAudit.loadedModifiers.get(id) || {}) };
+    const resolvedHit = { ...baseHit, ...hit, race: template.race, undead: template.undead };
+    targetVec('npc-' + id + '-' + label, resolvedHit, targetStats, attackerStats, 'reference_data_and_formula');
+  };
+  npcExample(956, 'blunt-undead-bonus', { weaponKind: 'Weapon.Blunt' }, { pAtkUndeadMul: 1.3 });
+  npcExample(956, 'sword-undead-bonus', { weaponKind: 'Weapon.Sword' }, { pAtkUndeadMul: 1.3 });
+  npcExample(956, 'holy-magic-weakness', { magic: true, skill: true, trait: 'holy' }, { pAtkUndeadMul: 1.3 });
+  npcExample(1086, 'bow-weakness', { weaponKind: 'Weapon.Bow' }, {});
+  npcExample(1086, 'wind-magic-weakness', { magic: true, skill: true, trait: 'wind' }, {});
+  npcExample(135, 'bow-weakness-with-beast-bonus', { weaponKind: 'Weapon.Bow' }, { 'pAtk-monsters': 1.5 });
+  npcExample(921, 'quest-bow-weakness', { weaponKind: 'Weapon.Bow' }, {});
+  npcExample(409, 'race-only-undead-bonus', { weaponKind: 'Weapon.Sword' }, { pAtkUndeadMul: 1.3 });
+  npcExample(10044, 'boss-race-only-undead-bonus', { weaponKind: 'Weapon.Sword' }, { pAtkUndeadMul: 1.3 });
+  npcExample(5198, 'gremlin-control', { weaponKind: 'Weapon.Sword' }, { pAtkUndeadMul: 1.3, 'pAtk-animals': 1.5 });
+  npcExample(794, 'insect-physical-bonus', { weaponKind: 'Weapon.Sword' }, { 'pAtk-insects': 1.5 });
+
+  // ---- pvp.damage_multiplier: playable-only attacker PvP stat ----
+  const pvpVec = (id, attackerPlayable, targetPlayable, kind, attackerStats) => {
+    const attackerId = attackerPlayable ? 2000000 : 1000000;
+    const targetId = targetPlayable ? 2100000 : 1000000;
+    vectors.push(vec('pvp.damage_multiplier', id, { attackerPlayable, targetPlayable, kind, attackerId, targetId, attackerStats }, { multiplier: refPvpMultiplier(attackerPlayable, targetPlayable, kind, attackerStats) }, 'f64', pvpCitations, 'reference_formula_checked_against_js'));
+  };
+  const pvpStats = { pvpPhysDmg: 1.05, pvpPhysSkillsDmg: 1.06, pvpMagicalDmg: 1.07 };
+  for (const kind of ['melee', 'skill', 'magic']) {
+    pvpVec('playable-' + kind, true, true, kind, pvpStats);
+  }
+  for (const kind of ['melee', 'skill', 'magic']) {
+    pvpVec('npc-attacker-' + kind, false, true, kind, pvpStats);
+    pvpVec('npc-target-' + kind, true, false, kind, pvpStats);
+    pvpVec('npc-both-' + kind, false, false, kind, pvpStats);
+  }
+  pvpVec('identity-no-blanket-halving', true, true, 'melee', { pvpPhysDmg: 1.0, pvpPhysSkillsDmg: 1.0, pvpMagicalDmg: 1.0 });
+  pvpVec('stacked-focus-sa-melee', true, true, 'melee', { pvpPhysDmg: 1.05 * 1.02, pvpPhysSkillsDmg: 1.05, pvpMagicalDmg: 1.05 });
+  pvpVec('missing-stat-defaults-to-one', true, true, 'skill', {});
+  for (const [id, attackerId, targetId] of [
+    ['id-threshold-below', 1999999, 2000000],
+    ['id-threshold-at', 2000000, 2100000],
+    ['id-threshold-above', 2100000, 2200000],
+    ['id-threshold-target-npc', 2000000, 1999999],
+  ]) {
+    const attackerPlayable = isPlayableEntityId(attackerId);
+    const targetPlayable = isPlayableEntityId(targetId);
+    vectors.push(vec('pvp.damage_multiplier', id, { attackerPlayable, targetPlayable, attackerId, targetId, kind: 'melee', attackerStats: { pvpPhysDmg: 1.05 } }, { attackerPlayable, targetPlayable, multiplier: refPvpMultiplier(attackerPlayable, targetPlayable, 'melee', { pvpPhysDmg: 1.05 }) }, 'f64+integer', pvpCitations, 'reference_formula_checked_against_js'));
+  }
+  const weaponSa = readRepoJson('data/Items/weapon_sa.json');
+  const pvpWeaponIds = Object.entries(weaponSa.weapons || {})
+    .filter(([, weapon]) => DM_PVP_KEYS.every((key) => weapon && weapon.stats && typeof weapon.stats[key] === 'number'))
+    .map(([id]) => Number(id))
+    .sort((a, b) => a - b);
+  const pvpValues = [...new Set(pvpWeaponIds.flatMap((id) => DM_PVP_KEYS.map((key) => weaponSa.weapons[id].stats[key])))].sort((a, b) => a - b);
+  const equipmentPvp = {};
+  for (const key of DM_PVP_KEYS) {
+    const count = (fs.readFileSync(path.join(REPO_ROOT, 'crates/l2-items-core/src/equipment_skills_data.rs'), 'utf8').match(new RegExp('"' + key + '"', 'g')) || []).length;
+    equipmentPvp[key] = count;
+  }
+  vectors.push(vec('pvp.damage_multiplier', 'data-audit-pvp-damage-sources', {
+    audit: 'pvp_damage_stat_sources',
+    scope: 'data/Items/weapon_sa.json weapon stats and crates/l2-items-core/src/equipment_skills_data.rs equipment item skill stats',
+    channelRule: 'melee -> pvpPhysDmg, physical skill/blow -> pvpPhysSkillsDmg, magic -> pvpMagicalDmg',
+  }, {
+    weaponSaPvpWeaponCount: pvpWeaponIds.length,
+    weaponSaPvpWeaponIds: pvpWeaponIds,
+    weaponSaPvpValues: pvpValues,
+    weaponSaPvpKeyOccurrences: Object.fromEntries(DM_PVP_KEYS.map((key) => [key, pvpWeaponIds.filter((id) => weaponSa.weapons[id].stats[key] === pvpValues[0]).length])),
+    equipmentSkillPvpKeyOccurrences: equipmentPvp,
+    examples: pvpWeaponIds.includes(6602) ? {
+      '6602': { name: weaponSa.weapons['6602'].name, stats: weaponSa.weapons['6602'].stats },
+      '6607': { name: weaponSa.weapons['6607'].name, stats: weaponSa.weapons['6607'].stats },
+      '4831': { name: weaponSa.weapons['4831'].name, stats: weaponSa.weapons['4831'].stats },
+    } : {},
+  }, 'integer+data_census', ['l2solo-js-weapon-sa-data', 'l2solo-js-c4-weapon-sa', 'l2solo-js-equipment-skills-data'], 'reference_data_comparison'));
+
+  addFile('damage-modifiers.json', makeFile(['stats.effect_stat_keys', 'damage.target_modifiers', 'pvp.damage_multiplier'], {
+    generator: 'verification/c4/gen-oracle-vectors.mjs',
+    referenceCommit: JS_REF_COMMIT,
+    methods: ['reference_formula', 'reference_formula_checked_against_js', 'reference_data_and_formula', 'reference_data_comparison'],
+    citationIds: [],
+  }, vectors));
+}
+
 // ---- D2 data-invariant audit vectors (data-derived baseline, issue 318) ----
 let d2DataAudit = null;
 function buildD2DataBaseline() {
@@ -6738,7 +7298,9 @@ function crossCheck() {
       throw new Error("unexpected require " + p);
     },
     invoke: (name) => {
-      if (name === "GameServer/Effects/EffectStats") return {};
+      if (name === "GameServer/Effects/EffectStats") {
+        return { multiplier: (actor, stat, fallback = 1) => { const value = Number(actor && actor.pvpStats && actor.pvpStats[stat]); return Number.isFinite(value) ? value : fallback; } };
+      }
       if (name === "GameServer/Model/Skill") return function SkillModel() {};
       throw new Error("unexpected invoke " + name);
     },
@@ -6821,6 +7383,20 @@ function crossCheck() {
   assertClose(realWeaponSA.criticalAnger(angerActor(4681, 13)), 248, "criticalAnger 4681 hp13");
   assertClose(realWeaponSA.criticalAnger(angerActor(4681, 12)), 0, "criticalAnger 4681 hp12");
   assertClose(realWeaponSA.criticalAnger(angerActor(4682, 500)), 0, "criticalAnger 4682");
+  // ---- D3a target/PvP/race/undead damage modifier vectors vs pre-cutover JS ----
+  // Reuses the real HitRules.js / C4WeaponSA.js modules loaded above for crit.
+  const damageFile = JSON.parse(files.get("oracle-vectors/damage-modifiers.json"));
+  for (const v of damageFile.vectors) {
+    if (v.ruleId === "damage.target_modifiers" && v.inputs && v.inputs.hit) {
+      const targetMul = (stat) => { const value = Number(v.inputs.targetStats && v.inputs.targetStats[stat]); return Number.isFinite(value) ? value : 1; };
+      const attackerMul = (stat) => { const value = Number(v.inputs.attackerStats && v.inputs.attackerStats[stat]); return Number.isFinite(value) ? value : 1; };
+      assertClose(realHitRules.targetModifier(v.inputs.hit, targetMul, attackerMul), v.expected.modifier, "target modifier " + v.id);
+    } else if (v.ruleId === "pvp.damage_multiplier" && v.inputs && v.inputs.kind !== undefined && v.inputs.attackerId !== undefined) {
+      const actor = { fetchId: () => v.inputs.attackerId, pvpStats: v.inputs.attackerStats || {} };
+      const targetActor = { fetchId: () => v.inputs.targetId };
+      assertClose(realWeaponSA.pvpMultiplier(actor, targetActor, v.inputs.kind), v.expected.multiplier, "pvp multiplier " + v.id);
+    }
+  }
   // ---- D3b shot stock/load/multiplier vectors vs the real pre-cutover JS ----
   const realShotStock = loadPreCutover("src/GameServer/Inventory/ShotStock.js", {
     require: (p) => {
@@ -6983,6 +7559,7 @@ buildResurrectDeathRestoration();
 buildExpTableComparison();
 buildNpcComparison();
 buildNpcStrongTypeHp();
+buildDamageModifiers();
 buildNpcTemplateContent();
 buildRestartDestination();
 buildMovementValidateFall();

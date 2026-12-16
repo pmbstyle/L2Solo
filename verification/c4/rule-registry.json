@@ -11145,10 +11145,10 @@
     },
     {
       "id": "stats.effect_stat_keys",
-      "title": "Crit modifier stat keys accumulated from effect/equipment sources (pCritDamageMul/Add, mCritRateMul/Add)",
-      "description": "The crit-modifier subset of the C4 effect stat key domain: pCritDamageMul, pCritDamageAdd, mCritRateMul and mCritRateAdd are accumulated by EffectStatModifiers (multiplicative keys multiply, default 1; additive keys sum, default 0) from active effects, passive skills, armor sets, equipment item skills, weapon SAs and the Expertise grade penalty, and are exposed on PlayerCombatStats for the melee/blow/skill/magic consumers. This slice registers and audits the crit keys only; the wider key domain (target/race/undead/PvP damage stats, weapon/elemental vulnerability, absorbDam, shieldDefAngle, cast-break cancelAdd and others) is still dropped by apply_stat and remains open under the D3 stats/modifiers open-gap row and issue 330.",
-      "formula": "pCritDamageMul = product(pCritDamageMul sources, default 1); pCritDamageAdd = sum(pCritDamageAdd sources, default 0); mCritRateMul = product(mCritRateMul sources, default 1); mCritRateAdd = sum(mCritRateAdd sources, default 0)",
-      "authority": "pre-cutover L2Solo JS Effects/EffectStats.js multiplier/add snapshot, Attack.prepareMeleeHit/prepareNpcMeleeHit/prepareSkillDamage, C4WeaponSA.effect/criticalAnger, C4EquipmentItemSkills, and C4 skill/item data as parity reference",
+      "title": "Effect stat keys accumulated from effect/equipment sources (crit and target/PvP/race/undead/vulnerability/resist subsets)",
+      "description": "The crit and target/PvP/race/undead/vulnerability/resistance subsets of the C4 effect stat key domain. Crit keys pCritDamageMul, pCritDamageAdd, mCritRateMul and mCritRateAdd are accumulated by EffectStatModifiers (multiplicative default 1, additive default 0) and consumed by melee, blow, physical-skill and magic crit paths (hit-crit.json). Target/PvP/race/undead/vulnerability/resist keys are accumulated by the same apply_stat: pAtkUndeadMul, the seven race bonuses (pAtk-animals, pAtk-monsters, pAtk-mcreatures, pAtk-dragons, pAtk-giants, pAtk-insects, pAtk-plants), the nine target vulnerability multipliers (bowWpnVuln, bluntWpnVuln, daggerWpnVuln, fireVuln, waterVuln, windVuln, earthVuln, holyVuln, darkVuln), the three PvP damage multipliers (pvpPhysDmg, pvpPhysSkillsDmg, pvpMagicalDmg) and thirteen resistance additions (bleedResist, poisonResist, rootResist, sleepResist, mentalResist, stunResist, cancelResist, fireResist, waterResist, windResist, earthResist, holyResist, darkResist), exposed through PlayerCombatStats.damage_modifiers and NpcTemplate.passive_damage_modifiers (damage-modifiers.json). All keys accumulate from active effects, passive skills, armor sets, equipment item skills and weapon SAs (the Expertise grade penalty affects general snapshot keys, not the target/PvP subset); multiplicative keys multiply from 1.0 and resistance keys add from 0.0, matching EffectStats.multiplier/add. Remaining wider key-domain items (flat mCritRate on items 6657/6616, absorbDam/absorbDamMul, shieldDefAngle, atkReuseMul, reflectSkill*, cancelAdd, breathAdd/gainHpMul, valakasVuln and trait effect vulnerabilities) stay open under issue 330 / the effect-land, shield and reflection slices.",
+      "formula": "pCritDamageMul = product(pCritDamageMul sources, default 1); pCritDamageAdd = sum(pCritDamageAdd sources, default 0); mCritRateMul = product(mCritRateMul sources, default 1); mCritRateAdd = sum(mCritRateAdd sources, default 0); target/PvP/race/undead/vulnerability/resist subset: for each multiplicative key k: value(k) = product of finite values from all sources (default 1); for each resistance key r: value(r) = sum of finite values from all sources (default 0); snapshot exposes pAtkUndeadMul, 7 race bonuses, 9 target vulnerabilities, 3 PvP multipliers and 13 resistance additions",
+      "authority": "pre-cutover L2Solo JS Effects/EffectStats.js multiplier/add snapshot, Attack.prepareMeleeHit/prepareNpcMeleeHit/prepareSkillDamage, C4WeaponSA.effect/criticalAnger, C4EquipmentItemSkills, and C4 skill/item data as parity reference; pre-cutover L2Solo JS Effects/EffectStats.js multiplier/add snapshot, C4WeaponSA.effect, C4EquipmentItemSkills and NpcSkills.passiveSkillsFor as parity reference; L2J Lisvus stat keywords and Formulas.calcElementalVulnerability as public C4 reference",
       "referenceSources": [
         {
           "citationId": "l2solo-js-effect-stats",
@@ -11212,29 +11212,88 @@
           "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
           "file": "data/Items/weapon_sa.json",
           "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Items/weapon_sa.json"
+        },
+        {
+          "citationId": "l2solo-js-c4-weapon-sa",
+          "symbol": "effect",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Items/C4WeaponSA.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4WeaponSA.js"
+        },
+        {
+          "citationId": "l2solo-js-c4-weapon-sa",
+          "symbol": "pvpMultiplier",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Items/C4WeaponSA.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4WeaponSA.js"
+        },
+        {
+          "citationId": "l2solo-js-equipment-skills-data",
+          "symbol": "pvpPhysDmg",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-items-core/src/equipment_skills_data.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-items-core/src/equipment_skills_data.rs"
+        },
+        {
+          "citationId": "l2solo-js-weapon-sa-data",
+          "symbol": "pvpPhysDmg",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Items/weapon_sa.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Items/weapon_sa.json"
+        },
+        {
+          "citationId": "l2solo-js-skill-rules-data",
+          "symbol": "pAtkUndeadMul",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-skills-core/src/skill_rules_data.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-skills-core/src/skill_rules_data.rs"
+        },
+        {
+          "citationId": "l2solo-js-skill-rules-data",
+          "symbol": "fireVuln",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-skills-core/src/skill_rules_data.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-skills-core/src/skill_rules_data.rs"
+        },
+        {
+          "citationId": "l2solo-js-cold-combat-profile",
+          "symbol": "npcPassiveMultiplier",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Bot/Population/ColdCombatProfile.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Bot/Population/ColdCombatProfile.js"
+        },
+        {
+          "citationId": "lisvus-formulas-combat",
+          "symbol": "calcElementalVulnerability",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/skills/Formulas.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java"
         }
       ],
       "l2soloReferenceJs": {
         "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
         "paths": [
-          "src/GameServer/Effects/EffectStats.js",
-          "src/GameServer/Actor/Attack.js",
-          "src/GameServer/Items/C4WeaponSA.js",
-          "crates/l2-skills-core/src/skill_rules_data.rs",
           "crates/l2-items-core/src/equipment_skills_data.rs",
-          "data/Items/weapon_sa.json"
+          "crates/l2-skills-core/src/skill_rules_data.rs",
+          "data/Items/weapon_sa.json",
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Bot/Population/ColdCombatProfile.js",
+          "src/GameServer/Effects/EffectStats.js",
+          "src/GameServer/Items/C4WeaponSA.js"
         ],
         "symbols": [
-          "multiplier",
           "add",
+          "criticalAnger",
+          "mCritRateAdd",
+          "mCritRateMul",
+          "multiplier",
+          "npcPassiveMultiplier",
+          "pCritDamageAdd",
+          "pCritDamageMul",
           "prepareMeleeHit",
           "prepareNpcMeleeHit",
           "prepareSkillDamage",
-          "criticalAnger",
-          "pCritDamageMul",
-          "pCritDamageAdd",
-          "mCritRateMul",
-          "mCritRateAdd"
+          "pvpMultiplier"
         ]
       },
       "rustImplementation": {
@@ -11246,6 +11305,18 @@
           {
             "path": "crates/l2-hot-combat-core/src/lib.rs",
             "symbol": "compute_player_combat_stats_with_effects"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/damage_modifiers.rs",
+            "symbol": "DamageModifierStats::from_modifiers"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/damage_modifiers.rs",
+            "symbol": "DamageModifierStats::target_vuln_mul"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/damage_modifiers.rs",
+            "symbol": "DamageModifierStats::attacker_bonus_mul"
           }
         ],
         "runtime": [
@@ -11272,90 +11343,124 @@
           {
             "path": "crates/l2-server/src/game_server/bot_visibility.rs",
             "symbol": "tick_single_bot_retaliation"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/stat_sources.rs",
+            "symbol": "apply_equipment_item_skills"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/stat_sources.rs",
+            "symbol": "apply_weapon_sa"
+          },
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "apply_npc_passive_damage_modifiers"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/damage_modifiers.rs",
+            "symbol": "npc_damage_modifiers"
           }
         ]
       },
-      "arithmetic": "f64 add/mul accumulation; integer/string source data audit",
+      "arithmetic": "f64 add/mul accumulation; integer/string source data audit; f64 multiplication/addition accumulation and integer data key census; no Lean theorem is claimed for the f64 key domain",
       "classification": "tested-only",
       "leanSpec": null,
       "knownDivergences": [
         {
           "classification": "implementation_gap",
           "severity": "medium",
-          "summary": "The full C4 stat-key domain is not wired: target/attacker damage stats (pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg, pAtkUndeadMul, pAtk-animals/monsters/mcreatures/dragons/giants/insects/plants, bow/blunt/daggerWpnVuln, elemental *Vuln/*Resist, absorbDam, shieldDefAngle, cancelAdd and others) are still ignored by EffectStatModifiers::apply_stat. Tracked in the D3 stats/modifiers open-gap row and issue 330; not claimed fixed."
+          "summary": "Remaining modifier-family keys are still ignored by EffectStatModifiers::apply_stat: armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, absorbDamMul, shieldDefAngle, atkReuseMul, flat mCritRate (items 6657/6616, skills 3557/3595), reflectSkillPhysic/reflectSkillMagic, skill-rule valakasVuln, cancelVuln and trait effect vulnerabilities (stunVuln, rootVuln, sleepVuln, bleedVuln, poisonVuln, paralyzeVuln, confusionVuln, derangementVuln, debuffVuln, mentalVuln). reflectDam is already handled by apply_stat and is excluded from the unhandled lists; physicalDmg/magicalDmg do not occur in these data sources. They belong to the effect-land, shield and reflection slices and are tracked under https://github.com/TON14/L2Solo/issues/330 / cross-link https://github.com/TON14/L2Solo/issues/293; damage-modifiers.json exposes the full handled/unhandled target/PvP census and hit-crit.json records flat mCritRate residuals."
         },
         {
-          "classification": "implementation_gap",
+          "classification": "simplification",
           "severity": "low",
-          "summary": "Two equipment item skills use the flat key mCritRate (items 6657 Necklace of Valakas 2.0 / skill 3557, 6616 Infinity Scepter 1.54 / skill 3595) instead of mCritRateAdd; apply_stat handles only mCritRateAdd, so these flat values remain unhandled and are recorded in hit-crit.json residualUnhandledFlatMcritRateEquipmentItems."
+          "summary": "Trait *Resist keys are accumulated by EffectStatModifiers for the future full snapshot, but no hot consumer reads the accumulator yet: current effect land reads active-effect stats directly. Only 6 of the 13 resist keys (bleed, poison, root, sleep, mental and stun) have a current data source; cancelResist and the six elemental resists are snapshot-only. G-D3a-11 effect-land parity remains open for another slice."
+        },
+        {
+          "classification": "testing_note",
+          "severity": "low",
+          "summary": "Crit keys and target/PvP keys share EffectStatModifiers::apply_stat; crit vectors live in hit-crit.json and target/PvP vectors in damage-modifiers.json, with no duplicate vectors. Crit keys are also separately registered under hit.night, crit.physical, crit.physical_skill and crit.magic."
         },
         {
           "classification": "f64_tested_only",
           "severity": "low",
-          "summary": "Stat accumulation is f64 multiplication/addition and source gating; hit-crit.json pins representative aggregates and a full pinned-data audit of crit key sources including 16 weapon_sa.json pCritDamageAdd entries (2 unconditional + 14 minEnchantLevel-4 conditional) and separate SituationalStats rows for skills 355/357/1348/1357, and stat_sources tests pin Vicious Stance 312 (609), Ring of Baium 6658 (1.15) and related sources. No Lean model is claimed."
+          "summary": "Stat accumulation is f64 multiplication/addition and source gating; hit-crit.json pins representative crit aggregates and a full data audit (16 weapon_sa pCritDamageAdd entries, SituationalStats rows, flat mCritRate items), damage-modifiers.json pins multiplicative/additive target/PvP accumulation and the handled/unhandled key-domain census, and stat_sources tests pin 6602 pvp 1.05, 6657 fireVuln 0.85, Vicious Stance 312 and Ring of Baium 6658. No Lean model is claimed."
         }
       ],
       "citationIds": [
         "l2solo-js-attack",
         "l2solo-js-c4-weapon-sa",
+        "l2solo-js-cold-combat-profile",
         "l2solo-js-effect-stats",
         "l2solo-js-equipment-skills-data",
         "l2solo-js-skill-rules-data",
-        "l2solo-js-weapon-sa-data"
+        "l2solo-js-weapon-sa-data",
+        "lisvus-formulas-combat"
       ],
       "domain": "D3",
       "inScope": true,
-      "semanticOwner": "l2-hot-combat-core EffectStatModifiers/PlayerCombatStats + l2-server stat_sources and combat/skill/bot consumers",
-      "c4Authority": "C4 skill/item data and pre-cutover L2Solo JS EffectStats multiplier/add snapshot, Attack.prepareMeleeHit/prepareNpcMeleeHit/prepareSkillDamage and C4WeaponSA/C4EquipmentItemSkills parity reference",
-      "model": "No Lean model: f64 add/mul accumulation and source gating are tested-only; hit-crit.json audits the pinned skill/equipment/weapon data for the four crit keys and representative aggregates.",
+      "semanticOwner": "l2-hot-combat-core EffectStatModifiers/PlayerCombatStats + l2-server stat_sources and combat/skill/bot consumers + target/PvP/race/undead snapshot and NPC passive modifiers",
+      "c4Authority": "C4 skill/item data and pre-cutover L2Solo JS EffectStats multiplier/add snapshot, Attack.prepareMeleeHit/prepareNpcMeleeHit/prepareSkillDamage and C4WeaponSA/C4EquipmentItemSkills parity reference; pre-cutover L2Solo JS EffectStats multiplier/add snapshot, C4WeaponSA, C4EquipmentItemSkills and NpcSkills as parity reference; L2J Lisvus stat keywords as public C4 reference",
+      "model": "No Lean model: f64 add/mul accumulation and source gating are tested-only; hit-crit.json audits the pinned skill/equipment/weapon data for the four crit keys and representative aggregates. No Lean model for the f64 key accumulation; damage-modifiers.json pins multiplication/addition and a full handled/unhandled key-domain census.",
       "rustImpl": {
         "pureCore": [
+          "crates/l2-hot-combat-core/src/damage_modifiers.rs::DamageModifierStats::attacker_bonus_mul",
+          "crates/l2-hot-combat-core/src/damage_modifiers.rs::DamageModifierStats::from_modifiers",
+          "crates/l2-hot-combat-core/src/damage_modifiers.rs::DamageModifierStats::target_vuln_mul",
           "crates/l2-hot-combat-core/src/effects.rs::EffectStatModifiers::apply_stat",
           "crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects"
         ],
         "runtime": [
-          "crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context",
-          "crates/l2-server/src/game_server/stat_sources.rs::compute_stat_additions",
-          "crates/l2-server/src/game_server/effects.rs::compute_modifiers",
+          "crates/l2-server/src/data_loader.rs::apply_npc_passive_damage_modifiers",
+          "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation",
           "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing",
+          "crates/l2-server/src/game_server/damage_modifiers.rs::npc_damage_modifiers",
+          "crates/l2-server/src/game_server/effects.rs::compute_modifiers",
+          "crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context",
           "crates/l2-server/src/game_server/skills.rs::compute_skill_damage",
-          "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation"
+          "crates/l2-server/src/game_server/stat_sources.rs::apply_equipment_item_skills",
+          "crates/l2-server/src/game_server/stat_sources.rs::apply_weapon_sa",
+          "crates/l2-server/src/game_server/stat_sources.rs::compute_stat_additions"
         ]
       },
       "jsRef": {
         "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
         "paths": [
-          "src/GameServer/Effects/EffectStats.js",
-          "src/GameServer/Actor/Attack.js",
-          "src/GameServer/Items/C4WeaponSA.js",
-          "crates/l2-skills-core/src/skill_rules_data.rs",
           "crates/l2-items-core/src/equipment_skills_data.rs",
-          "data/Items/weapon_sa.json"
+          "crates/l2-skills-core/src/skill_rules_data.rs",
+          "data/Items/weapon_sa.json",
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Bot/Population/ColdCombatProfile.js",
+          "src/GameServer/Effects/EffectStats.js",
+          "src/GameServer/Items/C4WeaponSA.js"
         ],
         "symbols": [
-          "multiplier",
           "add",
+          "criticalAnger",
+          "mCritRateAdd",
+          "mCritRateMul",
+          "multiplier",
+          "npcPassiveMultiplier",
+          "pCritDamageAdd",
+          "pCritDamageMul",
           "prepareMeleeHit",
           "prepareNpcMeleeHit",
           "prepareSkillDamage",
-          "criticalAnger",
-          "pCritDamageMul",
-          "pCritDamageAdd",
-          "mCritRateMul",
-          "mCritRateAdd"
+          "pvpMultiplier"
         ]
       },
-      "dataAudit": "hit-crit.json (stats.effect_stat_keys vectors): data-audit-crit-stat-keys (skill pCritDamageAdd 193/312; 9 base pCritDamageMul skills plus 355/357/1348/1357 in SituationalStats only; 10 mCritRateMul skills; 0 mCritRateAdd skills; 13 equipment pCritDamageAdd items; 16 weapon_sa.json pCritDamageAdd entries = 2 unconditional inline + 14 minEnchantLevel-4 conditional; 4681 Critical Anger passive 3026 with +248 at HP > 12; residual flat mCritRate items 6657/6616 (skills 3557/3595)) and stat-aggregate vectors for Vicious Stance + Ring of Baium, Wild Magic + Prophecy of Water and add/mul combinations; crate tests also pin the runtime stat_sources values.",
+      "dataAudit": "hit-crit.json (stats.effect_stat_keys vectors): data-audit-crit-stat-keys (skill pCritDamageAdd 193/312; 9 base pCritDamageMul skills plus 355/357/1348/1357 in SituationalStats only; 10 mCritRateMul skills; 0 mCritRateAdd skills; 13 equipment pCritDamageAdd items; 16 weapon_sa.json pCritDamageAdd entries = 2 unconditional inline + 14 minEnchantLevel-4 conditional; 4681 Critical Anger passive 3026 with +248 at HP > 12; residual flat mCritRate items 6657/6616 (skills 3557/3595)) and stat-aggregate vectors for Vicious Stance + Ring of Baium, Wild Magic + Prophecy of Water and add/mul combinations; crate tests also pin the runtime stat_sources values. damage-modifiers.json: multiplicative and additive accumulation vectors plus a data-audit-modifier-key-domain census of handled and unhandled modifier-family keys in data/Items/weapon_sa.json, crates/l2-items-core/src/equipment_skills_data.rs, crates/l2-items-core/src/armor_sets.rs and crates/l2-skills-core/src/skill_rules_data.rs (48 weapon SA occurrences each of pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg; 68 equipment item skill occurrences each; 1 armor-set daggerWpnVuln; 1 skill-rule pvpMagicalDmg; target/race/vulnerability/resist occurrences listed per key; reflectDam is already handled by apply_stat and reported separately \u2014 0 weapon SA, 3 equipment item skill, 1 armor-set and 14 skill-rule occurrences; unhandled armor-set keys include absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln; skill rules add valakasVuln; physicalDmg/magicalDmg do not occur in these sources). Only 6 of the 13 resist keys (bleed, poison, root, sleep, mental and stun) have a current data source; cancelResist and the six elemental resists are accumulated for the snapshot only. Core tests pin EffectStatModifiers accumulation and PlayerCombatStats snapshot exposure; stat_sources tests pin 6602 Demon Splinter - Focus pvp 1.05 and 6657 Necklace of Valakas fireVuln 0.85.",
       "leanSpecModule": null,
       "leanStatus": "not-modeled",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Crit modifier keys pCritDamageMul/Add and mCritRateMul/Add are accumulated through the full stat snapshot and consumed by melee, blow, physical-skill and magic paths; bot melee Critical Anger is derived from the cached view equipped 4681 and bot HP. Skill base Stats and SituationalStats are separated in the audit (355/357/1348/1357 pCritDamageMul is situational only). The wider stat-key domain remains open in the D3 stats/modifiers row; flat item key mCritRate (items 6657/6616) is a documented residual. Tracked under issue 330, cross-link issue 293.",
+      "gapNotes": "Crit modifier keys pCritDamageMul/Add and mCritRateMul/Add are accumulated through the full stat snapshot and consumed by melee, blow, physical-skill and magic paths; bot melee Critical Anger is derived from the cached view equipped 4681 and bot HP. Skill base Stats and SituationalStats are separated in the audit (355/357/1348/1357 pCritDamageMul is situational only). The wider stat-key domain remains open in the D3 stats/modifiers row; flat item key mCritRate (items 6657/6616) is a documented residual. Tracked under issue 330, cross-link issue 293. Target/PvP/race/undead/weapon+element vulnerability and data-present trait resist keys are accumulated by EffectStatModifiers and exposed through PlayerCombatStats.damage_modifiers and NpcTemplate passive modifiers; remaining modifier-family keys (armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, shieldDefAngle, absorbDamMul, atkReuseMul, flat mCritRate, reflectSkill*, cancelAdd and trait effect vulnerabilities, skill-rule valakasVuln) stay residual under https://github.com/TON14/L2Solo/issues/330 and the effect-land/shield/reflection slices; reflectDam is already handled by apply_stat. Only 6 of 13 resist keys have a current data source (cancelResist and the six elemental resists do not); cross-link https://github.com/TON14/L2Solo/issues/293.",
       "owner": "m4-combat-crit",
       "issue": "https://github.com/TON14/L2Solo/issues/330",
       "oracleVectors": [
+        "oracle-vectors/damage-modifiers.json",
         "oracle-vectors/hit-crit.json"
       ]
     },
@@ -13481,9 +13586,558 @@
       "owner": "m5-boss",
       "issue": "https://github.com/TON14/L2Solo/issues/328",
       "plan": "Remaining follow-ups: (1) resolve RaidBossBalance 0.75 policy under issue 335 and apply after the overlay if ported; (2) load overlay skillRows/skillTemplates with the NPC skill catalogue once NPC active skills exist (issues 191/192/293); (3) model template grandBoss/raidCurse/ai/race fields and D4 grandBossOwnerId/minion/spawn/respawn/location runtime; (4) optional Mobius C4 per-row cross-check (Mobius C4 uses different NPC ids for these bosses, so Lisvus npc.sql is the primary public reference here)."
+    },
+    {
+      "id": "damage.target_modifiers",
+      "title": "Target weapon/element vulnerability, undead and race damage modifiers in hot hits",
+      "description": "Pre-cutover Attack.hitModifier -> HitRules.targetModifier terms applied by every hot damage path. Magic hits multiply the target elemental *Vuln stat for the skill fire/water/wind/earth/holy/dark trait. Physical hits multiply the target weapon weakness stat: bowWpnVuln for a bow weapon or bow trait, bluntWpnVuln for blunt/big-blunt weapons, daggerWpnVuln for a knife or a dagger-traited skill. An undead target multiplies the attacker pAtkUndeadMul; a target trait race (animal, beast, construct, dragon, giant, insect, plant) multiplies the matching attacker pAtk-* bonus. Target weaknesses come from the full stat snapshot for players/bots and from an NPC bound passive skills (e.g. 4274 bluntWpnVuln 1.1, 4276 bowWpnVuln 1.1; grand-boss passives loaded from c4_grand_bosses.json#skillRows) merged with active npc_effects; NpcTemplate.race and NpcTemplate.undead are loaded from data traits with NpcTraits.isUndead (undead flag or race undead). Wired into player melee, player physical/magic skills and drains, blow and charge-spender damage, hot bot melee/magic and NPC melee; NPC attackers apply target modifiers but never a PvP multiplier.",
+      "formula": "modifier = magic ? (trait in {fire,water,wind,earth,holy,dark} ? target.<trait>Vuln : 1) : (weaponVulnStat(attackerWeaponKind, trait, skill) ? target.<stat> : 1) * (target.undead ? attacker.pAtkUndeadMul : 1) * (raceStat(target.race) ? attacker.<raceStat> : 1); damage = round(baseFormula * modifier); round occurs after the modifier for magic, blow, physical skill, charge-spender and melee",
+      "authority": "C4/L2J Lisvus calcPhysDam/calcBlowDamage/calcMagicDam/calcElementalVulnerability and getVulnerability > pre-cutover L2Solo JS HitRules.targetModifier/elementVulnStat/weaponVulnStat/raceStat, Attack.hitModifier/attackKind, NpcTraits.isUndead and NpcSkills.passiveSkillsFor as parity reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-hit-rules",
+          "symbol": "targetModifier",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Combat/HitRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Combat/HitRules.js"
+        },
+        {
+          "citationId": "l2solo-js-hit-rules",
+          "symbol": "elementVulnStat",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Combat/HitRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Combat/HitRules.js"
+        },
+        {
+          "citationId": "l2solo-js-hit-rules",
+          "symbol": "weaponVulnStat",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Combat/HitRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Combat/HitRules.js"
+        },
+        {
+          "citationId": "l2solo-js-hit-rules",
+          "symbol": "raceStat",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Combat/HitRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Combat/HitRules.js"
+        },
+        {
+          "citationId": "l2solo-js-attack",
+          "symbol": "hitModifier",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Attack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js"
+        },
+        {
+          "citationId": "l2solo-js-attack",
+          "symbol": "attackKind",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Attack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js"
+        },
+        {
+          "citationId": "l2solo-js-npc-traits",
+          "symbol": "isUndead",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Npc/NpcTraits.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcTraits.js"
+        },
+        {
+          "citationId": "l2solo-js-npc-skills",
+          "symbol": "passiveSkillsFor",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Npc/NpcSkills.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcSkills.js"
+        },
+        {
+          "citationId": "l2solo-js-cold-combat-profile",
+          "symbol": "npcPassiveTraitStats",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Bot/Population/ColdCombatProfile.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Bot/Population/ColdCombatProfile.js"
+        },
+        {
+          "citationId": "l2solo-js-ancient-battleground-data",
+          "symbol": "Past Knight 956",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Npcs/c4_ancient_battleground.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_ancient_battleground.json"
+        },
+        {
+          "citationId": "l2solo-js-antharas-lair-data",
+          "symbol": "Bloody Liviona 1086",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Npcs/c4_antharas_lair.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_antharas_lair.json"
+        },
+        {
+          "citationId": "l2solo-js-alligator-island-data",
+          "symbol": "Alligator 135",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Npcs/c4_alligator_island.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_alligator_island.json"
+        },
+        {
+          "citationId": "l2solo-js-raid-bosses-data",
+          "symbol": "Barion 10044",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Npcs/c4_raid_bosses.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_raid_bosses.json"
+        },
+        {
+          "citationId": "lisvus-formulas-combat",
+          "symbol": "calcPhysDam",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/skills/Formulas.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java"
+        },
+        {
+          "citationId": "lisvus-formulas-combat",
+          "symbol": "calcElementalVulnerability",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/skills/Formulas.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Npc/NpcTraits.js",
+          "src/GameServer/Npc/NpcSkills.js",
+          "src/GameServer/Bot/Population/ColdCombatProfile.js"
+        ],
+        "symbols": [
+          "targetModifier",
+          "elementVulnStat",
+          "weaponVulnStat",
+          "raceStat",
+          "hitModifier",
+          "attackKind",
+          "isUndead",
+          "passiveSkillsFor",
+          "npcPassiveTraitStats"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-hot-combat-core/src/damage_modifiers.rs",
+            "symbol": "target_modifier"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/damage_modifiers.rs",
+            "symbol": "target_modifier_from_parts"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/damage_modifiers.rs",
+            "symbol": "element_vuln_stat"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/damage_modifiers.rs",
+            "symbol": "weapon_vuln_stat"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/damage_modifiers.rs",
+            "symbol": "race_stat"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/damage_modifiers.rs",
+            "symbol": "is_undead_trait"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/damage_modifiers.rs",
+            "symbol": "target_hit_terms"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/damage_modifiers.rs",
+            "symbol": "combined_damage_modifier"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/damage_modifiers.rs",
+            "symbol": "npc_damage_modifiers"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/combat.rs",
+            "symbol": "start_player_melee_swing"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/combat.rs",
+            "symbol": "tick_single_npc_combat"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/bot_visibility.rs",
+            "symbol": "tick_single_bot_retaliation"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/skills.rs",
+            "symbol": "compute_skill_damage"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/blow_skills.rs",
+            "symbol": "apply_blow_damage"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/blow_skills.rs",
+            "symbol": "apply_charge_spender_damage"
+          },
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "apply_npc_passive_damage_modifiers"
+          },
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "parse_npc_template"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/damage-modifiers.json"
+      ],
+      "arithmetic": "f64 multiplicative target modifiers and integer data/loader census; no Lean theorem is claimed for the f64 formula or runtime hit pipeline",
+      "classification": "tested-only",
+      "leanSpec": null,
+      "knownDivergences": [
+        {
+          "classification": "reference_data",
+          "severity": "low",
+          "summary": "C4 NPC data has no separate template natural-vulnerability block (only traits.race and traits.undead), so Lisvus getTemplate().getVulnerability is vacuous for loaded L2Solo data; NPC target weaknesses come from bound passive skills and active npc_effects."
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "The cold simulation fight_loop/matchup expected-damage side keeps its own mob_vulns/bot_race_bonus_mul/bot_pAtkUndeadMul model and is not fed by the hot loader snapshot; this slice wires the hot paths only (cold parity residual, issues https://github.com/TON14/L2Solo/issues/302 / https://github.com/TON14/L2Solo/issues/293)."
+        },
+        {
+          "classification": "testing_note",
+          "severity": "low",
+          "summary": "NPC melee (NPC attacker, player target) target-modifier wiring is inspection-only; runtime tests cover player melee, player physical/magic skills and drains, blow, charge-spender, bot melee/magic, grand-boss fire/holy passives and player/NPC PvP negative controls."
+        },
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "Target modifier products and damage application are f64/RNG tested-only; oracle vectors and deterministic seeds pin the expected values but no Lean theorem covers the runtime pipeline."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-alligator-island-data",
+        "l2solo-js-ancient-battleground-data",
+        "l2solo-js-antharas-lair-data",
+        "l2solo-js-attack",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-hit-rules",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-npc-traits",
+        "l2solo-js-npcs-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-raid-bosses-data",
+        "l2solo-js-skill-knowledgebase",
+        "lisvus-formulas-combat"
+      ],
+      "domain": "D3",
+      "inScope": true,
+      "semanticOwner": "l2-hot-combat-core target_modifier + l2-server game_server::damage_modifiers and melee/skill/blow/bot call sites",
+      "c4Authority": "C4/L2J Lisvus calcPhysDam/calcBlowDamage/calcMagicDam/calcElementalVulnerability and getVulnerability > pre-cutover L2Solo JS HitRules.targetModifier, Attack.hitModifier, NpcTraits.isUndead and NpcSkills.passiveSkillsFor as parity reference",
+      "model": "No Lean model for the f64 target-modifier product; oracle vectors pin the JS matrix and data-derived NPC terms; runtime f64/RNG wiring is tested-only.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-hot-combat-core/src/damage_modifiers.rs::target_modifier",
+          "crates/l2-hot-combat-core/src/damage_modifiers.rs::target_modifier_from_parts",
+          "crates/l2-hot-combat-core/src/damage_modifiers.rs::element_vuln_stat",
+          "crates/l2-hot-combat-core/src/damage_modifiers.rs::weapon_vuln_stat",
+          "crates/l2-hot-combat-core/src/damage_modifiers.rs::race_stat",
+          "crates/l2-hot-combat-core/src/damage_modifiers.rs::is_undead_trait"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/damage_modifiers.rs::target_hit_terms",
+          "crates/l2-server/src/game_server/damage_modifiers.rs::combined_damage_modifier",
+          "crates/l2-server/src/game_server/damage_modifiers.rs::npc_damage_modifiers",
+          "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing",
+          "crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat",
+          "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation",
+          "crates/l2-server/src/game_server/skills.rs::compute_skill_damage",
+          "crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage",
+          "crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage",
+          "crates/l2-server/src/data_loader.rs::apply_npc_passive_damage_modifiers",
+          "crates/l2-server/src/data_loader.rs::parse_npc_template"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Npc/NpcTraits.js",
+          "src/GameServer/Npc/NpcSkills.js",
+          "src/GameServer/Bot/Population/ColdCombatProfile.js"
+        ],
+        "symbols": [
+          "targetModifier",
+          "elementVulnStat",
+          "weaponVulnStat",
+          "raceStat",
+          "hitModifier",
+          "attackKind",
+          "isUndead",
+          "passiveSkillsFor",
+          "npcPassiveTraitStats"
+        ]
+      },
+      "dataAudit": "damage-modifiers.json: HitRules.targetModifier matrix (6 magic elements + 3 non-elements, 13 weapon-kind/trait cases, 7 mapped races + 5 unmapped races + case/undead/composition = 42 matrix cases) plus 11 real-NPC target examples (53 target formula vectors; e.g. 135 bowWpnVuln 0.5 with pAtk-monsters 1.5 -> 0.75 and 794 pAtk-insects 1.5 on a physical hit -> 1.5) and 2 loaded-NPC audit vectors, cross-checked against real HitRules.targetModifier; loaded-NPC data audits: 3808 templates (3750 base data templates after the Grand Boss overlay + 32 synthetic gatekeeper + 26 Seven Signs static templates), 2362 with traits.race, 796 mapping to a race bonus stat (animal 151, beast 194, construct 196, dragon 29, giant 24, insect 164, plant 38), 365 undead under NpcTraits.isUndead (348 flag + 17 race-only such as 409 Soul Scavenger and 10044 Barion), 960 templates with bound passive target modifiers from 25 passive skill bindings across 18 distinct skills (e.g. 956 bluntWpnVuln 1.1 + holyVuln 1.2; 1086 bowWpnVuln 1.1 + windVuln 1.15; 135 bowWpnVuln 0.5; 921 quest bowWpnVuln 0.5; 5198 control; grand-boss overlay/skillRows: 12001 Queen Ant bowWpnVuln 0.2 + fireVuln 1.5, 12169 Orfen bowWpnVuln 0.2 + fireVuln 2.0, 12054 Death Knight and 12055 Death Wraith holyVuln 1.2). Loader tests pin the same counts/examples; runtime tests pin undead 1.3x, race 1.5x, bow 0.5x, dagger 0.7x, fire 1.2x, grand-boss fire 1.5x/2.0x and holy 1.2x in real hot paths.",
+      "leanSpecModule": null,
+      "leanStatus": "not-modeled",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Hot player melee, player physical/magic skills and drains, blow, charge-spender, bot melee/magic and NPC melee apply HitRules.targetModifier terms; NpcTemplate race/undead and bound passive vulnerabilities (including Grand Boss overlay templates and grand-boss c4_grand_bosses.json#skillRows; 960 loaded templates) are wired from data traits/skills; matrix/data vectors and runtime tests cover the consumer paths. Cold/expected-damage parity and a dedicated NPC-melee runtime test remain residual; cross-link https://github.com/TON14/L2Solo/issues/293 and issue 316 (NPC data).",
+      "owner": "m4-target",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "pvp.damage_multiplier",
+      "title": "Playable-vs-playable PvP damage multipliers by channel",
+      "description": "When the attacker and target are both playable actors, the attacker PvP damage stat multiplies final damage: pvpPhysDmg for normal melee/bow attacks, pvpPhysSkillsDmg for physical skills and blows, pvpMagicalDmg for magic skills and drains. Pre-cutover JS C4WeaponSA.pvpMultiplier requires both actor and target ids >= 2,000,000; C4/L2J Lisvus applies PVP_PHYSICAL_DMG/PVP_PHYS_SKILL_DMG/PVP_MAGICAL_DMG only when both sides are L2PlayableInstance. NPC attackers never apply a PvP multiplier, and an NPC target never receives one. There is no blanket C4 PvP damage halving. Hot players and hot bots are playable; target PvP legality/flags/karma and CP absorption stay in D5, kill tallies in D1.",
+      "formula": "multiplier = (attackerPlayable && targetPlayable) ? attacker.<pvpPhysDmg | pvpPhysSkillsDmg | pvpMagicalDmg> : 1; damage = round(baseFormula * targetModifier * multiplier)",
+      "authority": "C4/L2J Lisvus calcPhysDam/calcBlowDamage/calcMagicDam PVP_*_DMG stats only for L2PlayableInstance pairs > pre-cutover L2Solo JS C4WeaponSA.pvpMultiplier (ids >= 2,000,000) and Attack.prepareMeleeHit/prepareSkillDamage as parity reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-c4-weapon-sa",
+          "symbol": "pvpMultiplier",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Items/C4WeaponSA.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4WeaponSA.js"
+        },
+        {
+          "citationId": "l2solo-js-attack",
+          "symbol": "prepareMeleeHit",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Attack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js"
+        },
+        {
+          "citationId": "l2solo-js-attack",
+          "symbol": "prepareSkillDamage",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Attack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js"
+        },
+        {
+          "citationId": "l2solo-js-weapon-sa-data",
+          "symbol": "pvpPhysDmg",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Items/weapon_sa.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Items/weapon_sa.json"
+        },
+        {
+          "citationId": "l2solo-js-equipment-skills-data",
+          "symbol": "pvpPhysSkillsDmg",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-items-core/src/equipment_skills_data.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-items-core/src/equipment_skills_data.rs"
+        },
+        {
+          "citationId": "lisvus-formulas-combat",
+          "symbol": "calcPhysDam",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/skills/Formulas.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java"
+        },
+        {
+          "citationId": "lisvus-formulas-combat",
+          "symbol": "calcBlowDamage",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/skills/Formulas.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java"
+        },
+        {
+          "citationId": "lisvus-formulas-combat",
+          "symbol": "calcMagicDam",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/skills/Formulas.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Items/C4WeaponSA.js",
+          "src/GameServer/Actor/Attack.js"
+        ],
+        "symbols": [
+          "pvpMultiplier",
+          "prepareMeleeHit",
+          "prepareSkillDamage"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-hot-combat-core/src/damage_modifiers.rs",
+            "symbol": "pvp_multiplier"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/damage_modifiers.rs",
+            "symbol": "is_playable_entity_id"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/damage_modifiers.rs",
+            "symbol": "DamageModifierStats::pvp_damage_mul"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/damage_modifiers.rs",
+            "symbol": "target_pvp_multiplier"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/damage_modifiers.rs",
+            "symbol": "combined_damage_modifier"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/damage_modifiers.rs",
+            "symbol": "skill_cast_modifier"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/combat.rs",
+            "symbol": "start_player_melee_swing"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/combat.rs",
+            "symbol": "tick_single_npc_combat"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/bot_visibility.rs",
+            "symbol": "tick_single_bot_retaliation"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/skills.rs",
+            "symbol": "compute_skill_damage"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/blow_skills.rs",
+            "symbol": "apply_blow_damage"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/blow_skills.rs",
+            "symbol": "apply_charge_spender_damage"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/damage-modifiers.json"
+      ],
+      "arithmetic": "f64 multiplicative PvP stat and integer playable-id threshold; damage application is f64/RNG tested-only",
+      "classification": "tested-only",
+      "leanSpec": null,
+      "knownDivergences": [
+        {
+          "classification": "simplification",
+          "severity": "low",
+          "summary": "Hot playable classification uses entity kind (live player session or cached bot view) rather than the JS raw id >= 2,000,000 heuristic; is_playable_entity_id pins the JS threshold and vectors assert both player and bot actors are playable. C4 L2PlayableInstance also includes summons/pets, which are not hot damage attackers in this slice."
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "No hot player-vs-player melee path exists (hot melee resolves bots and NPCs); runtime PvP coverage is player-vs-bot and bot-vs-player melee/magic. Player-vs-player enemy skill targets are rejected by existing target legality; PvP defence/flags/karma/relations, CP absorption and kill tallies remain D5/D1."
+        },
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "PvP multiplier arithmetic and final damage application are f64/RNG tested-only; no Lean theorem is claimed. There is no blanket C4 PvP damage halving in Lisvus/JS and none is applied."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-weapon-sa-data",
+        "lisvus-formulas-combat"
+      ],
+      "domain": "D3",
+      "inScope": true,
+      "semanticOwner": "l2-hot-combat-core pvp_multiplier + l2-server game_server::damage_modifiers and melee/skill/blow/bot call sites",
+      "c4Authority": "C4/L2J Lisvus PVP_*_DMG stats for L2PlayableInstance pairs > pre-cutover L2Solo JS C4WeaponSA.pvpMultiplier (ids >= 2,000,000) and Attack.prepareSkillDamage as parity reference",
+      "model": "No Lean model for the f64 PvP multiplier or playable gating; oracle vectors pin the channel/playable matrix and the id threshold; runtime wiring is tested-only.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-hot-combat-core/src/damage_modifiers.rs::pvp_multiplier",
+          "crates/l2-hot-combat-core/src/damage_modifiers.rs::is_playable_entity_id",
+          "crates/l2-hot-combat-core/src/damage_modifiers.rs::DamageModifierStats::pvp_damage_mul"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/damage_modifiers.rs::target_pvp_multiplier",
+          "crates/l2-server/src/game_server/damage_modifiers.rs::combined_damage_modifier",
+          "crates/l2-server/src/game_server/damage_modifiers.rs::skill_cast_modifier",
+          "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing",
+          "crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat",
+          "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation",
+          "crates/l2-server/src/game_server/skills.rs::compute_skill_damage",
+          "crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage",
+          "crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Items/C4WeaponSA.js",
+          "src/GameServer/Actor/Attack.js"
+        ],
+        "symbols": [
+          "pvpMultiplier",
+          "prepareMeleeHit",
+          "prepareSkillDamage"
+        ]
+      },
+      "dataAudit": "damage-modifiers.json: 19 PvP formula/id vectors (playable-channel matrix for melee/skill/magic x attacker/target playable combinations, id-threshold cases at 1,999,999/2,000,000/2,100,000, identity control with no blanket halving, stacked Focus SA and missing-stat default) plus one PvP source audit vector (20 PvP vectors total), cross-checked against real C4WeaponSA.pvpMultiplier with stubbed EffectStats; data audit: 48 weapon SAs carry all three PvP stats 1.05 (ids listed; 6602/6607/4831 examples), equipment item skill data has 68 occurrences of each PvP stat and skill rules carry 1 pvpMagicalDmg. Runtime tests pin player melee+magic vs bot 1.05x and bot melee+magic vs player 1.05x; player-vs-NPC runtime stays 1.0 and NPC-attacker gating is covered by pure helper vectors and code inspection.",
+      "leanSpecModule": null,
+      "leanStatus": "not-modeled",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Playable-vs-playable PvP multipliers are wired on player melee, player physical/magic skills and drains, blow, charge-spender and bot melee/magic; NPC attackers and NPC targets never receive the multiplier and no blanket reduction exists. Summon/pet playable classification, PvP defence/flags/karma/relations and CP absorption (D5) and kill tallies (D1) are out of this slice; cross-link https://github.com/TON14/L2Solo/issues/293.",
+      "owner": "m4-target",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
     }
   ],
   "oracleVectorHashes": {
+    "oracle-vectors/damage-modifiers.json": {
+      "sha256": "1e46d92edaa9c1cc25e6e60c0e5ad8344d6e1effe023a2aed026fe5f9600eef8",
+      "rules": [
+        "stats.effect_stat_keys",
+        "damage.target_modifiers",
+        "pvp.damage_multiplier"
+      ],
+      "citationIds": [
+        "l2solo-js-alligator-island-data",
+        "l2solo-js-ancient-battleground-data",
+        "l2solo-js-antharas-lair-data",
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-hit-rules",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-npc-traits",
+        "l2solo-js-npcs-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-raid-bosses-data",
+        "l2solo-js-skill-knowledgebase",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-weapon-sa-data",
+        "lisvus-formulas-combat"
+      ]
+    },
     "oracle-vectors/death-context-derivation.json": {
       "sha256": "d2cddb123faaa303baa1ef4c1a7dc53e6e5d2ee1153f0f51d826d1e274704410",
       "rules": [
