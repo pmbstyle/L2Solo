@@ -11,7 +11,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use l2_bot_ai_core::combat_policy::rest_limits;
-use l2_bot_ai_planning_core::spot_table_math::exp_gap_factor;
 use l2_bot_economy_core::market_counters::is_valid_town;
 use l2_bot_economy_core::price_anchor::npc_buy_price;
 use l2_bot_ops_core::bot_roles::{infer_role, ActorRoleInput};
@@ -22,7 +21,6 @@ use l2_cold_resolver_core::cold_seeder_gov::base_for_index;
 use l2_population_state_core::party_status_retention::normalize_membership;
 use l2_spot_eval_core::town_ways::flat_dist;
 use l2_wish_core::admit::{admit_gear, AdmitParams};
-use l2_cold_world_core::rates::deep_blue_rule;
 use l2_cold_world_core::rewards::mob_experience_rewards;
 use l2_cold_world_core::rng::{ColdRng, FastRng};
 use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
@@ -2340,20 +2338,15 @@ fn simulate_cold_bot(
         let exp_table = world.static_world.experience();
         let rest = rest_limits(false, false);
         for _ in 0..whole {
-            let mut mob_exp = bot.mob_exp;
-            let mob_sp = bot.mob_sp;
-            let rule = deep_blue_rule(bot.mob_level, f64::from(level));
-            if rule.active {
-                mob_exp *= (100.0 - rule.penalty_percent).max(0.0) / 100.0;
-            }
+            // MobExperience.rewards already applies the C4 level-gap factor
+            // once; Deep Blue scales drop/spoil chance, not EXP.
             let (gain_exp, gain_sp) = mob_experience_rewards(
-                mob_exp,
-                mob_sp,
+                bot.mob_exp,
+                bot.mob_sp,
                 f64::from(level),
                 bot.mob_level,
             );
-            let gap = exp_gap_factor(f64::from(level) - bot.mob_level);
-            let gain_exp = gain_exp * gap.max(0.0) * exp_mult;
+            let gain_exp = gain_exp * exp_mult;
             let gain_sp = gain_sp * sp_mult;
             exp = exp.saturating_add(gain_exp.round() as i64);
             sp = sp.saturating_add(gain_sp.round() as i64);
@@ -2934,5 +2927,107 @@ mod tests {
         drop(living2);
         drop(store2);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn cold_progress_bot(level: i32, mob_level: f64, mob_exp: f64, mob_sp: f64) -> BotState {
+        BotState {
+            id: 2_000_000,
+            account: "bot_pop_test".to_string(),
+            name: "ExpBot".to_string(),
+            class_id: 0,
+            race: 0,
+            sex: 0,
+            level,
+            exp: 0,
+            sp: 0,
+            adena: 0,
+            hp: 80.0,
+            max_hp: 80.0,
+            mp: 30.0,
+            max_mp: 30.0,
+            home_region: "human".to_string(),
+            current_region: "Talking Island".to_string(),
+            spot_id: "native_spot_test".to_string(),
+            spot_x: 0,
+            spot_y: 0,
+            spot_z: 0,
+            mob_id: 100,
+            mob_name: "TestMob".to_string(),
+            mob_level,
+            mob_exp,
+            mob_sp,
+            mob_max_hp: 1.0,
+            activity: "hunting".to_string(),
+            phase: "cold".to_string(),
+            role: "dps".to_string(),
+            loc_x: 0,
+            loc_y: 0,
+            loc_z: 0,
+            target_x: 0,
+            target_y: 0,
+            target_z: 0,
+            kill_progress: 0.0,
+            next_resolve_ms: 1_200,
+            last_resolved_ms: 0,
+            clan_id: 0,
+            party_id: None,
+            dead: false,
+            respawn_at_ms: 0,
+            kills: 0,
+            deaths: 0,
+            town: "Talking Island".to_string(),
+            merchant_title: None,
+            market_stock: None,
+            market_revision: 1,
+            move_started_ms: 0,
+            move_ends_ms: 0,
+            move_from: (0, 0, 0),
+            observing_raid: None,
+            route: Vec::new(),
+        }
+    }
+
+    // Kill EXP applies the C4 level-gap factor once, and Deep Blue (mob 9+
+    // levels below) scales drop/spoil chance only, never EXP.
+    #[test]
+    fn cold_bot_exp_penalizes_level_gap_once_and_never_applies_deep_blue_to_exp() {
+        let world = LoadedWorldData::minimal_builtin();
+        // dt = 1200 ms and mob_max_hp = 1.0 resolves exactly one kill (kill_ms
+        // clamps to 1200 ms), so the expected EXP is a single kill reward.
+        let now = 1_200i64;
+        let expected = |killer: i32, mob: f64| {
+            mob_experience_rewards(100.0, 20.0, f64::from(killer), mob).0.round() as i64
+        };
+
+        // Positive control: a gap of 3 has no gap factor in either formula.
+        let close = cold_progress_bot(15, 12.0, 100.0, 20.0);
+        let close_delta = simulate_cold_bot(&close, &world, now, 1.0, 1.0, 1.0);
+        assert_eq!(close_delta.kills, 1, "fixture must resolve exactly one kill");
+        assert_eq!(
+            close_delta.exp,
+            expected(15, 12.0),
+            "gap 3 exp must equal MobExperience.rewards once"
+        );
+
+        // Gap 7: MobExperience.rewards already applies (5/6)^(gap-5); the same
+        // factor must not be applied a second time.
+        let far = cold_progress_bot(15, 8.0, 100.0, 20.0);
+        let far_delta = simulate_cold_bot(&far, &world, now, 1.0, 1.0, 1.0);
+        assert_eq!(far_delta.kills, 1, "fixture must resolve exactly one kill");
+        assert_eq!(
+            far_delta.exp,
+            expected(15, 8.0),
+            "gap 7 exp must apply the level-gap factor exactly once"
+        );
+
+        // Gap 10 (Deep Blue): the Deep Blue rule scales drop/spoil chance, not EXP.
+        let deep = cold_progress_bot(20, 10.0, 100.0, 20.0);
+        let deep_delta = simulate_cold_bot(&deep, &world, now, 1.0, 1.0, 1.0);
+        assert_eq!(deep_delta.kills, 1, "fixture must resolve exactly one kill");
+        assert_eq!(
+            deep_delta.exp,
+            expected(20, 10.0),
+            "Deep Blue must not apply a drop-chance penalty to EXP"
+        );
     }
 }
