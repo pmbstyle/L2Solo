@@ -9,10 +9,13 @@
 //! skills resolve the pending entitlement via the `clear_*` / `restore_*`
 //! helpers in this module.
 
-use l2_cold_world_core::death::{death_penalty, DeathPenaltyContext};
-use l2_cold_world_core::karma::karma_lost_for_experience;
+use l2_cold_world_core::death::{
+    death_penalty, derive_death_penalty_context, DeathContextInputs, DeathSourceKind,
+};
+use l2_cold_world_core::karma::death_karma_wash;
 use l2_cold_world_core::pk_drop::{
-    pk_drop_configured_chance, pk_drop_enabled, roll_pk_drop_plan, PkDropCandidate, PkDropItemInfo,
+    pk_death_drop_allowed, pk_drop_configured_chance, roll_pk_drop_plan, PkDeathDropContext,
+    PkDropCandidate, PkDropItemInfo,
 };
 use l2_progression_verified::level_for_experience;
 
@@ -26,10 +29,177 @@ pub(super) const LUCKY_SKILL_ID: i32 = 194;
 /// `ConsoleText` / `SystemMessage` 361: overhit EXP bonus notice.
 pub(super) const SYSTEM_MESSAGE_OVERHIT: i32 = 361;
 
+/// Resolves a lethal damage source to the `Die.js` source kind and the acting
+/// player's character id (the summon/pet owner when the source is a summon;
+/// 0 when there is no resolvable acting character).
+fn resolve_death_source(
+    state: &WorldState,
+    player_id: u32,
+    attacker_id: u32,
+) -> (DeathSourceKind, i64) {
+    if attacker_id == 0 {
+        return (DeathSourceKind::None, 0);
+    }
+    if attacker_id == player_id {
+        return (DeathSourceKind::SelfSource, 0);
+    }
+    let attacker_char = i64::from(attacker_id);
+    if is_online_playable(state, attacker_char) {
+        return (DeathSourceKind::Playable, attacker_char);
+    }
+    if is_bot_char(state, attacker_char) {
+        return (DeathSourceKind::Playable, attacker_char);
+    }
+    if let Some(summon) = state.npc_world.summons.get(&attacker_id) {
+        let owner = summon.owner_char_id;
+        if owner == i64::from(player_id) {
+            return (DeathSourceKind::SelfSource, 0);
+        }
+        if is_online_playable(state, owner) || is_bot_char(state, owner) {
+            return (DeathSourceKind::OwnedSummon, owner);
+        }
+        // JS falls back to the summon entity (which has fetchKind), so an
+        // unresolved owner is non-playable and not a siege guard.
+        return (DeathSourceKind::Npc, 0);
+    }
+    if state.npc_world.npcs.contains_key(&attacker_id) {
+        // Native NPC templates have no `siegeType`, so siege guards cannot be
+        // classified yet; every NPC source is a plain non-playable source.
+        return (DeathSourceKind::Npc, 0);
+    }
+    // An unresolvable attacker id carries no killer information (for example a
+    // synthetic/environmental lethal hit); behave like a no-killer death.
+    (DeathSourceKind::None, 0)
+}
+
+fn is_online_playable(state: &WorldState, char_id: i64) -> bool {
+    state.char_to_conn.get(&char_id).is_some_and(|conn| {
+        state.sessions.get(conn).is_some_and(|session| {
+            session.phase == ConnPhase::InWorld && session.actor.is_some()
+        })
+    })
+}
+
+fn is_bot_char(state: &WorldState, char_id: i64) -> bool {
+    state.sim.living.by_id.contains_key(&char_id) && !state.char_to_conn.contains_key(&char_id)
+}
+
+fn acting_clan_id(state: &WorldState, char_id: i64) -> i64 {
+    if let Some(&conn) = state.char_to_conn.get(&char_id) {
+        if let Some(clan_id) = state
+            .sessions
+            .get(&conn)
+            .and_then(|session| session.actor.as_ref())
+            .map(|actor| actor.clan_id)
+        {
+            return clan_id;
+        }
+    }
+    state
+        .sim
+        .living
+        .by_id
+        .get(&char_id)
+        .and_then(|&idx| state.sim.living.bots.get(idx))
+        .map(|bot| bot.clan_id)
+        .unwrap_or(0)
+}
+
+/// `(outgoing, incoming)` clan-war declarations between two clans in the live
+/// autonomous clan-war model: `SimClan.at_war_with` lists each clan's outgoing
+/// declarations (living_world writes both directions when a bot war starts).
+fn clan_war_between(
+    state: &WorldState,
+    killer_clan_id: i64,
+    victim_clan_id: i64,
+) -> (bool, bool) {
+    if killer_clan_id == 0 || victim_clan_id == 0 || killer_clan_id == victim_clan_id {
+        return (false, false);
+    }
+    let outgoing = state
+        .sim
+        .living
+        .clans
+        .iter()
+        .find(|clan| clan.id == killer_clan_id)
+        .is_some_and(|clan| clan.at_war_with.contains(&victim_clan_id));
+    let incoming = state
+        .sim
+        .living
+        .clans
+        .iter()
+        .find(|clan| clan.id == victim_clan_id)
+        .is_some_and(|clan| clan.at_war_with.contains(&killer_clan_id));
+    (outgoing, incoming)
+}
+
+/// Builds the `Die.js` death-context derivation inputs from live runtime state.
+/// Only flags with an existing native model are populated; arena/duel, event,
+/// festival, PvP-zone, killer-siege-NPC and explicit no-penalty contexts have no
+/// native model/caller yet and stay false/None (issue 295).
+fn derive_death_context_inputs(
+    state: &WorldState,
+    conn_id: u64,
+    player_id: u32,
+    attacker_id: u32,
+    ch: &CharacterRecord,
+    known_lucky: bool,
+) -> DeathContextInputs {
+    let (source, killer_char_id) = resolve_death_source(state, player_id, attacker_id);
+    let victim_clan_id = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|session| session.actor.as_ref())
+        .map(|actor| actor.clan_id)
+        .unwrap_or(ch.clan_id);
+    let killer_clan_id = if source.killer_playable() {
+        acting_clan_id(state, killer_char_id)
+    } else {
+        0
+    };
+    let (clan_war_outgoing, _) = clan_war_between(state, killer_clan_id, victim_clan_id);
+    let (x, y, z) = state
+        .hot_world
+        .get_entity(player_id)
+        .map(|snap| (f64::from(snap.x), f64::from(snap.y), f64::from(snap.z)))
+        .unwrap_or((f64::from(ch.loc_x), f64::from(ch.loc_y), f64::from(ch.loc_z)));
+    // `Siege.Runtime.restartOptions(actor)` is non-null only for an active siege
+    // participant: inside an active castle battlefield, holding a side, and not
+    // an attacker that already owns another castle.
+    let active_siege_participant =
+        super::siege::active_siege_participant(state, victim_clan_id, x, y, z).is_some();
+    DeathContextInputs {
+        source,
+        victim_clan_id,
+        killer_clan_id,
+        clan_war_outgoing,
+        active_siege_participant,
+        // Unwired flags: no native arena/duel, event, festival participant,
+        // PvP-zone or killer-siege-NPC model; no explicit no-penalty caller.
+        arena: false,
+        explicit_duel: false,
+        event: false,
+        festival: false,
+        pvp_zone: false,
+        explicit_clan_war: false,
+        explicit_siege_zone: false,
+        explicit_siege_participant: false,
+        explicit_killer_siege_npc: false,
+        explicit_no_penalty: false,
+        explicit_reason: None,
+        lucky: false,
+        lucky_skill: known_lucky,
+    }
+}
+
 /// Runs the player-facing consequences of a lethal hit on a player:
-/// 1. PK death drop (`PkDeathDrop.drop`) when the character has karma and >= 5 PKs;
-/// 2. C4 death EXP penalty with `character_death_experience` persistence;
-/// 3. karma wash on the lost EXP (same 1-per-260 rule as EXP gains), with
+/// 1. context derivation (`Die.js`) from live state: playable/owner-resolved
+///    killer, active siege participant, outgoing clan war, Lucky skill;
+/// 2. PK death drop (`PkDeathDrop.drop`) when the character has karma and >= 5 PKs,
+///    skipping active siege/arena-duel deaths and C4 guards;
+/// 3. C4 death EXP penalty with `character_death_experience` persistence;
+/// 4. karma wash on the lost EXP (same 1-per-260 rule as EXP gains, suppressed in
+///    a PvP zone by the derived context), with
 ///    `CharInfo`/`RelationChanged` refresh for nearby players.
 ///
 /// Called before the `Die` packet (matching JS `Die.js`: drops, then penalty,
@@ -56,26 +226,45 @@ pub(super) fn on_player_died(
     let char_id = ch_before.id;
     let epoch_ms = state.epoch_now_ms();
 
-    // 1. PK death drop (JS Die -> PkDeathDrop.drop before the EXP penalty).
-    apply_pk_death_drop(world_data, store, state, conn_id, &ch_before, outbound);
-
-    // 2. Death EXP penalty (C4 brackets, quartered in clan war/festival).
+    // 1. Derive the C4/JS death-penalty context from live state. Arena/duel,
+    // event, festival, PvP-zone, killer-siege-NPC and explicit no-penalty flags
+    // have no native model/caller yet and stay false/None (issue 295).
     let known_lucky = state
         .sessions
         .get(&conn_id)
         .is_some_and(|s| s.known_skills.contains_key(&LUCKY_SKILL_ID));
-    let killer_playable = attacker_id != player_id
-        && (state.char_to_conn.contains_key(&i64::from(attacker_id))
-            || super::bot_visibility::is_bot_id(state, attacker_id));
-    // Runtime-wired no-penalty context: Lucky 194 (levels 1-4) plus the
-    // playable-killer bit. Arena/event/duel/PvP-zone/siege/clan-war/festival
-    // contexts are covered by the pure helper and tests only; runtime wiring is
-    // tracked in https://github.com/TON14/L2Solo/issues/295.
-    let ctx = DeathPenaltyContext {
-        killer_playable,
-        lucky_skill: known_lucky,
-        ..DeathPenaltyContext::default()
+    let inputs = derive_death_context_inputs(
+        state, conn_id, player_id, attacker_id, &ch_before, known_lucky,
+    );
+    let derived = derive_death_penalty_context(inputs);
+    let ctx = derived.context;
+    let (_, clan_war_incoming) =
+        clan_war_between(state, inputs.killer_clan_id, inputs.victim_clan_id);
+    let pk_drop_guards = PkDeathDropContext {
+        // Die.js: `!siege && !duelForActor(actor)` (plus ephemeral arena sessions).
+        siege_or_arena: derived.pk_drop_suppressed,
+        // C4 onDieDropItem: a PvP-zone death with a playable killer skips the drop.
+        pvp_zone_with_playable_killer: ctx.pvp_zone && ctx.killer_playable,
+        // C4 onDieDropItem: mutual clan war with a playable killer returns early
+        // when the victim has no karma (the karma branch requires karma > 0).
+        mutual_clan_war: ctx.killer_playable
+            && inputs.victim_clan_id > 0
+            && inputs.killer_clan_id > 0
+            && (inputs.clan_war_outgoing || clan_war_incoming),
     };
+
+    // 2. PK death drop (JS Die -> PkDeathDrop.drop before the EXP penalty).
+    apply_pk_death_drop(
+        world_data,
+        store,
+        state,
+        conn_id,
+        &ch_before,
+        pk_drop_guards,
+        outbound,
+    );
+
+    // 3. Death EXP penalty (C4 brackets, quartered in clan war/festival).
     let max_level = state.sim.config.general.max_level;
     let effective_cap = state.sim.config.effective_max_level().max(1);
     let thresholds = &world_data.static_world.experience().levels;
@@ -102,11 +291,7 @@ pub(super) fn on_player_died(
     } else {
         resolved_level
     };
-    let washed = if ctx.pvp_zone {
-        0
-    } else {
-        karma_lost_for_experience(ch_before.karma, outcome.exp_lost)
-    };
+    let washed = death_karma_wash(ch_before.karma, outcome.exp_lost, ctx.pvp_zone);
     let karma_after = if washed > 0 {
         Some(ch_before.karma.saturating_sub(washed).max(0))
     } else {
@@ -114,6 +299,7 @@ pub(super) fn on_player_died(
     };
     let death_context = serde_json::json!({
         "killerPlayable": ctx.killer_playable,
+        "killerSiegeNpc": ctx.killer_siege_npc,
         "arena": ctx.arena,
         "event": ctx.event,
         "duel": ctx.duel,
@@ -122,6 +308,8 @@ pub(super) fn on_player_died(
         "siegeParticipant": ctx.siege_participant,
         "clanWar": ctx.clan_war,
         "festival": ctx.festival,
+        "explicitNoPenalty": ctx.explicit_no_penalty,
+        "explicitReason": ctx.explicit_reason,
         "lucky": ctx.lucky || (known_lucky && outcome.level <= 4),
     })
     .to_string();
@@ -210,16 +398,19 @@ fn refresh_actor_view_with_hot_vitals(
 /// least 5 PKs rolls `General.pkDeathDropChance`; each eligible inventory item
 /// then drops on its own chance (bag 50%, worn weapon 10%, other worn gear 40%)
 /// until 10 items, spawning ground items at the corpse and removing the rows.
+/// `guards` carries the death-context exemptions (active siege / arena-duel from
+/// `Die.js`, plus the available C4 PvP-zone and mutual-war guards).
 fn apply_pk_death_drop(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     ch: &CharacterRecord,
+    guards: PkDeathDropContext,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let drop_chance = pk_drop_configured_chance(state.sim.config.general.pk_death_drop_chance);
-    if !pk_drop_enabled(ch.karma, ch.pk) {
+    if !pk_death_drop_allowed(ch.karma, ch.pk, guards) {
         return;
     }
     let starter_ids: HashSet<u32> = world_data
@@ -648,6 +839,155 @@ mod tests {
             snap.cp,
             snap.max_cp,
         );
+    }
+
+    /// Adds an online playable character/session (used as a killer or summon owner).
+    fn add_other_player(
+        runtime: &GameRuntime,
+        state: &mut WorldState,
+        conn_id: u64,
+        account: &str,
+        name: &str,
+        level: i32,
+        clan_id: i64,
+    ) -> i64 {
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let char_id = spawn_player(
+            &world_data,
+            &store,
+            &mut state.hot_world,
+            &mut state.aoi_grid,
+            account,
+            name,
+            level,
+            0,
+            -71338.0,
+            258271.0,
+        );
+        let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
+        let (_, mut view) = build_user_info_and_view(&ch, &world_data, 0);
+        view.clan_id = clan_id;
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.username = Some(account.to_string());
+        session.selected_char_id = Some(char_id);
+        session.actor = Some(view);
+        state.sessions.insert(conn_id, session);
+        state.char_to_conn.insert(char_id, conn_id);
+        char_id
+    }
+
+    fn set_actor_clan(state: &mut WorldState, conn_id: u64, clan_id: i64) {
+        state
+            .sessions
+            .get_mut(&conn_id)
+            .expect("session")
+            .actor
+            .as_mut()
+            .expect("actor")
+            .clan_id = clan_id;
+    }
+
+    fn add_char_items(
+        store: &Arc<Mutex<WorldStore>>,
+        char_id: i64,
+        items: &[(u32, &str, i64, bool)],
+    ) {
+        let mut st = store.lock().unwrap();
+        for (self_id, name, amount, stackable) in items {
+            st.add_item(
+                char_id,
+                crate::persistence::AddItemSpec {
+                    self_id: *self_id,
+                    name: name.to_string(),
+                    amount: *amount,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: *stackable,
+                },
+            )
+            .unwrap();
+        }
+    }
+
+    /// Positions a player inside the Gludio castle siege battlefield.
+    fn move_into_gludio_battlefield(state: &mut WorldState, player_id: u32) {
+        assert!(
+            state
+                .hot_world
+                .set_position(player_id, -18_000.0, 110_000.0, -3_000.0),
+            "victim must move into the Gludio battlefield"
+        );
+    }
+
+    /// Pushes an active Gludio (castle id 1) siege state into the simulation.
+    fn activate_gludio_siege(state: &mut WorldState, registrations: Vec<(i64, &str)>) {
+        state
+            .sim
+            .living
+            .sieges
+            .push(super::super::living_world::CastleState {
+                id: 1,
+                name: "Gludio".to_string(),
+                starts_at: 0,
+                ends_at: 0,
+                active: true,
+                owner_clan_id: None,
+                attacker_clan_id: None,
+                registrations: registrations
+                    .into_iter()
+                    .map(|(id, side)| (id, side.to_string()))
+                    .collect(),
+                score: 0.0,
+                herald_x: 0,
+                herald_y: 0,
+                herald_z: 0,
+                interval_ms: 1,
+                lead_ms: 0,
+                duration_ms: 1,
+                route: None,
+                route_requested: false,
+            });
+    }
+
+    fn add_sim_clan(state: &mut WorldState, id: i64, leader_id: i64, at_war_with: Vec<i64>) {
+        state.sim.living.clans.push(super::super::living_world::SimClan {
+            id,
+            name: format!("Clan{id}"),
+            level: 4,
+            leader_id,
+            members: vec![leader_id],
+            founded_at: 0,
+            at_war_with,
+        });
+    }
+
+    fn add_summon_owned_by(state: &mut WorldState, owner_char_id: i64) -> u32 {
+        let summon_id = state.npc_world.allocate_id();
+        state.npc_world.summons.insert(
+            summon_id,
+            super::super::summon::SummonState {
+                owner_char_id,
+                control_mode: super::super::summon::SummonControlMode::Follow,
+                follow_owner: true,
+                time_remaining_ms: 60_000,
+                total_life_time_ms: 60_000,
+                time_lost_idle_ms: 0,
+                time_lost_active_ms: 0,
+                item_consume_id: 0,
+                item_consume_count: 0,
+                item_consume_steps: 0,
+                next_item_consume_time_ms: 0,
+                next_follow_tick_ms: 0,
+                next_lifetime_tick_ms: 0,
+            },
+        );
+        state
+            .npc_world
+            .owner_to_summon
+            .insert(owner_char_id, summon_id);
+        summon_id
     }
 
     fn bodies(outbound: &[OutboundCmd]) -> Vec<Vec<u8>> {
@@ -1452,5 +1792,390 @@ mod tests {
         let st = store.lock().unwrap();
         let ch = st.character_by_id(player_id).unwrap();
         assert_eq!((ch.level, ch.exp, ch.sp), (1, 65, 4));
+    }
+
+    #[test]
+    fn siege_participant_death_is_exempt_and_skips_pk_drop() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 5, false);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        set_actor_clan(&mut state, conn_id, 100);
+        move_into_gludio_battlefield(&mut state, char_id as u32);
+        activate_gludio_siege(&mut state, vec![(100, "attacker")]);
+        let killer_id =
+            add_other_player(&runtime, &mut state, 2, "headless_2", "KillerHero", 10, 200);
+        add_char_items(
+            &store,
+            char_id,
+            &[
+                (1060, "Lesser Healing Potion", 2, true),
+                (1835, "Soulshot: No Grade", 1, true),
+            ],
+        );
+        state.sim.config.general.pk_death_drop_chance = 1.0;
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(42_424);
+        let now_ms = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let outcome = on_player_died(
+            &world_data,
+            &store,
+            &mut state,
+            conn_id,
+            char_id as u32,
+            killer_id as u32,
+            now_ms,
+            &mut out,
+        )
+        .expect("death outcome");
+        assert!(
+            !outcome.eligible,
+            "active siege participant death must be exempt: {outcome:?}"
+        );
+        assert_eq!(outcome.reason, "siege_participant");
+        assert_eq!(outcome.exp_lost, 0);
+        assert_eq!(outcome.exp_after, 55_000);
+        assert_eq!(
+            state.ground_items.len(),
+            0,
+            "Die.js skips PkDeathDrop.drop in an active siege"
+        );
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(char_id).unwrap();
+        assert_eq!((ch.level, ch.exp, ch.karma), (10, 55_000, 240));
+        assert!(ch.items.iter().any(|item| item.self_id == 1060), "bag item must stay");
+        assert!(ch.items.iter().any(|item| item.self_id == 1835), "bag item must stay");
+        let row = st.fetch_character_death_experience(char_id).unwrap();
+        assert!(
+            row.is_none() || !row.unwrap().pending_restoration,
+            "exempt death keeps no pending entitlement"
+        );
+    }
+
+    #[test]
+    fn non_siege_pk_death_drop_and_penalty_still_apply() {
+        use l2_cold_world_core::pk_drop::{roll_pk_drop_plan, PkDropCandidate};
+        use l2_cold_world_core::rng::FnRng;
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 5, false);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        let killer_id =
+            add_other_player(&runtime, &mut state, 2, "headless_2", "KillerHero", 10, 0);
+        add_char_items(
+            &store,
+            char_id,
+            &[
+                (1060, "Lesser Healing Potion", 2, true),
+                (1835, "Soulshot: No Grade", 1, true),
+            ],
+        );
+        state.sim.config.general.pk_death_drop_chance = 1.0;
+        let seed = 42_424u64;
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+        // Compute the expected drop picks for this seed and two bag candidates.
+        let mut probe = l2_hot_combat_core::CombatRng::new(seed);
+        let mut rng = FnRng(|| probe.next_f64());
+        let expected = roll_pk_drop_plan(
+            &[
+                PkDropCandidate { equipped: false, is_weapon: false },
+                PkDropCandidate { equipped: false, is_weapon: false },
+            ],
+            1.0,
+            &mut rng,
+        );
+        assert!(!expected.is_empty(), "seed 42424 must drop at least one item");
+        let now_ms = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let outcome = on_player_died(
+            &world_data,
+            &store,
+            &mut state,
+            conn_id,
+            char_id as u32,
+            killer_id as u32,
+            now_ms,
+            &mut out,
+        )
+        .expect("death outcome");
+        assert!(outcome.eligible);
+        assert_eq!(outcome.exp_lost, 2_297);
+        assert_eq!(state.ground_items.len(), expected.len());
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(char_id).unwrap();
+        assert_eq!((ch.level, ch.exp, ch.karma), (10, 55_000 - 2_297, 240 - 8));
+        for (i, self_id) in [1060u32, 1835].into_iter().enumerate() {
+            let present = ch.items.iter().any(|item| item.self_id == self_id);
+            assert_eq!(present, !expected.contains(&i), "item {self_id} drop state");
+        }
+    }
+
+    #[test]
+    fn outgoing_clan_war_quarters_death_exp() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        set_actor_clan(&mut state, conn_id, 100);
+        let killer_id =
+            add_other_player(&runtime, &mut state, 2, "headless_2", "KillerHero", 10, 200);
+        add_sim_clan(&mut state, 200, killer_id, vec![100]);
+        let now_ms = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let outcome = on_player_died(
+            &world_data,
+            &store,
+            &mut state,
+            conn_id,
+            char_id as u32,
+            killer_id as u32,
+            now_ms,
+            &mut out,
+        )
+        .expect("death outcome");
+        assert!(outcome.eligible);
+        assert_eq!(
+            outcome.exp_lost, 574,
+            "outgoing clan war quarters the level-10 loss 2297 -> 574"
+        );
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(char_id).unwrap();
+        assert_eq!((ch.level, ch.exp), (10, 55_000 - 574));
+        let row = st
+            .fetch_character_death_experience(char_id)
+            .unwrap()
+            .expect("pending row");
+        assert!(row.pending_restoration);
+        assert!(
+            row.death_context.contains("\"clanWar\":true"),
+            "clanWar must be persisted: {}",
+            row.death_context
+        );
+        assert!(
+            row.death_context.contains("\"killerPlayable\":true"),
+            "killerPlayable must be persisted: {}",
+            row.death_context
+        );
+    }
+
+    #[test]
+    fn incoming_only_clan_war_does_not_quarter() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        set_actor_clan(&mut state, conn_id, 100);
+        let killer_id =
+            add_other_player(&runtime, &mut state, 2, "headless_2", "KillerHero", 10, 200);
+        // Only the victim's clan lists the killer's clan: JS `between.outgoing` is false.
+        add_sim_clan(&mut state, 100, char_id, vec![200]);
+        let now_ms = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let outcome = on_player_died(
+            &world_data,
+            &store,
+            &mut state,
+            conn_id,
+            char_id as u32,
+            killer_id as u32,
+            now_ms,
+            &mut out,
+        )
+        .expect("death outcome");
+        assert!(outcome.eligible);
+        assert_eq!(outcome.exp_lost, 2_297, "incoming-only war does not quarter");
+        let st = store.lock().unwrap();
+        let row = st
+            .fetch_character_death_experience(char_id)
+            .unwrap()
+            .expect("pending row");
+        assert!(
+            row.death_context.contains("\"clanWar\":false"),
+            "incoming-only war must not set clanWar: {}",
+            row.death_context
+        );
+        assert!(
+            row.death_context.contains("\"killerPlayable\":true"),
+            "{}",
+            row.death_context
+        );
+    }
+
+    #[test]
+    fn summon_owner_resolves_for_siege_participant_exemption() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        set_actor_clan(&mut state, conn_id, 100);
+        move_into_gludio_battlefield(&mut state, char_id as u32);
+        activate_gludio_siege(&mut state, vec![(100, "attacker")]);
+        let owner_id =
+            add_other_player(&runtime, &mut state, 2, "headless_2", "OwnerHero", 10, 200);
+        let summon_id = add_summon_owned_by(&mut state, owner_id);
+        let now_ms = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let outcome = on_player_died(
+            &world_data,
+            &store,
+            &mut state,
+            conn_id,
+            char_id as u32,
+            summon_id,
+            now_ms,
+            &mut out,
+        )
+        .expect("death outcome");
+        assert!(
+            !outcome.eligible,
+            "a summon owner is playable; siege participant must be exempt: {outcome:?}"
+        );
+        assert_eq!(outcome.reason, "siege_participant");
+        assert_eq!(outcome.exp_lost, 0);
+    }
+
+    #[test]
+    fn summon_owner_resolves_for_clan_war_quartering() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        set_actor_clan(&mut state, conn_id, 100);
+        let owner_id =
+            add_other_player(&runtime, &mut state, 2, "headless_2", "OwnerHero", 10, 200);
+        add_sim_clan(&mut state, 200, owner_id, vec![100]);
+        let summon_id = add_summon_owned_by(&mut state, owner_id);
+        let now_ms = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let outcome = on_player_died(
+            &world_data,
+            &store,
+            &mut state,
+            conn_id,
+            char_id as u32,
+            summon_id,
+            now_ms,
+            &mut out,
+        )
+        .expect("death outcome");
+        assert!(outcome.eligible);
+        assert_eq!(
+            outcome.exp_lost, 574,
+            "owner-resolved clan war must quarter the level-10 loss"
+        );
+        let st = store.lock().unwrap();
+        let row = st
+            .fetch_character_death_experience(char_id)
+            .unwrap()
+            .expect("pending row");
+        assert!(
+            row.death_context.contains("\"killerPlayable\":true"),
+            "{}",
+            row.death_context
+        );
+        assert!(
+            row.death_context.contains("\"clanWar\":true"),
+            "{}",
+            row.death_context
+        );
+    }
+
+    #[test]
+    fn no_killer_death_in_active_siege_is_penalized_but_pk_drop_is_skipped() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 5, false);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        set_actor_clan(&mut state, conn_id, 100);
+        move_into_gludio_battlefield(&mut state, char_id as u32);
+        activate_gludio_siege(&mut state, vec![(100, "attacker")]);
+        add_char_items(
+            &store,
+            char_id,
+            &[
+                (1060, "Lesser Healing Potion", 2, true),
+                (1835, "Soulshot: No Grade", 1, true),
+            ],
+        );
+        state.sim.config.general.pk_death_drop_chance = 1.0;
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(42_424);
+        let now_ms = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        // Attacker id 0: a lethal/trap/fall-style death with no killer.
+        let outcome = on_player_died(
+            &world_data,
+            &store,
+            &mut state,
+            conn_id,
+            char_id as u32,
+            0,
+            now_ms,
+            &mut out,
+        )
+        .expect("death outcome");
+        assert!(outcome.eligible, "no-killer death is not a siege-participant exemption");
+        assert_eq!(outcome.exp_lost, 2_297);
+        assert_eq!(
+            state.ground_items.len(),
+            0,
+            "active siege still skips the PK item drop"
+        );
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(char_id).unwrap();
+        assert!(ch.items.iter().any(|item| item.self_id == 1060), "item must not drop");
+        let row = st
+            .fetch_character_death_experience(char_id)
+            .unwrap()
+            .expect("pending row");
+        assert!(
+            row.death_context.contains("\"killerPlayable\":false"),
+            "{}",
+            row.death_context
+        );
+        assert!(
+            row.death_context.contains("\"siegeZone\":true"),
+            "{}",
+            row.death_context
+        );
+        assert!(
+            row.death_context.contains("\"siegeParticipant\":true"),
+            "{}",
+            row.death_context
+        );
+    }
+
+    #[test]
+    fn death_karma_wash_applies_on_non_pvp_death() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 500, 0, false);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        let now_ms = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let outcome = on_player_died(
+            &world_data,
+            &store,
+            &mut state,
+            conn_id,
+            char_id as u32,
+            0,
+            now_ms,
+            &mut out,
+        )
+        .expect("death outcome");
+        assert!(outcome.eligible);
+        assert_eq!(outcome.exp_lost, 2_297);
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(char_id).unwrap();
+        assert_eq!(ch.karma, 500 - 8, "death EXP loss washes karma by floor(2297/260)=8");
+        let row = st
+            .fetch_character_death_experience(char_id)
+            .unwrap()
+            .expect("pending row");
+        assert!(
+            row.death_context.contains("\"pvpZone\":false"),
+            "{}",
+            row.death_context
+        );
     }
 }

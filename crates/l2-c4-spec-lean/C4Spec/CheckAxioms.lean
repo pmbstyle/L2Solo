@@ -173,6 +173,8 @@ import C4Spec.Proofs.Npc
 #print axioms C4Spec.Proofs.DeathPenalty.hasLuckyProtection_false_of_gt_four
 #print axioms C4Spec.Proofs.DeathPenalty.quarterPenalty_iff
 #print axioms C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_explicit
+#print axioms C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_explicit_custom
+#print axioms C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_explicit_empty
 #print axioms C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_arena
 #print axioms C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_flag
 #print axioms C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_skill

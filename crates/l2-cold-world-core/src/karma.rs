@@ -38,6 +38,18 @@ pub fn karma_lost_for_experience(karma: i32, exp: i64) -> i32 {
     held.min(karma_wash_for_experience(exp))
 }
 
+/// `DeathExperience.karmaLost`: the EXP a death takes washes karma exactly as
+/// gained EXP does (`karma_lost_for_experience`), except inside a PvP zone where
+/// the wash is suppressed (C4/Lisvus `PcStat.addExp` non-GM rule).
+#[inline]
+pub fn death_karma_wash(karma: i32, exp_lost: i64, pvp_zone: bool) -> i32 {
+    if pvp_zone {
+        0
+    } else {
+        karma_lost_for_experience(karma, exp_lost)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,5 +88,14 @@ mod tests {
         assert_eq!(karma_lost_for_experience(500, 2297), 8);
         assert_eq!(karma_lost_for_experience(5, 2297), 5);
         assert_eq!(karma_lost_for_experience(500, 0), 0);
+    }
+
+    #[test]
+    fn death_karma_wash_suppresses_in_pvp_zone() {
+        assert_eq!(death_karma_wash(500, 2297, false), 8);
+        assert_eq!(death_karma_wash(5, 2297, false), 5);
+        assert_eq!(death_karma_wash(0, 2297, false), 0);
+        assert_eq!(death_karma_wash(500, 0, false), 0);
+        assert_eq!(death_karma_wash(500, 2297, true), 0);
     }
 }
