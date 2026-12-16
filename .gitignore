@@ -33,5 +33,11 @@ crates/l2-geodata-lean/*.llbc
 crates/l2-progression-lean/.lake/
 crates/l2-progression-lean/lake-manifest.json
 crates/l2-progression-lean/*.llbc
+crates/l2-c4-rules-lean/.lake/
+crates/l2-c4-rules-lean/lake-manifest.json
+crates/l2-c4-rules-lean/*.llbc
+crates/l2-economy-lean/.lake/
+crates/l2-economy-lean/lake-manifest.json
+crates/l2-economy-lean/*.llbc
 src/native/*.node
 src/native/*.stamp

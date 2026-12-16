@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Reproducible verification entry point for the EXP/level progression core.
+# Reproducible verification entry point for the Aeneas/Lean verified pure cores:
+#   - l2-progression-verified (EXP/level progression)
+#   - l2-c4-rules-verified    (stat caps, enchant scaling, death EXP brackets, weight penalty, ...)
+#   - l2-economy-verified     (Adena/stack/warehouse/enchant conservation)
 #
 #   verification/verify.sh
 #
 # Runs, in order:
-#   1. cargo tests for crates/l2-progression-verified (unit + C4 invariants + JS parity)
+#   1. cargo tests for the verified crates (unit + invariants + JS/C4 parity)
 #   2. JS parity vector drift check against pinned ProgressionCap.js (when git history + node exist)
-#   3. Charon+Aeneas re-extraction drift check against the checked-in Lean model
-#   4. Lean 4 proof build + no-sorry/admit scan + #print axioms audit
+#   3. Charon+Aeneas re-extraction drift checks against the checked-in Lean models
+#   4. Lean 4 proof builds + no-sorry/admit scans + #print axioms audits
 #
 # This script is intentionally separate from cargo build/test: the Aeneas/Lean toolchain
 # is never a Cargo dependency, and normal `cargo test --workspace` only runs step 1's
@@ -26,8 +29,8 @@ JS_REF_COMMIT="b7df731ac2c00d773611f4e354ed4615398aa414"
 
 cd "$REPO"
 
-echo "== 1/4 cargo tests: l2-progression-verified =="
-CARGO_TARGET_DIR="$VERIFY_CARGO_TARGET_DIR" cargo test -p l2-progression-verified --locked
+echo "== 1/4 cargo tests: verified crates =="
+CARGO_TARGET_DIR="$VERIFY_CARGO_TARGET_DIR" cargo test -p l2-progression-verified -p l2-c4-rules-verified -p l2-economy-verified --locked
 
 echo "== 2/4 JS parity vector drift =="
 if [ "${SKIP_JS:-0}" = "1" ]; then
@@ -40,9 +43,11 @@ else
 fi
 
 echo "== 3/4 Aeneas extraction drift =="
-"$HERE/extract-progression.sh" --check
+for key in progression c4-rules economy; do
+  "$HERE/extract-lean.sh" "$key" --check
+done
 
 echo "== 4/4 Lean proofs and axiom audit =="
-"$HERE/check-proofs.sh"
+"$HERE/check-proofs.sh" all
 
 echo "ALL VERIFICATION CHECKS PASSED"

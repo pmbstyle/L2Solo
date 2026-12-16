@@ -152,6 +152,33 @@ pub fn clamp_run_spd(val: i32) -> i32 {
     val.clamp(0, MAX_RUN_SPD)
 }
 
+/// Enchant bonus steps for a raw enchant level, widened to `i64` so the arithmetic
+/// is overflow-free and can be clamped to `i32::MAX` explicitly. `over_multiplier` is
+/// `2` for weapon P.Atk/M.Atk (over-enchant steps count double) and `3` for armor
+/// (over-enchant steps give +3 each). This is behavior-identical to the previous
+/// `i32` saturating chain but uses only operations supported by the Aeneas Lean
+/// backend (no `i32::saturating_mul` external).
+#[inline]
+fn enchant_bonus_steps(enchant_level: i32, over_multiplier: i64) -> i64 {
+    if enchant_level <= 0 {
+        0
+    } else if enchant_level < 3 {
+        enchant_level as i64
+    } else {
+        3 + (enchant_level as i64 - 3) * over_multiplier
+    }
+}
+
+/// Clamp a non-negative `i64` enchant bonus to the `i32` saturated range.
+#[inline]
+fn clamp_enchant_bonus_i32(value: i64) -> i32 {
+    if value > i32::MAX as i64 {
+        i32::MAX
+    } else {
+        value as i32
+    }
+}
+
 /// Canonical Chronicle 4 weapon P.Atk bonus per enchant level.
 /// Over-enchant steps above `+3` double the step value.
 /// - 1H Sword / Blunt / Dagger / Staff: D +2, C/B +3, A +4, S +5
@@ -162,13 +189,6 @@ pub fn weapon_enchant_patk_bonus(grade_id: u8, weapon_class: u8, enchant_level: 
     if enchant_level <= 0 {
         return 0;
     }
-    let safe_steps = if enchant_level < 3 { enchant_level } else { 3 };
-    let over_steps = if enchant_level > 3 {
-        enchant_level - 3
-    } else {
-        0
-    };
-    let steps = safe_steps.saturating_add(over_steps.saturating_mul(2));
     let base_per_step = match grade_id {
         GRADE_S => 5,
         GRADE_A => 4,
@@ -180,7 +200,7 @@ pub fn weapon_enchant_patk_bonus(grade_id: u8, weapon_class: u8, enchant_level: 
         ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE => base_per_step + 1,
         _ => base_per_step,
     };
-    steps.saturating_mul(per_step)
+    clamp_enchant_bonus_i32(enchant_bonus_steps(enchant_level, 2) * per_step as i64)
 }
 
 /// Canonical Chronicle 4 weapon M.Atk bonus per enchant level (D +2, C/B/A +3, S +4).
@@ -189,19 +209,12 @@ pub fn weapon_enchant_matk_bonus(grade_id: u8, enchant_level: i32) -> i32 {
     if enchant_level <= 0 {
         return 0;
     }
-    let safe_steps = if enchant_level < 3 { enchant_level } else { 3 };
-    let over_steps = if enchant_level > 3 {
-        enchant_level - 3
-    } else {
-        0
-    };
-    let steps = safe_steps.saturating_add(over_steps.saturating_mul(2));
-    let per_step = match grade_id {
+    let per_step: i64 = match grade_id {
         GRADE_S => 4,
         GRADE_A | GRADE_B | GRADE_C => 3,
         _ => 2,
     };
-    steps.saturating_mul(per_step)
+    clamp_enchant_bonus_i32(enchant_bonus_steps(enchant_level, 2) * per_step)
 }
 
 /// Canonical Chronicle 4 armor/accessory P.Def/M.Def bonus per enchant level (+1 up to +3, +3 above +3).
@@ -210,13 +223,7 @@ pub fn armor_enchant_def_bonus(enchant_level: i32) -> i32 {
     if enchant_level <= 0 {
         return 0;
     }
-    let safe_steps = if enchant_level < 3 { enchant_level } else { 3 };
-    let over_steps = if enchant_level > 3 {
-        enchant_level - 3
-    } else {
-        0
-    };
-    safe_steps.saturating_add(over_steps.saturating_mul(3))
+    clamp_enchant_bonus_i32(enchant_bonus_steps(enchant_level, 3))
 }
 
 /// Canonical Chronicle 4 weapon enchant success chance in percent (`40%` mage, `66%` fighter).
@@ -249,6 +256,26 @@ pub fn death_exp_loss_bps(level: u32, quarter_penalty: bool) -> u32 {
     } else {
         base_bps
     }
+}
+
+/// Exact Chronicle 4 death EXP loss for a level EXP interval and a loss rate in
+/// basis points: `floor((2 * interval * bps + 10000) / 20000)`, i.e.
+/// `Math.round(interval * bps / 10000)` with exact half-up ties (for example the
+/// level-2 interval 295 at 10% gives 29.5 -> 30), matching the latest pre-cutover
+/// `DeathExperience.calculateLoss` ordering with
+/// `bps = death_exp_loss_bps(level, quarter_penalty)`:
+/// `Math.round(levelInterval * (bps / 100) / 100)`.
+///
+/// Returns `None` when `bps > 10000` or when `interval > 900_000_000_000_000`
+/// (the intermediate `2 * interval * bps + 10000` would not fit in `u64`; the
+/// largest Chronicle 4 level interval is 360,000,000).
+#[inline]
+pub fn death_exp_loss(interval: u64, bps: u32) -> Option<u64> {
+    if bps > 10000 || interval > 900_000_000_000_000 {
+        return None;
+    }
+    let scaled = interval * 2 * u64::from(bps);
+    Some((scaled + 10000) / 20000)
 }
 
 /// Chronicle 4 Weight Penalty (Skill `4270`) grade `0..=4` using exact cross-multiplied integer arithmetic.
@@ -467,5 +494,126 @@ mod tests {
         assert_eq!(npc_buy_price(-10), 0);
         assert_eq!(npc_buy_price(1), 1);
         assert_eq!(npc_buy_price(100), 50);
+    }
+
+    /// Reference implementation of the original i32 saturating enchant formula. The
+    /// production helpers were widened to i64 + explicit clamp for Aeneas extraction;
+    /// this test proves the refactor is behavior-identical, including overflow edges.
+    fn reference_patk_bonus(grade_id: u8, weapon_class: u8, enchant_level: i32) -> i32 {
+        if enchant_level <= 0 {
+            return 0;
+        }
+        let safe_steps = if enchant_level < 3 { enchant_level } else { 3 };
+        let over_steps = if enchant_level > 3 { enchant_level - 3 } else { 0 };
+        let steps = safe_steps.saturating_add(over_steps.saturating_mul(2));
+        let base_per_step = match grade_id {
+            GRADE_S => 5,
+            GRADE_A => 4,
+            GRADE_B | GRADE_C => 3,
+            _ => 2,
+        };
+        let per_step = match weapon_class {
+            ENCHANT_CLASS_BOW => base_per_step * 2,
+            ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE => base_per_step + 1,
+            _ => base_per_step,
+        };
+        steps.saturating_mul(per_step)
+    }
+
+    fn reference_matk_bonus(grade_id: u8, enchant_level: i32) -> i32 {
+        if enchant_level <= 0 {
+            return 0;
+        }
+        let safe_steps = if enchant_level < 3 { enchant_level } else { 3 };
+        let over_steps = if enchant_level > 3 { enchant_level - 3 } else { 0 };
+        let steps = safe_steps.saturating_add(over_steps.saturating_mul(2));
+        let per_step = match grade_id {
+            GRADE_S => 4,
+            GRADE_A | GRADE_B | GRADE_C => 3,
+            _ => 2,
+        };
+        steps.saturating_mul(per_step)
+    }
+
+    fn reference_armor_bonus(enchant_level: i32) -> i32 {
+        if enchant_level <= 0 {
+            return 0;
+        }
+        let safe_steps = if enchant_level < 3 { enchant_level } else { 3 };
+        let over_steps = if enchant_level > 3 { enchant_level - 3 } else { 0 };
+        safe_steps.saturating_add(over_steps.saturating_mul(3))
+    }
+
+    #[test]
+    fn enchant_scaling_matches_original_saturating_semantics() {
+        let levels = [
+            i32::MIN,
+            i32::MIN + 1,
+            -1,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            7,
+            10,
+            16,
+            100,
+            1_000_000,
+            100_000_000,
+            107_374_182,
+            107_374_183,
+            1_073_741_823,
+            1_073_741_824,
+            i32::MAX - 3,
+            i32::MAX - 1,
+            i32::MAX,
+        ];
+        for level in levels {
+            assert_eq!(armor_enchant_def_bonus(level), reference_armor_bonus(level), "armor level {level}");
+            for grade in 0..=6u8 {
+                assert_eq!(
+                    weapon_enchant_matk_bonus(grade, level),
+                    reference_matk_bonus(grade, level),
+                    "matk grade {grade} level {level}"
+                );
+                for class in 0..=3u8 {
+                    assert_eq!(
+                        weapon_enchant_patk_bonus(grade, class, level),
+                        reference_patk_bonus(grade, class, level),
+                        "patk grade {grade} class {class} level {level}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn death_exp_loss_rounds_half_up_and_bounds() {
+        // Canonical C4 experience-table intervals: level 1 is 68, level 10 is
+        // 22972, level 20 is 187921, level 40 is 1714151 and level 78 is 360000000.
+        assert_eq!(death_exp_loss(68, 1000), Some(7)); // floor((68 + 5) / 10)
+        assert_eq!(death_exp_loss(68, 250), Some(2));
+        assert_eq!(death_exp_loss(22972, 1000), Some(2297));
+        assert_eq!(death_exp_loss(22972, 250), Some(574));
+        assert_eq!(death_exp_loss(187921, 700), Some(13154));
+        assert_eq!(death_exp_loss(187921, 175), Some(3289));
+        assert_eq!(death_exp_loss(1714151, 400), Some(68566));
+        assert_eq!(death_exp_loss(1714151, 100), Some(17142));
+        assert_eq!(death_exp_loss(360_000_000, 400), Some(14_400_000));
+        assert_eq!(death_exp_loss(360_000_000, 100), Some(3_600_000));
+        // Round-half-up edges (JavaScript Math.round for non-negative values).
+        assert_eq!(death_exp_loss(5, 1000), Some(1));
+        assert_eq!(death_exp_loss(15, 1000), Some(2));
+        assert_eq!(death_exp_loss(25, 1000), Some(3));
+        assert_eq!(death_exp_loss(4, 1000), Some(0));
+        // Exact .5 tie at the canonical level-2 interval (295 * 10% = 29.5 -> 30).
+        assert_eq!(death_exp_loss(295, 1000), Some(30));
+        // Zero rate and guard rails.
+        assert_eq!(death_exp_loss(123_456, 0), Some(0));
+        assert_eq!(death_exp_loss(123_456, 10000), Some(123_456));
+        assert_eq!(death_exp_loss(123_456, 10001), None);
+        assert_eq!(death_exp_loss(900_000_000_000_001, 1000), None);
     }
 }

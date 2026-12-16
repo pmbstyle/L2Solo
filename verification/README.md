@@ -1,14 +1,20 @@
-# EXP / level progression verification (Aeneas + Lean 4)
+# Verified pure cores: Aeneas + Lean 4 (EXP progression, C4 rules, economy)
 
-Reproducible formal-verification pipeline for the pure integer C4 EXP-progression core in
-`crates/l2-progression-verified`. The Lean 4 model is extracted from the real Rust crate by
-Charon + Aeneas (it is not a hand-written copy), and every public function has machine-checked
-Lean theorems with no `sorry`, no `admit` and no non-standard axioms.
+Reproducible formal-verification pipeline for three pure safe integer Rust cores:
 
-The merged player-kill EXP reward path (`crates/l2-server/src/game_server/progression.rs`) calls
-this crate directly, so the verified core is the single source of truth for cap/award/level there.
-Quest rewards, cold-bot progression and admin set-level are follow-ups and do not call the verified
-core yet. See "Runtime integration" below and the coverage report in [`COVERAGE.md`](COVERAGE.md).
+| Verified crate | Lean crate | Theorems | Domain |
+|---|---|---|---|
+| `crates/l2-progression-verified` | `crates/l2-progression-lean` | 10 | EXP cap/award/level progression |
+| `crates/l2-c4-rules-verified` | `crates/l2-c4-rules-lean` | 19 | hard stat caps, base-stat index, death EXP brackets + interval/rounding, weight penalty, enchant chances, servitor/henna/raid-curse, NPC sell floor |
+| `crates/l2-economy-verified` | `crates/l2-economy-lean` | 9 (8 functions + 1 composition) | Adena/stack/warehouse/enchant conservation, siege gatekeeper delay |
+
+The Lean 4 models are extracted from the real Rust crates by Charon + Aeneas (not hand-written
+copies). Every function in the proven tables of [`COVERAGE.md`](COVERAGE.md) (§1, §6.1, §7.1) has
+machine-checked Lean theorems with no `sorry`, no `admit` and no non-standard axioms; functions
+listed there as tested-only are covered by crate tests and C4 reference/parity vectors instead.
+Runtime call sites are described per core in `COVERAGE.md`; the merged player-kill EXP path, C4
+rules re-exports and persistence/enchant helpers already call the verified crates (follow-ups are
+explicit there).
 
 ## Pinned toolchain
 
@@ -17,8 +23,8 @@ core yet. See "Runtime integration" below and the coverage report in [`COVERAGE.
 | Charon | 0.1.338 (`3f69bd9f4c823f77943875ae377a43b7e2c3117a`) | bundled in the Aeneas tarball; matches Aeneas `charon-pin` |
 | Aeneas | `nightly-2026.12.11-0a8562f` | Lean backend bundled in `backends/lean` |
 | Rust for Charon | `nightly-2026-11-25` | from Charon `rust-toolchain` (needs `rustc-dev`, `llvm-tools`, `rust-src`) |
-| Lean 4 / Lake | 4.36.0 (commit `611c117`) / Lake 5.0.0 | `crates/l2-progression-lean/lean-toolchain` = `leanprover/lean4:v4.36.0` |
-| Cargo / rustc (crate build) | 1.100.1 / 1.100.1 (`2026-11-25`) | stable toolchain; verified crate has zero dependencies |
+| Lean 4 / Lake | 4.36.0 (commit `611c117`) / Lake 5.0.0 | `crates/l2-*-lean/lean-toolchain` = `leanprover/lean4:v4.36.0` |
+| Cargo / rustc (crate build) | 1.100.1 / 1.100.1 (`2026-11-25`) | stable toolchain; verified crates have zero dependencies |
 | Node.js (JS parity vectors) | 22.x | only needed to regenerate/check `testdata/js_progression_vectors.tsv` |
 
 The Aeneas release tarball bundles `aeneas`, `charon` (pinned commit), `charon-driver`,
@@ -37,25 +43,35 @@ version and Aeneas rejects its LLBC with "Incompatible version of charon".
 | `crates/l2-progression-lean/ProgressionLean/L2ProgressionVerified.lean` | Aeneas-generated Lean model (checked in, drift-checked). |
 | `crates/l2-progression-lean/ProgressionLean/Proofs.lean` | 10 Lean theorems and loop invariant proof. |
 | `crates/l2-progression-lean/ProgressionLean/CheckAxioms.lean` | `#print axioms` audit for all 10 theorems. |
-| `verification/extract-progression.sh` | Re-extract Rust -> Lean through Charon + Aeneas (`--check` = drift check). |
-| `verification/check-proofs.sh` | Lean build, static `sorry`/`admit` scan, `#print axioms` audit. |
+| `crates/l2-c4-rules-verified/` | Pure safe Rust C4 integer rules (stat caps, base-stat index, enchant scaling/chances, death EXP bps, weight penalty, servitor/henna/raid-curse, NPC buy price). |
+| `crates/l2-c4-rules-lean/C4Lean/L2C4RulesVerified.lean` | Aeneas-generated Lean model (checked in, drift-checked). |
+| `crates/l2-c4-rules-lean/C4Lean/Proofs.lean` | 19 Lean theorems covering the C4 rule functions and death EXP interval/rounding (see `COVERAGE.md` §6). |
+| `crates/l2-c4-rules-lean/C4Lean/CheckAxioms.lean` | `#print axioms` audit for all 19 C4-rule theorems. |
+| `crates/l2-economy-verified/` | Pure safe Rust C4 economy/inventory/warehouse/enchant/siege-delay conservation core. |
+| `crates/l2-economy-lean/EconomyLean/L2EconomyVerified.lean` | Aeneas-generated Lean model (checked in, drift-checked). |
+| `crates/l2-economy-lean/EconomyLean/Proofs.lean` | 9 Lean theorems: 8 for the public economy functions plus 1 deposit→withdraw composition theorem over a Lean-defined helper (not a Rust export); see `COVERAGE.md` §7. |
+| `crates/l2-economy-lean/EconomyLean/CheckAxioms.lean` | `#print axioms` audit for all 9 economy theorems. |
+| `verification/extract-lean.sh` | Generic Charon + Aeneas re-extraction / drift check: `extract-lean.sh <progression|c4-rules|economy> [--check]`. |
+| `verification/extract-progression.sh`, `extract-c4-rules.sh`, `extract-economy.sh` | Stable per-core wrapper entry points around `extract-lean.sh`. |
+| `verification/check-proofs.sh` | Lean build, static `sorry`/`admit` scan, `#print axioms` audit; optional arg `progression` (default), `c4-rules`, `economy`, or `all`. |
 | `verification/gen-js-vectors.mjs` | Regenerate/check JS parity vectors from commit `b7df731ac`. |
 | `verification/f64-parity-probe.mjs` | Reproducible probe for the f64 gap-factor rational/fixed-point discrepancy (why f64 stays runtime-tested-only). |
-| `verification/verify.sh` | One-shot pipeline: crate tests, JS vector drift, extraction drift, Lean proofs + axioms. |
+| `verification/verify.sh` | One-shot pipeline for all three cores: crate tests, JS vector drift, extraction drift, Lean proofs + axioms. |
 | `verification/install-toolchain.sh` | Download the pinned Aeneas tarball (bundles matching Charon; Linux x86_64). |
-| `.github/workflows/lean-verification.yml` | Independent path-filtered CI workflow (separate from `pr-checks.yml`); triggers on the crate/Lean/verification paths plus `Cargo.toml`, `Cargo.lock` and `crates/l2-server/src/game_server/progression.rs`. |
+| `.github/workflows/lean-verification.yml` | Independent path-filtered CI workflow (separate from `pr-checks.yml`); triggers on the verified/Lean/verification paths, `Cargo.toml`, `Cargo.lock` and selected runtime call sites of the verified cores (`l2-c4-rules-core`, `l2-stat-core`, `l2-matchup-core`, `l2-hot-combat-core`, `l2-cold-world-core/src/{hit_rules,rewards}.rs`, `l2-persist-core/src/{codec,cow_store}.rs`, `l2-server/src/{persistence.rs,game_server/{progression,enchant,packets,shop,stat_sources}.rs}`). |
 
 ## Reproduce
 
 ### A. Light checks (no Aeneas/Lean toolchain, same as normal Cargo)
 
 ```bash
-cargo test -p l2-progression-verified --locked
+cargo test -p l2-progression-verified -p l2-c4-rules-verified -p l2-economy-verified --locked
 ```
 
-This runs the 5 unit tests, the C4 table invariants, the property sweep over caps 1..=78 and the
-20,471-row JS parity matrix. It requires no verification toolchain and is what
-`cargo test --workspace` runs. `verification/gen-js-vectors.mjs --check` additionally verifies the
+This runs the progression unit tests, the C4 table invariants, the property sweep over caps
+1..=78 and the 20,471-row JS parity matrix, plus the C4-rule and economy/enchant conservation
+unit tests (and the enchant-equivalence regression test). It requires no verification toolchain
+and is what `cargo test --workspace` runs. `verification/gen-js-vectors.mjs --check` additionally verifies the
 committed vectors against the pinned JS reference (needs Node 22 and a full git clone with
 `b7df731ac`; it skips regeneration in the light Cargo test path).
 
@@ -89,12 +105,12 @@ variables instead of editing scripts:
 ### C. Individual stages
 
 ```bash
-# Re-extract the Lean model from the Rust crate and overwrite the checked-in file.
-bash verification/extract-progression.sh
+# Re-extract a Lean model from the Rust crate and overwrite the checked-in file.
+bash verification/extract-lean.sh c4-rules          # or progression / economy
 # Drift check only: fail if checked-in Lean differs from a fresh Aeneas extraction.
-bash verification/extract-progression.sh --check
-# Lean proofs + no-sorry/admit scan + #print axioms audit.
-bash verification/check-proofs.sh
+bash verification/extract-lean.sh c4-rules --check
+# Lean proofs + no-sorry/admit scan + #print axioms audit (progression, c4-rules, economy, or all).
+bash verification/check-proofs.sh all
 # Regenerate or check the JS parity vectors (Node 22, pinned commit b7df731ac).
 node verification/gen-js-vectors.mjs
 node verification/gen-js-vectors.mjs --check
@@ -103,9 +119,10 @@ node verification/f64-parity-probe.mjs
 ```
 
 Extraction is deterministic: re-running Charon + Aeneas on the current crate source reproduces the
-checked-in `L2ProgressionVerified.lean` byte-for-byte. The generated file contains only repository-
-relative source comments (for example `crates/l2-progression-verified/src/lib.rs`) and no local
-paths; `extract-progression.sh` fails if absolute local paths appear.
+checked-in Lean model (`L2ProgressionVerified.lean`, `L2C4RulesVerified.lean`,
+`L2EconomyVerified.lean`) byte-for-byte. The generated files contain only repository-relative
+source comments (for example `crates/l2-c4-rules-verified/src/lib.rs`) and no local paths;
+`extract-lean.sh` fails if absolute local paths appear.
 
 ## JavaScript reference semantics
 
@@ -128,7 +145,7 @@ Rust `ExperienceTable::exp_for_level(level)` returns `levels[level - 1]`; the ca
 slice directly. For a valid C4 config (`1 <= cap <= 78`, 80-entry table), the verified core agrees
 with every one of the 20,471 JS golden vectors.
 
-## Runtime integration
+## Runtime integration (EXP progression)
 
 `crates/l2-progression-verified` is a workspace member and compiles with normal Cargo. A runtime
 EXP award path should depend on it (path dependency) and call the verified functions rather than
@@ -163,15 +180,15 @@ runtime and are covered by the JS parity / regression suites, not by this proof;
 ## CI
 
 `.github/workflows/lean-verification.yml` is an independent, path-filtered workflow and is not part
-of `pr-checks.yml`. It triggers on the crate/Lean/verification paths, `Cargo.toml`, `Cargo.lock`
-and `crates/l2-server/src/game_server/progression.rs`. It has two jobs:
+of `pr-checks.yml`. It triggers on the verified/Lean/verification paths, `Cargo.toml`,
+`Cargo.lock` and the runtime call sites listed in the layout table. It has two jobs:
 
-1. `progression-core` (light, <1 min): Cargo tests for the crate, JS parity vector drift, static
-   sorry scan.
+1. `progression-core` (light, <1 min): Cargo tests for all three verified crates, JS parity vector
+   drift, static sorry/admit scan across all three Lean crates.
 2. `lean-proofs` (heavy): installs the pinned Aeneas tarball (bundled matching Charon; ~160 MB
    download) and Lean 4.36.0 via elan, installs Rust `nightly-2026-11-25` with `rustc-dev`,
-   `llvm-tools` and `rust-src`, then runs `verification/verify.sh` (extraction drift + proofs +
-   axiom audit).
+   `llvm-tools` and `rust-src`, then runs `verification/verify.sh` (extraction drift for all three
+   cores + proofs + axiom audits).
 
 `lean-proofs` requires **network access** (GitHub release tarball, elan/Lean toolchain, Rust
 nightly components, and Lake fetching the Aeneas mathlib v4.36.0 dependency/cache) and roughly
@@ -184,6 +201,16 @@ Normal `cargo build`/`cargo test` never depends on Charon, Aeneas or Lean.
 
 ## Limitations
 
-See [`COVERAGE.md`](COVERAGE.md) for the full proven / tested-only / out-of-scope matrix, the exact
-Aeneas f64 blocker and the empirical evidence used to keep the base-EXP and gap-factor formulas in
-`f64` rather than replacing them with an integer approximation.
+See [`COVERAGE.md`](COVERAGE.md) for the full proven / tested-only / out-of-scope matrix for all
+three cores, the exact Aeneas f64 blocker and the empirical evidence used to keep the base-EXP and
+gap-factor formulas in `f64` rather than replacing them with an integer approximation.
+
+## Reference semantics note
+
+The authoritative pre-cutover JS reference is the commit immediately before the native cutover
+(`2dc729593^`, also present at `b7df731ac`); the older snapshot `559c85a0b` predates several C4
+rule fixes. The death EXP loss brackets (`l2-c4-rules-verified::death_exp_loss_bps`) follow the latest
+reference, where the JS `DeathExperience` module delegates to `C4RulesNative.deathExpLossBps`
+(10% / 7% / 4% by level bracket, quartered in clan war/festival) rather than the older linear
+`6.5 - 0.07 * level` taper. See `COVERAGE.md` §6 for the exact Lean model of these brackets and the
+interval/rounding helper (`death_exp_loss`).
