@@ -1,0 +1,947 @@
+//! NPC kill side effects: C4 drop/Adena ground rewards and quest kill credit.
+//!
+//! Mirrors the pre-cutover `NpcDied -> World.removeNpc -> NpcRewards` (drop/Adena
+//! groups spawned as ground items around the corpse) and `QuestService.onKill`
+//! hooks. Single-player native kills only: the last-hit player (or a summon's
+//! owner) is the killer. Spoil/Sweeper is a separate follow-up.
+
+use l2_cold_world_core::rates::{
+    reward_group_roll, roll_drop_amount, select_drop_item, RateProfile,
+};
+use l2_cold_world_core::rng::{ColdRng, FnRng};
+use l2_hot_world_core::FLAG_ALIVE;
+use l2_world_data::DropGroup;
+
+use super::*;
+
+/// C4 `NpcRewards.spawnGroundDrop` scatter circle radius around the corpse.
+const DROP_SCATTER_RADIUS: f64 = 50.0;
+/// `NpcDied.PARTY_REWARD_RADIUS`; unused for single-player drops but kept for
+/// callers that later add party eligibility.
+#[allow(dead_code)]
+const KILL_REWARD_RADIUS: f64 = 2500.0;
+
+/// One rolled reward carried from the pure roll stage to ground-item spawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RolledDrop {
+    item_id: u32,
+    amount: u64,
+}
+
+/// `ProgressionRates.normalizePreset`: `x1` / `x10` / `x50` (or numeric
+/// `x<N>` used by QA tooling), lowercased and trimmed; anything else is 1.
+fn preset_multiplier(preset: &str) -> f64 {
+    let normalized = preset.trim().to_ascii_lowercase();
+    if let Some(rest) = normalized.strip_prefix('x') {
+        if let Ok(value) = rest.parse::<f64>() {
+            if value.is_finite() && value > 0.0 {
+                return value;
+            }
+        }
+    }
+    1.0
+}
+
+/// Builds `ProgressionRates.profile()` drop rates from the live config.
+///
+/// `adena`/`drop`/`spoil` scale with the progression preset; epic jewelry keeps
+/// C4's independent one-item rate (`epicDropChanceRate`, 1.0 by default).
+fn reward_rate_profile(general: &crate::config::GeneralConfig) -> RateProfile {
+    let preset = preset_multiplier(&general.progression_preset);
+    RateProfile {
+        exp: general.exp_rate * preset,
+        sp: general.sp_rate * preset,
+        adena: general.adena_rate * preset,
+        drop: general.drop_rate * preset,
+        epic_drop: 1.0,
+        spoil: general.spoil_rate * preset,
+    }
+}
+
+/// Rolls an NPC's normal reward groups with the exact JS draw order:
+/// `rewardGroupRoll` -> `selectDropItem` -> `rollDropAmount` per group.
+fn roll_reward_groups(
+    rewards: &[DropGroup],
+    npc_level: f64,
+    killer_level: f64,
+    rates: &RateProfile,
+    rng: &mut impl ColdRng,
+) -> Vec<RolledDrop> {
+    let mut out = Vec::new();
+    for group in rewards {
+        let roll = reward_group_roll(group, false, npc_level, killer_level, rates, rng);
+        if !roll.hit {
+            continue;
+        }
+        let Some(index) = select_drop_item(group, roll.item_rate, rng) else {
+            continue;
+        };
+        let Some(item) = group.items.get(index) else {
+            continue;
+        };
+        let amount = roll_drop_amount(group, item, roll.item_rate, rng);
+        if amount > 0 {
+            out.push(RolledDrop {
+                item_id: item.item_id,
+                amount,
+            });
+        }
+    }
+    out
+}
+
+/// Picks a uniform point in the 50-radius scatter circle (`SpeckMath.Circle`).
+fn scatter_point(x: i32, y: i32, rng: &mut impl ColdRng) -> (i32, i32) {
+    let angle = rng.next_f64() * std::f64::consts::TAU;
+    let radius = rng.next_f64().sqrt() * DROP_SCATTER_RADIUS;
+    (
+        x.saturating_add((angle.cos() * radius).round() as i32),
+        y.saturating_add((angle.sin() * radius).round() as i32),
+    )
+}
+
+/// Resolves ground-item metadata from the item wire table (falling back to
+/// the static item catalog when a test world only registers one of them).
+fn dropped_item_meta(world_data: &LoadedWorldData, item_id: u32) -> (String, bool, f64) {
+    let wire = world_data.item_wire.get(&item_id);
+    let name = wire
+        .map(|w| w.name.clone())
+        .or_else(|| world_data.static_world.get_item_meta(item_id).map(|m| m.name.clone()))
+        .unwrap_or_else(|| format!("item {item_id}"));
+    let stackable = wire
+        .map(|w| w.stackable)
+        .unwrap_or_else(|| world_data.static_world.is_item_stackable(item_id));
+    let mass = wire.map(|w| w.mass.max(0.0)).unwrap_or(0.0);
+    (name, stackable, mass)
+}
+
+/// Number of ground-item instances for one rolled drop: stackable rewards spawn
+/// as one stack of `amount`, non-stackable rewards as `amount` single items
+/// (`NpcRewards.awardDrop`).
+fn drop_instances(amount: u64, stackable: bool) -> Vec<i64> {
+    let amount = amount.min(i64::MAX as u64) as i64;
+    if stackable {
+        vec![amount]
+    } else {
+        vec![1; amount.max(0) as usize]
+    }
+}
+
+/// Resolves the killing player's session/character for a lethal NPC hit.
+///
+/// Direct player hits use the attacker char id; summon hits credit the
+/// summon's owner. Returns `(conn_id, char_id, killer_level, killer_alive)`.
+fn resolve_player_killer(state: &WorldState, attacker_id: u32) -> Option<(u64, i64, f64, bool)> {
+    let attacker_char_id = i64::from(attacker_id);
+    let owner_char_id = if state.char_to_conn.contains_key(&attacker_char_id) {
+        attacker_char_id
+    } else {
+        state
+            .npc_world
+            .summons
+            .get(&attacker_id)
+            .map(|s| s.owner_char_id)?
+    };
+    let conn_id = *state.char_to_conn.get(&owner_char_id)?;
+    let session = state.sessions.get(&conn_id)?;
+    if session.phase != ConnPhase::InWorld {
+        return None;
+    }
+    let actor = session.actor.as_ref()?;
+    let killer_level = f64::from(actor.level.max(1));
+    let killer_alive = state
+        .hot_world
+        .get_entity(owner_char_id as u32)
+        .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
+    Some((conn_id, owner_char_id, killer_level, killer_alive))
+}
+
+/// Runs the player-facing consequences of a lethal NPC hit in the same order
+/// as the pre-cutover JS death chain: spawn normal drop/Adena ground items
+/// around the corpse, then deliver quest kill credit to the living killer.
+///
+/// Calls are made only when the NPC actually transitioned to dead (the damage
+/// path guards re-entry), so a corpse can never roll rewards twice. EXP/SP is
+/// handled by the progression hook and is intentionally not duplicated here;
+/// Spoil/Sweeper remains a follow-up.
+pub(super) fn on_npc_killed(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    attacker_id: u32,
+    npc_id: u32,
+    _now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((npc_self_id, npc_level, is_attackable)) = state
+        .npc_world
+        .npcs
+        .get(&npc_id)
+        .map(|npc| (npc.template.self_id, npc.template.level, npc.template.is_attackable()))
+    else {
+        return;
+    };
+    if !is_attackable {
+        return;
+    }
+    let Some((conn_id, _char_id, killer_level, killer_alive)) =
+        resolve_player_killer(state, attacker_id)
+    else {
+        return;
+    };
+    let Some(npc_snap) = state.hot_world.get_entity(npc_id) else {
+        return;
+    };
+    let (npc_x, npc_y, npc_z) = (
+        f64_to_i32(f64::from(npc_snap.x)),
+        f64_to_i32(f64::from(npc_snap.y)),
+        f64_to_i32(f64::from(npc_snap.z)),
+    );
+
+    let rolled = match world_data.static_world.get_reward(npc_self_id) {
+        Some(record) => {
+            let rates = reward_rate_profile(&state.sim.config.general);
+            let mut rng = FnRng(|| state.npc_world.rng.next_f64());
+            roll_reward_groups(
+                &record.rewards,
+                f64::from(npc_level),
+                killer_level,
+                &rates,
+                &mut rng,
+            )
+        }
+        None => Vec::new(),
+    };
+
+    let aoi_radius = state.npc_world.aoi_radius;
+    for drop in rolled {
+        let (name, stackable, mass) = dropped_item_meta(world_data, drop.item_id);
+        for amount in drop_instances(drop.amount, stackable) {
+            let (drop_x, drop_y) = {
+                let mut scatter_rng = FnRng(|| state.npc_world.rng.next_f64());
+                scatter_point(npc_x, npc_y, &mut scatter_rng)
+            };
+            super::ground_items::spawn_ground_item_and_notify(
+                state,
+                Some(conn_id),
+                aoi_radius,
+                drop.item_id,
+                name.clone(),
+                amount,
+                0,
+                stackable,
+                mass,
+                drop_x,
+                drop_y,
+                npc_z,
+                outbound,
+            );
+        }
+    }
+
+    // A dead killer earns no quest credit (JS `NpcDied` returns after drops
+    // when `actor.isDead()`); living killers always receive their kill credit.
+    if killer_alive {
+        super::quests::on_npc_kill(
+            world_data, store, state, conn_id, npc_self_id, outbound,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data_loader::{ItemWireMeta, NpcSpawnCoord, NpcSpawnDef, NpcTemplate, NpcTerritoryBound, SpawnPeriod};
+    use crate::persistence::{AddItemSpec, NewCharacterSpec, WorldStore};
+    use l2_c4_protocol::unframe_body;
+    use l2_cold_world_core::rates::reward_group_chance;
+    use l2_cold_world_core::rng::SliceRng;
+    use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_REAL_PLAYER};
+    use l2_world_data::{DropGroup, DropItemEntry};
+    use std::collections::{BTreeMap, HashMap};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static FIXTURE_SEQ: AtomicU64 = AtomicU64::new(1);
+
+    const WOLF_SELF_ID: u32 = 120;
+    const HELPER_SELF_ID: u32 = 7009;
+    const WOLF_X: i32 = -71300;
+    const WOLF_Y: i32 = 258271;
+    const WOLF_Z: i32 = -3104;
+    const PLAYER_X: i32 = -71300;
+    const PLAYER_Y: i32 = 258200;
+
+    struct Fixture {
+        world_data: LoadedWorldData,
+        store: Arc<Mutex<WorldStore>>,
+        state: WorldState,
+        player_id: u32,
+        wolf_id: u32,
+        helper_id: u32,
+    }
+
+    fn test_npc(self_id: u32, kind: &str, name: &str, level: i32, max_hp: f64) -> NpcTemplate {
+        NpcTemplate {
+            self_id,
+            display_id: None,
+            kind: kind.to_string(),
+            name: name.to_string(),
+            title: String::new(),
+            level,
+            hostile: kind == "Monster",
+            raid_boss: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 20,
+            base_men: 10,
+            p_atk: 9.0,
+            p_atk_rnd: 30.0,
+            p_def: 39.0,
+            m_atk: 3.0,
+            m_def: 32.0,
+            accur: 4.75,
+            evasion: 0.0,
+            crit: 40.0,
+            atk_spd: 278,
+            cast_spd: 253,
+            atk_radius: 40,
+            walk_spd: 22,
+            run_spd: 55,
+            max_hp,
+            max_mp: 44.0,
+            rev_hp: 3.16,
+            rev_mp: 0.91,
+            corpse_time_ms: 1000,
+            radius: 10.0,
+            size: 15.0,
+            weapon: 0,
+            shield: 0,
+            armor: 0,
+            reuse_time: 0,
+            exp: 0.0,
+            sp: 0,
+            undead: false,
+        }
+    }
+
+    fn spawn_area(area_id: &str, self_id: u32, name: &str) -> crate::data_loader::NpcSpawnArea {
+        crate::data_loader::NpcSpawnArea {
+            self_id: area_id.to_string(),
+            bounds: vec![NpcTerritoryBound {
+                loc_x: WOLF_X,
+                loc_y: WOLF_Y,
+                min_z: WOLF_Z,
+                max_z: WOLF_Z,
+            }],
+            spawns: vec![NpcSpawnDef {
+                self_id,
+                name: name.to_string(),
+                coords: vec![NpcSpawnCoord {
+                    loc_x: WOLF_X,
+                    loc_y: WOLF_Y,
+                    loc_z: WOLF_Z,
+                    head: 0,
+                }],
+                total: 1,
+                respawn_sec: 1,
+                bias_sec: 0,
+                period: SpawnPeriod::Always,
+            }],
+        }
+    }
+
+    fn item_wire(self_id: u32, name: &str, stackable: bool) -> ItemWireMeta {
+        ItemWireMeta {
+            self_id,
+            name: name.to_string(),
+            class1: 4,
+            class2: 5,
+            slot: 0,
+            stackable,
+            mass: 0.0,
+            price: 0.0,
+        }
+    }
+
+    fn adena_reward_group() -> DropGroup {
+        DropGroup {
+            overall: 100.0,
+            stream_overall: 100.0,
+            epic: false,
+            has_adena: true,
+            items: vec![DropItemEntry {
+                item_id: 57,
+                min: 7,
+                max: 7,
+                chance: 100.0,
+            }],
+        }
+    }
+
+    /// Builds a world with one Wolf (120, drops 7 Adena at 100%), one
+    /// non-attackable Newbie Helper (7009), and one player near the Wolf.
+    fn fixture(with_q258: bool, pelts_before: i64) -> Fixture {
+        let mut world_data = LoadedWorldData::minimal_builtin();
+        world_data.add_test_npc(
+            test_npc(WOLF_SELF_ID, "Monster", "Wolf", 3, 100.0),
+            spawn_area("kill_rewards_wolf", WOLF_SELF_ID, "Wolf"),
+        );
+        world_data.add_test_npc(
+            test_npc(HELPER_SELF_ID, "Npc", "Newbie Helper", 1, 100.0),
+            spawn_area("kill_rewards_helper", HELPER_SELF_ID, "Newbie Helper"),
+        );
+        world_data.add_test_item_wire(item_wire(57, "Adena", true));
+        world_data.add_test_item_wire(item_wire(702, "Wolf Pelt", true));
+        world_data.add_test_reward(WOLF_SELF_ID, vec![adena_reward_group()], Vec::new());
+
+        let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut npc_world = NpcWorld::new(7);
+        let spawned = spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
+        assert_eq!(spawned, 2);
+        let wolf_id = npc_world.npcs.values().find(|n| n.template.self_id == WOLF_SELF_ID).unwrap().id;
+        let helper_id = npc_world.npcs.values().find(|n| n.template.self_id == HELPER_SELF_ID).unwrap().id;
+
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let seq = FIXTURE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let db_path = std::env::temp_dir().join(format!(
+            "l2_kill_rewards_{}_{}_{nanos}.sqlite",
+            std::process::id(),
+            seq
+        ));
+        let _ = std::fs::remove_file(&db_path);
+        let (mut store, _) = WorldStore::open(&db_path).unwrap();
+        store.ensure_account("headless_1", "test").unwrap();
+        let created = store
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "Fighter".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 5,
+                hp: 200.0,
+                max_hp: 200.0,
+                mp: 80.0,
+                max_mp: 80.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: PLAYER_X,
+                loc_y: PLAYER_Y,
+                loc_z: WOLF_Z,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        let char_id = created.id;
+        if pelts_before > 0 {
+            store
+                .add_item(
+                    char_id,
+                    AddItemSpec {
+                        self_id: 702,
+                        name: "Wolf Pelt".to_string(),
+                        amount: pelts_before,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+        }
+        if with_q258 {
+            let mut vars = BTreeMap::new();
+            vars.insert("cond".to_string(), "1".to_string());
+            vars.insert("revision".to_string(), "0".to_string());
+            store
+                .apply_quest_step(
+                    char_id,
+                    258,
+                    "created",
+                    &BTreeMap::new(),
+                    "started",
+                    &vars,
+                    &[],
+                    &[],
+                    0,
+                    0,
+                    None,
+                )
+                .unwrap();
+        }
+        let store = Arc::new(Mutex::new(store));
+
+        let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
+        let (_, view) = build_user_info_and_view(&ch, &world_data, 0);
+        let player_id = char_id as u32;
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: player_id,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 200.0,
+                max_hp: 200.0,
+                mp: 80.0,
+                max_mp: 80.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                hp_regen: 2.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: PLAYER_X as f32,
+                y: PLAYER_Y as f32,
+                z: WOLF_Z as f32,
+                move_speed: view.run_speed as f32,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        aoi_grid.upsert(player_id, f64::from(PLAYER_X), f64::from(PLAYER_Y));
+
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.actor = Some(view);
+        session.known_npcs.insert(wolf_id);
+        session.known_npcs.insert(helper_id);
+        let mut sessions = HashMap::new();
+        sessions.insert(1u64, session);
+        let mut char_to_conn = HashMap::new();
+        char_to_conn.insert(char_id, 1u64);
+
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let state = WorldState {
+            sim: WorldSim::default(),
+            sessions,
+            char_to_conn,
+            hot_world,
+            aoi_grid,
+            npc_world,
+            ground_items: GroundItemWorld::new(),
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        Fixture { world_data, store, state, player_id, wolf_id, helper_id }
+    }
+
+    fn opcodes(out: &[OutboundCmd]) -> Vec<u8> {
+        out.iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => unframe_body(frame).ok().and_then(|b| b.first().copied()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn spawn_item_bodies(out: &[OutboundCmd]) -> Vec<Vec<u8>> {
+        out.iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => unframe_body(frame).ok().filter(|b| b.first() == Some(&0x0b)).map(|b| b.to_vec()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn first_ground_item(state: &WorldState) -> Option<&GroundItem> {
+        state.ground_items.get(INITIAL_GROUND_ITEM_OBJECT_ID)
+    }
+
+    fn quest_cond(store: &Arc<Mutex<WorldStore>>, char_id: i64) -> Option<String> {
+        store
+            .lock()
+            .unwrap()
+            .quests_for_character(char_id)
+            .unwrap()
+            .into_iter()
+            .find(|r| r.quest_id == 258)
+            .and_then(|r| r.variables.get("cond").cloned())
+    }
+
+    fn item_amount(store: &Arc<Mutex<WorldStore>>, char_id: i64, self_id: u32) -> i64 {
+        store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == self_id)
+            .map(|i| i.amount)
+            .sum()
+    }
+
+    #[test]
+    fn wolf_kill_spawns_adena_ground_item_and_grants_q258_pelt() {
+        let mut f = fixture(true, 0);
+        let mut out = Vec::new();
+        let dealt = super::super::combat::apply_damage_with_stats(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            f.player_id,
+            f.wolf_id,
+            1000,
+            10_000,
+            &mut out,
+        );
+        assert_eq!(dealt, 100);
+        let ops = opcodes(&out);
+        assert!(ops.contains(&0x06), "Die packet expected, got {ops:?}");
+        let spawns = spawn_item_bodies(&out);
+        assert_eq!(spawns.len(), 1, "one Adena ground drop expected, opcodes {ops:?}");
+        let item = first_ground_item(&f.state).expect("ground item must be present");
+        assert_eq!(item.self_id, 57);
+        assert_eq!(item.amount, 7);
+        assert!(!spawns[0].is_empty());
+        let killer = f.state.sessions.get(&1).unwrap();
+        assert!(killer.known_ground_items.contains(&item.id));
+        // Quest 258: Wolf 120 drops Wolf Pelt (702) at 100%.
+        assert_eq!(item_amount(&f.store, f.player_id as i64, 702), 1);
+        assert_eq!(quest_cond(&f.store, f.player_id as i64).as_deref(), Some("1"));
+        assert!(ops.contains(&0x98), "quest item sound expected, opcodes {ops:?}");
+    }
+
+    #[test]
+    fn wolf_kill_completing_q258_advances_cond_and_sends_quest_list() {
+        let mut f = fixture(true, 39);
+        let mut out = Vec::new();
+        super::super::combat::apply_damage_with_stats(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            f.player_id,
+            f.wolf_id,
+            1000,
+            10_000,
+            &mut out,
+        );
+        assert_eq!(item_amount(&f.store, f.player_id as i64, 702), 40);
+        assert_eq!(quest_cond(&f.store, f.player_id as i64).as_deref(), Some("2"));
+        let ops = opcodes(&out);
+        assert!(ops.contains(&0x80), "QuestList update expected when cond changes, opcodes {ops:?}");
+        let ql = out
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => unframe_body(frame).ok().filter(|b| b.first() == Some(&0x80)).map(|b| b.to_vec()),
+                _ => None,
+            })
+            .next()
+            .expect("QuestList body");
+        assert_eq!(i16::from_le_bytes([ql[1], ql[2]]), 1);
+        assert_eq!(i32::from_le_bytes([ql[3], ql[4], ql[5], ql[6]]), 258);
+        assert_eq!(i32::from_le_bytes([ql[7], ql[8], ql[9], ql[10]]), 2);
+    }
+
+    #[test]
+    fn non_attackable_helper_never_dies_or_drops_rewards() {
+        let mut f = fixture(true, 0);
+        let mut out = Vec::new();
+        super::super::combat::apply_damage_with_stats(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            f.player_id,
+            f.helper_id,
+            1000,
+            10_000,
+            &mut out,
+        );
+        let helper = f.state.npc_world.npcs.get(&f.helper_id).unwrap();
+        assert!(!helper.dead, "non-attackable NPC is immortal");
+        assert_eq!(first_ground_item(&f.state).map(|i| i.id), None);
+        assert!(!opcodes(&out).contains(&0x0b), "no SpawnItem for an immortal NPC");
+        assert_eq!(item_amount(&f.store, f.player_id as i64, 702), 0);
+        assert_eq!(quest_cond(&f.store, f.player_id as i64).as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn second_hit_on_dead_corpse_does_not_roll_rewards_again() {
+        let mut f = fixture(false, 0);
+        let mut first = Vec::new();
+        let dealt = super::super::combat::apply_damage_with_stats(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            f.player_id,
+            f.wolf_id,
+            1000,
+            10_000,
+            &mut first,
+        );
+        assert_eq!(dealt, 100);
+        assert_eq!(spawn_item_bodies(&first).len(), 1);
+        assert!(first_ground_item(&f.state).is_some());
+        let mut second = Vec::new();
+        let dealt_again = super::super::combat::apply_damage_with_stats(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            f.player_id,
+            f.wolf_id,
+            1000,
+            10_100,
+            &mut second,
+        );
+        assert_eq!(dealt_again, 0, "dead NPC takes no further damage");
+        assert!(spawn_item_bodies(&second).is_empty(), "corpse must not drop again");
+        assert_eq!(f.state.ground_items.len(), 1);
+    }
+
+    #[test]
+    fn kill_without_player_killer_drops_nothing() {
+        let mut f = fixture(true, 0);
+        let mut out = Vec::new();
+        super::super::combat::apply_damage_with_stats(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            9_999_999,
+            f.wolf_id,
+            1000,
+            10_000,
+            &mut out,
+        );
+        assert!(spawn_item_bodies(&out).is_empty());
+        assert_eq!(f.state.ground_items.len(), 0);
+        assert_eq!(item_amount(&f.store, f.player_id as i64, 702), 0);
+    }
+
+    #[test]
+    fn far_bystander_gets_no_ground_item_and_no_quest_credit() {
+        let mut f = fixture(true, 0);
+        // Second character with its own started Q258, standing far outside AoI.
+        f.store.lock().unwrap().ensure_account("headless_2", "test").unwrap();
+        let bystander = f
+            .store
+            .lock()
+            .unwrap()
+            .create_character(NewCharacterSpec {
+                username: "headless_2".to_string(),
+                name: "Bystander".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 5,
+                hp: 200.0,
+                max_hp: 200.0,
+                mp: 80.0,
+                max_mp: 80.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: PLAYER_X + 5000,
+                loc_y: PLAYER_Y,
+                loc_z: WOLF_Z,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        let mut vars = BTreeMap::new();
+        vars.insert("cond".to_string(), "1".to_string());
+        vars.insert("revision".to_string(), "0".to_string());
+        f.store
+            .lock()
+            .unwrap()
+            .apply_quest_step(bystander.id, 258, "created", &BTreeMap::new(), "started", &vars, &[], &[], 0, 0, None)
+            .unwrap();
+        let ch2 = f.store.lock().unwrap().character_by_id(bystander.id).unwrap();
+        let (_, view2) = build_user_info_and_view(&ch2, &f.world_data, 0);
+        let bystander_id = bystander.id as u32;
+        f.state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: bystander_id,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 200.0,
+                max_hp: 200.0,
+                mp: 80.0,
+                max_mp: 80.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                hp_regen: 2.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: (PLAYER_X + 5000) as f32,
+                y: PLAYER_Y as f32,
+                z: WOLF_Z as f32,
+                move_speed: view2.run_speed as f32,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        f.state.aoi_grid.upsert(bystander_id, f64::from(PLAYER_X + 5000), f64::from(PLAYER_Y));
+        let mut s2 = ConnSession::new([0u8; 8]);
+        s2.phase = ConnPhase::InWorld;
+        s2.actor = Some(view2);
+        f.state.sessions.insert(2, s2);
+        f.state.char_to_conn.insert(bystander.id, 2);
+
+        let mut out = Vec::new();
+        super::super::combat::apply_damage_with_stats(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            f.player_id,
+            f.wolf_id,
+            1000,
+            10_000,
+            &mut out,
+        );
+        let killer = f.state.sessions.get(&1).unwrap();
+        assert!(killer.known_ground_items.contains(&INITIAL_GROUND_ITEM_OBJECT_ID));
+        let bystander_session = f.state.sessions.get(&2).unwrap();
+        assert!(bystander_session.known_ground_items.is_empty(), "far bystander must not see SpawnItem");
+        assert!(!out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(2, frame) if unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x0b))));
+        assert_eq!(item_amount(&f.store, bystander.id, 702), 0, "bystander gets no quest item");
+        assert_eq!(quest_cond(&f.store, bystander.id).as_deref(), Some("1"));
+    }
+
+    fn prize_group(overall: f64, item_id: u32, min: u32, max: u32, adena: bool) -> DropGroup {
+        DropGroup {
+            overall,
+            stream_overall: overall,
+            epic: false,
+            has_adena: adena,
+            items: vec![DropItemEntry {
+                item_id,
+                min,
+                max,
+                chance: 100.0,
+            }],
+        }
+    }
+
+    #[test]
+    fn reward_roll_matches_js_group_item_amount_order() {
+        let rates = RateProfile::default();
+        // overall 100 -> hit, first item selected, guaranteed 1 draw of min=max=5.
+        let group = prize_group(100.0, 57, 5, 5, true);
+        let mut rng = SliceRng::new(&[0.0, 0.0, 0.0], 0.0);
+        let drops = roll_reward_groups(&[group], 10.0, 10.0, &rates, &mut rng);
+        assert_eq!(drops, vec![RolledDrop { item_id: 57, amount: 5 }]);
+
+        // overall 50 -> a 0.60 roll (60 > 50) misses and draws nothing else.
+        let miss_group = prize_group(50.0, 57, 5, 5, true);
+        let mut rng = SliceRng::new(&[0.60], 0.60);
+        let drops = roll_reward_groups(&[miss_group], 10.0, 10.0, &rates, &mut rng);
+        assert!(drops.is_empty(), "a 60% roll must miss a 50%-overall group");
+    }
+
+    #[test]
+    fn adena_and_drop_rates_scale_chance_and_amount() {
+        let group = prize_group(50.0, 57, 10, 10, true);
+        let base = RateProfile::default();
+        assert!((reward_group_chance(&group, false, 10.0, 10.0, &base) - 50.0).abs() < 1e-9);
+        let doubled = RateProfile { adena: 2.0, ..RateProfile::default() };
+        assert!((reward_group_chance(&group, false, 10.0, 10.0, &doubled) - 100.0).abs() < 1e-9);
+        // A 0.75 roll misses at x1 but hits at adena x2 (chance 100%).
+        let mut rng = SliceRng::new(&[0.75, 0.0, 0.0], 0.0);
+        assert!(roll_reward_groups(std::slice::from_ref(&group), 10.0, 10.0, &base, &mut rng).is_empty());
+        let mut rng = SliceRng::new(&[0.75, 0.0, 0.0], 0.0);
+        assert_eq!(
+            roll_reward_groups(&[group], 10.0, 10.0, &doubled, &mut rng),
+            vec![RolledDrop { item_id: 57, amount: 10 }],
+            "50% overall x2 = 100% chance, still one guaranteed 10-amount draw"
+        );
+        // overall 100 at x2: base item chance 100*2 -> two guaranteed draws.
+        let amount_group = prize_group(100.0, 57, 10, 10, true);
+        let mut rng = SliceRng::new(&[0.0, 0.0, 0.0], 0.0);
+        assert_eq!(
+            roll_reward_groups(std::slice::from_ref(&amount_group), 10.0, 10.0, &base, &mut rng),
+            vec![RolledDrop { item_id: 57, amount: 10 }]
+        );
+        let mut rng = SliceRng::new(&[0.0, 0.0, 0.0], 0.0);
+        assert_eq!(
+            roll_reward_groups(&[amount_group], 10.0, 10.0, &doubled, &mut rng),
+            vec![RolledDrop { item_id: 57, amount: 20 }],
+            "x2 rate doubles guaranteed quantity for a 100%-overall item"
+        );
+    }
+
+    #[test]
+    fn deep_blue_penalty_reduces_drop_chance_but_not_adena_after_rate_split() {
+        let rates = RateProfile::default();
+        // npc L10 vs killer L20: gap 10 -> 18% penalty -> chance x (82/100)/3.
+        let group = prize_group(100.0, 1060, 1, 1, false);
+        let chance = reward_group_chance(&group, false, 10.0, 20.0, &rates);
+        assert!((chance - (100.0 * 0.82 / 3.0)).abs() < 1e-9, "got {chance}");
+        // 0.30 roll (30) fails, 0.20 roll (20) lands at the same deep-blue chance.
+        let mut rng = SliceRng::new(&[0.30, 0.30, 0.30], 0.30);
+        assert!(roll_reward_groups(std::slice::from_ref(&group), 10.0, 20.0, &rates, &mut rng).is_empty());
+        let mut rng = SliceRng::new(&[0.20, 0.0, 0.0], 0.0);
+        assert_eq!(
+            roll_reward_groups(&[group], 10.0, 20.0, &rates, &mut rng),
+            vec![RolledDrop { item_id: 1060, amount: 1 }]
+        );
+        // No deep-blue penalty at gap 8 (L10 vs L18): chance stays 100%.
+        let near = prize_group(100.0, 1060, 1, 1, false);
+        assert!((reward_group_chance(&near, false, 10.0, 18.0, &rates) - 100.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn drop_instances_split_stackable_and_non_stackable_rewards() {
+        assert_eq!(drop_instances(7, true), vec![7]);
+        assert_eq!(drop_instances(3, false), vec![1, 1, 1]);
+        assert_eq!(drop_instances(1, false), vec![1]);
+    }
+
+    #[test]
+    fn scatter_point_stays_inside_the_50_radius_circle() {
+        for i in 0..32 {
+            let a = (i as f64) / 32.0;
+            let rolls = [a, 0.999];
+            let mut rng = SliceRng::new(&rolls, 0.0);
+            let (x, y) = scatter_point(1000, -2000, &mut rng);
+            let dist = ((f64::from(x) - 1000.0).powi(2) + (f64::from(y) + 2000.0).powi(2)).sqrt();
+            // Protocol coordinates are integer, so rounding can add up to
+            // sqrt(0.5^2 + 0.5^2) ~= 0.71 beyond the continuous radius.
+            assert!(dist <= DROP_SCATTER_RADIUS + 0.75, "scatter dist {dist} exceeded radius");
+        }
+    }
+
+    #[test]
+    fn preset_multiplier_and_rate_profile_mirror_progression_rates() {
+        assert_eq!(preset_multiplier("x1"), 1.0);
+        assert_eq!(preset_multiplier(" X10 "), 10.0);
+        assert_eq!(preset_multiplier("x50"), 50.0);
+        assert_eq!(preset_multiplier("custom"), 1.0);
+        assert_eq!(preset_multiplier("x0"), 1.0);
+        let general = crate::config::GeneralConfig {
+            progression_preset: "x10".to_string(),
+            adena_rate: 2.0,
+            ..crate::config::GeneralConfig::default()
+        };
+        let rates = reward_rate_profile(&general);
+        assert_eq!(rates.adena, 20.0);
+        assert_eq!(rates.drop, 10.0);
+        assert_eq!(rates.spoil, 10.0);
+        assert_eq!(rates.epic_drop, 1.0);
+    }
+}
