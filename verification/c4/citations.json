@@ -1661,7 +1661,7 @@
         "npcs.json",
         "c4_*.json"
       ],
-      "notes": "Raw NPC data snapshot scanned for shop NPC reference closure: 98 of 100 NPC shop ids resolve here; the remaining two (8256, 8300) resolve through the inline late-town NPC table."
+      "notes": "Raw NPC data snapshot scanned for shop NPC reference closure: 98 of 100 NPC shop ids resolve here; the remaining two (8256, 8300) resolve through the inline late-town NPC table. All 65 top-level data/Npcs JSON files are hashed in the D2 data-audit source manifest."
     },
     "l2solo-rust-data-loader": {
       "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/crates/l2-server/src/data_loader.rs",
@@ -1678,7 +1678,7 @@
         "LATE_TOWN_NPC_SPAWNS"
       ],
       "contentSha256": "e51555aa97e1dc1a9b3dc819d854ad7b49e05aa2e2523c85ca1ef0df6735e694",
-      "notes": "Native data loader contract used by the audit for load order and manifest closure: base item files before c4_* overrides, grand-boss overlay after catalogs, the reward file manifest, and the inline late-town NPC table."
+      "notes": "Native data loader contract used by the audit for load order and manifest closure: base item files before c4_* overrides, grand-boss overlay after catalogs, the reward file manifest, and the inline late-town NPC table. The loader source is hashed in the D2 data-audit source manifest."
     }
   },
   "oracleVectorFiles": {
@@ -1858,7 +1858,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "12626ecdeb488c8a6bbd56b78a89bb957cc4b723372cefe5dcde47322ebee7fa",
+      "sha256": "b77c94c8e89d218e8c3916993310ba90f3c8d432835f2f6bd6c5fd8ee2e1b565",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"

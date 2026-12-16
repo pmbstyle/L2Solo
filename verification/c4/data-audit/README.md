@@ -18,7 +18,7 @@ data files are modified by this harness.
 | Path | Purpose |
 | --- | --- |
 | `check_item_inventory_integrity.mjs` | Read-only audit and baseline gate (`--check`, `--json`, `--emit-baseline`, `--help`). Also exports `collectD2Audit` and `parseRecipeCsv`, imported by `../gen-oracle-vectors.mjs`. |
-| `d2-baseline.json` | Baseline snapshot: metadata, SHA-256 manifest of the audited source files and the expected audit snapshot (counts, known-gap id sets, duplicate details, bounds, shop census). |
+| `d2-baseline.json` | Baseline snapshot: metadata, SHA-256 manifest of the 195 audited source files (74 item catalogs, `recipes.csv`, 51 reward files, quest-NPC rewards, grand-boss overlay, embedded buy-list module, 65 top-level `data/Npcs` JSON files and the loader source) and the expected audit snapshot (counts, known-gap id sets, duplicate details, bounds, shop census, NPC resolution counts). |
 | `../oracle-vectors/item-data-invariants.json` | Generated oracle vectors for both rules (16 vectors: catalog/stackable/price-mass, recipe reference closure, rewards, quest rewards and epic drops, shop buy lists, recipe census, lookup collision and six parsed recipe examples). |
 
 ## What the audit checks
@@ -72,27 +72,32 @@ data files are modified by this harness.
   3,832 entries, 544 unique item ids, 0 missing item templates, 3,799 explicit
   base prices + 33 fallback prices, 0 bad base prices, max base price 12,000,000
   (list 73, item 5175), 0 bad list indices, 0 empty NPC list refs, 0 duplicate
-  or unsorted NPC ids, 0 unsorted fallback keys. 98 NPC shops resolve in
-  `data/Npcs` raw rows and the two remaining merchants (8256 Leon, 8300 Drumond)
-  resolve through the inline late-town NPC table, so 0 shop NPC references are
-  unresolved. List 71 is declared but unreferenced (known cleanup item).
+  or unsorted NPC ids, 0 unsorted fallback keys. 98 NPC shops resolve in the 65
+  top-level `data/Npcs` files (all hashed in the source manifest) and the two
+  remaining merchants (8256 Leon, 8300 Drumond) resolve through the inline
+  late-town NPC table in the hashed `data_loader.rs` source, so 0 shop NPC
+  references are unresolved. List 71 is declared but unreferenced (known
+  cleanup item).
 
 ## Baseline policy
 
 `d2-baseline.json` encodes the current known gaps, so the gate is green while
 the baseline stays in sync and fails on any drift: new missing references, new
 duplicate ids, changed stackable-flag counts, bound violations, changed shop or
-reward census, or any edit to one of the 129 source files in the SHA-256
-manifest. Removing a known gap (for example importing missing items) also fails
+reward census, or any edit to one of the 195 source files in the SHA-256
+manifest (including the loader source, all read `data/Npcs` files, item
+catalogs, recipes and reward files). Removing a known gap (for example
+importing missing items) also fails
 until the baseline and vectors are refreshed, so fixes are reviewed rather than
 silently absorbed.
 
 Expected values come only from repository data and the pre-cutover JS
 load/lookup semantics; no expected value is produced by calling Rust. The audit
-reads the loader source only to obtain the reward file manifest
+reads the loader source for the item/reward load order, the reward file manifest
 (`NPC_REWARD_ZONE_FILES`) and the inline late-town NPC ids
-(`LATE_TOWN_NPC_SPAWNS`); those ids are recorded in the snapshot for
-transparency.
+(`LATE_TOWN_NPC_SPAWNS`), and hashes that source together with all 65 top-level
+`data/Npcs` JSON files in the source manifest; the resolved NPC counts and
+inline ids are recorded in the snapshot for transparency.
 
 ## Commands (project Node v22.23.0)
 
@@ -139,10 +144,11 @@ and is path-filtered with the C4 verification workflow.
   invariants, reference closure and the baseline only.
 - The buy-list data module provenance generator is still untracked; add
   provenance and regeneration evidence under issue 318.
-- Other data relations named by `item.data_reference_integrity` (starter items,
-  exchange/SA catalogs, PK/player-drop eligibility lists) and D2-6 pet-metadata
-  guards are not covered by this baseline yet; extend the audit when those
-  catalogs are reconciled.
+- Other data relations (starter items, exchange/SA catalogs, PK/player-drop
+  eligibility lists) are outside the current rule and audit scope:
+  `item.data_reference_integrity` covers recipe, reward, epic-drop and shop
+  references only. Extend the rule description and this audit when those
+  catalogs are reconciled; D2-6 pet-metadata guards remain a separate follow-up.
 - Recipe/craft runtime semantics (craft level and learning, material plan and
   limits, manufacture stations) remain open-gap work under `craft.recipe_data`
   and the D2 crafting row.

@@ -1257,12 +1257,15 @@
         "unreferencedLists": [
           71
         ],
+        "npcSourceFiles": 65,
         "inlineLateTownNpcIds": [
           8275,
           8320,
           8256,
           8300
         ],
+        "resolvedNpcReferencesInData": 98,
+        "resolvedNpcReferencesInline": 2,
         "missingNpcReferences": 0
       },
       "provenance": {

@@ -342,7 +342,7 @@ data baselines), 51 planned/residual open-gap areas plus the 2 open-gap rules (5
 2 data-verified controls and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
 enforces 0 unmapped rows, registry/citation/vector/Lean closure, per-rule vector membership and
 status consistency. `node verification/c4/data-audit/check_item_inventory_integrity.mjs --check`
-gates the read-only D2 data baseline (129-file SHA-256 manifest, 16 audit vectors): 6,089 item rows
+gates the read-only D2 data baseline (195-file SHA-256 manifest, including the loader source and all read `data/Npcs` files, 16 audit vectors): 6,089 item rows
 -> 6,084 unique ids + 3 grand-boss items, 5 duplicate selfIds, 3,763/651/1,670 (+3) explicit
 true/false/missing stackable flags, 0 bad prices/masses, 782 recipe rows with 133 recipes / 179
 distinct missing ids in 634 references, 3,368 reward rows / 8,178 groups (11 overall > 100),

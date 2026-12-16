@@ -43,7 +43,7 @@ const SOURCE_SCOPE = [
   "data/Npcs/Rewards/*.json (51 files: rewards.json plus the 50 zone reward files in the loader manifest)",
   "data/Pets/c4-quest-npcs.json rewards[]",
   "crates/l2-items-core/src/npc_shop_buy_lists_data.rs (embedded buy-list data table, parsed as data)",
-  "data/Npcs/*.json, data/Pets/c4-quest-npcs.json and the inline late-town NPC table in crates/l2-server/src/data_loader.rs for shop NPC reference closure",
+  "data/Npcs/*.json (65 top-level files), data/Pets/c4-quest-npcs.json and crates/l2-server/src/data_loader.rs for shop NPC reference closure, loader manifest closure and inline late-town NPC ids (the loader source and all read NPC files are hashed in sourceFiles)",
 ];
 
 function readText(rel) {
@@ -669,13 +669,16 @@ function auditRewards(fullCatalog) {
 // ---- embedded NPC shop buy-list data table ----
 function collectRawNpcIds() {
   const ids = new Set();
+  const files = [];
   const dirAbs = path.join(REPO_ROOT, "data/Npcs");
   const names = fs.readdirSync(dirAbs, { withFileTypes: true })
     .filter((entry) => entry.isFile() && !entry.name.startsWith(".") && entry.name.endsWith(".json"))
     .map((entry) => entry.name)
     .sort(compareNames);
   for (const name of names) {
-    const root = readJson("data/Npcs/" + name);
+    const rel = "data/Npcs/" + name;
+    files.push(rel);
+    const root = readJson(rel);
     if (Array.isArray(root)) {
       for (const row of root) if (isPlainObject(row) && Number.isInteger(row.selfId)) ids.add(row.selfId);
     } else if (isPlainObject(root)) {
@@ -689,7 +692,7 @@ function collectRawNpcIds() {
   if (Array.isArray(questRoot.npcs)) {
     for (const row of questRoot.npcs) if (isPlainObject(row) && Number.isInteger(row.selfId)) ids.add(row.selfId);
   }
-  return ids;
+  return { ids, files };
 }
 
 function parseInlineLateTownNpcIds() {
@@ -795,12 +798,23 @@ function auditShopBuyLists(fullCatalog) {
   const npcShopsSorted = npcIds.every((value, index) => index === 0 || npcIds[index - 1] < value);
   const fallbackKeys = fallbackShops.map((shop) => shop.key);
   const fallbackKeysSorted = fallbackKeys.every((value, index) => index === 0 || fallbackKeys[index - 1] < value);
-  const rawNpcIds = collectRawNpcIds();
+  const rawNpcScan = collectRawNpcIds();
+  const rawNpcIds = rawNpcScan.ids;
+  const rawNpcSourceFiles = rawNpcScan.files;
   const inlineLateTownNpcIds = parseInlineLateTownNpcIds();
   const inlineNpcIds = new Set(inlineLateTownNpcIds);
-  const missingNpcReferences = npcIds.filter((npcId) => !rawNpcIds.has(npcId) && !inlineNpcIds.has(npcId)).length;
+  let resolvedNpcReferencesInData = 0;
+  let resolvedNpcReferencesInline = 0;
+  let missingNpcReferences = 0;
+  for (const npcId of npcIds) {
+    if (rawNpcIds.has(npcId)) resolvedNpcReferencesInData += 1;
+    else if (inlineNpcIds.has(npcId)) resolvedNpcReferencesInline += 1;
+    else missingNpcReferences += 1;
+  }
+  const sourceFiles = { [SHOP_DATA_PATH]: sha256(SHOP_DATA_PATH), [DATA_LOADER_PATH]: sha256(DATA_LOADER_PATH) };
+  for (const rel of rawNpcSourceFiles) sourceFiles[rel] = sha256(rel);
   return {
-    sourceFiles: { [SHOP_DATA_PATH]: sha256(SHOP_DATA_PATH) },
+    sourceFiles,
     expected: {
       source: SHOP_DATA_PATH,
       lists: listIndices.length,
@@ -824,7 +838,10 @@ function auditShopBuyLists(fullCatalog) {
       badListIndices,
       emptyListRefs,
       unreferencedLists,
+      npcSourceFiles: rawNpcSourceFiles.length,
       inlineLateTownNpcIds,
+      resolvedNpcReferencesInData,
+      resolvedNpcReferencesInline,
       missingNpcReferences,
     },
   };
@@ -965,7 +982,7 @@ function printSummary(expected) {
   console.log("  recipes: " + r.rows + " rows (" + r.dwarven + " dwarven, " + r.common + " common); " + rc.affectedRecipes + " recipes reference " + rc.distinctMissingIds + " distinct missing ids in " + rc.missingReferences + " references; " + r.duplicateRecipeItemIds.length + " duplicate scroll mapping(s), " + r.duplicateRecipeIds.length + " duplicate recipe ids");
   console.log("  rewards: " + rw.files + " files, " + rw.rows + " rows, " + rw.groups + " groups (" + rw.spoilGroups + " spoil), " + rw.itemReferences + " item refs, " + rw.missingItemReferences + " missing refs, " + (rw.badOverall + rw.badChance + rw.badMin + rw.badMax + rw.minGreaterThanMax + rw.missingOverall + rw.badGroupLists + rw.badGroups + rw.badItemsLists + rw.badItemEntries + rw.badItemSelfIds) + " bound/structure issues, " + rw.overallOver100.groups + " overall>100 (max " + rw.overallOver100.max + ")");
   console.log("  quest rewards: " + qr.rows + " rows, " + qr.groups + " groups (" + qr.spoilGroups + " spoil), " + qr.itemReferences + " refs, " + qr.missingItemReferences + " missing refs; epic drops: " + ed.count + " rows, " + ed.missingItemReferences + " missing item refs, " + ed.badBounds + " bound issues");
-  console.log("  shops: " + sh.lists + " lists, " + sh.npcShops + " NPCs, " + sh.fallbackShops + " fallback keys, " + sh.entries + " entries, " + sh.uniqueItemSelfIds + " unique items, " + sh.missingItemTemplates + " missing templates, " + sh.basePriceNone + " fallback prices, " + sh.badBasePrices + " bad prices, " + sh.badListIndices + " bad list indices, " + sh.missingNpcReferences + " missing NPC refs");
+  console.log("  shops: " + sh.lists + " lists, " + sh.npcShops + " NPCs, " + sh.fallbackShops + " fallback keys, " + sh.entries + " entries, " + sh.uniqueItemSelfIds + " unique items, " + sh.missingItemTemplates + " missing templates, " + sh.basePriceNone + " fallback prices, " + sh.badBasePrices + " bad prices, " + sh.badListIndices + " bad list indices; NPC refs " + sh.resolvedNpcReferencesInData + " data + " + sh.resolvedNpcReferencesInline + " inline, " + sh.missingNpcReferences + " missing (" + sh.npcSourceFiles + " NPC data files hashed)");
 }
 
 function printUsage() {
