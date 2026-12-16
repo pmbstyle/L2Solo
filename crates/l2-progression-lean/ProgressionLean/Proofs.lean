@@ -3,6 +3,12 @@ import ProgressionLean.L2ProgressionVerified
 
 open Aeneas Aeneas.Std Result l2_progression_verified
 
+-- Keep proof scripts quiet: unused tactic/simp/variable linters are noise for the
+-- generated-model reasoning style used below (the checked properties are unaffected).
+set_option linter.unusedTactic false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+
 namespace ProgressionLean.Proofs
 
 /-- Helper: the 0-indexed `thresholds[i]` lookup agrees with the total
@@ -454,16 +460,22 @@ theorem resolve_exp_progression_spec (current_exp requested_exp : Std.U64) (curr
       p.accepted.val ≤ requested_exp.val ∧
       p.accepted.val + p.discarded.val = requested_exp.val ∧
       p.total_exp.val ≤ (thresholds.val[cap_level.val]'hcap_len).val - 1 ∧
+      p.total_exp.val ≥ Nat.min current_exp.val ((thresholds.val[cap_level.val]'hcap_len).val - 1) ∧
+      (p.total_exp.val = current_exp.val + p.accepted.val ∨
+        (p.total_exp.val = (thresholds.val[cap_level.val]'hcap_len).val - 1 ∧ p.accepted.val = 0)) ∧
       1 ≤ p.level.val ∧ p.level.val ≤ cap_level.val ∧
       p.total_exp.val ≥ thr thresholds (p.level.val - 1) ∧
       (∀ l, p.level.val < l → l ≤ cap_level.val → p.total_exp.val < thr thresholds (l - 1)) ∧
       (p.total_exp.val ≥ thr thresholds (cap_level.val - 1) → p.level.val = cap_level.val) ∧
       (current_exp.val ≤ (thresholds.val[cap_level.val]'hcap_len).val - 1 →
         p.total_exp.val ≥ current_exp.val ∧
-        p.total_exp.val = current_exp.val + p.accepted.val) ∧
+        p.total_exp.val = current_exp.val + p.accepted.val ∧
+        p.accepted.val = Nat.min requested_exp.val (((thresholds.val[cap_level.val]'hcap_len).val - 1) - current_exp.val)) ∧
       (current_exp.val + requested_exp.val ≤ (thresholds.val[cap_level.val]'hcap_len).val - 1 →
         p.total_exp.val = current_exp.val + requested_exp.val ∧
-        p.accepted.val = requested_exp.val ∧ p.discarded.val = 0) ⦄ := by
+        p.accepted.val = requested_exp.val ∧ p.discarded.val = 0) ∧
+      ((thresholds.val[cap_level.val]'hcap_len).val - 1 < current_exp.val + requested_exp.val →
+        p.total_exp.val = (thresholds.val[cap_level.val]'hcap_len).val - 1) ⦄ := by
   unfold resolve_exp_progression
   step as ⟨ o, ho ⟩
   cases o with
@@ -480,7 +492,18 @@ theorem resolve_exp_progression_spec (current_exp requested_exp : Std.U64) (curr
       rw [← hmv]; exact award_post2
     have hmin_eq : Nat.min award.total_exp.val ((thresholds.val[cap_level.val]'hcap_len).val - 1) = award.total_exp.val :=
       min_eq_left htot_le
-    refine ⟨requested_exp_post, award_post, award_post1, htot_le, level_post, level_post1, ?_, ?_, ?_, ?_, ?_⟩
+    have hmin_ge : Nat.min current_exp.val ((thresholds.val[cap_level.val]'hcap_len).val - 1)
+        ≤ award.total_exp.val := by
+      have h3 := award_post3
+      rw [hmv] at h3
+      exact h3
+    have hdisj : award.total_exp.val = current_exp.val + award.accepted.val ∨
+        (award.total_exp.val = (thresholds.val[cap_level.val]'hcap_len).val - 1 ∧ award.accepted.val = 0) := by
+      have h4 := award_post4
+      rw [hmv] at h4
+      exact h4
+    refine ⟨requested_exp_post, award_post, award_post1, htot_le, hmin_ge, hdisj,
+      level_post, level_post1, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rwa [hmin_eq] at level_post2
     · intro l hlt hle
       rw [hmin_eq] at level_post3
@@ -490,9 +513,18 @@ theorem resolve_exp_progression_spec (current_exp requested_exp : Std.U64) (curr
       exact level_post4 h
     · intro hc
       have hcm : current_exp.val ≤ m.val := by rw [hmv]; exact hc
-      exact ⟨(award_post5 hcm).1, (award_post5 hcm).2.1⟩
+      have h5 := award_post5 hcm
+      refine ⟨h5.1, h5.2.1, ?_⟩
+      have h5b := h5.2.2
+      rw [hmv] at h5b
+      exact h5b
     · intro h
       have hcm : current_exp.val + requested_exp.val ≤ m.val := by rw [hmv]; exact h
-      exact ⟨(award_post6 hcm).1, (award_post6 hcm).2.1, (award_post6 hcm).2.2⟩
-
+      have h6 := award_post6 hcm
+      exact ⟨h6.1, h6.2.1, h6.2.2⟩
+    · intro h
+      have h7 : m.val < current_exp.val + requested_exp.val := by rw [hmv]; exact h
+      have h7b := award_post7 h7
+      rw [hmv] at h7b
+      exact h7b
 end ProgressionLean.Proofs

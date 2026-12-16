@@ -5,9 +5,10 @@ Reproducible formal-verification pipeline for the pure integer C4 EXP-progressio
 Charon + Aeneas (it is not a hand-written copy), and every public function has machine-checked
 Lean theorems with no `sorry`, no `admit` and no non-standard axioms.
 
-Runtime EXP award paths (kill rewards, quest rewards, cold-bot progression) are expected to call
-this crate directly so the verified core is the single source of truth. See "Runtime integration"
-below and the coverage report in [`COVERAGE.md`](COVERAGE.md).
+The merged player-kill EXP reward path (`crates/l2-server/src/game_server/progression.rs`) calls
+this crate directly, so the verified core is the single source of truth for cap/award/level there.
+Quest rewards, cold-bot progression and admin set-level are follow-ups and do not call the verified
+core yet. See "Runtime integration" below and the coverage report in [`COVERAGE.md`](COVERAGE.md).
 
 ## Pinned toolchain
 
@@ -39,9 +40,10 @@ version and Aeneas rejects its LLBC with "Incompatible version of charon".
 | `verification/extract-progression.sh` | Re-extract Rust -> Lean through Charon + Aeneas (`--check` = drift check). |
 | `verification/check-proofs.sh` | Lean build, static `sorry`/`admit` scan, `#print axioms` audit. |
 | `verification/gen-js-vectors.mjs` | Regenerate/check JS parity vectors from commit `b7df731ac`. |
+| `verification/f64-parity-probe.mjs` | Reproducible probe for the f64 gap-factor rational/fixed-point discrepancy (why f64 stays runtime-tested-only). |
 | `verification/verify.sh` | One-shot pipeline: crate tests, JS vector drift, extraction drift, Lean proofs + axioms. |
 | `verification/install-toolchain.sh` | Download the pinned Aeneas tarball (bundles matching Charon; Linux x86_64). |
-| `.github/workflows/lean-verification.yml` | Independent path-filtered CI workflow (separate from `pr-checks.yml`). |
+| `.github/workflows/lean-verification.yml` | Independent path-filtered CI workflow (separate from `pr-checks.yml`); triggers on the crate/Lean/verification paths plus `Cargo.toml`, `Cargo.lock` and `crates/l2-server/src/game_server/progression.rs`. |
 
 ## Reproduce
 
@@ -96,6 +98,8 @@ bash verification/check-proofs.sh
 # Regenerate or check the JS parity vectors (Node 22, pinned commit b7df731ac).
 node verification/gen-js-vectors.mjs
 node verification/gen-js-vectors.mjs --check
+# Reproduce the f64 gap-factor rational/fixed-point discrepancy counts.
+node verification/f64-parity-probe.mjs
 ```
 
 Extraction is deterministic: re-running Charon + Aeneas on the current crate source reproduces the
@@ -146,22 +150,35 @@ let p = resolve_exp_progression(
 // p.total_exp / p.level: values to persist and apply on level-up.
 ```
 
-The planned integration (tracked by exp-fix in `fix/l2-server-kill-rewards`) wires the native
-player-kill EXP/SP grant in `crates/l2-server` to these helpers, with `content_cap = maxLevel` until
-a `Progression.contentCap` config field is added. Other runtime paths that currently duplicate the
-level-up loop (`persistence.rs` quest commit, `living_world.rs` cold-bot progression, admin set-level)
-are candidates to call the same helpers so there is one source of truth. Base EXP, the level-gap
-factor, rate multipliers and rounding stay `f64` in the runtime and are covered by JS parity /
-regression tests, not by this proof; see [`COVERAGE.md`](COVERAGE.md).
+The native player-kill EXP/SP grant in `crates/l2-server` now calls these helpers
+(`crates/l2-server/src/game_server/progression.rs`, merged in `pmbstyle/L2Solo#419` / commit
+`67f4cf07f`), with `content_cap = maxLevel` until a `Progression.contentCap` config field is added;
+the **player-kill path only** therefore uses this crate as its single source of truth for
+cap/award/level. Other runtime paths that still duplicate the level-up loop (`persistence.rs` quest
+commit, `living_world.rs` cold-bot progression, admin set-level) are follow-ups and do not call the
+verified core yet. Base EXP, the level-gap factor, rate multipliers and rounding stay `f64` in the
+runtime and are covered by the JS parity / regression suites, not by this proof; see
+[`COVERAGE.md`](COVERAGE.md).
 
 ## CI
 
 `.github/workflows/lean-verification.yml` is an independent, path-filtered workflow and is not part
-of `pr-checks.yml`. It has two jobs:
+of `pr-checks.yml`. It triggers on the crate/Lean/verification paths, `Cargo.toml`, `Cargo.lock`
+and `crates/l2-server/src/game_server/progression.rs`. It has two jobs:
 
-1. `progression-core` (light): Cargo tests for the crate, JS parity vector drift, static sorry scan.
-2. `lean-proofs` (heavy): installs the pinned Aeneas tarball (bundled Charon) and Lean 4.36.0, runs
-   `verification/verify.sh` (extraction drift + proofs + axiom audit).
+1. `progression-core` (light, <1 min): Cargo tests for the crate, JS parity vector drift, static
+   sorry scan.
+2. `lean-proofs` (heavy): installs the pinned Aeneas tarball (bundled matching Charon; ~160 MB
+   download) and Lean 4.36.0 via elan, installs Rust `nightly-2026-11-25` with `rustc-dev`,
+   `llvm-tools` and `rust-src`, then runs `verification/verify.sh` (extraction drift + proofs +
+   axiom audit).
+
+`lean-proofs` requires **network access** (GitHub release tarball, elan/Lean toolchain, Rust
+nightly components, and Lake fetching the Aeneas mathlib v4.36.0 dependency/cache) and roughly
+**10-12 GB of free disk** for the toolchain plus unpacked Lake packages (~7.3 GB mathlib cache). A
+cold run on a GitHub-hosted runner measured ~5 minutes for the job (the mathlib cache decompresses
+in under a minute); the job timeout is 60 minutes. If the team wants PR CI to stay light, this job
+can be gated to `workflow_dispatch`/label without affecting the crate tests or the light job.
 
 Normal `cargo build`/`cargo test` never depends on Charon, Aeneas or Lean.
 

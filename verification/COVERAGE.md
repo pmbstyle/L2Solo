@@ -19,7 +19,7 @@ All 10 theorems are in `crates/l2-progression-lean/ProgressionLean/Proofs.lean`,
 | `apply_exp_award(current, requested, max_allowed)` | `applyAward` | `apply_exp_award_spec` | `accepted <= requested`; `accepted + discarded = requested` (exact conservation); `total <= max_allowed`; `total >= min(current, max_allowed)` (no EXP loss below the cap); `total = current + accepted` or the cap with `accepted = 0`; if `current <= max_allowed`: `total >= current`, `total = current + accepted`, `accepted = min(requested, max_allowed - current)`; if `current + requested <= max_allowed`: exact full award (`discarded = 0`); if `max_allowed < current + requested`: total clamps to `max_allowed`; overflow-free for all `u64` (checked subtraction and saturating add). |
 | `level_for_experience(total, fallback, cap, thresholds)` (loop + wrapper) | `levelForExperience` | `level_for_experience_loop_spec`, `level_for_experience_spec` | Under valid C4 assumptions (`1 <= cap`, `cap < table.length`, `table[0] = 0`): result in `[1, cap]`; clamped value `= min(total, table[cap] - 1)`; result is the highest level whose threshold is `<=` value; no higher level qualifies (`value < table[l-1]` for `result < l <= cap`); cap clamp: if `value >= table[cap-1]` then result `= cap`; fallback is clamped to `[1, cap]`; the search loop is proven terminating with a decreasing measure and a loop invariant; no overflow/panic. |
 | `level_for_experience` (monotonicity) | `levelForExperience` monotone in EXP | `level_for_experience_monotone` | For the same fallback/cap/table under the same valid-C4 assumptions, `total1 <= total2` implies `result1 <= result2` (raising EXP never lowers the level; multi-level jumps are allowed). |
-| `resolve_exp_progression(current, requested, current_level, cap, thresholds)` | `applyAward` + `levelForExperience` call pair | `resolve_exp_progression_spec` | All award properties above, plus resolved level in `[1, cap]`, threshold consistency of the new total, no higher qualifying level, cap clamp, and `current <= max_allowed -> total >= current`; single call for runtime EXP grant paths. |
+| `resolve_exp_progression(current, requested, current_level, cap, thresholds)` | `applyAward` + `levelForExperience` call pair | `resolve_exp_progression_spec` | All award properties above, explicitly: `accepted <= requested`, `accepted + discarded = requested`, `total <= max_allowed`, `total >= min(current, max_allowed)`, `total = current + accepted` or the cap with `accepted = 0`, `accepted = min(requested, max_allowed - current)` under `current <= max_allowed`, exact full award when it fits, and over-cap clamp `max_allowed < current + requested -> total = max_allowed`; plus resolved level in `[1, cap]`, threshold consistency of the new total, no higher qualifying level and cap clamp; single call for runtime EXP grant paths. |
 
 Valid-C4 assumptions in the theorems are explicit Lean hypotheses, not axioms: `1 <= cap`, `cap < table.length`, and `table[0] = 0`. The C4 data itself (80 entries, `table[0] = 0`, strictly increasing thresholds, `table[78] = 2099275834`, `table[79] = 4200000000`) is checked by `c4_experience_table_invariants` in `tests/js_parity.rs`.
 
@@ -36,11 +36,11 @@ status (fallback or highest match so far), and the "no unprocessed match above r
 |---|---|---|
 | Integer core vs JS parity | `tests/js_parity.rs`: 20,471 golden vectors generated from `ProgressionCap.js` @ `b7df731ac` on the real C4 table (caps 1..=78, thresholds +/-1, cap boundaries, fallbacks, multi-level jumps) | The proofs are about the Rust functions; JS parity is empirical over the generated matrix (regenerated/checked by `verification/gen-js-vectors.mjs --check`). |
 | Award/level property sweep | `award_and_level_invariants_hold_on_c4_table`: caps 1..=78 x boundary totals x requests, conservation, monotonicity, cap clamp, `u64::MAX` saturation | Exhaustive-looking but finite sample; the general statements are the Lean theorems in section 1. |
-| Base EXP formula `level^2 * exp_mod * max_hp_mul` | `crates/l2-cold-world-core/src/rewards.rs` (`progression_for_fight`); JS golden vectors `exp.gremlin`, `exp.realDataMobs`, `exp.acquiredExp` in `crates/l2-server/tests/fixtures/c4_parity_vectors.json` (test-program QA branch `qa/l2-server-regression-matrix`, consumed by `crates/l2-server/tests/c4_parity_vectors.rs`) | `f64` multiplication with fractional `exp_mod`; Aeneas has no usable `f64` model (see section 3). Runtime values are not covered by the verified integer core. |
-| Level-gap factor `(5/6)^(gap - 5)` for `gap > 5`, else `1` | `crates/l2-cold-world-core/src/rewards.rs` (`mob_experience_rewards`), `exp_gap_factor`; JS `MobExperience.gapFactor`; golden vectors `exp.gapFactor` (11 cases) and `exp.mobRewards` (49 cases, fractional gaps, zero/negative clamp) in `crates/l2-server/tests/fixtures/c4_parity_vectors.json` | `f64` `powf` is an uninterpreted external in Aeneas (proof would use `sorryAx`/an axiom). Keeping exact JS rounding parity requires `f64`; an integer/fixed-point replacement was evaluated and rejected (section 3). |
-| `expRate` / `spRate` / preset multipliers, `EffectStats expMul`, `Math.round` of the awarded EXP/SP | Runtime award path; JS golden vectors `exp.soloKill` (11 cases, full JS ordering `level^2 -> gap -> solo share round -> share*rate*expMul`) and `exp.party` in `crates/l2-server/tests/fixtures/c4_parity_vectors.json`; generator `scripts/testing/generate-c4-parity-vectors.js`, provenance `docs/testing/c4-parity-vectors.md` | `f64` rate math and rounding; outside the integer core. |
+| Base EXP formula `level^2 * exp_mod * max_hp_mul` | `crates/l2-cold-world-core/src/rewards.rs` (`progression_for_fight`); QA fixture `crates/l2-server/tests/fixtures/c4_parity_vectors.json` + consumer `crates/l2-server/tests/c4_parity_vectors.rs` (test-program branch `qa/l2-server-regression-matrix` @ `898454e06`, pending merge): `exp.acquiredExp` is consumed by `exp_acquired_base_vectors_match_cold_progression`; `exp.gremlin`/`exp.realDataMobs` are fixture/live-smoke evidence (not direct Rust vector consumers); `exp.table`/`exp.progressionCap.configs` are consumed by `exp_table_and_level_boundary_vectors_match_rust` | `f64` multiplication with fractional `exp_mod`; Aeneas has no usable `f64` model (see section 3). Runtime values are not covered by the verified integer core. |
+| Level-gap factor `(5/6)^(gap - 5)` for `gap > 5`, else `1` | `crates/l2-cold-world-core/src/rewards.rs` (`mob_experience_rewards`), `exp_gap_factor`; JS `MobExperience.gapFactor`; QA vectors `exp.gapFactor` (11 cases) and `exp.mobRewards` (49 cases, fractional gaps, zero/negative clamp) consumed by `exp_mob_reward_vectors_match_rust` (QA branch @ `898454e06`, pending merge) | `f64` `powf` is an uninterpreted external in Aeneas (proof would use `sorryAx`/an axiom). Keeping exact JS rounding parity requires `f64`; an integer/fixed-point replacement was evaluated and rejected (section 3). |
+| `expRate` / `spRate` / preset multipliers, `EffectStats expMul`, `Math.round` of the awarded EXP/SP | Runtime award path; QA vectors `exp.soloKill` (11 cases, full JS ordering `level^2 -> gap -> solo share round -> share*rate*expMul`) consumed by `exp_solo_kill_rate_vectors_match_rust`, and `exp.party.cutoff` consumed by `exp_party_cutoff_vectors_match_rust` (QA branch @ `898454e06`, pending merge); generator `scripts/testing/generate-c4-parity-vectors.js`, provenance `docs/testing/c4-parity-vectors.md` | `f64` rate math and rounding; outside the integer core. |
 | SP addition (no cap) | Runtime saturating add | No cap/level semantics in `ProgressionCap`; SP conservation is trivial `saturating_add` and not included in this crate. |
-| Runtime wiring of kill/quest/cold/admin paths | exp-fix `fix/l2-server-kill-rewards`: `crates/l2-server/src/game_server/progression.rs` calls `effective_level_cap` + `resolve_exp_progression` in `grant_kill_experience` (commit 78c9ef9fa; PR1 pending merge). Quest (`persistence.rs::apply_quest_step`), cold (`living_world.rs`) and admin paths remain follow-ups. | The verification worktree intentionally does not edit `crates/l2-server`; wiring is coordinated so runtime calls the verified core instead of duplicating it. |
+| Runtime wiring (player-kill path only) | Merged `pmbstyle/L2Solo#419` (`67f4cf07f`): `crates/l2-server/src/game_server/progression.rs` calls `effective_level_cap` + `resolve_exp_progression` in `grant_kill_experience` (implementation commits 1c0f6d040 / 8f213dc60 / 78c9ef9fa / 33019e2e3). Quest (`persistence.rs::apply_quest_step`), cold (`living_world.rs`) and admin paths still duplicate level-up logic and remain follow-ups; they do not call the verified core yet. | The verification worktree intentionally does not edit `crates/l2-server`; wiring is coordinated so runtime calls the verified core instead of duplicating it. |
 
 ## 3. Aeneas blocker for `f64` (reproducible evidence)
 
@@ -60,13 +60,18 @@ gap factor, rates and rounding.
 
 ### Why no integer/fixed-point substitute was wired
 
-Evaluated on the reachable integer gaps `k = 0..77` (killer/target levels 1..78):
+Evaluated on the reachable integer gaps `k = 0..77` (killer/target levels 1..78), reproducible with
+`node verification/f64-parity-probe.mjs`:
 
-- Exact rational `5^k / 6^k` converted to `f64`: differs from JS `(5/6)^k` in 75 of 78 gaps
-  (for example `k = 2`: `0.6944444444444445` vs `0.6944444444444444`), because `Math.pow` and
-  rational-to-double conversion round differently.
+- Exact rational `5^k / 6^k` converted to `f64` (BigInt) differs from JS `(5/6)^k` in 75 of 78 gaps
+  `k = 0..77`; the only matching `k` are `0`, `1` and `3` (for example `k = 2`:
+  `0.6944444444444445` vs `0.6944444444444444`). Over the gaps with `k >= 2`, that is 75 of 76
+  differ; `k = 3` is the sole `k >= 2` match (`(5/6)^3 = 125/216 = 0.5787037037037037`, identical
+  in JS and in the BigInt-rational conversion).
 - Fixed-point gap factor at 1e12 precision with `Math.round(exp * factor)`: 5,560 mismatching
   outcomes out of 885,732 sampled `(gap, exp)` pairs (for example `gap = 1`, `exp = 15`: 13 vs 12).
+- `k = 2..77` count note: `k = 3` is bit-identical under both methods, so counting it as a mismatch
+  would overstate the rational discrepancy by one (the probe prints the matching set explicitly).
 
 So a fixed-point/rational gap helper cannot guarantee bit-exact JS parity; replacing the runtime
 formula would change reward rounding and still leave parity tested-only. The honest split is:
@@ -93,15 +98,20 @@ tested-only. This decision is coordinated with exp-fix and the test program.
 2. `level_for_experience` treats a missing threshold index as 0 (matching JS `|| 0`); this differs
    from a hypothetical strict table error but matches the reference for all valid configs.
 3. Note: the proof is for the integer core only. The runtime call site must actually call
-   `resolve_exp_progression` / `apply_exp_award` / `level_for_experience`; exp-fix kill-path wiring
-   is in PR1 (commits 1c0f6d040 / 8f213dc60 / 78c9ef9fa). After PR1 merges, this report should
-   cite the merged commit and the rebased verification branch will drop duplicate crate files.
+   `resolve_exp_progression` / `apply_exp_award` / `level_for_experience`; the player-kill path
+   does so after merged `pmbstyle/L2Solo#419` (`67f4cf07f`), and the rebased verification branch no
+   longer duplicates the crate source files (they are in the base). Quest/cold/admin paths are
+   follow-ups and are not claimed as wired.
 4. Follow-ups: wire quest EXP (`persistence.rs::apply_quest_step`, currently an uncapped level-up
    loop), cold-bot progression (`living_world.rs`), and admin set-level to the same helpers; add
    `Progression.contentCap` validation; consume `exp.soloKill` and `exp.progressionCap` from the
    QA parity suite in the Rust consumers (test-program) without duplicating vectors.
 
-Note on QA parity suite: the `c4_parity_vectors.json` paths above are on test-program branch
-`qa/l2-server-regression-matrix` (pending merge). Our 20,471-row `js_progression_vectors.tsv` is the
-broad authoritative integer-core matrix; the QA fixture is the compact end-to-end float golden set
-and should be cited once merged.
+Note on QA parity suite: the `c4_parity_vectors.json` / `c4_parity_vectors.rs` paths above are on
+test-program branch `qa/l2-server-regression-matrix` @ `898454e06` (pending merge); at that head the
+consumers are `exp_mob_reward_vectors_match_rust`, `exp_acquired_base_vectors_match_cold_progression`,
+`exp_table_and_level_boundary_vectors_match_rust`, `exp_party_cutoff_vectors_match_rust`,
+`exp_solo_kill_rate_vectors_match_rust` and `exp_progression_cap_vectors_match_rust`; `exp.gremlin`
+and `exp.realDataMobs` are fixture/live-smoke evidence rather than direct Rust vector consumers. Our
+20,471-row `js_progression_vectors.tsv` is the broad authoritative integer-core matrix; the QA
+fixture is the compact end-to-end float/integer golden set (no duplicate consumers are planned).
