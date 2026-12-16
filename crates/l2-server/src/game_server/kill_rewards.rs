@@ -7,7 +7,7 @@
 //! `spoil_sweep.rs`.
 
 use l2_cold_world_core::rates::{
-    reward_group_roll, roll_drop_amount, select_drop_item, RateProfile,
+    deep_blue_highest_level, reward_group_roll, roll_drop_amount, select_drop_item, RateProfile,
 };
 use l2_cold_world_core::rewards::progression_preset_multiplier;
 use l2_cold_world_core::rng::{ColdRng, FnRng};
@@ -44,16 +44,24 @@ pub(super) fn reward_rate_profile(general: &crate::config::GeneralConfig) -> Rat
 
 /// Rolls an NPC's normal reward groups with the exact JS draw order:
 /// `rewardGroupRoll` -> `selectDropItem` -> `rollDropAmount` per group.
+///
+/// `killer_level` is the last-hit player's level and `attacker_levels` carries
+/// the highest/last levels recorded across every damaging hit on the NPC. The
+/// JS `deepBlueRule` takes the maximum over `killerLevel` and every
+/// `dropAttackerLevels` entry, so a higher-level attacker who did not land the
+/// last hit still applies its Deep Blue penalty to normal drops and Adena.
 fn roll_reward_groups(
     rewards: &[DropGroup],
     npc_level: f64,
     killer_level: f64,
+    attacker_levels: &[f64],
     rates: &RateProfile,
     rng: &mut impl ColdRng,
 ) -> Vec<RolledDrop> {
+    let deep_blue_level = deep_blue_highest_level(killer_level, attacker_levels);
     let mut out = Vec::new();
     for group in rewards {
-        let roll = reward_group_roll(group, false, npc_level, killer_level, rates, rng);
+        let roll = reward_group_roll(group, false, npc_level, deep_blue_level, rates, rng);
         if !roll.hit {
             continue;
         }
@@ -189,11 +197,21 @@ pub(super) fn on_npc_killed(
     let rolled = match world_data.static_world.get_reward(npc_self_id) {
         Some(record) => {
             let rates = reward_rate_profile(&state.sim.config.general);
+            // Deep Blue uses the highest level across the killer and all
+            // attackers recorded on the kill (`Npc.dropLastAttackerLevel` /
+            // `dropAttackerLevels`); a party member or higher-level player who
+            // damaged the NPC without landing the last hit still counts.
+            let attacker_levels: Vec<f64> = state
+                .npc_world
+                .drop_attacker_levels_for(npc_id)
+                .map(|levels| vec![levels.highest, levels.last])
+                .unwrap_or_default();
             let mut rng = FnRng(|| state.npc_world.rng.next_f64());
             roll_reward_groups(
                 &record.rewards,
                 f64::from(npc_level),
                 killer_level,
+                &attacker_levels,
                 &rates,
                 &mut rng,
             )
@@ -584,6 +602,80 @@ mod tests {
         Fixture { world_data, store, state, player_id, wolf_id, helper_id, golem_id, db_dir }
     }
 
+    /// Adds a second in-world player at `level` standing beside the Wolf and
+    /// opens its session on `conn_id`, mirroring the single-player fixture.
+    fn add_second_player(
+        f: &mut Fixture,
+        username: &str,
+        name: &str,
+        level: i32,
+        conn_id: u64,
+    ) -> u32 {
+        f.store.lock().unwrap().ensure_account(username, "test").unwrap();
+        let created = f
+            .store
+            .lock()
+            .unwrap()
+            .create_character(NewCharacterSpec {
+                username: username.to_string(),
+                name: name.to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level,
+                hp: 200.0,
+                max_hp: 200.0,
+                mp: 80.0,
+                max_mp: 80.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: PLAYER_X,
+                loc_y: PLAYER_Y,
+                loc_z: WOLF_Z,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        let ch = f.store.lock().unwrap().character_by_id(created.id).unwrap();
+        let (_, view) = build_user_info_and_view(&ch, &f.world_data, 0);
+        let player_id = created.id as u32;
+        f.state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: player_id,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 200.0,
+                max_hp: 200.0,
+                mp: 80.0,
+                max_mp: 80.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                hp_regen: 2.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: PLAYER_X as f32,
+                y: PLAYER_Y as f32,
+                z: WOLF_Z as f32,
+                move_speed: view.run_speed as f32,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        f.state.aoi_grid.upsert(player_id, f64::from(PLAYER_X), f64::from(PLAYER_Y));
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.actor = Some(view);
+        session.known_npcs.insert(f.wolf_id);
+        f.state.sessions.insert(conn_id, session);
+        f.state.char_to_conn.insert(created.id, conn_id);
+        player_id
+    }
+
     fn opcodes(out: &[OutboundCmd]) -> Vec<u8> {
         out.iter()
             .filter_map(|cmd| match cmd {
@@ -881,13 +973,13 @@ mod tests {
         // overall 100 -> hit, first item selected, guaranteed 1 draw of min=max=5.
         let group = prize_group(100.0, 57, 5, 5, true);
         let mut rng = SliceRng::new(&[0.0, 0.0, 0.0], 0.0);
-        let drops = roll_reward_groups(&[group], 10.0, 10.0, &rates, &mut rng);
+        let drops = roll_reward_groups(&[group], 10.0, 10.0, &[], &rates, &mut rng);
         assert_eq!(drops, vec![RolledDrop { item_id: 57, amount: 5 }]);
 
         // overall 50 -> a 0.60 roll (60 > 50) misses and draws nothing else.
         let miss_group = prize_group(50.0, 57, 5, 5, true);
         let mut rng = SliceRng::new(&[0.60], 0.60);
-        let drops = roll_reward_groups(&[miss_group], 10.0, 10.0, &rates, &mut rng);
+        let drops = roll_reward_groups(&[miss_group], 10.0, 10.0, &[], &rates, &mut rng);
         assert!(drops.is_empty(), "a 60% roll must miss a 50%-overall group");
     }
 
@@ -900,10 +992,10 @@ mod tests {
         assert!((reward_group_chance(&group, false, 10.0, 10.0, &doubled) - 100.0).abs() < 1e-9);
         // A 0.75 roll misses at x1 but hits at adena x2 (chance 100%).
         let mut rng = SliceRng::new(&[0.75, 0.0, 0.0], 0.0);
-        assert!(roll_reward_groups(std::slice::from_ref(&group), 10.0, 10.0, &base, &mut rng).is_empty());
+        assert!(roll_reward_groups(std::slice::from_ref(&group), 10.0, 10.0, &[], &base, &mut rng).is_empty());
         let mut rng = SliceRng::new(&[0.75, 0.0, 0.0], 0.0);
         assert_eq!(
-            roll_reward_groups(&[group], 10.0, 10.0, &doubled, &mut rng),
+            roll_reward_groups(&[group], 10.0, 10.0, &[], &doubled, &mut rng),
             vec![RolledDrop { item_id: 57, amount: 10 }],
             "50% overall x2 = 100% chance, still one guaranteed 10-amount draw"
         );
@@ -911,12 +1003,12 @@ mod tests {
         let amount_group = prize_group(100.0, 57, 10, 10, true);
         let mut rng = SliceRng::new(&[0.0, 0.0, 0.0], 0.0);
         assert_eq!(
-            roll_reward_groups(std::slice::from_ref(&amount_group), 10.0, 10.0, &base, &mut rng),
+            roll_reward_groups(std::slice::from_ref(&amount_group), 10.0, 10.0, &[], &base, &mut rng),
             vec![RolledDrop { item_id: 57, amount: 10 }]
         );
         let mut rng = SliceRng::new(&[0.0, 0.0, 0.0], 0.0);
         assert_eq!(
-            roll_reward_groups(&[amount_group], 10.0, 10.0, &doubled, &mut rng),
+            roll_reward_groups(&[amount_group], 10.0, 10.0, &[], &doubled, &mut rng),
             vec![RolledDrop { item_id: 57, amount: 20 }],
             "x2 rate doubles guaranteed quantity for a 100%-overall item"
         );
@@ -931,15 +1023,96 @@ mod tests {
         assert!((chance - (100.0 * 0.82 / 3.0)).abs() < 1e-9, "got {chance}");
         // 0.30 roll (30) fails, 0.20 roll (20) lands at the same deep-blue chance.
         let mut rng = SliceRng::new(&[0.30, 0.30, 0.30], 0.30);
-        assert!(roll_reward_groups(std::slice::from_ref(&group), 10.0, 20.0, &rates, &mut rng).is_empty());
+        assert!(roll_reward_groups(std::slice::from_ref(&group), 10.0, 20.0, &[], &rates, &mut rng).is_empty());
         let mut rng = SliceRng::new(&[0.20, 0.0, 0.0], 0.0);
         assert_eq!(
-            roll_reward_groups(&[group], 10.0, 20.0, &rates, &mut rng),
+            roll_reward_groups(&[group], 10.0, 20.0, &[], &rates, &mut rng),
             vec![RolledDrop { item_id: 1060, amount: 1 }]
         );
         // No deep-blue penalty at gap 8 (L10 vs L18): chance stays 100%.
         let near = prize_group(100.0, 1060, 1, 1, false);
         assert!((reward_group_chance(&near, false, 10.0, 18.0, &rates) - 100.0).abs() < 1e-9);
+    }
+
+    /// D2-2 regression: normal drops must consume the highest recorded attacker
+    /// level like JS `NpcRewards` -> `deepBlueRule({attackerLevels})`, not only
+    /// the level of the last hitter. A Lv12 player damages a Lv3 Wolf first
+    /// (gap 9 -> 9% penalty, chance 30.333%), then the Lv5 player lands the
+    /// killing hit. With the bug the normal drop used Lv5 (gap 2, chance 100%)
+    /// and always spawned Adena; with the fix the first roll (0.5665) misses.
+    #[test]
+    fn normal_drop_deep_blue_uses_highest_attacker_level_not_last_hitter() {
+        let seed = 1u64;
+        let mut probe = l2_hot_combat_core::CombatRng::new(seed);
+        let first_roll = probe.next_f64();
+        assert!(
+            first_roll > 0.31,
+            "seed 1 first drop roll must exceed the 30.333% Deep Blue chance (got {first_roll})"
+        );
+
+        let mut f = fixture(false, 0);
+        let high_id = add_second_player(&mut f, "headless_2", "HighAttacker", 12, 2);
+        f.state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+        // Lv12 hits the Lv3 Wolf for 10 damage (HP 100 -> 90); not lethal.
+        let mut out = Vec::new();
+        let dealt = super::super::combat::apply_damage_with_stats(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            high_id,
+            f.wolf_id,
+            10,
+            10_000,
+            &mut out,
+        );
+        assert_eq!(dealt, 10);
+        assert!(!f.state.npc_world.npcs.get(&f.wolf_id).unwrap().dead);
+        assert_eq!(
+            f.state.npc_world.drop_attacker_levels_for(f.wolf_id).map(|levels| levels.highest),
+            Some(12.0),
+            "the non-lethal hit must record the Lv12 attacker level"
+        );
+        assert!(spawn_item_bodies(&out).is_empty(), "no drop before the kill");
+
+        // Lv5 lands the killing hit: Deep Blue from the Lv12 attacker applies to
+        // the normal drop/Adena roll, so the 0.5665 roll misses.
+        out.clear();
+        let dealt = super::super::combat::apply_damage_with_stats(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            f.player_id,
+            f.wolf_id,
+            1000,
+            10_100,
+            &mut out,
+        );
+        assert_eq!(dealt, 90, "overkill reports the remaining 90 HP as the lethal loss");
+        assert!(f.state.npc_world.npcs.get(&f.wolf_id).unwrap().dead);
+        assert!(
+            spawn_item_bodies(&out).is_empty(),
+            "Lv12 non-last attacker must trigger Deep Blue on normal drops"
+        );
+        assert_eq!(f.state.ground_items.len(), 0);
+
+        // Positive control: the same Lv5 last hitter alone (gap 2, no Deep
+        // Blue) still drops the 7 Adena at the very same RNG seed.
+        let mut solo = fixture(false, 0);
+        solo.state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+        let mut solo_out = Vec::new();
+        let dealt = super::super::combat::apply_damage_with_stats(
+            &solo.world_data,
+            &solo.store,
+            &mut solo.state,
+            solo.player_id,
+            solo.wolf_id,
+            1000,
+            10_000,
+            &mut solo_out,
+        );
+        assert_eq!(dealt, 100);
+        assert_eq!(spawn_item_bodies(&solo_out).len(), 1, "solo Lv5 kill drops Adena");
+        assert_eq!(first_ground_item(&solo.state).map(|i| (i.self_id, i.amount)), Some((57, 7)));
     }
 
     #[test]
