@@ -44,6 +44,7 @@ desktop launcher IPC messages (`launcher:listening`, `launcher:initialized`,
 | 3 | `crates/l2-stat-verified` | `crates/l2-stat-lean` (7 theorems) | `crates/l2-stat-core` |
 | 4 | `crates/l2-planner-verified` | `crates/l2-planner-lean` (9 theorems) | `crates/l2-planner-core` |
 | 5 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` (9 theorems) | `crates/l2-geodata-core` |
+| 6 | `crates/l2-progression-verified` | `crates/l2-progression-lean` (10 theorems) | runtime EXP award paths (`crates/l2-server`) |
 
 The standalone native server lives in `crates/l2-server` and composes the core
 crates (`l2-c4-protocol`, `l2-net-tokio`, `l2-world-data`, `l2-hot-world-core`,
@@ -62,4 +63,9 @@ lake -d crates/l2-combat-lean  -KaeneasDir=/path/to/aeneas/backends/lean build
 lake -d crates/l2-stat-lean    -KaeneasDir=/path/to/aeneas/backends/lean build
 lake -d crates/l2-planner-lean -KaeneasDir=/path/to/aeneas/backends/lean build
 lake -d crates/l2-geodata-lean -KaeneasDir=/path/to/aeneas/backends/lean build
+lake -d crates/l2-progression-lean -KaeneasDir=/path/to/aeneas/backends/lean build
 ```
+
+The progression pipeline (Charon + Aeneas extraction, drift check, Lean proofs,
+no-sorry/#print-axioms audit, JS parity vectors) has its own script and workflow:
+see [`verification/README.md`](../verification/README.md).
