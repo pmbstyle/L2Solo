@@ -11,8 +11,9 @@ use l2_hot_combat_core::{
     action_stop_coords, calc_death_link_power, calc_fatal_power, calc_melee_damage,
     calc_skill_hit_time, calc_skill_mp_cost, calc_skill_reuse_ms, distance_2d, js_round,
     magic_critical_rate, movement_stop_radius, resolve_magic_skill_hit, MagicSkillAttacker,
-    MagicSkillDefender,
+    MagicSkillDefender, PlayerCombatStats,
 };
+use l2_cold_world_core::hit_rules::calc_drain_heal;
 use l2_hot_world_core::{FLAG_ALIVE, FLAG_MOVING};
 use l2_skills_core::skill_rules::{resolve_rule, SkillSemantic};
 
@@ -56,7 +57,15 @@ pub(super) struct PlayerActiveCast {
     pub is_spoil: bool,
     pub is_sweep: bool,
     pub spoil_on_hit: bool,
+    pub is_drain_skill: bool,
+    pub is_cleanse_skill: bool,
     pub is_summon_skill: bool,
+    pub absorb_part: f64,
+    pub absorb_abs: f64,
+    /// Required reagent for DAMAGE/EFFECT/HEAL_PERCENT/SIEGE_FLAG casts
+    /// (0/0 when the skill has none); validated before cast, consumed at landing.
+    pub consume_item_id: u32,
+    pub consume_item_count: i64,
     pub summon_npc_template_id: u32,
     pub summon_item_id: u32,
     pub summon_item_count: i64,
@@ -90,7 +99,70 @@ fn is_damage_skill_type(skill_type: &str) -> bool {
 }
 
 fn is_effect_skill_type(skill_type: &str) -> bool {
-    matches!(skill_type, "effect" | "damageEffect")
+    matches!(
+        skill_type,
+        "effect" | "damageEffect" | "hot" | "manaHot" | "healHot"
+    )
+}
+
+fn is_drain_skill_type(skill_type: &str) -> bool {
+    skill_type == "drain"
+}
+
+fn is_cleanse_skill_type(skill_type: &str) -> bool {
+    matches!(skill_type, "cleanse" | "healCleanse")
+}
+
+/// Required reagent (item_id, count) for a cast: semantic override first, then
+/// the level record from active skill data (e.g. Mana Regeneration 1047
+/// consumes Spirit Ore 3031, 7/9/12/15 by level).
+fn skill_item_requirement(
+    semantic: &SkillSemantic,
+    level_def: &crate::data_loader::SkillLevelDef,
+) -> (u32, i64) {
+    let sem_id = semantic
+        .item_consume_id
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map(|v| v as u32)
+        .unwrap_or(0);
+    let sem_count = semantic
+        .item_consume_count
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map(|v| v as i64)
+        .unwrap_or(0);
+    let level_id = level_def.item_id.max(0) as u32;
+    let level_count = i64::from(level_def.item_count.max(0));
+    let id = if sem_id > 0 { sem_id } else { level_id };
+    let count = if sem_count > 0 { sem_count } else { level_count };
+    (id, count)
+}
+
+/// JS Attack.shouldConsumeSkillItems: only DAMAGE, EFFECT, HEAL_PERCENT and
+/// SIEGE_FLAG casts consume generic reagents (summons use their own path).
+fn should_consume_skill_items(skill_type: &str) -> bool {
+    matches!(skill_type, "damage" | "effect" | "healPercent" | "siegeFlag")
+}
+
+fn has_required_skill_items(
+    store: &Arc<Mutex<WorldStore>>,
+    char_id: i64,
+    item_id: u32,
+    count: i64,
+) -> bool {
+    if item_id == 0 || count <= 0 {
+        return true;
+    }
+    let Ok(st) = store.lock() else {
+        return false;
+    };
+    st.character_by_id(char_id).is_some_and(|ch| {
+        ch.items
+            .iter()
+            .filter(|it| it.self_id == item_id)
+            .map(|it| it.amount)
+            .sum::<i64>()
+            >= count
+    })
 }
 
 fn rolls_magic_level(semantic: &SkillSemantic, magic: bool) -> bool {
@@ -499,14 +571,22 @@ fn begin_skill_cast(
     let hp_cost = semantic.hp_consume.unwrap_or(level_def.hp).max(0.0);
     let is_enemy_target = semantic.target == "enemy";
     let is_damage_skill = is_damage_skill_type(&semantic.skill_type);
-    let is_effect_skill = is_effect_skill_type(&semantic.skill_type);
+    let is_drain_skill = is_drain_skill_type(&semantic.skill_type);
+    let is_drain_with_effect = is_drain_skill && semantic.effect.is_some();
+    let is_effect_skill = is_effect_skill_type(&semantic.skill_type) || is_drain_with_effect;
+    let is_cleanse_skill = is_cleanse_skill_type(&semantic.skill_type);
     let is_spoil = semantic.skill_type == "spoil";
     let is_sweep = semantic.skill_type == "sweep";
     let spoil_on_hit = semantic.spoil_on_hit;
     let is_corpse_target = is_corpse_target_kind(&semantic.target);
     let magic_level = semantic.magic_level.unwrap_or(0.0);
-    let level_depend = semantic.level_depend;
+    let level_depend = semantic.level_depend.unwrap_or(0.0);
     let rolls_magic = rolls_magic_level(semantic, magic_skill);
+    let (consume_item_id, consume_item_count) = if should_consume_skill_items(&semantic.skill_type) {
+        skill_item_requirement(semantic, level_def)
+    } else {
+        (0, 0)
+    };
 
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.combat.active_cast = Some(PlayerActiveCast {
@@ -526,7 +606,13 @@ fn begin_skill_cast(
             is_spoil,
             is_sweep,
             spoil_on_hit,
+            is_drain_skill,
+            is_cleanse_skill,
             is_summon_skill,
+            absorb_part: semantic.absorb_part,
+            absorb_abs: semantic.absorb_abs,
+            consume_item_id,
+            consume_item_count,
             summon_npc_template_id,
             summon_item_id,
             summon_item_count,
@@ -623,6 +709,42 @@ pub(super) fn handle_skill_use_request(
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
+    }
+    // C4 control/mute gating: control and silence block every cast; magicMute
+    // blocks magic skills and physicalMute blocks physical skills (never normal
+    // auto-attacks, TON14/L2Solo#193).
+    let magic_skill = semantic.is_magic.unwrap_or(def.spell);
+    let impairments = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| super::effects::player_impairments(s, now_ms))
+        .unwrap_or_default();
+    if !l2_hot_combat_core::can_cast(&impairments, magic_skill) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
+    // C4 validates required reagents before the cast starts (e.g. Mana
+    // Regeneration 1047 needs Spirit Ore 3031) and consumes them at landing.
+    if should_consume_skill_items(&semantic.skill_type) {
+        let (item_id, count) = skill_item_requirement(&semantic, level_def);
+        if !has_required_skill_items(store, i64::from(player_id), item_id, count) {
+            let actor_name = state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| s.actor.as_ref().map(|a| a.name.clone()))
+                .unwrap_or_default();
+            super::summon::send_summon_rejection(
+                state,
+                conn_id,
+                player_id as i32,
+                &actor_name,
+                "Not enough required items.",
+                outbound,
+            );
+            return;
+        }
     }
 
     let skill_u32 = skill_id as u32;
@@ -906,6 +1028,24 @@ pub(super) fn tick_player_skill_cast(
         return;
     }
 
+    // A control/mute applied mid-cast aborts the cast (C4 interruptOnApply).
+    let impairments = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| super::effects::player_impairments(s, now_ms))
+        .unwrap_or_default();
+    if !l2_hot_combat_core::can_cast(&impairments, cast.magic_skill) {
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            s.combat.active_cast = None;
+            s.combat.queued_skill = None;
+        }
+        let cancel = encode_magic_skill_canceld(player_id as i32);
+        broadcast_to_player_and_viewers(state, conn_id, &cancel, outbound);
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
     if !cast.landed {
         if let Some(launch_at) = cast.launch_at_ms {
             if now_ms >= launch_at {
@@ -967,6 +1107,28 @@ pub(super) fn tick_player_skill_cast(
                 );
                 broadcast_to_player_and_viewers(state, conn_id, &launched_pkt, outbound);
                 cast.launched = true;
+            }
+
+            // Consume required skill reagents at landing (C4 Attack.consumeSkillItems).
+            if cast.consume_item_id > 0
+                && cast.consume_item_count > 0
+                && !super::summon::consume_summon_items(
+                    world_data,
+                    store,
+                    state,
+                    conn_id,
+                    i64::from(player_id),
+                    cast.consume_item_id,
+                    cast.consume_item_count,
+                    outbound,
+                )
+            {
+                if let Some(s) = state.sessions.get_mut(&conn_id) {
+                    s.combat.active_cast = None;
+                }
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
             }
 
             if cast.is_spoil {
@@ -1085,10 +1247,16 @@ pub(super) fn tick_player_skill_cast(
                         outbound,
                     );
                 }
+            } else if cast.is_drain_skill {
+                apply_skill_drain(
+                    world_data, store, state, conn_id, player_id, &cast, now_ms, outbound,
+                );
             } else if cast.is_damage_skill {
                 apply_skill_damage(
                     world_data, store, state, conn_id, player_id, &cast, now_ms, outbound,
                 );
+            } else if cast.is_cleanse_skill {
+                apply_skill_cleanse(world_data, store, state, &cast, now_ms, outbound);
             }
             if cast.is_effect_skill {
                 super::effects::apply_skill_effect_to_target(
@@ -1120,47 +1288,37 @@ pub(super) fn tick_player_skill_cast(
     }
 }
 
+/// Target combat stats used by skill damage and drain resolution:
+/// (level, m_def, p_def, is_attackable_npc).
+fn skill_target_defense(state: &WorldState, target_id: u32) -> Option<(i32, f64, f64, bool)> {
+    if let Some(npc) = state.npc_world.npcs.get(&target_id) {
+        return Some((
+            npc.template.level,
+            npc.template.m_def,
+            npc.template.p_def,
+            npc.template.is_attackable(),
+        ));
+    }
+    if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
+        let ta = state.sessions.get(&tconn)?.actor.as_ref()?;
+        return Some((ta.level, ta.combat.m_def, ta.combat.p_def, false));
+    }
+    super::bot_visibility::bot_skill_defender(state, target_id).map(|(l, m, p)| (l, m, p, false))
+}
+
+/// One skill hit's damage (magic hit formula or physical melee skill formula),
+/// shared by damaging casts and HP-drain casts.
 #[allow(clippy::too_many_arguments)]
-fn apply_skill_damage(
-    world_data: &LoadedWorldData,
-    store: &Arc<Mutex<WorldStore>>,
-    state: &mut WorldState,
-    conn_id: u64,
-    player_id: u32,
+fn compute_skill_damage(
+    attacker_level: i32,
+    combat_stats: PlayerCombatStats,
+    target_level: i32,
+    target_m_def: f64,
+    target_p_def: f64,
     cast: &PlayerActiveCast,
-    now_ms: u64,
-    outbound: &mut Vec<OutboundCmd>,
-) {
-    let Some((attacker_level, combat_stats)) = state
-        .sessions
-        .get(&conn_id)
-        .and_then(|s| s.actor.as_ref().map(|a| (a.level, a.combat)))
-    else {
-        return;
-    };
-
-    let (target_level, target_m_def, target_p_def, npc_attackable) =
-        if let Some(npc) = state.npc_world.npcs.get(&cast.target_id) {
-            (
-                npc.template.level,
-                npc.template.m_def,
-                npc.template.p_def,
-                npc.template.is_attackable(),
-            )
-        } else if let Some(&tconn) = state.char_to_conn.get(&i64::from(cast.target_id)) {
-            let Some(ta) = state.sessions.get(&tconn).and_then(|s| s.actor.as_ref()) else {
-                return;
-            };
-            (ta.level, ta.combat.m_def, ta.combat.p_def, false)
-        } else if let Some((level, m_def, p_def)) =
-            super::bot_visibility::bot_skill_defender(state, cast.target_id)
-        {
-            (level, m_def, p_def, false)
-        } else {
-            return;
-        };
-
-    let damage = if cast.magic_skill {
+    rng: &mut l2_hot_combat_core::CombatRng,
+) -> i32 {
+    if cast.magic_skill {
         let m_crit_rate = magic_critical_rate(
             1.0,
             0.0,
@@ -1184,11 +1342,11 @@ fn apply_skill_damage(
             cast.level_depend,
             cast.rolls_magic_level,
             1.0,
-            &mut state.npc_world.rng,
+            rng,
         );
         outcome.damage
     } else {
-        let spread_roll = state.npc_world.rng.next_f64();
+        let spread_roll = rng.next_f64();
         let raw = calc_melee_damage(
             combat_stats.p_atk,
             combat_stats.p_atk_rnd,
@@ -1201,7 +1359,41 @@ fn apply_skill_damage(
             spread_roll,
         );
         f64_to_i32(js_round(raw)).max(0)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_skill_damage(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((attacker_level, combat_stats)) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref().map(|a| (a.level, a.combat)))
+    else {
+        return;
     };
+    let Some((target_level, target_m_def, target_p_def, npc_attackable)) =
+        skill_target_defense(state, cast.target_id)
+    else {
+        return;
+    };
+    let damage = compute_skill_damage(
+        attacker_level,
+        combat_stats,
+        target_level,
+        target_m_def,
+        target_p_def,
+        cast,
+        &mut state.npc_world.rng,
+    );
 
     if damage > 0 {
         let hit_msg = encode_console_text(
@@ -1248,6 +1440,235 @@ fn apply_skill_damage(
     }
 }
 
+/// C4 HP-drain cast (C4SkillEffects.applyDrain + Attack.applyRemoteCastEffect):
+/// deal skill damage, then heal the caster from the target's actual HP loss
+/// after CP absorption (TON14/L2Solo#194). Corpse-target drains deal no damage
+/// and heal their flat absorb amount.
+#[allow(clippy::too_many_arguments)]
+fn apply_skill_drain(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((attacker_level, combat_stats)) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref().map(|a| (a.level, a.combat)))
+    else {
+        return;
+    };
+    let mut target_hp_before = 0.0f64;
+    let mut damage = 0i32;
+    let mut npc_attackable = false;
+    if !cast.is_corpse_target {
+        let Some((target_level, target_m_def, target_p_def, attackable)) =
+            skill_target_defense(state, cast.target_id)
+        else {
+            return;
+        };
+        target_hp_before = state
+            .hot_world
+            .get_entity(cast.target_id)
+            .map(|s| f64::from(s.hp))
+            .unwrap_or(0.0);
+        npc_attackable = attackable;
+        damage = compute_skill_damage(
+            attacker_level,
+            combat_stats,
+            target_level,
+            target_m_def,
+            target_p_def,
+            cast,
+            &mut state.npc_world.rng,
+        );
+    }
+
+    let mut hp_lost = 0i32;
+    if damage > 0 {
+        let hit_msg = encode_console_text(
+            CONSOLE_ACTOR_HIT,
+            &[ConsoleParam::Int {
+                kind: 1,
+                value: damage,
+            }],
+        );
+        queue_send(&mut state.sessions, conn_id, &hit_msg, outbound);
+        hp_lost = super::combat::apply_damage_with_stats(
+            world_data,
+            store,
+            state,
+            player_id,
+            cast.target_id,
+            damage,
+            now_ms,
+            outbound,
+        );
+    } else if cast.is_enemy_target {
+        if super::bot_visibility::is_bot_id(state, cast.target_id) {
+            super::bot_visibility::notify_bot_attacked(state, cast.target_id, player_id);
+        } else if npc_attackable {
+            enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
+        }
+    }
+
+    let Some(psnap) = state.hot_world.get_entity(player_id) else {
+        return;
+    };
+    let heal = calc_drain_heal(
+        f64::from(hp_lost),
+        target_hp_before,
+        cast.absorb_part,
+        cast.absorb_abs,
+    );
+    if heal > 0.0 && (psnap.flags & FLAG_ALIVE) != 0 {
+        let new_hp = (f64::from(psnap.hp) + heal).min(f64::from(psnap.max_hp)) as f32;
+        if new_hp > psnap.hp {
+            let _ = state.hot_world.set_vitals(
+                player_id,
+                new_hp,
+                psnap.max_hp,
+                psnap.mp,
+                psnap.max_mp,
+                psnap.cp,
+                psnap.max_cp,
+            );
+            let status = build_vitals_status_update(
+                player_id as i32,
+                f64::from(new_hp),
+                f64::from(psnap.max_hp),
+                f64::from(psnap.mp),
+                f64::from(psnap.max_mp),
+                f64::from(psnap.cp),
+                f64::from(psnap.max_cp),
+            );
+            queue_send(&mut state.sessions, conn_id, &status, outbound);
+            super::items::refresh_player_conditional_stats_after_hp_change(
+                world_data,
+                store,
+                state,
+                conn_id,
+                super::items::HpRefreshChange {
+                    old_hp: f64::from(psnap.hp),
+                    new_hp: f64::from(new_hp),
+                    send_status_update: false,
+                },
+                outbound,
+            );
+        }
+    }
+    if cast.is_enemy_target {
+        enter_player_combat_stance(state, conn_id, now_ms, outbound);
+    }
+}
+
+/// C4 Cleanse (C4SkillEffects.applyCleanse): removes matching debuffs from a
+/// friendly player or NPC target by category/id up to the skill level's
+/// max_level; refreshes stats, abnormal status and NpcInfo.
+fn apply_skill_cleanse(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    cast: &PlayerActiveCast,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(def) = world_data.skill_def(cast.skill_id) else {
+        return false;
+    };
+    let Some(level_def) = def.resolve_level_def(cast.skill_level) else {
+        return false;
+    };
+    let semantic = resolve_rule(
+        cast.skill_id as i32,
+        level_def.level,
+        &def.name,
+        level_def.power,
+        f64::from(def.buff),
+        def.spell,
+        f64::from(def.distance),
+    );
+    if semantic.cleanse.is_empty() {
+        return false;
+    }
+    let matches = |eff: &super::effects::ActiveEffect| -> bool {
+        semantic.cleanse.iter().any(|entry| {
+            let level_ok = entry.max_level.is_none_or(|max| eff.level <= max);
+            if !level_ok {
+                return false;
+            }
+            if let Some(skill_id) = entry.skill_id {
+                return eff.id as i32 == skill_id;
+            }
+            match entry.category {
+                Some(category) => eff.key == category || eff.category == category,
+                None => false,
+            }
+        })
+    };
+    if let Some(&target_conn) = state.char_to_conn.get(&i64::from(cast.target_id)) {
+        let removed = state
+            .sessions
+            .get_mut(&target_conn)
+            .map(|s| {
+                let before = s.effects.len();
+                s.effects.retain(|e| !matches(e));
+                let removed = s.effects.len() != before;
+                if removed {
+                    s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
+                }
+                removed
+            })
+            .unwrap_or(false);
+        if removed {
+            super::effects::refresh_player_after_effect_change(
+                world_data, store, state, target_conn, now_ms, true, outbound,
+            );
+        }
+        return removed;
+    }
+
+    let mut removed = false;
+    let mut next_ms = None;
+    let mut became_empty = false;
+    if let Some(effs) = state.npc_world.npc_effects.get_mut(&cast.target_id) {
+        let before = effs.len();
+        effs.retain(|e| !matches(e));
+        removed = effs.len() != before;
+        if removed {
+            next_ms = super::effects::next_expiry_ms(effs);
+            became_empty = effs.is_empty();
+        }
+    }
+    if removed {
+        if became_empty {
+            state.npc_world.npc_effects.remove(&cast.target_id);
+        }
+        state
+            .npc_world
+            .schedule_effect_expiry(cast.target_id, next_ms);
+        let show = state.npc_world.show_monster_level;
+        if let (Some(npc), Some(snap)) = (
+            state.npc_world.npcs.get(&cast.target_id),
+            state.hot_world.get_entity(cast.target_id),
+        ) {
+            let effs = state
+                .npc_world
+                .npc_effects
+                .get(&cast.target_id)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let npc_pkt = build_npc_info_packet_with_effects(npc, &snap, show, effs, now_ms);
+            broadcast_to_npc_viewers(state, cast.target_id, None, &npc_pkt, outbound);
+        }
+    }
+    removed
+}
+
 fn finish_skill_cast(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -1287,9 +1708,14 @@ fn finish_skill_cast(
 mod tests {
     use super::*;
     use crate::data_loader::{
-        NpcSpawnArea, NpcSpawnCoord, NpcSpawnDef, NpcTemplate, SpawnPeriod,
+        NpcSpawnArea, NpcSpawnCoord, NpcSpawnDef, NpcTemplate, SkillDef, SkillLevelDef,
+        SpawnPeriod,
     };
-    use crate::persistence::{ItemRecord, NewCharacterSpec, NewSkillSpec, WorldStore};
+    use crate::persistence::{
+        AddItemSpec, ItemRecord, NewCharacterSpec, NewSkillSpec, WorldStore,
+    };
+    use super::super::effects::{apply_skill_effect_to_target, tick_effects, ActiveEffect};
+    use l2_hot_combat_core::CombatRng;
     use l2_c4_protocol::wire::PacketReader;
     use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_REAL_PLAYER};
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -1636,5 +2062,641 @@ mod tests {
         assert_eq!(pkts.iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x64, 0x25]);
         assert_eq!(PacketReader::new(&pkts[0]).read_d().unwrap(), CONSOLE_INCORRECT_TARGET);
         assert!(state.sessions.get(&1).unwrap().combat.active_cast.is_none());
+    }
+
+    fn add_test_skill(
+        world_data: &mut LoadedWorldData,
+        self_id: u32,
+        name: &str,
+        spell: bool,
+        distance: i32,
+        hit_time: i32,
+        reuse: i32,
+        buff: i32,
+        power: f64,
+        item: (i32, i32),
+    ) {
+        world_data.add_test_skill(SkillDef {
+            self_id,
+            name: name.to_string(),
+            passive: false,
+            spell,
+            distance,
+            hit_time,
+            reuse,
+            buff,
+            summon_total_life_time: 0,
+            summon_time_lost_idle: 0,
+            summon_time_lost_active: 0,
+            summon_item_id_ot: 0,
+            summon_item_consume_steps: 0,
+            summon_is_cubic: false,
+            levels: vec![1],
+            level_defs: vec![SkillLevelDef {
+                level: 1,
+                power,
+                mp: 10.0,
+                hp: 0.0,
+                item_id: item.0,
+                item_count: item.1,
+                item_count_ot: 0,
+                npc_id: 0,
+                reuse: None,
+            }],
+        });
+    }
+
+    fn inject_npc_effect(
+        state: &mut WorldState,
+        npc_id: u32,
+        stats: Vec<(&str, f64)>,
+        bools: Vec<(&str, bool)>,
+    ) {
+        state
+            .npc_world
+            .npc_effects
+            .entry(npc_id)
+            .or_default()
+            .push(ActiveEffect {
+                key: "test_trait".to_string(),
+                id: 9900,
+                level: 1,
+                name: "Test Trait".to_string(),
+                kind: l2_hot_combat_core::EffectKind::Buff,
+                category: "test_trait".to_string(),
+                stack_family: None,
+                stack_order: 1.0,
+                dispellable: true,
+                toggle: false,
+                stats: stats.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+                bool_stats: bools.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: 0,
+                expires_at_ms: None,
+                sequence: 0,
+            });
+    }
+
+    fn inject_player_effect(
+        state: &mut WorldState,
+        conn_id: u64,
+        key: &str,
+        category: &str,
+        level: i32,
+        stats: Vec<(&str, f64)>,
+        bools: Vec<(&str, bool)>,
+        duration_ms: u64,
+    ) {
+        let now = state.wall_clock.now_ms();
+        let session = state.sessions.get_mut(&conn_id).unwrap();
+        let seq = 1000 + session.effects.len() as u64;
+        session.effects.push(ActiveEffect {
+            key: key.to_string(),
+            id: 9901,
+            level,
+            name: key.to_string(),
+            kind: l2_hot_combat_core::EffectKind::Debuff,
+            category: category.to_string(),
+            stack_family: None,
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats: stats.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            bool_stats: bools.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
+            expires_at_ms: Some(now.saturating_add(duration_ms)),
+            sequence: seq,
+        });
+        session.next_effect_expiry_ms = super::super::effects::next_expiry_ms(&session.effects);
+    }
+
+    #[test]
+    fn poison_effect_respects_land_rate_and_ticks_dot_without_killing() {
+        let (mut world_data, store, mut state, player_id, mob_id) = mystic_test_world(200.0, -90400);
+        add_test_skill(&mut world_data, 129, "Poison", true, 600, 3000, 9000, 30000, 1.0, (0, 0));
+        state.sessions.get_mut(&1).unwrap().known_skills.insert(129, (1, false));
+        let now = state.wall_clock.now_ms();
+
+        // 1. 100% poison resist: the land roll fails, no effect is stored and the
+        // caster receives ConsoleText 158 (attack failed).
+        inject_npc_effect(&mut state, mob_id, vec![("poisonResist", 100.0)], vec![]);
+        state.npc_world.rng = CombatRng::new(1);
+        let mut out = Vec::new();
+        let applied = apply_skill_effect_to_target(
+            &world_data, &store, &mut state, player_id, mob_id, 129, 1, now, true, &mut out,
+        );
+        assert!(!applied, "100% poison resist must resist the debuff");
+        assert!(
+            state.npc_world.npc_effects.get(&mob_id).map_or(true, |effs| {
+                !effs.iter().any(|e| e.key == "poison")
+            }),
+            "resisted poison must not be applied"
+        );
+        let pkts = packets_of(&out);
+        assert!(
+            pkts.iter().any(|p| p[0] == 0x64 && PacketReader::new(p).read_d().unwrap() == 158),
+            "caster must get ConsoleText 158 on a resisted effect"
+        );
+
+        // 2. Positive control: a vulnerable target lands; Poison 129 Lv1 ticks
+        // 18 damage every 3 s for 10 ticks and never takes the last HP.
+        state.npc_world.npc_effects.get_mut(&mob_id).unwrap().clear();
+        inject_npc_effect(&mut state, mob_id, vec![("poisonVuln", 10.0)], vec![]);
+        state.npc_world.rng = CombatRng::new(1);
+        out.clear();
+        let applied = apply_skill_effect_to_target(
+            &world_data, &store, &mut state, player_id, mob_id, 129, 1, now, true, &mut out,
+        );
+        assert!(applied, "poison must land on a vulnerable target");
+        let dot = state.npc_world.npc_effects.get(&mob_id).unwrap().iter()
+            .find(|e| e.key == "poison")
+            .and_then(|e| e.dot.clone());
+        let dot = dot.expect("poison effect carries a periodic tick");
+        assert_eq!(dot.amount, 18.0);
+        assert_eq!(dot.remaining, 10);
+        assert_eq!(dot.interval_ms, 3000);
+
+        let mut tick_out = Vec::new();
+        let mut t = now + 3000;
+        tick_effects(&world_data, &store, &mut state, t, true, &mut tick_out);
+        let hp = state.hot_world.get_entity(mob_id).unwrap().hp;
+        assert!((hp - 182.0).abs() < 0.01, "first poison tick should deal 18, hp={hp}");
+
+        // Nine more ticks (total 10 = 180) leave the mob alive at 20 HP.
+        for _ in 0..9 {
+            t += 3000;
+            tick_effects(&world_data, &store, &mut state, t, true, &mut tick_out);
+        }
+        let hp = state.hot_world.get_entity(mob_id).unwrap().hp;
+        assert!((hp - 20.0).abs() < 0.01, "ten poison ticks should deal 180, hp={hp}");
+        assert!(!state.npc_world.npcs.get(&mob_id).unwrap().dead);
+        // Effect expired at +30 s; an extra tick beyond expiry deals nothing.
+        t += 3000;
+        tick_effects(&world_data, &store, &mut state, t, true, &mut tick_out);
+        assert!((state.hot_world.get_entity(mob_id).unwrap().hp - 20.0).abs() < 0.01);
+
+        // 3. DoT never takes the target's last HP point: at 10 HP a tick deals 9.
+        state.npc_world.npc_effects.get_mut(&mob_id).unwrap().clear();
+        assert!(state.hot_world.set_vitals(mob_id, 10.0, 200.0, 44.0, 44.0, 0.0, 0.0));
+        state.npc_world.rng = CombatRng::new(1);
+        let applied = apply_skill_effect_to_target(
+            &world_data, &store, &mut state, player_id, mob_id, 129, 1, t, true, &mut tick_out,
+        );
+        assert!(applied);
+        tick_effects(&world_data, &store, &mut state, t + 3000, true, &mut tick_out);
+        let hp = state.hot_world.get_entity(mob_id).unwrap().hp;
+        assert!((hp - 1.0).abs() < 0.01, "DoT must leave 1 HP, got {hp}");
+        assert!(!state.npc_world.npcs.get(&mob_id).unwrap().dead);
+    }
+
+    #[test]
+    fn stun_suspends_npc_combat_and_resumes_after_expiry() {
+        // Positive control: an unstunned NPC in combat approaches/attacks.
+        let (world_data, store, mut state, player_id, mob_id) = mystic_test_world(200.0, -90400);
+        let now = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        enter_npc_combat(&mut state, mob_id, player_id, now, &mut out);
+        out.clear();
+        tick_combat(&world_data, &store, &mut state, now + 2000, &mut out);
+        let ops: Vec<u8> = packets_of(&out).iter().map(|p| p[0]).collect();
+        assert!(
+            ops.contains(&0x60) || ops.contains(&0x2f),
+            "positive control: unstunned NPC must move or attack, ops={ops:?}"
+        );
+
+        // Stun Attack (100) lands on a vulnerable NPC, suspends its loop, and
+        // the loop resumes after the 9 s stun expires.
+        let (mut world_data, store, mut state, player_id, mob_id) = mystic_test_world(200.0, -90400);
+        add_test_skill(&mut world_data, 100, "Stun Attack", false, 40, 1080, 13000, 9000, 30.0, (0, 0));
+        state.sessions.get_mut(&1).unwrap().known_skills.insert(100, (1, false));
+        state.npc_world.rng = CombatRng::new(1);
+        inject_npc_effect(&mut state, mob_id, vec![("stunVuln", 10.0)], vec![]);
+        let now = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        assert!(apply_skill_effect_to_target(
+            &world_data, &store, &mut state, player_id, mob_id, 100, 1, now, true, &mut out,
+        ));
+        assert!(state.npc_world.npc_effects.get(&mob_id).unwrap().iter().any(|e| e.key == "stun"));
+        enter_npc_combat(&mut state, mob_id, player_id, now, &mut out);
+
+        out.clear();
+        tick_combat(&world_data, &store, &mut state, now + 2000, &mut out);
+        let ops: Vec<u8> = packets_of(&out).iter().map(|p| p[0]).collect();
+        assert!(
+            !ops.contains(&0x60) && !ops.contains(&0x2f),
+            "stunned NPC must neither move nor attack, ops={ops:?}"
+        );
+        assert!(
+            state.npc_world.npcs.get(&mob_id).unwrap().combat.is_some(),
+            "stun keeps the NPC combat intention/hate"
+        );
+
+        // Expire at +9001 ms; the next combat tick resumes the chase.
+        let mut expire_out = Vec::new();
+        tick_effects(&world_data, &store, &mut state, now + 9001, true, &mut expire_out);
+        assert!(
+            state.npc_world.npc_effects.get(&mob_id).map_or(true, |effs| {
+                !effs.iter().any(|e| e.key == "stun")
+            }),
+            "stun expires on the tick clock"
+        );
+        let mut resume_out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, now + 9500, &mut resume_out);
+        let resumed: Vec<u8> = packets_of(&resume_out).iter().map(|p| p[0]).collect();
+        assert!(
+            resumed.contains(&0x60) || resumed.contains(&0x2f),
+            "NPC must resume fighting after the stun expires, ops={resumed:?}"
+        );
+    }
+
+    #[test]
+    fn physical_mute_blocks_skill_casts_but_not_normal_auto_attacks() {
+        let (mut world_data, store, mut state, player_id, mob_id) = mystic_test_world(500.0, -90400);
+        add_test_skill(&mut world_data, 100, "Stun Attack", false, 40, 1080, 13000, 9000, 30.0, (0, 0));
+        state.sessions.get_mut(&1).unwrap().known_skills.insert(100, (1, false));
+        inject_player_effect(
+            &mut state, 1, "curse_of_doom", "mute", 1, vec![], vec![
+                ("magicMute", true), ("physicalMute", true),
+            ], 60_000,
+        );
+
+        // Magic skill (Wind Strike 1177) and physical skill (Stun Attack 100)
+        // are both rejected with ActionFailed while muted.
+        let mut out = Vec::new();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, false, &mut out);
+        assert_eq!(packets_of(&out).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
+        out.clear();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 100, false, &mut out);
+        assert_eq!(packets_of(&out).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
+        assert!(state.sessions.get(&1).unwrap().combat.active_cast.is_none());
+
+        // The same player's normal auto-attack still lands while physicalMute is
+        // active (TON14/L2Solo#193): the pending swing is not cancelled.
+        let now = state.wall_clock.now_ms();
+        state.sessions.get_mut(&1).unwrap().combat.pending_hit = Some(PlayerPendingHit {
+            target_id: mob_id,
+            hit_at_ms: now + 10,
+            damage: 25,
+            landed: true,
+        });
+        let mut out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, now + 20, &mut out);
+        let hp = state.hot_world.get_entity(mob_id).unwrap().hp;
+        assert!((hp - 475.0).abs() < 0.01, "physicalMute must not block auto-attacks, hp={hp}");
+
+        // Positive control: Stun (disabled) blocks the same pending auto-attack.
+        inject_player_effect(&mut state, 1, "stun", "shock", 1, vec![], vec![], 9_000);
+        state.sessions.get_mut(&1).unwrap().combat.pending_hit = Some(PlayerPendingHit {
+            target_id: mob_id,
+            hit_at_ms: now + 30,
+            damage: 25,
+            landed: true,
+        });
+        let mut out2 = Vec::new();
+        tick_combat(&world_data, &store, &mut state, now + 40, &mut out2);
+        let hp = state.hot_world.get_entity(mob_id).unwrap().hp;
+        assert!((hp - 475.0).abs() < 0.01, "stun must block auto-attacks, hp={hp}");
+        let _ = player_id;
+    }
+
+    fn add_second_player(
+        state: &mut WorldState,
+        store: &Arc<Mutex<WorldStore>>,
+        world_data: &LoadedWorldData,
+        conn_id: u64,
+        name: &str,
+        hp: f32,
+        cp: f32,
+    ) -> u32 {
+        let username = format!("headless_{conn_id}");
+        let ch = {
+            let mut st = store.lock().unwrap();
+            st.ensure_account(&username, "").unwrap();
+            st.create_character(NewCharacterSpec {
+                username,
+                name: name.to_string(),
+                class_id: 10,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 70,
+                hp: f64::from(hp),
+                max_hp: f64::from(hp),
+                mp: 500.0,
+                max_mp: 500.0,
+                cp: f64::from(cp),
+                max_cp: f64::from(cp.max(500.0)),
+                loc_x: -90500,
+                loc_y: 248250,
+                loc_z: -3568,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+        };
+        let ch_rec = store.lock().unwrap().character_by_id(ch.id).unwrap();
+        let (_, view) = build_user_info_and_view(&ch_rec, world_data, 0);
+        let actor_id = ch.id as u32;
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: actor_id,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp,
+                max_hp: hp,
+                mp: 500.0,
+                max_mp: 500.0,
+                cp,
+                max_cp: cp.max(500.0),
+                hp_regen: 2.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: -90500.0,
+                y: 248250.0,
+                z: -3568.0,
+                move_speed: view.run_speed as f32,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.aoi_grid.upsert(actor_id, -90500.0, 248250.0);
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.actor = Some(view);
+        state.sessions.insert(conn_id, session);
+        state.char_to_conn.insert(ch.id, conn_id);
+        actor_id
+    }
+
+    fn drain_cast(target_id: u32, power: f64) -> PlayerActiveCast {
+        PlayerActiveCast {
+            skill_id: 1234,
+            skill_level: 1,
+            target_id,
+            magic_skill: true,
+            mp_cost: 0.0,
+            hp_cost: 0.0,
+            power,
+            magic_level: 0.0,
+            level_depend: 0.0,
+            rolls_magic_level: true,
+            is_enemy_target: true,
+            is_damage_skill: false,
+            is_effect_skill: false,
+            is_drain_skill: true,
+            is_cleanse_skill: false,
+            is_summon_skill: false,
+            absorb_part: 0.4,
+            absorb_abs: 0.0,
+            consume_item_id: 0,
+            consume_item_count: 0,
+            summon_npc_template_id: 0,
+            summon_item_id: 0,
+            summon_item_count: 0,
+            is_corpse_target: false,
+            launch_at_ms: None,
+            launched: true,
+            land_at_ms: 0,
+            cool_end_ms: 0,
+            landed: false,
+        }
+    }
+
+    #[test]
+    fn hp_drain_heals_only_from_actual_hp_damage_after_cp_absorption() {
+        let (world_data, store, mut state, player_id, _mob_id) = mystic_test_world(500.0, -90400);
+        let target = add_second_player(&mut state, &store, &world_data, 2, "TargetTwo", 1000.0, 0.0);
+        {
+            let caster = state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+            caster.level = 75;
+            caster.combat.m_atk = 50.0;
+        }
+        let caster_cp = state.hot_world.get_entity(player_id).unwrap().cp;
+        assert!(state
+            .hot_world
+            .set_vitals(player_id, 100.0, 1000.0, 500.0, 500.0, caster_cp, caster_cp.max(63.83)));
+        let now = state.wall_clock.now_ms();
+
+        // Positive control: 0 CP target takes real HP damage; caster heals 40%
+        // of the actual HP lost (Vampiric Claw 1234 absorbPart = 0.4).
+        state.npc_world.rng = CombatRng::new(1);
+        let mut out = Vec::new();
+        apply_skill_drain(
+            &world_data, &store, &mut state, 1, player_id, &drain_cast(target, 10.0), now, &mut out,
+        );
+        let target_hp_lost = 1000.0 - f64::from(state.hot_world.get_entity(target).unwrap().hp);
+        let caster_hp = f64::from(state.hot_world.get_entity(player_id).unwrap().hp);
+        assert!(target_hp_lost > 0.0, "drain must damage a 0-CP target");
+        assert!(
+            state.hot_world.get_entity(target).unwrap().hp > 0.0,
+            "positive control target must survive the first drain"
+        );
+        let expected = 0.4 * target_hp_lost.min(1000.0);
+        assert!(
+            (caster_hp - 100.0 - expected).abs() < 0.05,
+            "caster should heal 40% of {target_hp_lost} HP lost; hp={caster_hp}, expected heal={expected}"
+        );
+
+        // RED case (TON14/L2Solo#194): target CP absorbs all damage -> 0 HP lost
+        // -> caster must heal 0 HP.
+        assert!(state
+            .hot_world
+            .set_vitals(target, 1000.0, 1000.0, 500.0, 500.0, 100_000.0, 100_000.0));
+        assert!(state
+            .hot_world
+            .set_vitals(player_id, 100.0, 1000.0, 500.0, 500.0, caster_cp, caster_cp.max(63.83)));
+        state.npc_world.rng = CombatRng::new(1);
+        let mut out2 = Vec::new();
+        apply_skill_drain(
+            &world_data, &store, &mut state, 1, player_id, &drain_cast(target, 10.0), now + 10, &mut out2,
+        );
+        let target_hp_after = f64::from(state.hot_world.get_entity(target).unwrap().hp);
+        let target_cp_after = f64::from(state.hot_world.get_entity(target).unwrap().cp);
+        let caster_hp_after = f64::from(state.hot_world.get_entity(player_id).unwrap().hp);
+        assert!((target_hp_after - 1000.0).abs() < 0.01, "full-CP target loses 0 HP, got {target_hp_after}");
+        assert!(target_cp_after < 100_000.0, "damage must be absorbed by CP");
+        assert!(
+            (caster_hp_after - 100.0).abs() < 0.01,
+            "HP drain fully absorbed by CP must heal 0 HP, caster hp={caster_hp_after}"
+        );
+    }
+
+    #[test]
+    fn vampiric_claw_full_cast_drains_and_heals() {
+        let (mut world_data, store, mut state, player_id, mob_id) = mystic_test_world(1000.0, -90400);
+        add_test_skill(&mut world_data, 1234, "Vampiric Claw", true, 900, 4000, 12000, 0, 100.0, (0, 0));
+        state.sessions.get_mut(&1).unwrap().known_skills.insert(1234, (1, false));
+        {
+            let caster = state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+            caster.level = 75;
+            caster.combat.m_atk = 300.0;
+        }
+        let caster_cp = state.hot_world.get_entity(player_id).unwrap().cp;
+        assert!(state
+            .hot_world
+            .set_vitals(player_id, 100.0, 1000.0, 500.0, 500.0, caster_cp, caster_cp.max(63.83)));
+        state.npc_world.rng = CombatRng::new(1);
+        let now = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1234, false, &mut out);
+        assert!(state.sessions.get(&1).unwrap().combat.active_cast.is_some(), "drain cast starts");
+        let mut land_out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, now + 4000, &mut land_out);
+        let mob_hp = f64::from(state.hot_world.get_entity(mob_id).unwrap().hp);
+        let caster_hp = f64::from(state.hot_world.get_entity(player_id).unwrap().hp);
+        assert!(mob_hp < 1000.0, "Vampiric Claw must damage the target, hp={mob_hp}");
+        assert!(caster_hp > 100.0, "Vampiric Claw must heal the caster, hp={caster_hp}");
+    }
+
+    #[test]
+    fn cleanse_removes_matching_debuffs_up_to_the_skill_level_cap() {
+        let (mut world_data, store, mut state, _player_id, _mob_id) = mystic_test_world(500.0, -90400);
+        let target = add_second_player(&mut state, &store, &world_data, 2, "CleanseTarget", 1000.0, 0.0);
+        add_test_skill(&mut world_data, 1018, "Purify", true, 600, 4000, 15000, 0, 1.0, (0, 0));
+        state.sessions.get_mut(&1).unwrap().known_skills.insert(1018, (1, false));
+        state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .known_actors
+            .insert(i64::from(target));
+        state.sessions.get_mut(&1).unwrap().target_id = Some(target as i32);
+        inject_player_effect(&mut state, 2, "poison", "poison", 2, vec![], vec![], 30_000);
+        inject_player_effect(&mut state, 2, "bleed", "bleed", 5, vec![], vec![], 30_000);
+        inject_player_effect(&mut state, 2, "stun", "shock", 2, vec![], vec![], 30_000);
+        assert_eq!(state.sessions.get(&2).unwrap().effects.len(), 3);
+
+        let now = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1018, false, &mut out);
+        assert!(state.sessions.get(&1).unwrap().combat.active_cast.is_some(), "cleanse cast starts");
+        let mut land_out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, now + 4000, &mut land_out);
+        let keys: Vec<&str> = state
+            .sessions
+            .get(&2)
+            .unwrap()
+            .effects
+            .iter()
+            .map(|e| e.key.as_str())
+            .collect();
+        assert!(!keys.contains(&"poison"), "Poison lvl 2 is cleansed by Purify lvl 1");
+        assert!(keys.contains(&"bleed"), "Bleed lvl 5 exceeds Purify lvl 1 maxLevel 3 and stays");
+        assert!(keys.contains(&"stun"), "Stun is not in Purify 1018 cleanse categories");
+    }
+
+    #[test]
+    fn mana_regeneration_requires_and_consumes_spirit_ore() {
+        let (mut world_data, store, mut state, player_id, _mob_id) = mystic_test_world(500.0, -90400);
+        add_test_skill(&mut world_data, 1047, "Mana Regeneration", true, -1, 4000, 6000, 1_200_000, 1.0, (3031, 7));
+        state.sessions.get_mut(&1).unwrap().known_skills.insert(1047, (1, false));
+        {
+            let caster = state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+            caster.level = 40;
+        }
+        let now = state.wall_clock.now_ms();
+
+        // 1. No Spirit Ore: cast is rejected before SkillStarted and nothing is consumed.
+        let mut out = Vec::new();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1047, false, &mut out);
+        let ops: Vec<u8> = packets_of(&out).iter().map(|p| p[0]).collect();
+        assert!(!ops.contains(&0x48), "missing reagent must not start the cast: {ops:?}");
+        assert!(ops.contains(&0x25), "missing reagent returns ActionFailed");
+        assert!(state.sessions.get(&1).unwrap().combat.active_cast.is_none());
+
+        // 2. 6 Spirit Ore is one short of level 1's 7: still rejected, no consumption.
+        let add = |store: &Arc<Mutex<WorldStore>>, amount: i64| {
+            store
+                .lock()
+                .unwrap()
+                .add_item(
+                    i64::from(player_id),
+                    AddItemSpec {
+                        self_id: 3031,
+                        name: "Spirit Ore".to_string(),
+                        amount,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+        };
+        add(&store, 6);
+        out.clear();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1047, false, &mut out);
+        assert!(packets_of(&out).iter().all(|p| p[0] != 0x48));
+        assert_eq!(
+            store.lock().unwrap().character_by_id(i64::from(player_id)).unwrap()
+                .items.iter().filter(|it| it.self_id == 3031).map(|it| it.amount).sum::<i64>(),
+            6
+        );
+
+        // 3. 7 Spirit Ore: cast starts and consumes all 7 at landing.
+        add(&store, 1);
+        out.clear();
+        let t0 = state.wall_clock.now_ms();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1047, false, &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x48), "with 7 ore the cast starts");
+        let mut land_out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, t0 + 4000, &mut land_out);
+        let remaining: i64 = store
+            .lock()
+            .unwrap()
+            .character_by_id(i64::from(player_id))
+            .unwrap()
+            .items
+            .iter()
+            .filter(|it| it.self_id == 3031)
+            .map(|it| it.amount)
+            .sum();
+        assert_eq!(remaining, 0, "Mana Regeneration Lv1 must consume 7 Spirit Ore at landing");
+        assert!(
+            state.sessions.get(&1).unwrap().effects.iter().any(|e| e.key == "mana_regeneration"),
+            "Mana Regeneration buff lands after consuming Spirit Ore"
+        );
+        let _ = now;
+    }
+
+    #[test]
+    fn active_skill_data_matches_c4_reagent_and_level_depend_tables() {
+        let raw = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../data/Skills/Active/active.json"
+        ))
+        .expect("active.json readable");
+        let parsed = crate::json::parse_json(&raw).expect("active.json parses");
+        let entries = parsed.as_array().or_else(|| parsed.as_object()?.get("skills").and_then(|v| v.as_array())).expect("skill array");
+        let skill = entries
+            .iter()
+            .find(|e| e.as_object().and_then(|o| o.get("selfId")).and_then(|v| v.as_i64()) == Some(1047))
+            .expect("Mana Regeneration 1047 present");
+        let levels = skill.as_object().unwrap().get("levels").and_then(|v| v.as_array()).unwrap();
+        let pairs: Vec<(i64, i64)> = levels
+            .iter()
+            .map(|l| {
+                let o = l.as_object().unwrap();
+                (
+                    o.get("itemId").and_then(|v| v.as_i64()).unwrap(),
+                    o.get("itemCount").and_then(|v| v.as_i64()).unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(pairs, vec![(3031, 7), (3031, 9), (3031, 12), (3031, 15)]);
+
+        let semantic = resolve_rule(1047, 1, "Mana Regeneration", 1.0, 1_200_000.0, true, -1.0);
+        assert_eq!(semantic.item_consume_id, Some(3031.0));
+        assert_eq!(semantic.level_depend, None, "absent levelDepend stays distinguishable from explicit 0");
     }
 }

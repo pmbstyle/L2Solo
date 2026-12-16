@@ -127,6 +127,19 @@ impl GameRuntime {
             return;
         }
 
+        // C4 control/root/immobile disables locomotion; a rooted character is
+        // refused a move request instead of walking out of the root.
+        let impairments = state
+            .sessions
+            .get(&conn_id)
+            .map(|s| super::effects::player_impairments(s, now_ms))
+            .unwrap_or_default();
+        if !l2_hot_combat_core::can_move(&impairments) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
         if is_blocked {
             if let Some(session) = state.sessions.get_mut(&conn_id) {
                 session.combat.repeat_target_id = None;

@@ -298,6 +298,12 @@ fn apply_damage_to_npc(
     );
     broadcast_to_npc_viewers(state, npc_id, Some(attacker_id), &status_pkt, outbound);
 
+    if new_hp > 0.0 {
+        // Direct damage wakes a sleeping NPC; only DoT ticks keep it asleep.
+        let show = state.npc_world.show_monster_level;
+        super::effects::wake_npc_sleep(state, npc_id, now_ms, show, outbound);
+    }
+
     if new_hp <= 0.0 {
         if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
             npc.dead = true;
@@ -442,6 +448,22 @@ fn apply_damage_to_player(
         f64::from(snap.max_cp),
     );
     queue_send(&mut state.sessions, target_conn, &status_pkt, outbound);
+
+    if new_hp > 0.0 && super::effects::wake_player_sleep(state, target_conn) {
+        if let Some((world_data, store)) = refresh {
+            super::effects::refresh_player_after_effect_change(
+                world_data,
+                store,
+                state,
+                target_conn,
+                now_ms,
+                false,
+                outbound,
+            );
+        } else if let Some(s) = state.sessions.get_mut(&target_conn) {
+            s.pending_death_effect_recompute = true;
+        }
+    }
 
     if new_hp <= 0.0 {
         let _ = state
@@ -707,6 +729,19 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
+        // C4 control blocks auto-attacks (Stun/Sleep/Paralyze/Fear); physical
+        // mute deliberately does NOT, so a doomed monster/player keeps swinging
+        // (TON14/L2Solo#193).
+        let impairments = state
+            .sessions
+            .get(&conn_id)
+            .map(|s| super::effects::player_impairments(s, now_ms))
+            .unwrap_or_default();
+        if !l2_hot_combat_core::can_attack(&impairments) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
 
         let Ok(target_u32) = u32::try_from(target_id) else {
             let fail = encode_action_failed();
@@ -790,6 +825,11 @@ impl GameRuntime {
             }
         }
         let talk_only = !target_attackable && !ctrl;
+        if talk_only && !l2_hot_combat_core::can_use_basic_action(&impairments) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
         let required_range = if talk_only {
             npc_dialog::TALK_RANGE
         } else {
@@ -821,6 +861,11 @@ impl GameRuntime {
         }
 
         if !is_within_range(px, py, player_radius, tx, ty, target_radius, required_range) {
+            if !l2_hot_combat_core::can_move(&impairments) {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
             begin_player_approach(
                 state,
                 conn_id,
@@ -1346,6 +1391,11 @@ fn tick_player_combat(
     else {
         return;
     };
+    let impairments = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| super::effects::player_impairments(s, now_ms))
+        .unwrap_or_default();
 
     let Some(psnap) = state.hot_world.get_entity(player_id) else {
         return;
@@ -1460,7 +1510,11 @@ fn tick_player_combat(
                         s.player_approach = None;
                     }
                     let _ = state.hot_world.stop_movement(player_id);
-                    if approach.talk {
+                    if !l2_hot_combat_core::can_attack(&impairments)
+                        || (approach.talk && !l2_hot_combat_core::can_use_basic_action(&impairments))
+                    {
+                        // Control caught up with the approach; stay put.
+                    } else if approach.talk {
                         npc_dialog::on_npc_talk(
                             world_data,
                             store,
@@ -1483,17 +1537,25 @@ fn tick_player_combat(
                     }
                     return;
                 } else if now_ms >= approach.next_repath_ms {
-                    approach.next_repath_ms = now_ms.saturating_add(APPROACH_REPATH_INTERVAL_MS);
-                    begin_player_approach(
-                        state,
-                        conn_id,
-                        player_id,
-                        approach.target_id,
-                        approach.attack_range,
-                        approach.talk,
-                        now_ms,
-                        outbound,
-                    );
+                    if l2_hot_combat_core::can_move(&impairments) {
+                        approach.next_repath_ms =
+                            now_ms.saturating_add(APPROACH_REPATH_INTERVAL_MS);
+                        begin_player_approach(
+                            state,
+                            conn_id,
+                            player_id,
+                            approach.target_id,
+                            approach.attack_range,
+                            approach.talk,
+                            now_ms,
+                            outbound,
+                        );
+                    } else {
+                        if let Some(s) = state.sessions.get_mut(&conn_id) {
+                            s.player_approach = None;
+                        }
+                        let _ = state.hot_world.stop_movement(player_id);
+                    }
                 }
             }
         } else {
@@ -1525,7 +1587,7 @@ fn tick_player_combat(
                         state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| !n.dead)
                     }
             });
-            if player_alive && target_ok {
+            if player_alive && target_ok && l2_hot_combat_core::can_attack(&impairments) {
                 if hit.landed && hit.damage > 0 {
                     let dealt = apply_damage_with_stats(
                         world_data,
@@ -1583,7 +1645,9 @@ fn tick_player_combat(
             .unwrap_or((None, None, None));
         if player_alive {
             if let Some((dst_x, dst_y, dst_z)) = queued_move {
-                super::movement::start_player_move_to(state, conn_id, dst_x, dst_y, dst_z, outbound);
+                if l2_hot_combat_core::can_move(&impairments) {
+                    super::movement::start_player_move_to(state, conn_id, dst_x, dst_y, dst_z, outbound);
+                }
             } else if let Some((next_skill_id, next_ctrl)) = queued_skill {
                 handle_skill_use_request(
                     world_data,
@@ -1614,17 +1678,19 @@ fn tick_player_combat(
                     let ty = f64::from(tsnap.y);
                     if distance_2d(px, py, tx, ty) < WORLD_CLIENT_VIEW_RADIUS {
                         if is_within_range(px, py, player_radius, tx, ty, t_radius, attack_range) {
-                            start_player_melee_swing(
-                                world_data,
-                                store,
-                                state,
-                                conn_id,
-                                player_id,
-                                next_target_id,
-                                now_ms,
-                                outbound,
-                            );
-                        } else {
+                            if l2_hot_combat_core::can_attack(&impairments) {
+                                start_player_melee_swing(
+                                    world_data,
+                                    store,
+                                    state,
+                                    conn_id,
+                                    player_id,
+                                    next_target_id,
+                                    now_ms,
+                                    outbound,
+                                );
+                            }
+                        } else if l2_hot_combat_core::can_move(&impairments) {
                             begin_player_approach(
                                 state,
                                 conn_id,
@@ -1635,6 +1701,8 @@ fn tick_player_combat(
                                 now_ms,
                                 outbound,
                             );
+                        } else if let Some(s) = state.sessions.get_mut(&conn_id) {
+                            s.combat.auto_target_id = None;
                         }
                     } else if let Some(s) = state.sessions.get_mut(&conn_id) {
                         s.combat.auto_target_id = None;
@@ -1742,6 +1810,29 @@ fn tick_single_npc_combat(
     if (tsnap.flags & FLAG_ALIVE) == 0 {
         end_npc_fight(state, npc_id, outbound);
         return false;
+    }
+
+    // C4 control (Stun/Sleep/Paralyze/Fear) suspends the combat loop while
+    // keeping its target/hate: the NPC stops moving and takes no actions until
+    // the effect expires. Root/immobile stops only travel; an in-range swing
+    // still lands. Physical mute never reaches here (it does not block AI).
+    let npc_impairments = super::effects::npc_impairments(state, npc_id, now_ms);
+    let npc_can_move = l2_hot_combat_core::can_move(&npc_impairments);
+    let npc_moving = (nsnap.flags & l2_hot_world_core::FLAG_MOVING) != 0;
+    if !npc_can_move && npc_moving {
+        let _ = state.hot_world.stop_movement(npc_id);
+        let head = state.npc_world.npcs.get(&npc_id).map(|n| n.head).unwrap_or(0);
+        let stop = encode_stop_move(
+            npc_id as i32,
+            f64_to_i32(f64::from(nsnap.x)),
+            f64_to_i32(f64::from(nsnap.y)),
+            f64_to_i32(f64::from(nsnap.z)),
+            head,
+        );
+        broadcast_to_npc_viewers(state, npc_id, Some(target_id), &stop, outbound);
+    }
+    if !l2_hot_combat_core::can_attack(&npc_impairments) {
+        return true;
     }
 
     let nx = f64::from(nsnap.x);
@@ -1872,7 +1963,7 @@ fn tick_single_npc_combat(
                 });
             }
         }
-    } else if (nsnap.flags & l2_hot_world_core::FLAG_MOVING) == 0 {
+    } else if (nsnap.flags & l2_hot_world_core::FLAG_MOVING) == 0 && npc_can_move {
         // Approach player
         let (stop_x, stop_y, stop_z) =
             action_stop_coords(nx, ny, nz, tx, ty, tz, atk_range, false);
