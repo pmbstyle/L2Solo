@@ -2339,7 +2339,7 @@ mod tests {
             kind: EffectKind::Debuff,
             category: "debuff".to_string(),
             stack_family: family.map(str::to_string),
-            stack_order: if family == Some("multiple_debuff") { 1.0 } else { 1.0 },
+            stack_order: 1.0,
             dispellable: true,
             toggle: false,
             stats: Vec::new(),

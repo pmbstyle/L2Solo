@@ -2064,6 +2064,7 @@ mod tests {
         assert!(state.sessions.get(&1).unwrap().combat.active_cast.is_none());
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn add_test_skill(
         world_data: &mut LoadedWorldData,
         self_id: u32,
@@ -2140,6 +2141,7 @@ mod tests {
             });
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn inject_player_effect(
         state: &mut WorldState,
         conn_id: u64,
@@ -2194,7 +2196,7 @@ mod tests {
         );
         assert!(!applied, "100% poison resist must resist the debuff");
         assert!(
-            state.npc_world.npc_effects.get(&mob_id).map_or(true, |effs| {
+            state.npc_world.npc_effects.get(&mob_id).is_none_or(|effs| {
                 !effs.iter().any(|e| e.key == "poison")
             }),
             "resisted poison must not be applied"
@@ -2302,7 +2304,7 @@ mod tests {
         let mut expire_out = Vec::new();
         tick_effects(&world_data, &store, &mut state, now + 9001, true, &mut expire_out);
         assert!(
-            state.npc_world.npc_effects.get(&mob_id).map_or(true, |effs| {
+            state.npc_world.npc_effects.get(&mob_id).is_none_or(|effs| {
                 !effs.iter().any(|e| e.key == "stun")
             }),
             "stun expires on the tick clock"
