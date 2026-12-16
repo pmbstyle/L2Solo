@@ -32,6 +32,7 @@ l2-trade-core = { path = "../l2-trade-core" }
 l2-wish-core = { path = "../l2-wish-core" }
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }
 l2-economy-verified = { path = "../l2-economy-verified" }
+l2-progression-verified = { path = "../l2-progression-verified" }
 l2-hot-combat-core = { path = "../l2-hot-combat-core" }
 l2-hot-world-core = { path = "../l2-hot-world-core" }
 l2-items-core = { path = "../l2-items-core" }

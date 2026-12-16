@@ -483,6 +483,10 @@ name = "l2-population-state-core"
 version = "0.1.0"
 
 [[package]]
+name = "l2-progression-verified"
+version = "0.1.0"
+
+[[package]]
 name = "l2-quest-core"
 version = "0.1.0"
 
@@ -510,6 +514,7 @@ dependencies = [
  "l2-items-core",
  "l2-net-tokio",
  "l2-population-state-core",
+ "l2-progression-verified",
  "l2-quest-core",
  "l2-siege-core",
  "l2-sim-clock",

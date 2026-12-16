@@ -24,6 +24,7 @@ members = [
     "crates/l2-geodata-verified",
     "crates/l2-geodata-core",
     "crates/l2-economy-verified",
+    "crates/l2-progression-verified",
     "crates/l2-sim-clock",
     "crates/l2-server",
     "crates/l2-siege-core",
