@@ -194,14 +194,17 @@ pub(super) fn grant_party_kill_experience(
     if !is_alive_in_world(state, killer_char) {
         return;
     }
-    let Some((npc_level, npc_exp, npc_sp, attackable)) = state.npc_world.npcs.get(&npc_id).map(|npc| {
-        (
-            npc.template.level,
-            npc.template.exp,
-            npc.template.sp,
-            npc.template.is_attackable(),
-        )
-    }) else {
+    let Some((npc_level, npc_exp, npc_sp, strong_type_max_hp_mul, attackable)) =
+        state.npc_world.npcs.get(&npc_id).map(|npc| {
+            (
+                npc.template.level,
+                npc.template.exp,
+                npc.template.sp,
+                npc.template.strong_type_max_hp_mul,
+                npc.template.is_attackable(),
+            )
+        })
+    else {
         return;
     };
     if !attackable {
@@ -243,8 +246,10 @@ pub(super) fn grant_party_kill_experience(
         .iter()
         .copied()
         .fold(killer_level, f64::max);
-    let base_exp = calc_acquired_exp(npc_level, npc_exp);
-    let base_sp = npc_sp as f64;
+    // Strong Type `maxHpMul` scales both template EXP and SP before the gap
+    // factor and party shares (`Npc.js` fetchAcquiredExp/fetchRewardSp).
+    let base_exp = calc_acquired_exp(npc_level, npc_exp) * strong_type_max_hp_mul;
+    let base_sp = npc_sp as f64 * strong_type_max_hp_mul;
     let (adjusted_exp, gap_sp, overhit_outcome) = kill_base_rewards(
         base_exp,
         base_sp,
@@ -455,6 +460,7 @@ mod tests {
             reuse_time: 0,
             exp,
             sp,
+            strong_type_max_hp_mul: 1.0,
             undead: false,
         }
     }
@@ -653,6 +659,12 @@ mod tests {
         let st = store.lock().unwrap();
         let ch = st.character_by_id(char_id).unwrap();
         (ch.level, ch.exp, ch.sp)
+    }
+
+    fn set_mob_strong_type_max_hp_mul(f: &mut PartyFixture, mul: f64) {
+        let mut template = (*f.state.npc_world.npcs.get(&f.mob_id).unwrap().template).clone();
+        template.strong_type_max_hp_mul = mul;
+        f.state.npc_world.npcs.get_mut(&f.mob_id).unwrap().template = Arc::new(template);
     }
 
     fn opcodes_for(out: &[OutboundCmd], conn: u64) -> Vec<u8> {
@@ -1057,6 +1069,63 @@ mod tests {
                 .iter()
                 .all(|(_, text, params)| *text == 95 && params.as_slice() == [(1, 260), (1, 1)]),
             "{earned:?}"
+        );
+    }
+
+    #[test]
+    fn party_kill_applies_strong_type_max_hp_mul_before_gap_and_shares() {
+        // Level-7 members vs level-1 PartyTestMob (29 EXP / 2 SP): gap factor
+        // (5/6)^(7-1-5) = 5/6. Strong Type 2.0 doubles the template base first:
+        // EXP 58 * 5/6 = 48.333... -> bonus 1.3 / 2 shares -> round(31.416) = 31
+        // SP   4 * 5/6 = 3.333... -> bonus 1.3 / 2 shares -> round(2.166) = 2
+        let mut f = fixture(&[7, 7], &[0, 0], crate::config::C4_MAX_LEVEL);
+        set_mob_strong_type_max_hp_mul(&mut f, 2.0);
+        let now = f.state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        grant_party_kill_experience(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            f.chars[1] as u32,
+            f.mob_id,
+            now,
+            &mut out,
+        );
+        for &char_id in &f.chars {
+            assert_eq!(exp_state(&f.store, char_id), (7, 31, 2), "strong char {char_id}");
+        }
+        let earned = earned_messages(&out);
+        assert_eq!(earned.len(), 2, "{earned:?}");
+        assert!(
+            earned
+                .iter()
+                .all(|(_, text, params)| *text == 95 && params.as_slice() == [(1, 31), (1, 2)]),
+            "{earned:?}"
+        );
+
+        // Negative control: identical party/mob without Strong Type keeps the
+        // unscaled base: EXP 29 * 5/6 -> round(15.708) = 16, SP 2 * 5/6 -> 1.
+        let mut f2 = fixture(&[7, 7], &[0, 0], crate::config::C4_MAX_LEVEL);
+        let now2 = f2.state.wall_clock.now_ms();
+        let mut out2 = Vec::new();
+        grant_party_kill_experience(
+            &f2.world_data,
+            &f2.store,
+            &mut f2.state,
+            f2.chars[1] as u32,
+            f2.mob_id,
+            now2,
+            &mut out2,
+        );
+        for &char_id in &f2.chars {
+            assert_eq!(exp_state(&f2.store, char_id), (7, 16, 1), "normal char {char_id}");
+        }
+        let earned2 = earned_messages(&out2);
+        assert!(
+            earned2
+                .iter()
+                .all(|(_, text, params)| *text == 95 && params.as_slice() == [(1, 16), (1, 1)]),
+            "{earned2:?}"
         );
     }
 

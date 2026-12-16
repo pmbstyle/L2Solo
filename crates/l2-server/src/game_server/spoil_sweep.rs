@@ -551,6 +551,7 @@ mod tests {
             reuse_time: 0,
             exp: 0.0,
             sp: 0,
+            strong_type_max_hp_mul: 1.0,
             undead: false,
         }
     }

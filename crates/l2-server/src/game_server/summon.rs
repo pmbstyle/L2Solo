@@ -1179,6 +1179,7 @@ mod tests {
                 reuse_time: 0,
                 exp: 0.1,
                 sp: 1,
+                strong_type_max_hp_mul: 1.0,
                 undead: false,
             },
             NpcSpawnArea {
