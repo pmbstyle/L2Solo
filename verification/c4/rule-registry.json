@@ -7820,6 +7820,497 @@
       "oracleVectors": [
         "oracle-vectors/npc-strong-type-hp.json"
       ]
+    },
+    {
+      "id": "item.data_reference_integrity",
+      "title": "Item catalog, recipe, reward and shop reference integrity (baseline audit)",
+      "description": "Every item id referenced by an authoritative data relation must resolve to a single first-match item template in the full catalog (data/Items Armors/Weapons/Others with base files before c4_* overrides, then the three grand-boss items): recipe scroll, material, product and NPC-fee ids; NPC reward/spoil item ids; epic drop item ids; and the embedded NPC shop buy-list item ids. Duplicate catalog selfIds are same-id rows where first-match-wins resolves the earlier row; missing explicit etc.stackable flags are counted because the hot item path defaults an absent flag to non-stackable while other loaders default it to stackable. Item price/mass must be finite non-negative numbers; reward groups overall must be finite >= 0 (overall > 100 is valid yield semantics) with item chance 0..100 and non-negative integer min <= max; recipe references must be positive. The read-only audit in verification/c4/data-audit/check_item_inventory_integrity.mjs computes the baseline snapshot and fails on any drift from d2-baseline.json; expected values are derived from data and pre-cutover JS load/lookup semantics, never from Rust execution. This is an open-gap baseline: it pins the known gaps while the catalog fixes and the canonical C4 item/reward/shop reconciliation remain pending under issue 318.",
+      "formula": "fullCatalog = first-match(data/Items/{Armors,Weapons,Others}/*.json in loader order) union data/RaidBoss/c4_grand_bosses.json items[]; missingRefs = count(reference id not in fullCatalog); duplicateSelfIds = ids occurring more than once across data/Items catalogs; stackable census = explicit true / explicit false / missing over unique data/Items templates plus grand-boss overlay; price/mass bounds: finite number >= 0; reward bounds: overall finite >= 0, chance in [0,100], min/max non-negative integers with min <= max; audit passes iff the source file SHA-256 manifest and snapshot equal d2-baseline.json",
+      "authority": "Pre-cutover L2Solo JS item catalog index, data load/lookup order and inline late-town NPC catalog (DataCache.js, ItemTemplateIndex.js, Item.js, C4RecipeItems.js, NpcShopBuyLists.js, C4LateTownGatekeepers.js) at commit b7df731ac2c00d773611f4e354ed4615398aa414 > the audited repository data snapshot at commit 669313fbd366a414fcf8b9cff51e94639d66c9f0; canonical public C4 item and recipe page reconciliation was not performed in this slice (D2-11 remains open).",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-item-template-index",
+          "symbol": "indexFor / find / findStrict",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Item/ItemTemplateIndex.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Item/ItemTemplateIndex.js"
+        },
+        {
+          "citationId": "l2solo-js-datacache",
+          "symbol": "items / npcRewards / loadModel",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/DataCache.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/DataCache.js"
+        },
+        {
+          "citationId": "l2solo-js-item",
+          "symbol": "fetchStackable",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Item/Item.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Item/Item.js"
+        },
+        {
+          "citationId": "l2solo-js-c4-recipe-items",
+          "symbol": "loadRecipeItems / resolve",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Items/C4RecipeItems.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4RecipeItems.js"
+        },
+        {
+          "citationId": "l2solo-js-npc-shop-buy-lists",
+          "symbol": "fetchForNpc / fetchFallback / allEntries",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/World/Generics/NpcShopBuyLists.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/NpcShopBuyLists.js"
+        },
+        {
+          "citationId": "l2solo-js-c4-late-town-gatekeepers",
+          "symbol": "townNpc / npcs",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/World/C4LateTownGatekeepers.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/C4LateTownGatekeepers.js"
+        },
+        {
+          "citationId": "l2solo-data-items-tree",
+          "symbol": "audited item catalogs (74 JSON files)",
+          "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+          "file": "data/Items",
+          "url": "https://github.com/TON14/L2Solo/tree/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Items"
+        },
+        {
+          "citationId": "l2solo-data-recipes-csv",
+          "symbol": "recipe rows",
+          "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+          "file": "data/Recipes/recipes.csv",
+          "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Recipes/recipes.csv"
+        },
+        {
+          "citationId": "l2solo-data-rewards-tree",
+          "symbol": "audited reward/spoil rows (51 files)",
+          "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+          "file": "data/Npcs/Rewards",
+          "url": "https://github.com/TON14/L2Solo/tree/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Npcs/Rewards"
+        },
+        {
+          "citationId": "l2solo-data-shop-buy-lists",
+          "symbol": "LIST_0..LIST_86 / NPC_SHOPS / FALLBACK_SHOPS",
+          "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+          "file": "crates/l2-items-core/src/npc_shop_buy_lists_data.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/crates/l2-items-core/src/npc_shop_buy_lists_data.rs"
+        },
+        {
+          "citationId": "l2solo-data-grand-bosses",
+          "symbol": "items / epicDrops",
+          "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+          "file": "data/RaidBoss/c4_grand_bosses.json",
+          "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/RaidBoss/c4_grand_bosses.json"
+        },
+        {
+          "citationId": "l2solo-data-npcs-tree",
+          "symbol": "raw NPC rows",
+          "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+          "file": "data/Npcs",
+          "url": "https://github.com/TON14/L2Solo/tree/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Npcs"
+        },
+        {
+          "citationId": "l2solo-rust-data-loader",
+          "symbol": "load_item_directory / load_grand_boss_items / load_recipes / load_npc_rewards / NPC_REWARD_ZONE_FILES / LATE_TOWN_NPC_SPAWNS",
+          "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+          "file": "crates/l2-server/src/data_loader.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/crates/l2-server/src/data_loader.rs"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/DataCache.js",
+          "src/GameServer/Item/ItemTemplateIndex.js",
+          "src/GameServer/Item/Item.js",
+          "src/GameServer/Items/C4RecipeItems.js",
+          "src/GameServer/World/Generics/NpcShopBuyLists.js",
+          "src/GameServer/World/C4LateTownGatekeepers.js"
+        ],
+        "symbols": [
+          "items",
+          "npcRewards",
+          "loadModel",
+          "indexFor",
+          "find",
+          "fetchStackable",
+          "RECIPE_DATA_PATH",
+          "loadRecipeItems",
+          "resolve",
+          "resolveByRecipeId",
+          "resolveByProductId",
+          "fetchForNpc",
+          "fetchFallback",
+          "allEntries",
+          "townNpc",
+          "npcs"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-items-core/src/recipe_items.rs",
+            "symbol": "parse_recipes_csv",
+            "lines": "68-95"
+          },
+          {
+            "path": "crates/l2-items-core/src/npc_shop_buy_lists.rs",
+            "symbol": "fetch_for_npc",
+            "lines": "27-32"
+          },
+          {
+            "path": "crates/l2-items-core/src/npc_shop_buy_lists.rs",
+            "symbol": "fetch_fallback",
+            "lines": "34-39"
+          },
+          {
+            "path": "crates/l2-items-core/src/npc_shop_buy_lists.rs",
+            "symbol": "all_entries",
+            "lines": "41-55"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "load_item_directory",
+            "lines": "1903-1956"
+          },
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "insert_item_row",
+            "lines": "1958-2108"
+          },
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "load_grand_boss_items",
+            "lines": "2110-2128"
+          },
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "load_recipes",
+            "lines": "2130-2151"
+          },
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "load_npc_rewards",
+            "lines": "2705-2732"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/craft.rs",
+            "symbol": "on_use_recipe_item",
+            "lines": "211-265"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/shop.rs",
+            "symbol": "on_purchase",
+            "lines": "332-585"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/item-data-invariants.json"
+      ],
+      "arithmetic": "integer counts and set/dictionary censuses over data; no floating-point arithmetic beyond comparing exact data values; read-only data audit",
+      "classification": "open-gap",
+      "leanSpec": null,
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "high",
+          "summary": "Recipe reference closure: 133 of 782 recipes reference 179 distinct item ids absent from the full catalog (634 references: 101 recipe scrolls, 108 materials, 58 products, 101 NPC-fee scrolls). Affected recipes cannot be learned when the scroll item is missing or crafted when a material/product is missing; pre-cutover JS had the same data. Tracked in issue 318."
+        },
+        {
+          "classification": "implementation_edge",
+          "severity": "medium",
+          "summary": "Five duplicate catalog selfIds (5550-5554) appear in data/Items/Others/others.json and data/Items/Others/c4_a_grade.json with the same name and stackable flag but different template.class2 (5 in others.json, 0 in c4_a_grade.json). The native loader order and the pre-cutover DataCache order both select others.json first, so class2=5 is effective and the shadowed class2=0 rows are dead data; resolve or document in issue 318."
+        },
+        {
+          "classification": "implementation_edge",
+          "severity": "low",
+          "summary": "1,670 unique data/Items templates carry no explicit etc.stackable flag across 19 equipment kinds (Armor.Wear 363, Weapon.Blunt 210, Weapon.Sword 136, Weapon.Dual 117, Armor.Jewel 113, Weapon.Knife 95, Armor.Fabric 87, Armor.Shield 77, Weapon.Pole 76, Armor.Chain 71, Armor.Leather 66, Weapon.Bow 64, Weapon.DualFist 52, Weapon.Etc 42, Weapon.GreatSword 31, Armor.Pet 30, Weapon.Pet 30, Weapon.Fist 9, Armor.None 1), and the three grand-boss items (6660-6662) also omit it. Hot item semantics default an absent flag to non-stackable while other loaders default it to stackable, so the absence is load-bearing; issue 318 tracks explicit flags."
+        },
+        {
+          "classification": "implementation_edge",
+          "severity": "low",
+          "summary": "Embedded shop buy list 71 is declared in the data table but not referenced by any NPC shop or fallback key (lists 80 and 83 are fallback-only). This is not a reference failure; noted for provenance and data cleanup."
+        },
+        {
+          "classification": "reference_gap",
+          "severity": "low",
+          "summary": "The embedded buy-list data module has no tracked provenance generator in this tree; its generation source remains a follow-up under issue 318. The audit parses the data table only and never executes Rust code."
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "Canonical C4 numeric reconciliation of item price/mass/stackable values and shop lists (D2-11) has not been performed; this audit verifies internal invariants and reference closure only. D2-6 pet-metadata guards are outside this data audit."
+        },
+        {
+          "classification": "documented_exception",
+          "severity": "low",
+          "summary": "Reward groups with overall > 100 (11 groups, max 200) are valid yield semantics (guaranteed repeats) and must not be rejected as bound errors; the audit pins them as data entries."
+        }
+      ],
+      "citationIds": [
+        "l2solo-data-grand-bosses",
+        "l2solo-data-items-tree",
+        "l2solo-data-npcs-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-data-rewards-tree",
+        "l2solo-data-shop-buy-lists",
+        "l2solo-js-c4-late-town-gatekeepers",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-datacache",
+        "l2solo-js-item",
+        "l2solo-js-item-template-index",
+        "l2solo-js-npc-shop-buy-lists",
+        "l2solo-rust-data-loader"
+      ],
+      "domain": "D2",
+      "inScope": true,
+      "semanticOwner": "l2-server data_loader layer, l2-items-core recipe/shop data modules and the read-only data-audit harness",
+      "c4Authority": "C4 item/recipe/reward/shop data semantics as represented by the pre-cutover L2Solo JS loaders and the audited repository data snapshot at commit 669313fbd366a414fcf8b9cff51e94639d66c9f0; canonical public C4 item-page reconciliation remains open (D2-11).",
+      "model": "No Lean model: read-only data inventory, reference-closure and bound checks pinned by the committed baseline and oracle vectors; canonical C4 numeric audit remains open.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-items-core/src/recipe_items.rs::parse_recipes_csv",
+          "crates/l2-items-core/src/npc_shop_buy_lists.rs::fetch_for_npc",
+          "crates/l2-items-core/src/npc_shop_buy_lists.rs::fetch_fallback",
+          "crates/l2-items-core/src/npc_shop_buy_lists.rs::all_entries"
+        ],
+        "runtime": [
+          "crates/l2-server/src/data_loader.rs::load_item_directory",
+          "crates/l2-server/src/data_loader.rs::insert_item_row",
+          "crates/l2-server/src/data_loader.rs::load_grand_boss_items",
+          "crates/l2-server/src/data_loader.rs::load_recipes",
+          "crates/l2-server/src/data_loader.rs::load_npc_rewards",
+          "crates/l2-server/src/game_server/craft.rs::on_use_recipe_item",
+          "crates/l2-server/src/game_server/shop.rs::on_purchase"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/DataCache.js",
+          "src/GameServer/Item/ItemTemplateIndex.js",
+          "src/GameServer/Item/Item.js",
+          "src/GameServer/Items/C4RecipeItems.js",
+          "src/GameServer/World/Generics/NpcShopBuyLists.js",
+          "src/GameServer/World/C4LateTownGatekeepers.js"
+        ],
+        "symbols": [
+          "items",
+          "npcRewards",
+          "loadModel",
+          "indexFor",
+          "find",
+          "fetchStackable",
+          "RECIPE_DATA_PATH",
+          "loadRecipeItems",
+          "resolve",
+          "resolveByRecipeId",
+          "resolveByProductId",
+          "fetchForNpc",
+          "fetchFallback",
+          "allEntries",
+          "townNpc",
+          "npcs"
+        ]
+      },
+      "dataAudit": "Read-only baseline in verification/c4/data-audit/d2-baseline.json, produced and checked by verification/c4/data-audit/check_item_inventory_integrity.mjs, with oracle vectors in oracle-vectors/item-data-invariants.json. Source manifest: 129 files (74 item catalogs, recipes.csv, 51 reward files, quest-NPC rewards, grand-boss overlay, embedded buy-list module), SHA-256 pinned. Snapshot: item catalog 6,089 raw rows -> 6,084 unique ids plus 3 grand-boss items = 6,087; 5 duplicate ids (5550-5554, differing at template.class2); stackable flags 3,763 explicit true, 651 explicit false, 1,670 missing in data/Items (+3 grand-boss = 1,673 full catalog), 0 bad flag values; 0 bad prices, 0 bad masses, max price 48,800,000 (item 6365, data/Items/Weapons/c4_raid_bosses.json), max mass 10,980 (item 60, data/Items/Armors/armors.json). Recipes: 782 rows (681 dwarven, 101 common), 0 malformed rows, 0 invalid types, 0 bad numeric fields, 0 extra-field rows, 0 malformed item lists, 133 recipes reference 179 distinct missing ids in 634 references (101 scrolls, 108 materials, 58 products, 101 NPC-fee scrolls; the scroll and NPC-fee missing sets are identical); 0 invalid reference ids. Rewards: 51 files (all 50 zone manifests plus rewards.json), 3,368 rows, 8,178 groups (4,584 reward + 3,594 spoil), 19,764 item references, 0 missing, 0 bound or structure violations, 11 groups overall>100 (max 200 at NPC 12211); quest-NPC rewards 8 rows / 18 groups / 35 references / 0 missing; epic drops 3 rows / 0 missing. Shops: 87 lists, 100 NPC shops, 8 fallback keys, 3,832 entries, 544 unique item ids, 0 missing templates, 3,799 explicit base prices + 33 fallback prices, 0 bad base prices, max base price 12,000,000 (list 73, item 5175), 0 bad list indices, unreferenced list [71], 0 missing NPC references (98 resolve in data/Npcs, 2 inline late-town merchants 8256/8300 in the loader table).",
+      "leanSpecModule": null,
+      "leanStatus": "not-modeled",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "open",
+      "gapNotes": "Open-gap baseline: the read-only harness now encodes the D2 discovery counts and fails on any drift; data files were not modified and no missing items were invented. Known gaps pinned in the baseline: 133 recipes / 179 missing ids, 5 duplicate item ids, 1,670 + 3 missing explicit stackable flags, 5 duplicate recipe-scroll mappings (recipe 436 shadowed by 5008), unreferenced shop list 71 and untracked buy-list provenance. Next steps: resolve duplicate ids and stackable flags, import the missing item templates or prune/mark the affected recipes (issue 318), then run the canonical C4 item/shop price/weight/stackable audit (D2-11) and re-baseline before regenerating vectors.",
+      "owner": "m3-data-audit",
+      "issue": "https://github.com/TON14/L2Solo/issues/318",
+      "plan": "Remaining (issue 318): resolve duplicate selfIds 5550-5554 and decide the effective template.class2; add explicit etc.stackable flags (or document the dual default) for the 1,670 data/Items templates and 3 grand-boss items; import the 179 missing recipe items or prune/flag the 133 affected recipes; remove or justify unreferenced buy list 71 and track the buy-list data generator provenance; then run the canonical C4 item/shop price/weight/stackable audit (D2-11), refresh d2-baseline.json with --emit-baseline and regenerate item-data-invariants.json. D2-6 pet-metadata guards remain a separate follow-up."
+    },
+    {
+      "id": "craft.recipe_data",
+      "title": "Recipe catalog CSV fields, parsing census and lookup data",
+      "description": "Recipe data is the semicolon-delimited data/Recipes/recipes.csv parsed with the pre-cutover and native rules: type (dwarven/common), name, recipeId, recipeItemId (recipe scroll item), level, materials [selfId(amount)], productId, productCount, npcFee [selfId(amount)], mpCost and successRate. Lines with fewer than 11 fields or an empty type are skipped, empty numeric fields become 0, malformed item-list tokens are ignored, unknown types fall back to common, fields beyond the 11 parsed columns are ignored (so the audit asserts no row carries non-empty extra fields), and lookups are first-match-wins by recipeItemId (scroll) and recipeId. The current data has 782 well-formed rows (681 dwarven, 101 common; 0 malformed rows, 0 invalid types, 0 bad numeric fields, 0 extra-field rows, 0 malformed item lists, 0 empty material or NPC-fee lists), levels 1..9, mpCost 10..900, product counts 1..650, success rates {25:1, 60:139, 70:15, 100:627}, 782 unique recipeIds, one duplicate recipeItemId (5008 maps to recipes 138 and 436, otherwise identical; recipe 138 wins) and 133 recipes whose references are missing from the item catalog (covered by item.data_reference_integrity and issue 318). This rule is an open-gap data baseline: it pins the current shape, lookup collision and sample parsed rows while the missing-item catalog and canonical C4 recipe reconciliation remain open.",
+      "formula": "parse = split trimmed line on \";\"; valid iff fields >= 11 and type non-empty; type = dwarven ? dwarven : common; numeric columns parsed as integers; item lists parsed from [id(amount)] tokens; lookups use the first row per recipeItemId/recipeId; baseline: rows 782, malformedRows 0, invalidTypes 0, badNumericFields 0, extraFieldRows 0, malformedItemLists 0, emptyMaterials 0, emptyNpcFees 0, nonPositiveMaterialAmounts 0, negativeNpcFeeAmounts 0, invalidLevels 0, negativeMpCosts 0, nonPositiveProductCounts 0, invalidSuccessRates 0, nonPositiveRecipeIds/RecipeItemIds/ProductIds 0; levels 1..9; mpCost 10..900; productCount 1..650; successRates {25:1,60:139,70:15,100:627}; uniqueRecipeIds 782; uniqueRecipeItemIds 781; duplicateRecipeItemIds [{recipeItemId:5008, recipeIds:[138,436], otherwiseIdentical:true, winnerRecipeId:138}]; audit passes iff the source file manifest and snapshot equal d2-baseline.json",
+      "authority": "Pre-cutover L2Solo JS C4RecipeItems.js (loadRecipeItems/resolve first-match-wins; recipe CSV parsed by the native parser) at commit b7df731ac2c00d773611f4e354ed4615398aa414 > the audited data/Recipes/recipes.csv at commit 669313fbd366a414fcf8b9cff51e94639d66c9f0; canonical public C4 recipe page reconciliation remains open (D2-11).",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-c4-recipe-items",
+          "symbol": "RECIPE_DATA_PATH / loadRecipeItems / resolve / resolveByRecipeId / resolveByProductId",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Items/C4RecipeItems.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4RecipeItems.js"
+        },
+        {
+          "citationId": "l2solo-js-item-template-index",
+          "symbol": "first-match catalog lookup",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Item/ItemTemplateIndex.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Item/ItemTemplateIndex.js"
+        },
+        {
+          "citationId": "l2solo-data-recipes-csv",
+          "symbol": "recipe rows and columns",
+          "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+          "file": "data/Recipes/recipes.csv",
+          "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Recipes/recipes.csv"
+        },
+        {
+          "citationId": "l2solo-data-items-tree",
+          "symbol": "item catalog referenced by recipes",
+          "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+          "file": "data/Items",
+          "url": "https://github.com/TON14/L2Solo/tree/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Items"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Items/C4RecipeItems.js",
+          "src/GameServer/Item/ItemTemplateIndex.js"
+        ],
+        "symbols": [
+          "RECIPE_DATA_PATH",
+          "loadRecipeItems",
+          "resolve",
+          "resolveByRecipeId",
+          "resolveByProductId",
+          "nativeSource",
+          "indexFor",
+          "find"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-items-core/src/recipe_items.rs",
+            "symbol": "parse_recipes_csv",
+            "lines": "68-95"
+          },
+          {
+            "path": "crates/l2-items-core/src/recipe_items.rs",
+            "symbol": "parse_item_list",
+            "lines": "23-57"
+          },
+          {
+            "path": "crates/l2-items-core/src/recipe_items.rs",
+            "symbol": "parse_num",
+            "lines": "59-66"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "load_recipes",
+            "lines": "2130-2151"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/craft.rs",
+            "symbol": "on_use_recipe_item",
+            "lines": "211-265"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/craft.rs",
+            "symbol": "on_recipe_book_open",
+            "lines": "267-305"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/craft.rs",
+            "symbol": "on_recipe_item_make_info",
+            "lines": "307-342"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/craft.rs",
+            "symbol": "on_recipe_item_make_self",
+            "lines": "344-544"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/item-data-invariants.json"
+      ],
+      "arithmetic": "integer counts, tokenized item lists and parsed CSV rows; no f64 arithmetic in current rows",
+      "classification": "open-gap",
+      "leanSpec": null,
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "high",
+          "summary": "133 of 782 recipes reference item ids absent from the item catalog (see item.data_reference_integrity): missing scrolls make recipes unlearnable and missing products or materials block crafting. Pre-cutover JS had the same data; tracked in issue 318."
+        },
+        {
+          "classification": "implementation_edge",
+          "severity": "medium",
+          "summary": "Duplicate recipeItemId 5008 maps recipe 138 and recipe 436 to the same scroll; the rows are identical except recipeId. C4RecipeItems.loadRecipeItems and native load_recipes keep the first row per scroll (138), so recipe 436 cannot be selected by scroll use; resolve or document under issue 318."
+        },
+        {
+          "classification": "reference_gap",
+          "severity": "low",
+          "summary": "The native parser parses numeric columns through f64 and truncates to i32 while the current CSV has only integer text (0 bad numeric fields); no fractional value exists to compare. Malformed tokens are silently ignored, so the audit asserts zero malformed rows and lists on the current data."
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "npcFee is parsed and audited for reference closure but is unused by the native craft runtime, matching pre-cutover JS; no runtime behavior is claimed for it."
+        }
+      ],
+      "citationIds": [
+        "l2solo-data-items-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-item-template-index"
+      ],
+      "domain": "D2",
+      "inScope": true,
+      "semanticOwner": "l2-items-core recipe_items parser and l2-server data_loader/craft runtime",
+      "c4Authority": "C4 recipe CSV data model and pre-cutover L2Solo JS C4RecipeItems lookup semantics; canonical C4 recipe reconciliation remains open (D2-11).",
+      "model": "No Lean model: recipe CSV parsing, data census and lookup collisions are pinned by the committed baseline and oracle vectors; parser and data are tested-only.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-items-core/src/recipe_items.rs::parse_recipes_csv",
+          "crates/l2-items-core/src/recipe_items.rs::parse_item_list",
+          "crates/l2-items-core/src/recipe_items.rs::parse_num"
+        ],
+        "runtime": [
+          "crates/l2-server/src/data_loader.rs::load_recipes",
+          "crates/l2-server/src/game_server/craft.rs::on_use_recipe_item",
+          "crates/l2-server/src/game_server/craft.rs::on_recipe_book_open",
+          "crates/l2-server/src/game_server/craft.rs::on_recipe_item_make_info",
+          "crates/l2-server/src/game_server/craft.rs::on_recipe_item_make_self"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Items/C4RecipeItems.js",
+          "src/GameServer/Item/ItemTemplateIndex.js"
+        ],
+        "symbols": [
+          "RECIPE_DATA_PATH",
+          "loadRecipeItems",
+          "resolve",
+          "resolveByRecipeId",
+          "resolveByProductId",
+          "nativeSource",
+          "indexFor",
+          "find"
+        ]
+      },
+      "dataAudit": "Read-only baseline in verification/c4/data-audit/d2-baseline.json and oracle vectors in oracle-vectors/item-data-invariants.json (recipe-census, recipe-lookup-collision and 6 recipe-parse-* example vectors). Snapshot: 782 rows (681 dwarven, 101 common), 0 malformed rows, 0 invalid types, 0 bad numeric fields, 0 extra-field rows, 0 malformed item lists, 0 empty materials, 0 empty NPC-fee lists, 0 non-positive material amounts, 0 negative NPC-fee amounts, 0 invalid levels, 0 negative MP costs, 0 non-positive product counts, 0 invalid success rates, 0 non-positive recipe/scroll/product ids; levels 1..9, mpCost 10..900, product counts 1..650, success rates 25:1, 60:139, 70:15, 100:627; 782 unique recipeIds and 781 unique recipeItemIds; duplicate recipeIds none; duplicate recipeItemIds [{recipeItemId:5008, recipeIds:[138,436], lines:[138,436], otherwiseIdentical:true, winnerRecipeId:138}]. Parse examples: recipe 1 mk_wooden_arrow product 17 x500, mpCost 30; recipe 143 mk_bone_arrow product 1341 x650, mpCost 80; recipe 680 common mk_fish_oil_average scroll 6920, product 6909, mpCost 75; recipe 138/436 mk_pata_i scroll 5008, product 264, mpCost 171, successRate 60; recipe 782 common mk_daisy_hairpin scroll 7700, product 7696, mpCost 138.",
+      "leanSpecModule": null,
+      "leanStatus": "not-modeled",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "open",
+      "gapNotes": "Open-gap baseline: recipe CSV shape census, first-match lookup collision (scroll 5008) and sample parsed rows are now pinned by the audit baseline and oracle vectors; no data files were modified and no recipe rows were invented. The 179 missing item references / 133 affected recipes remain the main gap and are tracked together with item.data_reference_integrity under issue 318. Remaining crafting rules (craft level/learning, material plan and limits, manufacture stations) stay open-gap areas in the D2 crafting row.",
+      "owner": "m3-data-audit",
+      "issue": "https://github.com/TON14/L2Solo/issues/318",
+      "plan": "Remaining (issue 318): resolve the missing recipe item templates or prune/mark the 133 affected recipes; resolve the duplicate scroll 5008 collision; then add vectors/spec for craft level and learning, material plan and limits, and record the manufacture-station scope decision. Re-baseline with --emit-baseline and regenerate item-data-invariants.json after data changes."
     }
   ],
   "oracleVectorHashes": {
@@ -7996,6 +8487,30 @@
       ],
       "citationIds": [
         "l2solo-js-inventory-limits"
+      ]
+    },
+    "oracle-vectors/item-data-invariants.json": {
+      "sha256": "12626ecdeb488c8a6bbd56b78a89bb957cc4b723372cefe5dcde47322ebee7fa",
+      "rules": [
+        "item.data_reference_integrity",
+        "craft.recipe_data"
+      ],
+      "citationIds": [
+        "l2solo-data-grand-bosses",
+        "l2solo-data-items-tree",
+        "l2solo-data-npcs-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-data-rewards-tree",
+        "l2solo-data-shop-buy-lists",
+        "l2solo-js-c4-late-town-gatekeepers",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-datacache",
+        "l2solo-js-item",
+        "l2solo-js-item-template-index",
+        "l2solo-js-npc-rewards",
+        "l2solo-js-npc-shop-buy-lists",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-rust-data-loader"
       ]
     },
     "oracle-vectors/karma-exp-wash.json": {

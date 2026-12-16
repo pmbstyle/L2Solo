@@ -9,7 +9,7 @@ Scope: C4 reference model v1.0 coverage across domains D1-D8; D1, D2a and D3a (S
 ## Summary
 
 - Rows: **103**
-- Registry rules mapped: **41**
+- Registry rules mapped: **43**
 - Open-gap rows: **53**
 - Data-verified rows: **2**
 - Out-of-scope boundaries: **7**
@@ -21,14 +21,14 @@ Scope: C4 reference model v1.0 coverage across domains D1-D8; D1, D2a and D3a (S
 | Domain | Name | Rows | Registry rules | Open-gap | Data-verified | Out-of-scope |
 | --- | --- | --- | --- | --- | --- | --- |
 | D1 | Progression & rewards | 35 | 28 | 7 | 0 | 0 |
-| D2 | Economy / inventory / trade / items | 20 | 12 | 8 | 0 | 0 |
+| D2 | Economy / inventory / trade / items | 20 | 14 | 8 | 0 | 0 |
 | D3 | Combat / stats / skills / effects / enchant | 12 | 1 | 11 | 0 | 0 |
 | D4 | World / actor rules | 8 | 0 | 7 | 0 | 1 |
 | D5 | PvP / karma / PK, party / raid | 6 | 0 | 6 | 0 | 0 |
 | D6 | Social / events | 6 | 0 | 6 | 0 | 0 |
 | D7 | Quests / NPC / content rules | 4 | 0 | 4 | 0 | 0 |
 | D8 | Data & cross-cutting | 12 | 0 | 4 | 2 | 6 |
-| **Total** | | **103** | **41** | **53** | **2** | **7** |
+| **Total** | | **103** | **43** | **53** | **2** | **7** |
 
 ### Rows by classification
 
@@ -871,8 +871,8 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 | `D2.shops-prices-tax` | - | Shops, prices and tax | open-gap | yes | not-modeled | none | 1 | partial | m3-d2 | [#317](https://github.com/TON14/L2Solo/issues/317) |
 | `D2.warehouse-fees` | - | Warehouse and fees | open-gap | yes | not-modeled | none | 1 | partial | m3-d2 | [#319](https://github.com/TON14/L2Solo/issues/319) |
 | `D2.trade-escrow` | - | Trade escrow, settlement and conservation | open-gap | yes | not-modeled | none | - | partial | m3-d2 | [#320](https://github.com/TON14/L2Solo/issues/320) |
-| `D2.crafting-recipes` | - | Crafting and recipes | open-gap | yes | not-modeled | none | - | open | m3-d2 | [#318](https://github.com/TON14/L2Solo/issues/318) |
-| `D2.item-data-invariants` | - | Item data invariants | open-gap | yes | not-modeled | none | - | open | m3-d2 | [#318](https://github.com/TON14/L2Solo/issues/318) |
+| `D2.crafting-recipes` | `craft.recipe_data` | Crafting and recipes | open-gap | yes | not-modeled | none | 1 | open | m3-data-audit | [#318](https://github.com/TON14/L2Solo/issues/318) |
+| `D2.item-data-invariants` | `item.data_reference_integrity` | Item data invariants | open-gap | yes | not-modeled | none | 1 | open | m3-data-audit | [#318](https://github.com/TON14/L2Solo/issues/318) |
 | `drop.deep_blue` | `drop.deep_blue` | Drops, spoil and Adena rounding | tested-only | yes | proven | none | 1 | partial | m3-d2 | [#336](https://github.com/TON14/L2Solo/issues/336) |
 | `drop.group_rate` | `drop.group_rate` | Drops, spoil and Adena rounding | tested-only | yes | not-modeled | none | 1 | closed | m3-d2 | - |
 | `drop.chance_roll` | `drop.chance_roll` | Drops, spoil and Adena rounding | tested-only | yes | not-modeled | none | 1 | closed | m3-d2 | - |
@@ -903,11 +903,11 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Oracle vectors: `oracle-vectors/economy-adena-stack.json`
 - Rust implementation: Registered rules: crates/l2-economy-verified/src/lib.rs (transfer_adena, split_stack, merge_stacks) and l2-server persistence/shop/warehouse/ground runtime. Residual: l2-items-core stackable semantics and aggregate wallet checks.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/EconomyNative.js, src/DatabasePlayerWarehouse.js, src/GameServer/Actor/Backpack.js, src/GameServer/Item/Item.js, src/GameServer/Inventory/InventoryLimits.js
-- Data audit: D2a registered: Adena/stack cap vectors (transfer/split/merge boundaries). Residual data audit: stackable-flag coverage (items missing explicit stackable flags), 5 duplicate item selfIds, aggregate wallet rows.
-- Gap status: `partial` - D2a registered adena.wire_cap and stack.split_merge_cap as proven rules with 12 transfer + 23 split/merge vectors. Residual gaps: aggregate multi-row Adena wallet cap (per-row enforcement only), pickup claim-before-award conservation (D2-8 family, no issue), item stackable-flag/duplicate-id data audit (D2-11, no issue; part of item data invariants row).
+- Data audit: D2a registered: Adena/stack cap vectors (transfer/split/merge boundaries). The D2 data-invariant baseline (item.data_reference_integrity, issue 318; verification/c4/data-audit/) audits stackable-flag coverage (3,763 explicit true / 651 explicit false / 1,670 missing in data/Items + 3 grand-boss missing), 5 duplicate item selfIds (5550-5554) and reward/shop reference closure. Residual: aggregate multi-row wallet rows and the item.stackable_semantics rule (canonical C4 flag audit remains D2-11).
+- Gap status: `partial` - D2a registered adena.wire_cap and stack.split_merge_cap as proven rules with 12 transfer + 23 split/merge vectors. Residual gaps: aggregate multi-row Adena wallet cap (per-row enforcement only), pickup claim-before-award conservation (D2-8 family, no issue), item stackable-flag/duplicate-id data audit is now a read-only baseline under issue 318 (canonical C4 stackable reconciliation D2-11 remains open).
 - Issue: none
 - Cross domains: D8, D3
-- Plan: Remaining: aggregate wallet SUM invariant and pickup stack-overflow precheck/restore-on-failure (D2-8, no issue); item.stackable_semantics and duplicate/flag data audit (D2-11, no issue; issue 318 tracks missing recipe item templates). Cross-link item data invariants row.
+- Plan: Remaining: aggregate wallet SUM invariant and pickup stack-overflow precheck/restore-on-failure (D2-8, no issue); item.stackable_semantics rule and canonical C4 stackable-flag reconciliation (D2-11) after resolving the duplicate ids and missing explicit flags baseline in issue 318. Cross-link item data invariants row.
 
 ##### `D2.inventory-weight-slots` - Inventory capacity, weight and slots (residual after D2a)
 
@@ -924,11 +924,11 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Oracle vectors: `oracle-vectors/inventory-capacity.json`
 - Rust implementation: Registered rule: crates/l2-server/src/game_server/packets.rs (inventory_limit) consumed by persistence/private_store/shop/ground runtime. Residual: l2-server stat_sources weight penalty and trade slot projection.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Inventory/InventoryLimits.js, src/GameServer/Inventory/PickupCapacity.js, src/GameServer/Items/C4WeightPenalty.js, src/GameServer/Actor/Backpack.js
-- Data audit: D2a registered: capacity vectors across races 0..7 and Expand Inventory levels -1..9. Residual: item mass data audit, trade/craft/warehouse slot conventions (D2-5, D2-7).
+- Data audit: D2a registered: capacity vectors across races 0..7 and Expand Inventory levels -1..9. Item mass bounds are audited in the D2 data baseline (0 bad masses, max mass 10,980 at item 60; canonical C4 mass reconciliation remains D2-11). Residual: trade/craft/warehouse slot conventions (D2-5, D2-7).
 - Gap status: `partial` - D2a registered inventory.capacity with 23 vectors matching pre-cutover JS InventoryLimits.capacity/MAX_CAPACITY. Residual: slot-accounting conventions and overweight/over-capacity trade give-away parity (D2-5, issue 320), weight-penalty runtime uses a duplicate unproven f64 helper (D2-7, no issue), pickup overflow (D2-8, no issue), and C4 patch-notes URL/Lisvus 1372 citation are pending.
 - Issue: [#320](https://github.com/TON14/L2Solo/issues/320)
 - Cross domains: D3
-- Plan: Remaining: inventory.slot_accounting matrix and trade/warehouse/craft row-count conventions (D2-5, issue 320); route runtime weight grade through l2-c4-rules-verified (D2-7, no issue); add C4 patch-notes and Lisvus Expand Inventory citations; pickup overflow precheck (D2-8).
+- Plan: Remaining: inventory.slot_accounting matrix and trade/warehouse/craft row-count conventions (D2-5, issue 320); route runtime weight grade through l2-c4-rules-verified (D2-7, no issue); add C4 patch-notes and Lisvus Expand Inventory citations; pickup overflow precheck (D2-8); reconcile item masses against canonical C4 (D2-11, with the D2 data baseline already pinning 0 bad masses).
 
 ##### `D2.drops-spoil-adena` - Drops, spoil and Adena rounding (residual after D2a)
 
@@ -966,10 +966,10 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Oracle vectors: `oracle-vectors/shop-sell.json`
 - Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::npc_buy_price`; runtime: `crates/l2-server/src/game_server/shop.rs::can_sell_item`, `crates/l2-server/src/game_server/shop.rs::sell_unit_price`, `crates/l2-server/src/game_server/shop.rs::build_sell_rows_and_map`, `crates/l2-server/src/game_server/shop.rs::on_sell`, `crates/l2-server/src/persistence.rs::sell_to_npc`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/C4RulesNative.js`, `src/GameServer/Items/C4BeginnerShots.js`, `src/GameServer/Items/NpcSellRules.js`; symbols `canSell`, `isRestricted`, `npcBuyPrice`, `npc_buy_price`, `rows`
-- Data audit: D2a registered: 15 liquidation-price vectors and 15 canSell eligibility vectors cross-checked against real NpcSellRules. Residual: embedded NPC shop buy-list provenance and canonical C4 item/shop price/weight audit (D2-11) not started; no data files modified.
-- Gap status: `partial` - D2a registered shop.sell_price_and_guards as a proven-bounds rule with price/eligibility vectors. Open gaps: native NPC shop purchases lack C4 castle tax/treasury and quote invalidation (D2-1, issue 317); buy-list price resolution/buy guards and canonical shop data audit remain open; can_sell_item lacks the JS pet-locked guard while sell_to_npc rejects any pet-metadata row (D2-6, adjacent to G-05 issue 322); native 250 vs JS 148 sell-line cap and pre-rounding in sell_unit_price (no observed integer-data difference).
+- Data audit: D2a registered: 15 liquidation-price vectors and 15 canSell eligibility vectors cross-checked against real NpcSellRules. The D2 data baseline (item.data_reference_integrity, issue 318) audits the embedded shop buy lists: 87 lists, 100 NPC shops, 8 fallback keys, 3,832 entries, 544 unique item ids, 0 missing item templates, 3,799 explicit + 33 fallback base prices, 0 bad base prices, 0 missing NPC references; list 71 is unreferenced and the data module provenance generator is still untracked. Residual: canonical C4 item/shop price/weight audit (D2-11) not started; no data files modified.
+- Gap status: `partial` - D2a registered shop.sell_price_and_guards as a proven-bounds rule with price/eligibility vectors. Open gaps: native NPC shop purchases lack C4 castle tax/treasury and quote invalidation (D2-1, issue 317); buy-list price resolution/buy guards and canonical shop data audit remain open (the embedded buy-list reference closure and base-price bounds are now pinned by the D2 data baseline, with unreferenced list 71 and untracked provenance recorded under issue 318); can_sell_item lacks the JS pet-locked guard while sell_to_npc rejects any pet-metadata row (D2-6, adjacent to G-05 issue 322); native 250 vs JS 148 sell-line cap and pre-rounding in sell_unit_price (no observed integer-data difference).
 - Issue: [#317](https://github.com/TON14/L2Solo/issues/317)
-- Plan: Remaining: implement D2-1 castle tax/treasury and quote invalidation (#317); register shop.price_resolution/buy guards and audit embedded shop lists against canonical C4 (D2-11); reconcile can_sell_item pet-locked guard (D2-6, adjacent #322), sell-line cap and fractional base rounding; pin Lisvus merchant sell/RequestBuyItem citations when accessible.
+- Plan: Remaining: implement D2-1 castle tax/treasury and quote invalidation (issue 317); register shop.price_resolution/buy guards and audit shop price resolution against canonical C4 (D2-11); reconcile can_sell_item pet-locked guard (D2-6, adjacent issue 322), sell-line cap and fractional base rounding; pin Lisvus merchant sell/RequestBuyItem citations when accessible; clean up unreferenced buy list 71 and track buy-list provenance (issue 318).
 
 ##### `D2.warehouse-fees` - Warehouse deposit/withdraw fees and conservation (residual after D2a)
 
@@ -1011,46 +1011,46 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Issue: [#320](https://github.com/TON14/L2Solo/issues/320)
 - Plan: Remaining: model trade escrow/settlement conservation in a verified core (or extract pure projection from persistence.rs); align over-capacity/overweight give-away policy (D2-5, issue 320); define slot/raw-row convention and error priority; record D2-12 bot-vs-player policy decision; keep AFK market issue 308 separate.
 
-##### `D2.crafting-recipes` - Crafting and recipe rules (D2-3 data gap open)
+##### `D2.crafting-recipes` - Recipe catalog CSV fields, parsing census and lookup data
 
-- Rule mapping: planned area or boundary (no registry rule yet)
+- Rule mapping: registry rule `craft.recipe_data`
 - Area: Crafting and recipes
 - In scope: yes
-- Formula: Residual: recipe inputs/outputs, success rates, craft-stamp scope and recipe reference integrity (133 of 782 recipes reference missing item ids; 179 distinct missing ids: 101 recipe scrolls, 58 products, 108 materials, 101 npc fee scrolls).
-- Model: No Lean model yet; recipe CSV parsing/data invariants are tested-only; D2a did not change crafting.
-- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-items-core / l2-server crafting paths; row owner: m3-d2
-- Public citations: none - Crafting data audit citations not pinned in this slice; public references remain the pre-cutover JS crafting modules and C4 data, to be cited with the data fix.
+- Formula: parse = split trimmed line on ";"; valid iff fields >= 11 and type non-empty; type = dwarven ? dwarven : common; numeric columns parsed as integers; item lists parsed from [id(amount)] tokens; lookups use the first row per recipeItemId/recipeId; baseline: rows 782, malformedRows 0, invalidTypes 0, badNumericFields 0, extraFieldRows 0, malformedItemLists 0, emptyMaterials 0, emptyNpcFees 0, nonPositiveMaterialAmounts 0, negativeNpcFeeAmounts 0, invalidLevels 0, negativeMpCosts 0, nonPositiveProductCounts 0, invalidSuccessRates 0, nonPositiveRecipeIds/RecipeItemIds/ProductIds 0; levels 1..9; mpCost 10..900; productCount 1..650; successRates {25:1,60:139,70:15,100:627}; uniqueRecipeIds 782; uniqueRecipeItemIds 781; duplicateRecipeItemIds [{recipeItemId:5008, recipeIds:[138,436], otherwiseIdentical:true, winnerRecipeId:138}]; audit passes iff the source file manifest and snapshot equal d2-baseline.json
+- Model: No Lean model: recipe CSV parsing, data census and lookup collisions are pinned by the committed baseline and oracle vectors; parser and data are tested-only.
+- C4 authority: C4 recipe CSV data model and pre-cutover L2Solo JS C4RecipeItems lookup semantics; canonical C4 recipe reconciliation remains open (D2-11).
+- Semantic owner: l2-items-core recipe_items parser and l2-server data_loader/craft runtime; row owner: m3-data-audit
+- Public citations: `l2solo-data-items-tree`, `l2solo-data-recipes-csv`, `l2solo-js-c4-recipe-items`, `l2solo-js-item-template-index`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: Discovery target: native crafting runtime and data.
-- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Crafting/RecipeCrafting.js, src/GameServer/Crafting/CraftMaterials.js, src/GameServer/Crafting/StationRecipe.js, src/GameServer/Items/C4RecipeItems.js
-- Data audit: Planned: audit C4 recipe/item data and success-rate rules.
-- Gap status: `open` - D2-3 data gap confirmed read-only: 133 of 782 recipes reference at least one item absent from the item catalog (179 distinct missing ids; 176 present in the public C4 table per the discovery pass). Tracked in issue 318. No data files modified in this slice; no data-invariant harness was added (recorded as next slice).
+- Oracle vectors: `oracle-vectors/item-data-invariants.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/recipe_items.rs::parse_recipes_csv`, `crates/l2-items-core/src/recipe_items.rs::parse_item_list`, `crates/l2-items-core/src/recipe_items.rs::parse_num`; runtime: `crates/l2-server/src/data_loader.rs::load_recipes`, `crates/l2-server/src/game_server/craft.rs::on_use_recipe_item`, `crates/l2-server/src/game_server/craft.rs::on_recipe_book_open`, `crates/l2-server/src/game_server/craft.rs::on_recipe_item_make_info`, `crates/l2-server/src/game_server/craft.rs::on_recipe_item_make_self`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Items/C4RecipeItems.js`, `src/GameServer/Item/ItemTemplateIndex.js`; symbols `RECIPE_DATA_PATH`, `loadRecipeItems`, `resolve`, `resolveByRecipeId`, `resolveByProductId`, `nativeSource`, `indexFor`, `find`
+- Data audit: Read-only baseline in verification/c4/data-audit/d2-baseline.json and oracle vectors in oracle-vectors/item-data-invariants.json (recipe-census, recipe-lookup-collision and 6 recipe-parse-* example vectors). Snapshot: 782 rows (681 dwarven, 101 common), 0 malformed rows, 0 invalid types, 0 bad numeric fields, 0 extra-field rows, 0 malformed item lists, 0 empty materials, 0 empty NPC-fee lists, 0 non-positive material amounts, 0 negative NPC-fee amounts, 0 invalid levels, 0 negative MP costs, 0 non-positive product counts, 0 invalid success rates, 0 non-positive recipe/scroll/product ids; levels 1..9, mpCost 10..900, product counts 1..650, success rates 25:1, 60:139, 70:15, 100:627; 782 unique recipeIds and 781 unique recipeItemIds; duplicate recipeIds none; duplicate recipeItemIds [{recipeItemId:5008, recipeIds:[138,436], lines:[138,436], otherwiseIdentical:true, winnerRecipeId:138}]. Parse examples: recipe 1 mk_wooden_arrow product 17 x500, mpCost 30; recipe 143 mk_bone_arrow product 1341 x650, mpCost 80; recipe 680 common mk_fish_oil_average scroll 6920, product 6909, mpCost 75; recipe 138/436 mk_pata_i scroll 5008, product 264, mpCost 171, successRate 60; recipe 782 common mk_daisy_hairpin scroll 7700, product 7696, mpCost 138. Evidence: `verification/c4/data-audit/check_item_inventory_integrity.mjs`, `verification/c4/data-audit/d2-baseline.json`, `verification/c4/data-audit/README.md`
+- Gap status: `open` - Open-gap baseline: recipe CSV shape census, first-match lookup collision (scroll 5008) and sample parsed rows are now pinned by the audit baseline and oracle vectors; no data files were modified and no recipe rows were invented. The 179 missing item references / 133 affected recipes remain the main gap and are tracked together with item.data_reference_integrity under issue 318. Remaining crafting rules (craft level/learning, material plan and limits, manufacture stations) stay open-gap areas in the D2 crafting row.
 - Issue: [#318](https://github.com/TON14/L2Solo/issues/318)
-- Plan: Remaining (issue 318): add a read-only recipe/item reference-integrity harness encoding baseline counts (179 missing refs / 133 recipes, 5 duplicate item ids, items missing explicit stackable flags), import missing C4 item templates or prune/flag affected recipes, resolve duplicate ids, and register craft.recipe_data/recipe rules with vectors.
+- Plan: Remaining (issue 318): resolve the missing recipe item templates or prune/mark the 133 affected recipes; resolve the duplicate scroll 5008 collision; then add vectors/spec for craft level and learning, material plan and limits, and record the manufacture-station scope decision. Re-baseline with --emit-baseline and regenerate item-data-invariants.json after data changes.
 
-##### `D2.item-data-invariants` - Item data invariants (D2-3/D2-6/D2-11 open)
+##### `D2.item-data-invariants` - Item catalog, recipe, reward and shop reference integrity (baseline audit)
 
-- Rule mapping: planned area or boundary (no registry rule yet)
+- Rule mapping: registry rule `item.data_reference_integrity`
 - Area: Item data invariants
 - In scope: yes
-- Formula: Residual: item id/reference integrity (133 recipes reference 179 missing item ids), 5 duplicate item selfIds (5550-5554), items missing explicit etc.stackable flags, reward bounds; ground drop pet metadata and pet-locked guards (D2-6).
-- Model: Planned read-only data invariant harness; no Lean (data-validation problem). D2a registered stackable/stack rules but did not audit or modify item data.
-- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-world-data item loaders and l2-items-core; row owner: m3-d2
-- Public citations: none - Item data audit citations not pinned in this slice; public references are the pre-cutover JS item loader/data and C4 item tables, to be cited with the data audit.
+- Formula: fullCatalog = first-match(data/Items/{Armors,Weapons,Others}/*.json in loader order) union data/RaidBoss/c4_grand_bosses.json items[]; missingRefs = count(reference id not in fullCatalog); duplicateSelfIds = ids occurring more than once across data/Items catalogs; stackable census = explicit true / explicit false / missing over unique data/Items templates plus grand-boss overlay; price/mass bounds: finite number >= 0; reward bounds: overall finite >= 0, chance in [0,100], min/max non-negative integers with min <= max; audit passes iff the source file SHA-256 manifest and snapshot equal d2-baseline.json
+- Model: No Lean model: read-only data inventory, reference-closure and bound checks pinned by the committed baseline and oracle vectors; canonical C4 numeric audit remains open.
+- C4 authority: C4 item/recipe/reward/shop data semantics as represented by the pre-cutover L2Solo JS loaders and the audited repository data snapshot at commit 669313fbd366a414fcf8b9cff51e94639d66c9f0; canonical public C4 item-page reconciliation remains open (D2-11).
+- Semantic owner: l2-server data_loader layer, l2-items-core recipe/shop data modules and the read-only data-audit harness; row owner: m3-data-audit
+- Public citations: `l2solo-data-grand-bosses`, `l2solo-data-items-tree`, `l2solo-data-npcs-tree`, `l2solo-data-recipes-csv`, `l2solo-data-rewards-tree`, `l2solo-data-shop-buy-lists`, `l2solo-js-c4-late-town-gatekeepers`, `l2solo-js-c4-recipe-items`, `l2solo-js-datacache`, `l2solo-js-item`, `l2solo-js-item-template-index`, `l2solo-js-npc-shop-buy-lists`, `l2solo-rust-data-loader`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: Discovery target: l2-world-data item loaders and l2-items-core.
-- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Item/ItemTemplateIndex.js, src/GameServer/Items/C4WeaponSA.js, src/GameServer/WorldDataNative.js
-- Data audit: Planned: data audit inventory of C4 item tables and references.
-- Gap status: `open` - D2-3 recipe reference integrity (issue 318) and duplicate item ids are confirmed data gaps. D2-6 ground drop strips pet metadata and omits petLocked/blocked-state guards; sell/trade/warehouse/store/craft guards are inconsistent (adjacent to G-05 pet/servitor pipeline issue 322; no dedicated D2-6 issue opened). D2-11 canonical item/shop price/weight/stackable audit not started (secondary public comparison only; do not file mismatches before canonical audit). No data files modified; optional read-only data-invariant audit script was not added in this slice.
+- Oracle vectors: `oracle-vectors/item-data-invariants.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/recipe_items.rs::parse_recipes_csv`, `crates/l2-items-core/src/npc_shop_buy_lists.rs::fetch_for_npc`, `crates/l2-items-core/src/npc_shop_buy_lists.rs::fetch_fallback`, `crates/l2-items-core/src/npc_shop_buy_lists.rs::all_entries`; runtime: `crates/l2-server/src/data_loader.rs::load_item_directory`, `crates/l2-server/src/data_loader.rs::insert_item_row`, `crates/l2-server/src/data_loader.rs::load_grand_boss_items`, `crates/l2-server/src/data_loader.rs::load_recipes`, `crates/l2-server/src/data_loader.rs::load_npc_rewards`, `crates/l2-server/src/game_server/craft.rs::on_use_recipe_item`, `crates/l2-server/src/game_server/shop.rs::on_purchase`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/DataCache.js`, `src/GameServer/Item/ItemTemplateIndex.js`, `src/GameServer/Item/Item.js`, `src/GameServer/Items/C4RecipeItems.js`, `src/GameServer/World/Generics/NpcShopBuyLists.js`, `src/GameServer/World/C4LateTownGatekeepers.js`; symbols `items`, `npcRewards`, `loadModel`, `indexFor`, `find`, `fetchStackable`, `RECIPE_DATA_PATH`, `loadRecipeItems`, `resolve`, `resolveByRecipeId`, `resolveByProductId`, `fetchForNpc`, `fetchFallback`, `allEntries`, `townNpc`, `npcs`
+- Data audit: Read-only baseline in verification/c4/data-audit/d2-baseline.json, produced and checked by verification/c4/data-audit/check_item_inventory_integrity.mjs, with oracle vectors in oracle-vectors/item-data-invariants.json. Source manifest: 129 files (74 item catalogs, recipes.csv, 51 reward files, quest-NPC rewards, grand-boss overlay, embedded buy-list module), SHA-256 pinned. Snapshot: item catalog 6,089 raw rows -> 6,084 unique ids plus 3 grand-boss items = 6,087; 5 duplicate ids (5550-5554, differing at template.class2); stackable flags 3,763 explicit true, 651 explicit false, 1,670 missing in data/Items (+3 grand-boss = 1,673 full catalog), 0 bad flag values; 0 bad prices, 0 bad masses, max price 48,800,000 (item 6365, data/Items/Weapons/c4_raid_bosses.json), max mass 10,980 (item 60, data/Items/Armors/armors.json). Recipes: 782 rows (681 dwarven, 101 common), 0 malformed rows, 0 invalid types, 0 bad numeric fields, 0 extra-field rows, 0 malformed item lists, 133 recipes reference 179 distinct missing ids in 634 references (101 scrolls, 108 materials, 58 products, 101 NPC-fee scrolls; the scroll and NPC-fee missing sets are identical); 0 invalid reference ids. Rewards: 51 files (all 50 zone manifests plus rewards.json), 3,368 rows, 8,178 groups (4,584 reward + 3,594 spoil), 19,764 item references, 0 missing, 0 bound or structure violations, 11 groups overall>100 (max 200 at NPC 12211); quest-NPC rewards 8 rows / 18 groups / 35 references / 0 missing; epic drops 3 rows / 0 missing. Shops: 87 lists, 100 NPC shops, 8 fallback keys, 3,832 entries, 544 unique item ids, 0 missing templates, 3,799 explicit base prices + 33 fallback prices, 0 bad base prices, max base price 12,000,000 (list 73, item 5175), 0 bad list indices, unreferenced list [71], 0 missing NPC references (98 resolve in data/Npcs, 2 inline late-town merchants 8256/8300 in the loader table). Evidence: `verification/c4/data-audit/check_item_inventory_integrity.mjs`, `verification/c4/data-audit/d2-baseline.json`, `verification/c4/data-audit/README.md`
+- Gap status: `open` - Open-gap baseline: the read-only harness now encodes the D2 discovery counts and fails on any drift; data files were not modified and no missing items were invented. Known gaps pinned in the baseline: 133 recipes / 179 missing ids, 5 duplicate item ids, 1,670 + 3 missing explicit stackable flags, 5 duplicate recipe-scroll mappings (recipe 436 shadowed by 5008), unreferenced shop list 71 and untracked buy-list provenance. Next steps: resolve duplicate ids and stackable flags, import the missing item templates or prune/mark the affected recipes (issue 318), then run the canonical C4 item/shop price/weight/stackable audit (D2-11) and re-baseline before regenerating vectors.
 - Issue: [#318](https://github.com/TON14/L2Solo/issues/318)
 - Cross domains: D3, D8
-- Plan: Remaining: add read-only item/reference/stackable invariant harness with baseline counts (179 missing recipe refs / 133 recipes, 5 duplicate ids, missing explicit stackable flags, reward bounds); import/prune missing C4 items and resolve duplicate ids (#318); add shared pet-locked predicate and pet-metadata drop/pickup preservation (D2-6, adjacent #322); run canonical numeric audit of item/shop price/weight/stackable (D2-11).
+- Plan: Remaining (issue 318): resolve duplicate selfIds 5550-5554 and decide the effective template.class2; add explicit etc.stackable flags (or document the dual default) for the 1,670 data/Items templates and 3 grand-boss items; import the 179 missing recipe items or prune/flag the 133 affected recipes; remove or justify unreferenced buy list 71 and track the buy-list data generator provenance; then run the canonical C4 item/shop price/weight/stackable audit (D2-11), refresh d2-baseline.json with --emit-baseline and regenerate item-data-invariants.json. D2-6 pet-metadata guards remain a separate follow-up.
 
 ##### `drop.deep_blue` - Deep Blue level-gap penalty, chance multiplier and minimum chance
 

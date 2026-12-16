@@ -1,0 +1,1721 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "item.data_reference_integrity",
+    "craft.recipe_data"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "dataBaseline": "verification/c4/data-audit/d2-baseline.json",
+    "methods": [
+      "data_census",
+      "data_parse"
+    ],
+    "citationIds": [
+      "l2solo-data-grand-bosses",
+      "l2solo-data-items-tree",
+      "l2solo-data-npcs-tree",
+      "l2solo-data-recipes-csv",
+      "l2solo-data-rewards-tree",
+      "l2solo-data-shop-buy-lists",
+      "l2solo-js-c4-late-town-gatekeepers",
+      "l2solo-js-c4-recipe-items",
+      "l2solo-js-datacache",
+      "l2solo-js-item",
+      "l2solo-js-item-template-index",
+      "l2solo-js-npc-rewards",
+      "l2solo-js-npc-shop-buy-lists",
+      "l2solo-js-quest-npcs-data",
+      "l2solo-rust-data-loader"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "item-catalog-census",
+      "ruleId": "item.data_reference_integrity",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "item_catalog_census",
+        "scope": "data/Items/{Armors,Weapons,Others}/*.json plus data/RaidBoss/c4_grand_bosses.json items[]"
+      },
+      "expected": {
+        "subdirectories": [
+          "Armors",
+          "Weapons",
+          "Others"
+        ],
+        "unexpectedSubdirectories": [],
+        "missingSubdirectories": [],
+        "files": 74,
+        "nonArrayFiles": [],
+        "arrayRows": 6089,
+        "rowsWithoutValidSelfId": 0,
+        "uniqueSelfIds": 6084,
+        "fullCatalogSelfIds": 6087,
+        "grandBossItemIds": [
+          6660,
+          6661,
+          6662
+        ],
+        "grandBossOverlapsCatalog": []
+      },
+      "provenance": {
+        "method": "data_census_checked_against_baseline",
+        "citationIds": [
+          "l2solo-js-item-template-index",
+          "l2solo-js-datacache",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "duplicate-self-ids",
+      "ruleId": "item.data_reference_integrity",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "duplicate_item_self_ids",
+        "scope": "first-match-wins duplicate rows across the item catalogs"
+      },
+      "expected": {
+        "count": 5,
+        "entries": [
+          {
+            "selfId": 5550,
+            "name": "Durable Metal Plate",
+            "occurrences": [
+              {
+                "file": "data/Items/Others/others.json",
+                "class2": 5,
+                "stackable": true
+              },
+              {
+                "file": "data/Items/Others/c4_a_grade.json",
+                "class2": 0,
+                "stackable": true
+              }
+            ],
+            "differingPaths": [
+              "template.class2"
+            ],
+            "winnerFile": "data/Items/Others/others.json"
+          },
+          {
+            "selfId": 5551,
+            "name": "Leolin's Mold",
+            "occurrences": [
+              {
+                "file": "data/Items/Others/others.json",
+                "class2": 5,
+                "stackable": true
+              },
+              {
+                "file": "data/Items/Others/c4_a_grade.json",
+                "class2": 0,
+                "stackable": true
+              }
+            ],
+            "differingPaths": [
+              "template.class2"
+            ],
+            "winnerFile": "data/Items/Others/others.json"
+          },
+          {
+            "selfId": 5552,
+            "name": "Warsmith's Mold",
+            "occurrences": [
+              {
+                "file": "data/Items/Others/others.json",
+                "class2": 5,
+                "stackable": true
+              },
+              {
+                "file": "data/Items/Others/c4_a_grade.json",
+                "class2": 0,
+                "stackable": true
+              }
+            ],
+            "differingPaths": [
+              "template.class2"
+            ],
+            "winnerFile": "data/Items/Others/others.json"
+          },
+          {
+            "selfId": 5553,
+            "name": "Arcsmith's Anvil",
+            "occurrences": [
+              {
+                "file": "data/Items/Others/others.json",
+                "class2": 5,
+                "stackable": true
+              },
+              {
+                "file": "data/Items/Others/c4_a_grade.json",
+                "class2": 0,
+                "stackable": true
+              }
+            ],
+            "differingPaths": [
+              "template.class2"
+            ],
+            "winnerFile": "data/Items/Others/others.json"
+          },
+          {
+            "selfId": 5554,
+            "name": "Warsmith's Holder",
+            "occurrences": [
+              {
+                "file": "data/Items/Others/others.json",
+                "class2": 5,
+                "stackable": true
+              },
+              {
+                "file": "data/Items/Others/c4_a_grade.json",
+                "class2": 0,
+                "stackable": true
+              }
+            ],
+            "differingPaths": [
+              "template.class2"
+            ],
+            "winnerFile": "data/Items/Others/others.json"
+          }
+        ]
+      },
+      "provenance": {
+        "method": "data_census_checked_against_baseline",
+        "citationIds": [
+          "l2solo-js-item-template-index",
+          "l2solo-js-datacache",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "stackable-flag-census",
+      "ruleId": "item.data_reference_integrity",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "item_stackable_flag_census",
+        "scope": "unique data/Items templates plus the grand-boss overlay"
+      },
+      "expected": {
+        "explicitTrue": 3763,
+        "explicitFalse": 651,
+        "missingInDataItems": 1670,
+        "missingByKind": {
+          "Armor.Chain": 71,
+          "Armor.Fabric": 87,
+          "Armor.Jewel": 113,
+          "Armor.Leather": 66,
+          "Armor.None": 1,
+          "Armor.Pet": 30,
+          "Armor.Shield": 77,
+          "Armor.Wear": 363,
+          "Weapon.Blunt": 210,
+          "Weapon.Bow": 64,
+          "Weapon.Dual": 117,
+          "Weapon.DualFist": 52,
+          "Weapon.Etc": 42,
+          "Weapon.Fist": 9,
+          "Weapon.GreatSword": 31,
+          "Weapon.Knife": 95,
+          "Weapon.Pet": 30,
+          "Weapon.Pole": 76,
+          "Weapon.Sword": 136
+        },
+        "badFlagValues": 0,
+        "grandBossMissing": 3,
+        "grandBossBadFlags": 0,
+        "fullCatalogMissing": 1673
+      },
+      "provenance": {
+        "method": "data_census_checked_against_baseline",
+        "citationIds": [
+          "l2solo-js-item-template-index",
+          "l2solo-js-datacache",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "price-mass-bounds",
+      "ruleId": "item.data_reference_integrity",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "item_price_mass_bounds",
+        "scope": "all physical item rows plus the effective first-match catalog"
+      },
+      "expected": {
+        "badPrices": 0,
+        "badMasses": 0,
+        "maxPrice": {
+          "value": 48800000,
+          "selfId": 6365,
+          "file": "data/Items/Weapons/c4_raid_bosses.json"
+        },
+        "maxMass": {
+          "value": 10980,
+          "selfId": 60,
+          "file": "data/Items/Armors/armors.json"
+        }
+      },
+      "provenance": {
+        "method": "data_census_checked_against_baseline",
+        "citationIds": [
+          "l2solo-js-item-template-index",
+          "l2solo-js-datacache",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "recipe-reference-closure",
+      "ruleId": "item.data_reference_integrity",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "recipe_item_reference_closure",
+        "scope": "data/Recipes/recipes.csv references against the full item catalog"
+      },
+      "expected": {
+        "totalReferences": 7779,
+        "missingReferences": 634,
+        "distinctMissingIds": 179,
+        "affectedRecipes": 133,
+        "byCategory": {
+          "recipeScroll": {
+            "references": 782,
+            "missingReferences": 101,
+            "distinctMissingIds": 101,
+            "missingIds": [
+              6920,
+              6921,
+              6922,
+              6923,
+              6924,
+              6925,
+              6926,
+              6927,
+              6928,
+              6929,
+              6930,
+              6931,
+              6932,
+              6933,
+              6934,
+              6935,
+              6936,
+              6937,
+              6938,
+              6939,
+              6940,
+              6941,
+              6942,
+              6943,
+              6944,
+              6945,
+              6946,
+              6947,
+              6948,
+              6949,
+              6950,
+              6951,
+              6952,
+              6953,
+              6954,
+              6955,
+              6956,
+              6957,
+              6958,
+              6959,
+              6960,
+              6961,
+              6962,
+              6963,
+              6964,
+              6965,
+              6966,
+              6967,
+              6968,
+              6969,
+              6970,
+              6971,
+              6972,
+              6973,
+              6974,
+              6975,
+              6976,
+              6977,
+              6978,
+              6979,
+              6980,
+              6981,
+              6982,
+              6983,
+              6984,
+              6985,
+              6986,
+              6987,
+              6988,
+              6989,
+              6990,
+              6991,
+              6992,
+              6993,
+              6994,
+              6995,
+              6996,
+              6997,
+              6998,
+              6999,
+              7000,
+              7001,
+              7002,
+              7003,
+              7004,
+              7005,
+              7006,
+              7007,
+              7008,
+              7009,
+              7010,
+              7011,
+              7012,
+              7013,
+              7689,
+              7690,
+              7691,
+              7692,
+              7693,
+              7699,
+              7700
+            ]
+          },
+          "material": {
+            "references": 4651,
+            "missingReferences": 374,
+            "distinctMissingIds": 108,
+            "missingIds": [
+              5196,
+              6692,
+              6904,
+              6905,
+              6906,
+              6907,
+              6908,
+              6909,
+              6910,
+              6911,
+              6912,
+              6913,
+              6914,
+              6915,
+              6916,
+              6922,
+              6923,
+              6924,
+              6925,
+              6939,
+              6940,
+              6941,
+              6942,
+              6943,
+              6944,
+              6945,
+              6946,
+              6947,
+              6948,
+              6949,
+              6950,
+              6951,
+              6952,
+              6953,
+              6954,
+              6955,
+              6956,
+              6957,
+              6958,
+              6959,
+              6960,
+              6961,
+              6962,
+              6963,
+              6964,
+              6965,
+              6966,
+              6967,
+              6968,
+              6969,
+              6970,
+              6971,
+              6972,
+              6973,
+              6974,
+              6975,
+              6976,
+              6977,
+              6978,
+              6979,
+              6980,
+              6981,
+              6982,
+              6983,
+              6984,
+              6985,
+              6986,
+              6987,
+              6988,
+              6989,
+              6990,
+              6991,
+              6992,
+              6993,
+              6994,
+              6995,
+              6996,
+              6997,
+              6998,
+              6999,
+              7000,
+              7001,
+              7002,
+              7003,
+              7004,
+              7005,
+              7006,
+              7007,
+              7008,
+              7009,
+              7010,
+              7011,
+              7012,
+              7013,
+              7684,
+              7685,
+              7686,
+              7687,
+              7688,
+              7689,
+              7690,
+              7691,
+              7692,
+              7693,
+              7697,
+              7698,
+              7699,
+              7700
+            ]
+          },
+          "product": {
+            "references": 782,
+            "missingReferences": 58,
+            "distinctMissingIds": 58,
+            "missingIds": [
+              5135,
+              5136,
+              5137,
+              5138,
+              5139,
+              5141,
+              5142,
+              5143,
+              5144,
+              5145,
+              5147,
+              5148,
+              5149,
+              5150,
+              5151,
+              5234,
+              5235,
+              5236,
+              5237,
+              5238,
+              5239,
+              5240,
+              5241,
+              5242,
+              5243,
+              5244,
+              5245,
+              5246,
+              5247,
+              5248,
+              5251,
+              5252,
+              5253,
+              5254,
+              5255,
+              5257,
+              5258,
+              5259,
+              5260,
+              5261,
+              5263,
+              5264,
+              5265,
+              5266,
+              5267,
+              5808,
+              6843,
+              6844,
+              6845,
+              6846,
+              6909,
+              6910,
+              7680,
+              7681,
+              7682,
+              7683,
+              7695,
+              7696
+            ]
+          },
+          "npcFee": {
+            "references": 1564,
+            "missingReferences": 101,
+            "distinctMissingIds": 101,
+            "missingIds": [
+              6920,
+              6921,
+              6922,
+              6923,
+              6924,
+              6925,
+              6926,
+              6927,
+              6928,
+              6929,
+              6930,
+              6931,
+              6932,
+              6933,
+              6934,
+              6935,
+              6936,
+              6937,
+              6938,
+              6939,
+              6940,
+              6941,
+              6942,
+              6943,
+              6944,
+              6945,
+              6946,
+              6947,
+              6948,
+              6949,
+              6950,
+              6951,
+              6952,
+              6953,
+              6954,
+              6955,
+              6956,
+              6957,
+              6958,
+              6959,
+              6960,
+              6961,
+              6962,
+              6963,
+              6964,
+              6965,
+              6966,
+              6967,
+              6968,
+              6969,
+              6970,
+              6971,
+              6972,
+              6973,
+              6974,
+              6975,
+              6976,
+              6977,
+              6978,
+              6979,
+              6980,
+              6981,
+              6982,
+              6983,
+              6984,
+              6985,
+              6986,
+              6987,
+              6988,
+              6989,
+              6990,
+              6991,
+              6992,
+              6993,
+              6994,
+              6995,
+              6996,
+              6997,
+              6998,
+              6999,
+              7000,
+              7001,
+              7002,
+              7003,
+              7004,
+              7005,
+              7006,
+              7007,
+              7008,
+              7009,
+              7010,
+              7011,
+              7012,
+              7013,
+              7689,
+              7690,
+              7691,
+              7692,
+              7693,
+              7699,
+              7700
+            ]
+          }
+        },
+        "scrollAndNpcFeeMissingSetsEqual": true,
+        "invalidReferenceIds": 0,
+        "missingIds": [
+          5135,
+          5136,
+          5137,
+          5138,
+          5139,
+          5141,
+          5142,
+          5143,
+          5144,
+          5145,
+          5147,
+          5148,
+          5149,
+          5150,
+          5151,
+          5196,
+          5234,
+          5235,
+          5236,
+          5237,
+          5238,
+          5239,
+          5240,
+          5241,
+          5242,
+          5243,
+          5244,
+          5245,
+          5246,
+          5247,
+          5248,
+          5251,
+          5252,
+          5253,
+          5254,
+          5255,
+          5257,
+          5258,
+          5259,
+          5260,
+          5261,
+          5263,
+          5264,
+          5265,
+          5266,
+          5267,
+          5808,
+          6692,
+          6843,
+          6844,
+          6845,
+          6846,
+          6904,
+          6905,
+          6906,
+          6907,
+          6908,
+          6909,
+          6910,
+          6911,
+          6912,
+          6913,
+          6914,
+          6915,
+          6916,
+          6920,
+          6921,
+          6922,
+          6923,
+          6924,
+          6925,
+          6926,
+          6927,
+          6928,
+          6929,
+          6930,
+          6931,
+          6932,
+          6933,
+          6934,
+          6935,
+          6936,
+          6937,
+          6938,
+          6939,
+          6940,
+          6941,
+          6942,
+          6943,
+          6944,
+          6945,
+          6946,
+          6947,
+          6948,
+          6949,
+          6950,
+          6951,
+          6952,
+          6953,
+          6954,
+          6955,
+          6956,
+          6957,
+          6958,
+          6959,
+          6960,
+          6961,
+          6962,
+          6963,
+          6964,
+          6965,
+          6966,
+          6967,
+          6968,
+          6969,
+          6970,
+          6971,
+          6972,
+          6973,
+          6974,
+          6975,
+          6976,
+          6977,
+          6978,
+          6979,
+          6980,
+          6981,
+          6982,
+          6983,
+          6984,
+          6985,
+          6986,
+          6987,
+          6988,
+          6989,
+          6990,
+          6991,
+          6992,
+          6993,
+          6994,
+          6995,
+          6996,
+          6997,
+          6998,
+          6999,
+          7000,
+          7001,
+          7002,
+          7003,
+          7004,
+          7005,
+          7006,
+          7007,
+          7008,
+          7009,
+          7010,
+          7011,
+          7012,
+          7013,
+          7680,
+          7681,
+          7682,
+          7683,
+          7684,
+          7685,
+          7686,
+          7687,
+          7688,
+          7689,
+          7690,
+          7691,
+          7692,
+          7693,
+          7695,
+          7696,
+          7697,
+          7698,
+          7699,
+          7700
+        ],
+        "affectedRecipeIds": [
+          480,
+          481,
+          482,
+          483,
+          484,
+          485,
+          486,
+          487,
+          488,
+          489,
+          490,
+          491,
+          492,
+          493,
+          494,
+          498,
+          499,
+          500,
+          501,
+          502,
+          503,
+          504,
+          505,
+          506,
+          507,
+          508,
+          509,
+          510,
+          511,
+          512,
+          634,
+          635,
+          680,
+          681,
+          682,
+          683,
+          684,
+          685,
+          686,
+          687,
+          688,
+          689,
+          690,
+          691,
+          692,
+          693,
+          694,
+          695,
+          696,
+          697,
+          698,
+          699,
+          700,
+          701,
+          702,
+          703,
+          704,
+          705,
+          706,
+          707,
+          708,
+          709,
+          710,
+          711,
+          712,
+          713,
+          714,
+          715,
+          716,
+          717,
+          718,
+          719,
+          720,
+          721,
+          722,
+          723,
+          724,
+          725,
+          726,
+          727,
+          728,
+          729,
+          730,
+          731,
+          732,
+          733,
+          734,
+          735,
+          736,
+          737,
+          738,
+          739,
+          740,
+          741,
+          742,
+          743,
+          744,
+          745,
+          746,
+          747,
+          748,
+          749,
+          750,
+          751,
+          752,
+          753,
+          754,
+          755,
+          756,
+          757,
+          758,
+          759,
+          760,
+          761,
+          762,
+          763,
+          764,
+          765,
+          766,
+          767,
+          768,
+          769,
+          770,
+          771,
+          772,
+          773,
+          776,
+          777,
+          778,
+          779,
+          780,
+          781,
+          782
+        ]
+      },
+      "provenance": {
+        "method": "data_census_checked_against_baseline",
+        "citationIds": [
+          "l2solo-js-c4-recipe-items",
+          "l2solo-data-recipes-csv",
+          "l2solo-js-item-template-index"
+        ]
+      }
+    },
+    {
+      "id": "reward-reference-closure",
+      "ruleId": "item.data_reference_integrity",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "npc_reward_spoil_reference_closure",
+        "scope": "data/Npcs/Rewards/*.json"
+      },
+      "expected": {
+        "directory": "data/Npcs/Rewards",
+        "files": 51,
+        "loaderManifestFiles": 51,
+        "unlistedRewardFiles": [],
+        "missingLoaderFiles": [],
+        "rows": 3368,
+        "rowsWithoutSelfId": 0,
+        "groups": 8178,
+        "rewardGroups": 4584,
+        "spoilGroups": 3594,
+        "itemReferences": 19764,
+        "missingItemReferences": 0,
+        "emptyItemGroups": 0,
+        "badGroupLists": 0,
+        "badGroups": 0,
+        "badItemsLists": 0,
+        "badItemEntries": 0,
+        "missingOverall": 0,
+        "badOverall": 0,
+        "badChance": 0,
+        "badMin": 0,
+        "badMax": 0,
+        "minGreaterThanMax": 0,
+        "badItemSelfIds": 0,
+        "overallOver100": {
+          "groups": 11,
+          "max": 200,
+          "entries": [
+            {
+              "npcId": 10038,
+              "kind": "rewards",
+              "overall": 149.3019
+            },
+            {
+              "npcId": 10102,
+              "kind": "rewards",
+              "overall": 147.964
+            },
+            {
+              "npcId": 10106,
+              "kind": "rewards",
+              "overall": 101.1646
+            },
+            {
+              "npcId": 10179,
+              "kind": "rewards",
+              "overall": 105.4263
+            },
+            {
+              "npcId": 10352,
+              "kind": "rewards",
+              "overall": 109.8064
+            },
+            {
+              "npcId": 10447,
+              "kind": "rewards",
+              "overall": 101.5196
+            },
+            {
+              "npcId": 10473,
+              "kind": "rewards",
+              "overall": 104.9442
+            },
+            {
+              "npcId": 12001,
+              "kind": "rewards",
+              "overall": 117.5
+            },
+            {
+              "npcId": 12169,
+              "kind": "rewards",
+              "overall": 120
+            },
+            {
+              "npcId": 12211,
+              "kind": "rewards",
+              "overall": 125
+            },
+            {
+              "npcId": 12211,
+              "kind": "rewards",
+              "overall": 200
+            }
+          ]
+        },
+        "maxOverall": {
+          "overall": 200,
+          "npcId": 12211,
+          "kind": "rewards"
+        }
+      },
+      "provenance": {
+        "method": "data_census_checked_against_baseline",
+        "citationIds": [
+          "l2solo-js-datacache",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-quest-npcs-data",
+          "l2solo-data-rewards-tree",
+          "l2solo-data-grand-bosses"
+        ]
+      }
+    },
+    {
+      "id": "quest-reward-and-epic-drop-closure",
+      "ruleId": "item.data_reference_integrity",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "quest_reward_and_epic_drop_reference_closure",
+        "scope": "data/Pets/c4-quest-npcs.json rewards[] and data/RaidBoss/c4_grand_bosses.json epicDrops[]"
+      },
+      "expected": {
+        "questRewards": {
+          "file": "data/Pets/c4-quest-npcs.json",
+          "rows": 8,
+          "rowsWithoutSelfId": 0,
+          "groups": 18,
+          "rewardGroups": 9,
+          "spoilGroups": 9,
+          "itemReferences": 35,
+          "missingItemReferences": 0,
+          "emptyItemGroups": 0,
+          "badGroupLists": 0,
+          "badGroups": 0,
+          "badItemsLists": 0,
+          "badItemEntries": 0,
+          "missingOverall": 0,
+          "badOverall": 0,
+          "badChance": 0,
+          "badMin": 0,
+          "badMax": 0,
+          "minGreaterThanMax": 0,
+          "badItemSelfIds": 0,
+          "overallOver100": {
+            "groups": 0,
+            "max": 0,
+            "entries": []
+          },
+          "maxOverall": {
+            "overall": 100,
+            "npcId": 919,
+            "kind": "spoils"
+          }
+        },
+        "epicDrops": {
+          "count": 3,
+          "badBounds": 0,
+          "badNpcIds": 0,
+          "missingItemReferences": 0,
+          "badChance": 0,
+          "badMinMax": 0,
+          "entries": [
+            {
+              "npcId": 12001,
+              "itemId": 6660,
+              "min": 1,
+              "max": 1,
+              "chance": 30
+            },
+            {
+              "npcId": 12052,
+              "itemId": 6662,
+              "min": 1,
+              "max": 1,
+              "chance": 30
+            },
+            {
+              "npcId": 12169,
+              "itemId": 6661,
+              "min": 1,
+              "max": 1,
+              "chance": 30
+            }
+          ]
+        }
+      },
+      "provenance": {
+        "method": "data_census_checked_against_baseline",
+        "citationIds": [
+          "l2solo-js-datacache",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-quest-npcs-data",
+          "l2solo-data-rewards-tree",
+          "l2solo-data-grand-bosses"
+        ]
+      }
+    },
+    {
+      "id": "shop-buy-list-closure",
+      "ruleId": "item.data_reference_integrity",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "npc_shop_buy_list_reference_closure",
+        "scope": "embedded buy-list data table, NPC/fallback references and raw NPC rows"
+      },
+      "expected": {
+        "source": "crates/l2-items-core/src/npc_shop_buy_lists_data.rs",
+        "lists": 87,
+        "allListsClosed": true,
+        "npcShops": 100,
+        "uniqueNpcShops": 100,
+        "duplicateNpcIds": [],
+        "npcShopsSorted": true,
+        "fallbackShops": 8,
+        "fallbackKeys": [
+          "amulets",
+          "grocer",
+          "jewelry",
+          "orc_amulets",
+          "orc_grocer",
+          "orc_jewelry",
+          "orc_weapons",
+          "weapons"
+        ],
+        "fallbackKeysSorted": true,
+        "entries": 3832,
+        "uniqueItemSelfIds": 544,
+        "badSelfIds": 0,
+        "missingItemTemplates": 0,
+        "basePriceSome": 3799,
+        "basePriceNone": 33,
+        "badBasePrices": 0,
+        "minBasePrice": {
+          "value": 2,
+          "listIndex": 6,
+          "selfId": 17
+        },
+        "maxBasePrice": {
+          "value": 12000000,
+          "listIndex": 73,
+          "selfId": 5175
+        },
+        "badListIndices": 0,
+        "emptyListRefs": 0,
+        "unreferencedLists": [
+          71
+        ],
+        "inlineLateTownNpcIds": [
+          8275,
+          8320,
+          8256,
+          8300
+        ],
+        "missingNpcReferences": 0
+      },
+      "provenance": {
+        "method": "data_census_checked_against_baseline",
+        "citationIds": [
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-item-template-index",
+          "l2solo-js-c4-late-town-gatekeepers",
+          "l2solo-rust-data-loader",
+          "l2solo-data-shop-buy-lists",
+          "l2solo-data-npcs-tree"
+        ]
+      }
+    },
+    {
+      "id": "recipe-census",
+      "ruleId": "craft.recipe_data",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "recipe_csv_census",
+        "scope": "data/Recipes/recipes.csv"
+      },
+      "expected": {
+        "rows": 782,
+        "malformedRows": 0,
+        "invalidTypes": 0,
+        "extraFieldRows": 0,
+        "badNumericFields": 0,
+        "malformedItemLists": 0,
+        "emptyMaterials": 0,
+        "emptyNpcFees": 0,
+        "nonPositiveMaterialAmounts": 0,
+        "negativeNpcFeeAmounts": 0,
+        "invalidLevels": 0,
+        "negativeMpCosts": 0,
+        "nonPositiveProductCounts": 0,
+        "invalidSuccessRates": 0,
+        "nonPositiveRecipeIds": 0,
+        "nonPositiveRecipeItemIds": 0,
+        "nonPositiveProductIds": 0,
+        "lineCount": 782,
+        "dwarven": 681,
+        "common": 101,
+        "levels": {
+          "min": 1,
+          "max": 9
+        },
+        "mpCost": {
+          "min": 10,
+          "max": 900
+        },
+        "productCount": {
+          "min": 1,
+          "max": 650
+        },
+        "successRates": {
+          "25": 1,
+          "60": 139,
+          "70": 15,
+          "100": 627
+        },
+        "uniqueRecipeIds": 782,
+        "uniqueRecipeItemIds": 781,
+        "duplicateRecipeIds": [],
+        "duplicateRecipeItemIds": [
+          {
+            "recipeItemId": 5008,
+            "recipeIds": [
+              138,
+              436
+            ],
+            "lines": [
+              138,
+              436
+            ],
+            "otherwiseIdentical": true,
+            "winnerRecipeId": 138
+          }
+        ]
+      },
+      "provenance": {
+        "method": "data_census_checked_against_baseline",
+        "citationIds": [
+          "l2solo-js-c4-recipe-items",
+          "l2solo-data-recipes-csv"
+        ]
+      }
+    },
+    {
+      "id": "recipe-lookup-collision",
+      "ruleId": "craft.recipe_data",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "recipe_scroll_lookup_collision",
+        "scope": "duplicate recipeItemId first-match-wins lookup"
+      },
+      "expected": {
+        "uniqueRecipeIds": 782,
+        "uniqueRecipeItemIds": 781,
+        "duplicateRecipeIds": [],
+        "duplicateRecipeItemIds": [
+          {
+            "recipeItemId": 5008,
+            "recipeIds": [
+              138,
+              436
+            ],
+            "lines": [
+              138,
+              436
+            ],
+            "otherwiseIdentical": true,
+            "winnerRecipeId": 138
+          }
+        ]
+      },
+      "provenance": {
+        "method": "data_census_checked_against_baseline",
+        "citationIds": [
+          "l2solo-js-c4-recipe-items",
+          "l2solo-js-item-template-index",
+          "l2solo-data-recipes-csv"
+        ]
+      },
+      "notes": "Pre-cutover C4RecipeItems.loadRecipeItems keeps the first row per recipeItemId: scroll 5008 selects recipe 138 and recipe 436 is shadowed by the lookup even though both rows carry the same craft fields."
+    },
+    {
+      "id": "recipe-parse-1",
+      "ruleId": "craft.recipe_data",
+      "arithmetic": "integer+data_parse",
+      "inputs": {
+        "recipeId": 1
+      },
+      "expected": {
+        "type": "dwarven",
+        "name": "mk_wooden_arrow",
+        "recipeId": 1,
+        "recipeItemId": 1666,
+        "level": 1,
+        "materials": [
+          {
+            "selfId": 1864,
+            "amount": 4
+          },
+          {
+            "selfId": 1869,
+            "amount": 2
+          }
+        ],
+        "productId": 17,
+        "productCount": 500,
+        "npcFee": [
+          {
+            "selfId": 1666,
+            "amount": 1
+          },
+          {
+            "selfId": 57,
+            "amount": 5400000
+          }
+        ],
+        "mpCost": 30,
+        "successRate": 100
+      },
+      "provenance": {
+        "method": "data_parse_census",
+        "citationIds": [
+          "l2solo-js-c4-recipe-items",
+          "l2solo-data-recipes-csv"
+        ]
+      }
+    },
+    {
+      "id": "recipe-parse-138",
+      "ruleId": "craft.recipe_data",
+      "arithmetic": "integer+data_parse",
+      "inputs": {
+        "recipeId": 138
+      },
+      "expected": {
+        "type": "dwarven",
+        "name": "mk_pata_i",
+        "recipeId": 138,
+        "recipeItemId": 5008,
+        "level": 6,
+        "materials": [
+          {
+            "selfId": 5008,
+            "amount": 1
+          },
+          {
+            "selfId": 4103,
+            "amount": 12
+          },
+          {
+            "selfId": 1890,
+            "amount": 70
+          },
+          {
+            "selfId": 1888,
+            "amount": 70
+          },
+          {
+            "selfId": 1885,
+            "amount": 35
+          },
+          {
+            "selfId": 4042,
+            "amount": 35
+          },
+          {
+            "selfId": 1459,
+            "amount": 310
+          },
+          {
+            "selfId": 2132,
+            "amount": 55
+          }
+        ],
+        "productId": 264,
+        "productCount": 1,
+        "npcFee": [
+          {
+            "selfId": 5008,
+            "amount": 1
+          },
+          {
+            "selfId": 57,
+            "amount": 5400000
+          }
+        ],
+        "mpCost": 171,
+        "successRate": 60
+      },
+      "provenance": {
+        "method": "data_parse_census",
+        "citationIds": [
+          "l2solo-js-c4-recipe-items",
+          "l2solo-data-recipes-csv"
+        ]
+      }
+    },
+    {
+      "id": "recipe-parse-436",
+      "ruleId": "craft.recipe_data",
+      "arithmetic": "integer+data_parse",
+      "inputs": {
+        "recipeId": 436
+      },
+      "expected": {
+        "type": "dwarven",
+        "name": "mk_pata_i",
+        "recipeId": 436,
+        "recipeItemId": 5008,
+        "level": 6,
+        "materials": [
+          {
+            "selfId": 5008,
+            "amount": 1
+          },
+          {
+            "selfId": 4103,
+            "amount": 12
+          },
+          {
+            "selfId": 1890,
+            "amount": 70
+          },
+          {
+            "selfId": 1888,
+            "amount": 70
+          },
+          {
+            "selfId": 1885,
+            "amount": 35
+          },
+          {
+            "selfId": 4042,
+            "amount": 35
+          },
+          {
+            "selfId": 1459,
+            "amount": 310
+          },
+          {
+            "selfId": 2132,
+            "amount": 55
+          }
+        ],
+        "productId": 264,
+        "productCount": 1,
+        "npcFee": [
+          {
+            "selfId": 5008,
+            "amount": 1
+          },
+          {
+            "selfId": 57,
+            "amount": 5400000
+          }
+        ],
+        "mpCost": 171,
+        "successRate": 60
+      },
+      "provenance": {
+        "method": "data_parse_census",
+        "citationIds": [
+          "l2solo-js-c4-recipe-items",
+          "l2solo-data-recipes-csv"
+        ]
+      }
+    },
+    {
+      "id": "recipe-parse-143",
+      "ruleId": "craft.recipe_data",
+      "arithmetic": "integer+data_parse",
+      "inputs": {
+        "recipeId": 143
+      },
+      "expected": {
+        "type": "dwarven",
+        "name": "mk_bone_arrow",
+        "recipeId": 143,
+        "recipeItemId": 2250,
+        "level": 2,
+        "materials": [
+          {
+            "selfId": 1864,
+            "amount": 1
+          },
+          {
+            "selfId": 1881,
+            "amount": 1
+          }
+        ],
+        "productId": 1341,
+        "productCount": 650,
+        "npcFee": [
+          {
+            "selfId": 2250,
+            "amount": 1
+          },
+          {
+            "selfId": 57,
+            "amount": 5400000
+          }
+        ],
+        "mpCost": 80,
+        "successRate": 100
+      },
+      "provenance": {
+        "method": "data_parse_census",
+        "citationIds": [
+          "l2solo-js-c4-recipe-items",
+          "l2solo-data-recipes-csv"
+        ]
+      }
+    },
+    {
+      "id": "recipe-parse-680",
+      "ruleId": "craft.recipe_data",
+      "arithmetic": "integer+data_parse",
+      "inputs": {
+        "recipeId": 680
+      },
+      "expected": {
+        "type": "common",
+        "name": "mk_fish_oil_average",
+        "recipeId": 680,
+        "recipeItemId": 6920,
+        "level": 2,
+        "materials": [
+          {
+            "selfId": 6908,
+            "amount": 4
+          }
+        ],
+        "productId": 6909,
+        "productCount": 1,
+        "npcFee": [
+          {
+            "selfId": 6920,
+            "amount": 1
+          },
+          {
+            "selfId": 57,
+            "amount": 5400000
+          }
+        ],
+        "mpCost": 75,
+        "successRate": 100
+      },
+      "provenance": {
+        "method": "data_parse_census",
+        "citationIds": [
+          "l2solo-js-c4-recipe-items",
+          "l2solo-data-recipes-csv"
+        ]
+      }
+    },
+    {
+      "id": "recipe-parse-782",
+      "ruleId": "craft.recipe_data",
+      "arithmetic": "integer+data_parse",
+      "inputs": {
+        "recipeId": 782
+      },
+      "expected": {
+        "type": "common",
+        "name": "mk_daisy_hairpin",
+        "recipeId": 782,
+        "recipeItemId": 7700,
+        "level": 4,
+        "materials": [
+          {
+            "selfId": 7700,
+            "amount": 1
+          },
+          {
+            "selfId": 7698,
+            "amount": 20
+          },
+          {
+            "selfId": 6913,
+            "amount": 300
+          },
+          {
+            "selfId": 6914,
+            "amount": 150
+          }
+        ],
+        "productId": 7696,
+        "productCount": 1,
+        "npcFee": [
+          {
+            "selfId": 7700,
+            "amount": 1
+          },
+          {
+            "selfId": 57,
+            "amount": 5400000
+          }
+        ],
+        "mpCost": 138,
+        "successRate": 100
+      },
+      "provenance": {
+        "method": "data_parse_census",
+        "citationIds": [
+          "l2solo-js-c4-recipe-items",
+          "l2solo-data-recipes-csv"
+        ]
+      }
+    }
+  ]
+}

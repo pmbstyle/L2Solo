@@ -73,7 +73,7 @@ version and Aeneas rejects its LLBC with "Incompatible version of charon".
 | `crates/l2-wish-lean/` | Root `WishLean.lean`, Aeneas-generated `WishLean/L2WishVerified.lean` (drift-checked), 11 Lean theorems in `WishLean/Proofs.lean`, and `WishLean/CheckAxioms.lean` auditing all 11. |
 | `crates/l2-c4-spec-lean/` | Hand-written clean-room C4 reference specification (Lean 4.36, no Aeneas, no Mathlib): progression cap/award/level, EXP base/gap/overhit/pipeline, party bonus/cutoff/shares, death penalty brackets/contexts (including a custom explicit no-penalty reason), resurrection restore percent, quest scaling and Adena floor scaling, karma wash/loss, PvP kill outcome/tally, Deep Blue gap/penalty/Adena normalization, spoil 4-decimal rounding/guaranteed/remainder and Strong Type NPC max HP round-half-up/max(1) scaling; 351 proven theorems in `C4Spec/Proofs/`, `C4Spec/CheckAxioms.lean` audits them all. |
 | `crates/l2-c4-refinement-lean/` | Aeneas bridge importing `C4Spec` plus the generated `l2-progression-lean`, `l2-c4-rules-lean` and `l2-economy-lean` models; proves 9 refinement theorems for progression and death-penalty rules (`C4Refinement/Progression.lean`, `C4Refinement/DeathPenalty.lean`). |
-| `verification/c4/` | C4 reference registry (D1 progression/rewards, M2-2 death-context/karma/PK-drop and D2a economy/inventory/drop foundation), public citations, machine-checkable oracle vectors, deterministic generator, citation/vector drift checker, D1–D8 coverage matrix with schema/status checker, gap report and Lean asset inventory (`README.md`, `rule-registry.json`, `citations.json`, `oracle-vectors/`, `gen-oracle-vectors.mjs`, `check-citations.py`, `coverage-matrix.json`, `coverage-matrix.md`, `check-coverage.py`, `gap-report.md`, `lean-assets.md`). |
+| `verification/c4/` | C4 reference registry (D1 progression/rewards, M2-2 death-context/karma/PK-drop, D2a economy/inventory/drop foundation, D2 data-invariant baseline and D3a Strong Type NPC combat max HP), public citations, machine-checkable oracle vectors, deterministic generator, citation/vector drift checker, D1–D8 coverage matrix with schema/status checker, gap report and Lean asset inventory (`README.md`, `rule-registry.json`, `citations.json`, `oracle-vectors/`, `gen-oracle-vectors.mjs`, `check-citations.py`, `coverage-matrix.json`, `coverage-matrix.md`, `check-coverage.py`, `gap-report.md`, `lean-assets.md`, `data-audit/` with `check_item_inventory_integrity.mjs`, `d2-baseline.json` and `README.md`). |
 | `verification/extract-lean.sh` | Generic Charon + Aeneas re-extraction / drift check for all 8 keys: `extract-lean.sh <progression|c4-rules|economy|combat|stat|geodata|planner|wish> [--check]` (`--help` lists the keys). |
 | `verification/extract-progression.sh`, `extract-c4-rules.sh`, `extract-economy.sh` | Stable per-core wrapper entry points around `extract-lean.sh` for the original three cores; the five promoted keys are invoked through `extract-lean.sh` directly. |
 | `verification/check-proofs.sh` | Lean build, static `sorry`/`admit` scan, `#print axioms` audit; optional arg `progression` (default), `c4-rules`, `economy`, `combat`, `stat`, `geodata`, `planner`, `wish`, `c4-spec`, `c4-refinement`, `c4` (both C4 targets), `all` (original canonical three cores), or `all-promoted` (all 8 promoted pairs). |
@@ -82,7 +82,7 @@ version and Aeneas rejects its LLBC with "Incompatible version of charon".
 | `verification/verify.sh` | One-shot pipeline for all 8 promoted pairs: crate tests, JS vector drift, extraction drift, Lean proofs + axioms. `VERIFY_KEYS="<keys>"` restricts every stage (used by CI to split the heavy Lean builds). |
 | `verification/install-toolchain.sh` | Download the pinned Aeneas tarball (bundles matching Charon; Linux x86_64). |
 | `.github/workflows/lean-verification.yml` | Independent path-filtered CI workflow (separate from `pr-checks.yml`); triggers on the verified/Lean/verification paths, `Cargo.toml`, `Cargo.lock` and selected runtime call sites of the verified cores (canonical cores plus `l2-stat-core`, `l2-matchup-core`, `l2-hot-combat-core`, `l2-geodata-core`, `l2-planner-core`, `l2-wish-core`, `l2-cold-world-core/src/{hit_rules,rewards}.rs`, `l2-persist-core/src/{codec,cow_store}.rs`, `l2-server/src/{persistence.rs,game_server/{progression,enchant,packets,shop,stat_sources,death,living_world,party_rewards,geodata}.rs}`). Runs a light all-8 crate-tests job, a canonical 3-core proof job, and a 5-way matrix that builds one promoted prototype per runner. |
-| `.github/workflows/c4-verification.yml` | Separate path-filtered workflow for the C4 reference model: `c4-spec` job (spec build, no-sorry/axiom audit, oracle-vector and citation drift; no Aeneas/Mathlib) and `c4-refinement` job (Aeneas bridge build + axiom audit). |
+| `.github/workflows/c4-verification.yml` | Separate path-filtered workflow for the C4 reference model: `c4-spec` job (spec build, no-sorry/axiom audit, oracle-vector and citation drift, coverage/registry closure, and the read-only D2 data-invariant baseline check; no Aeneas/Mathlib) and `c4-refinement` job (Aeneas bridge build + axiom audit). Path filters include the audited D2 data files (`data/Items/**`, `data/Recipes/**`, reward/NPC/quest/grand-boss data, the embedded buy-list table and loader/parser sources). |
 
 ## Reproduce
 
@@ -102,7 +102,11 @@ deep-blue boundaries, wish stock allocation/merge/branch invariants). It require
 verification toolchain and is what `cargo test --workspace` runs.
 `verification/gen-js-vectors.mjs --check` additionally verifies the committed vectors against the
 pinned JS reference (needs Node 22 and a full git clone with `b7df731ac`; it skips regeneration in
-the light Cargo test path).
+the light Cargo test path). The D2 data-invariant baseline is a read-only Node check:
+`node verification/c4/data-audit/check_item_inventory_integrity.mjs --check` compares the
+computed item/recipe/reward/shop census and SHA-256 source manifest with
+`verification/c4/data-audit/d2-baseline.json` and fails on any drift (see
+`verification/c4/data-audit/README.md` for re-baselining and next steps under issue 318).
 
 ### B. Full pipeline
 
