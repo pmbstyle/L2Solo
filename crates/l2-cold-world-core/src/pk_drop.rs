@@ -36,11 +36,14 @@ pub struct PkDeathDropContext {
     /// C4 `L2PcInstance.onDieDropItem`: a PvP-zone death with a playable killer
     /// (`(!isInsideZone(ZONE_PVP) || pk == null)`) skips the drop.
     pub pvp_zone_with_playable_killer: bool,
-    /// C4 `onDieDropItem`: a mutual clan war with a playable killer returns
-    /// before any drop while the victim has no karma. The karma branch itself
-    /// requires `karma > 0`, so this guard only applies to the deferred
-    /// non-karma NPC-kill branch; it is modelled so the criteria stay complete.
-    pub mutual_clan_war: bool,
+    /// C4 `onDieDropItem`: a playable killer in an either-direction clan war
+    /// (killer's clan `isAtWarWith` the victim's clan OR the victim's clan
+    /// `isAtWarWith` the killer's clan; the C4 guard is an OR, not only mutual
+    /// declarations) returns before any drop while the victim has no karma.
+    /// The karma branch itself requires `karma > 0`, so this guard only applies
+    /// to the deferred non-karma NPC-kill branch; it is modelled so the criteria
+    /// stay complete.
+    pub clan_war_either_direction: bool,
 }
 
 /// `PkDropPolicy.enabled` combined with the death-context exemptions.
@@ -49,7 +52,7 @@ pub fn pk_death_drop_allowed(karma: i32, pk: i32, guards: PkDeathDropContext) ->
     if guards.siege_or_arena || guards.pvp_zone_with_playable_killer {
         return false;
     }
-    if guards.mutual_clan_war && karma <= 0 {
+    if guards.clan_war_either_direction && karma <= 0 {
         return false;
     }
     pk_drop_enabled(karma, pk)
@@ -253,9 +256,10 @@ mod tests {
             ..Default::default()
         };
         assert!(!pk_death_drop_allowed(240, 5, pvp));
-        // C4 mutual-war guard only applies with no karma; the karma branch still rolls.
+        // C4 either-direction clan-war guard only applies with no karma; the karma
+        // branch still rolls.
         let war = PkDeathDropContext {
-            mutual_clan_war: true,
+            clan_war_either_direction: true,
             ..Default::default()
         };
         assert!(pk_death_drop_allowed(240, 5, war));

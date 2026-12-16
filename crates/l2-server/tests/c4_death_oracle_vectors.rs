@@ -244,7 +244,7 @@ fn pk_item_drop_vectors_match_rust() {
                 let ctx = PkDeathDropContext {
                     siege_or_arena: b(guards, "siegeOrArena"),
                     pvp_zone_with_playable_killer: b(guards, "pvpZoneWithPlayableKiller"),
-                    mutual_clan_war: b(guards, "mutualClanWar"),
+                    clan_war_either_direction: b(guards, "clanWarEitherDirection"),
                 };
                 assert_eq!(
                     pk_death_drop_allowed(i(inputs, "karma") as i32, i(inputs, "pk") as i32, ctx),

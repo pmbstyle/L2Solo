@@ -1140,7 +1140,7 @@
       }
     },
     {
-      "id": "allowed-mutual-war-karma-branch",
+      "id": "allowed-clan-war-either-direction-karma-branch",
       "ruleId": "death.karma_item_drop",
       "arithmetic": "boolean",
       "inputs": {
@@ -1148,7 +1148,7 @@
         "karma": 240,
         "pk": 5,
         "guards": {
-          "mutualClanWar": true
+          "clanWarEitherDirection": true
         }
       },
       "expected": {
@@ -1167,7 +1167,7 @@
       }
     },
     {
-      "id": "denied-mutual-war-no-karma",
+      "id": "denied-clan-war-either-direction-no-karma",
       "ruleId": "death.karma_item_drop",
       "arithmetic": "boolean",
       "inputs": {
@@ -1175,7 +1175,7 @@
         "karma": 0,
         "pk": 5,
         "guards": {
-          "mutualClanWar": true
+          "clanWarEitherDirection": true
         }
       },
       "expected": {
@@ -1204,7 +1204,7 @@
         "guards": {
           "siegeOrArena": true,
           "pvpZoneWithPlayableKiller": true,
-          "mutualClanWar": true
+          "clanWarEitherDirection": true
         }
       },
       "expected": {

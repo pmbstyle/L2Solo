@@ -108,6 +108,11 @@ fn acting_clan_id(state: &WorldState, char_id: i64) -> i64 {
 /// `(outgoing, incoming)` clan-war declarations between two clans in the live
 /// autonomous clan-war model: `SimClan.at_war_with` lists each clan's outgoing
 /// declarations (living_world writes both directions when a bot war starts).
+/// Note: `SimClan` is rebuilt only from bot-led clans, and player
+/// `RequestStartPledgeWar`/`RequestStopPledgeWar` requests are currently rejected
+/// (`on_clan_war_request`), so this relation is reachable in live play only from
+/// autonomous/bot simulation declarations (plus synthetic tests) until player
+/// clan wars exist.
 fn clan_war_between(
     state: &WorldState,
     killer_clan_id: i64,
@@ -245,9 +250,11 @@ pub(super) fn on_player_died(
         siege_or_arena: derived.pk_drop_suppressed,
         // C4 onDieDropItem: a PvP-zone death with a playable killer skips the drop.
         pvp_zone_with_playable_killer: ctx.pvp_zone && ctx.killer_playable,
-        // C4 onDieDropItem: mutual clan war with a playable killer returns early
-        // when the victim has no karma (the karma branch requires karma > 0).
-        mutual_clan_war: ctx.killer_playable
+        // C4 onDieDropItem: either-direction clan war (killer clan at war with
+        // victim OR victim clan at war with killer) with a playable killer
+        // returns early when the victim has no karma (the karma branch requires
+        // karma > 0).
+        clan_war_either_direction: ctx.killer_playable
             && inputs.victim_clan_id > 0
             && inputs.killer_clan_id > 0
             && (inputs.clan_war_outgoing || clan_war_incoming),
@@ -399,7 +406,7 @@ fn refresh_actor_view_with_hot_vitals(
 /// then drops on its own chance (bag 50%, worn weapon 10%, other worn gear 40%)
 /// until 10 items, spawning ground items at the corpse and removing the rows.
 /// `guards` carries the death-context exemptions (active siege / arena-duel from
-/// `Die.js`, plus the available C4 PvP-zone and mutual-war guards).
+/// `Die.js`, plus the available C4 PvP-zone and either-direction clan-war guards).
 fn apply_pk_death_drop(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -430,6 +437,10 @@ fn apply_pk_death_drop(
             kind,
             amount: item.amount,
             is_quest,
+            // Pre-existing limitation: runtime item metadata has no shadow/hero/
+            // newbie/pet-locked flags here, so those stay false and the exclusions
+            // rely on kind, id range and starter-catalog checks (D2 item-taxonomy
+            // gap; recorded in the registry and gap report).
             is_shadow: false,
             is_hero: false,
             is_starter: starter_ids.contains(&item.self_id),

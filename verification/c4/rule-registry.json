@@ -804,7 +804,7 @@
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "SYSTEM_MESSAGE_OVERHIT",
-            "lines": "27"
+            "lines": "30"
           }
         ]
       },
@@ -1378,12 +1378,12 @@
           {
             "path": "crates/l2-cold-world-core/src/death.rs",
             "symbol": "death_penalty",
-            "lines": "133-167"
+            "lines": "269-303"
           },
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "on_player_died",
-            "lines": "40-150"
+            "lines": "215-366"
           }
         ]
       },
@@ -1539,12 +1539,12 @@
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "on_player_died",
-            "lines": "210-364"
+            "lines": "215-366"
           },
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "clan_war_between",
-            "lines": "111-138"
+            "lines": "116-139"
           }
         ]
       },
@@ -1577,7 +1577,7 @@
         {
           "classification": "runtime_gap",
           "severity": "medium",
-          "summary": "This slice wires clan_war via the live SimClan at_war_with outgoing relation, so an outgoing war quarters player deaths (with owner resolution for summon/pet killers). Festival remains unwired because Seven Signs has no festival-participant model; arena/event/duel/PvP-zone contexts also remain unwired (G-03 partial, issue 295).",
+          "summary": "This slice wires clan_war via the live SimClan.at_war_with outgoing relation, so an outgoing war quarters player deaths when such a declaration exists (with owner resolution for summon/pet killers) plus synthetic tests. Reachability is limited: SimClan is rebuilt only from bot-led clans and player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so player-initiated wars do not produce this relation yet. Festival remains unwired because Seven Signs has no festival-participant model; arena/event/duel/PvP-zone contexts also remain unwired (G-03 partial, issue 295).",
           "citations": [
             "l2solo-js-death-experience",
             "l2solo-js-die",
@@ -1628,7 +1628,7 @@
         "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
       ],
       "gapStatus": "partial",
-      "gapNotes": "G-03 partial: clan_war is wired from outgoing SimClan war declarations (outgoing-only; runtime tests) and quarters death EXP loss; festival has no participant model and remains unwired (issue 295).",
+      "gapNotes": "G-03 partial: clan_war is wired from outgoing SimClan war declarations (outgoing-only; runtime tests) and quarters death EXP loss; SimClan holds only bot-led clans and player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so live quartering is reachable only from autonomous/bot SimClan declarations (plus synthetic tests) until player clan wars exist; festival has no participant model and remains unwired (issue 295).",
       "owner": "lead",
       "issue": "https://github.com/TON14/L2Solo/issues/295"
     },
@@ -1692,12 +1692,12 @@
           {
             "path": "crates/l2-cold-world-core/src/death.rs",
             "symbol": "death_level_interval",
-            "lines": "95-112"
+            "lines": "231-248"
           },
           {
             "path": "crates/l2-cold-world-core/src/death.rs",
             "symbol": "death_experience_loss",
-            "lines": "117-130"
+            "lines": "253-266"
           },
           {
             "path": "crates/l2-c4-rules-verified/src/lib.rs",
@@ -1709,12 +1709,12 @@
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "on_player_died",
-            "lines": "81"
+            "lines": "277-278"
           },
           {
             "path": "crates/l2-cold-world-core/src/death.rs",
             "symbol": "death_penalty",
-            "lines": "152"
+            "lines": "288"
           }
         ]
       },
@@ -1854,7 +1854,7 @@
           {
             "path": "crates/l2-cold-world-core/src/death.rs",
             "symbol": "has_lucky_protection",
-            "lines": "61-62"
+            "lines": "60-62"
           },
           {
             "path": "crates/l2-cold-world-core/src/death.rs",
@@ -1866,12 +1866,12 @@
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "on_player_died",
-            "lines": "210-364"
+            "lines": "215-366"
           },
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "LUCKY_SKILL_ID",
-            "lines": "24"
+            "lines": "27"
           }
         ]
       },
@@ -1999,7 +1999,7 @@
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "on_player_died",
-            "lines": "210-364"
+            "lines": "215-366"
           }
         ]
       },
@@ -2035,7 +2035,7 @@
         {
           "classification": "runtime_gap",
           "severity": "medium",
-          "summary": "The live runtime now derives killer_playable (owner-resolved), siege_zone/siege_participant (active castle siege participant), clan_war (outgoing SimClan war) and lucky_skill. Arena, event, duel, pvp_zone, killer_siege_npc, festival, context lucky and explicit no-penalty have no native model/caller and remain at defaults (G-03 partial, issue 295).",
+          "summary": "The live runtime now derives killer_playable (owner-resolved), siege_zone/siege_participant (active castle siege participant), clan_war (outgoing SimClan war; bot-sim only, player war requests rejected) and lucky_skill. Arena, event, duel, pvp_zone, killer_siege_npc, festival, context lucky and explicit no-penalty have no native model/caller and remain at defaults (G-03 partial, issue 295).",
           "citations": [
             "l2solo-js-death-experience",
             "l2solo-js-die"
@@ -2082,7 +2082,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "G-04 fixed: DeathPenaltyContext models a custom explicit reason and C4Spec proves the fallback/custom cases. G-03 partial: runtime wires killer_playable (owner-resolved, summons/pets included), siege_zone/siege_participant (active castle siege participant), clan_war (outgoing SimClan declaration) and lucky_skill; arena/duel, pvp_zone, event, festival, killer_siege_npc, context lucky and explicit no-penalty callers remain unwired (issue 295).",
+      "gapNotes": "G-04 fixed: DeathPenaltyContext models a custom explicit reason and C4Spec proves the fallback/custom cases. G-03 partial: runtime wires killer_playable (owner-resolved, summons/pets included), siege_zone/siege_participant (active castle siege participant), clan_war (outgoing SimClan declaration; bot-sim only, player war requests rejected) and lucky_skill; arena/duel, pvp_zone, event, festival, killer_siege_npc, context lucky and explicit no-penalty callers remain unwired (issue 295).",
       "owner": "lead",
       "issue": "https://github.com/TON14/L2Solo/issues/295"
     },
@@ -2228,17 +2228,17 @@
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "clan_war_between",
-            "lines": "111-138"
+            "lines": "116-139"
           },
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "derive_death_context_inputs",
-            "lines": "140-208"
+            "lines": "145-198"
           },
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "on_player_died",
-            "lines": "210-364"
+            "lines": "215-366"
           }
         ]
       },
@@ -2257,7 +2257,7 @@
         {
           "classification": "runtime_gap",
           "severity": "medium",
-          "summary": "Runtime wires killer_playable (owner-resolved for summons/pets), active siege participant -> siege_zone+siege_participant, outgoing clan war, and lucky_skill. Arena/duel, event, festival, PvP-zone, killer-siege-NPC and explicit no-penalty have no native model/caller and stay false/None (G-03 partial, issue 295). Player-vs-player death combat is not implemented natively; the player-killer/clan paths are tested with synthetic online sessions.",
+          "summary": "Runtime wires killer_playable (owner-resolved for summons/pets), active siege participant -> siege_zone+siege_participant, outgoing clan war, and lucky_skill. The clan_war input reads SimClan.at_war_with, which only holds bot-led simulated clans, and player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so live clan-war quartering is reachable only from autonomous/bot SimClan declarations (plus synthetic tests) until player clan wars exist. Arena/duel, event, festival, PvP-zone, killer-siege-NPC and explicit no-penalty have no native model/caller and stay false/None (G-03 partial, issue 295). Player-vs-player death combat is not implemented natively; the player-killer/clan paths are tested with synthetic online sessions.",
           "citations": [
             "l2solo-js-die",
             "l2solo-js-received-hit",
@@ -2343,22 +2343,22 @@
           "noPenaltyReason"
         ]
       },
-      "dataAudit": "No data table; source/clan/siege mapping audited against pre-cutover Die.js/ReceivedHit/BotPvpThreats/Siege Runtime/CastleSiege/ClanWarRuntime/ClanWarRules and Lisvus/Mobius death guards. Native wired models: active castle sieges (state.sim.living.sieges + active_siege_participant) and SimClan.at_war_with outgoing declarations.",
+      "dataAudit": "No data table; source/clan/siege mapping audited against pre-cutover Die.js/ReceivedHit/BotPvpThreats/Siege Runtime/CastleSiege/ClanWarRuntime/ClanWarRules and Lisvus/Mobius death guards. Native wired models: active castle sieges (state.sim.living.sieges + active_siege_participant) and SimClan.at_war_with outgoing declarations. SimClan is reconstructed only from bot-led clans; player clan-war requests are rejected.",
       "leanSpecModule": null,
       "leanStatus": "not-modeled",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Wired: summon/pet owner resolution for killer_playable/clan war, active siege participant -> siege_zone+siege_participant, outgoing clan war quartering, Lucky skill. Unwired (no native model/caller): arena/duel, event, festival, PvP zone, killer_siege_npc (no NPC siegeType), explicit no-penalty/reason, context lucky. C4 killer==null PK-drop guard differs from pre-cutover JS and is recorded as a known divergence. Tracked in issue 295.",
+      "gapNotes": "Wired: summon/pet owner resolution for killer_playable/clan war, active siege participant -> siege_zone+siege_participant, outgoing clan war quartering, Lucky skill. The outgoing clan-war relation reads SimClan.at_war_with, which only holds bot-led simulated clans; player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so live quartering is reachable only from bot-sim declarations (plus synthetic tests) until player clan wars exist. Unwired (no native model/caller): arena/duel, event, festival, PvP zone, killer_siege_npc (no NPC siegeType), explicit no-penalty/reason, context lucky. C4 killer==null PK-drop guard differs from pre-cutover JS and is recorded as a known divergence. Tracked in issue 295.",
       "owner": "m2-2",
       "issue": "https://github.com/TON14/L2Solo/issues/295"
     },
     {
       "id": "death.karma_item_drop",
       "title": "Karma PK item drop and death-context exemptions",
-      "description": "Karma PK item-drop branch matching pre-cutover PkDropPolicy/PkDeathDrop/Die: a chaotic victim (karma > 0) with at least 5 PKs rolls General.pkDeathDropChance once (default 70%); on success each eligible inventory item drops on its own chance (bag 50%, worn weapon 10%, other worn gear 40%) until 10 items. Eligible excludes Adena (57), 5575, starter ids, hero jewelry 6611-6621, beginner shots 5789/5790, quest/shadow/hero/newbie, non-droppable, pet-locked and non-positive amounts. Pre-cutover Die.js skips the whole roll for an active siege participant or arena/duel participant; C4 onDieDropItem adds a PvP-zone-with-playable-killer guard and a mutual-clan-war early return when karma <= 0. Drop happens before the death EXP penalty. The C4 non-karma NPC-killer drop branch is deferred and not silently added.",
-      "formula": "allowed = karma > 0 && pk >= 5 && !siegeOrArena && !(pvpZone && killerPlayable) && !(mutualClanWar && karma <= 0); dropChance = configured if finite in [0,1] else 0.7; itemChance = equipped ? (weapon ? 0.1 : 0.4) : 0.5; draw = rng() >= dropChance -> no drops, else per candidate rng() < itemChance until 10 drops",
+      "description": "Karma PK item-drop branch matching pre-cutover PkDropPolicy/PkDeathDrop/Die: a chaotic victim (karma > 0) with at least 5 PKs rolls General.pkDeathDropChance once (default 70%); on success each eligible inventory item drops on its own chance (bag 50%, worn weapon 10%, other worn gear 40%) until 10 items. Eligible excludes Adena (57), 5575, starter ids, hero jewelry 6611-6621, beginner shots 5789/5790, quest/shadow/hero/newbie, non-droppable, pet-locked and non-positive amounts. Pre-cutover Die.js skips the whole roll for an active siege participant or arena/duel participant; C4 onDieDropItem adds a PvP-zone-with-playable-killer guard and an either-direction clan-war early return when karma <= 0 (killer clan at war with victim OR victim clan at war with killer; the C4 guard is an OR, not only mutual declarations). Drop happens before the death EXP penalty. The C4 non-karma NPC-killer drop branch is deferred and not silently added.",
+      "formula": "allowed = karma > 0 && pk >= 5 && !siegeOrArena && !(pvpZone && killerPlayable) && !(clanWarEitherDirection && karma <= 0), where clanWarEitherDirection = killer.clan.isAtWarWith(victim.clan) OR victim.clan.isAtWarWith(killer.clan); dropChance = configured if finite in [0,1] else 0.7; itemChance = equipped ? (weapon ? 0.1 : 0.4) : 0.5; draw = rng() >= dropChance -> no drops, else per candidate rng() < itemChance until 10 drops",
       "authority": "C4/Lisvus onDieDropItem and Rates/PVP properties (KarmaDropLimit=10, KarmaRateDrop=70, KarmaRateDropItem=50, KarmaRateDropEquip=40, KarmaRateDropEquipWeapon=10, MinimumPKRequiredToDrop=5) > pre-cutover L2Solo JS (PkDropPolicy.js, PkDeathDrop.js, Die.js)",
       "referenceSources": [
         {
@@ -2500,49 +2500,49 @@
           {
             "path": "crates/l2-cold-world-core/src/pk_drop.rs",
             "symbol": "pk_drop_enabled",
-            "lines": "25-28"
+            "lines": "25-27"
           },
           {
             "path": "crates/l2-cold-world-core/src/pk_drop.rs",
             "symbol": "PkDeathDropContext",
-            "lines": "31-44"
+            "lines": "31-47"
           },
           {
             "path": "crates/l2-cold-world-core/src/pk_drop.rs",
             "symbol": "pk_death_drop_allowed",
-            "lines": "48-56"
+            "lines": "51-59"
           },
           {
             "path": "crates/l2-cold-world-core/src/pk_drop.rs",
             "symbol": "pk_drop_configured_chance",
-            "lines": "61-67"
+            "lines": "64-70"
           },
           {
             "path": "crates/l2-cold-world-core/src/pk_drop.rs",
             "symbol": "pk_drop_item_chance",
-            "lines": "71-77"
+            "lines": "74-82"
           },
           {
             "path": "crates/l2-cold-world-core/src/pk_drop.rs",
             "symbol": "PkDropItemInfo",
-            "lines": "83-107"
+            "lines": "86-97"
           },
           {
             "path": "crates/l2-cold-world-core/src/pk_drop.rs",
             "symbol": "roll_pk_drop_plan",
-            "lines": "131-153"
+            "lines": "134-156"
           }
         ],
         "runtime": [
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "apply_pk_death_drop",
-            "lines": "403-531"
+            "lines": "410-540"
           },
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "on_player_died",
-            "lines": "210-364"
+            "lines": "215-366"
           }
         ]
       },
@@ -2561,7 +2561,7 @@
         {
           "classification": "runtime_gap",
           "severity": "medium",
-          "summary": "Pre-cutover Die.js siege/arena-duel PK-drop skip is wired for active siege participants; arena/duel has no native model and stays false. C4 PvP-zone-with-playable-killer and mutual-clan-war guards are modeled in pk_death_drop_allowed; the mutual-war guard only affects the deferred non-karma branch because the karma branch requires karma > 0, and no PvP-zone model exists so that input stays false. GM and festival guards are absent. The C4 non-karma NPC-killer drop branch is deferred (not silently added).",
+          "summary": "Pre-cutover Die.js siege/arena-duel PK-drop skip is wired for active siege participants; arena/duel has no native model and stays false. C4 PvP-zone-with-playable-killer and either-direction clan-war guards are modeled in pk_death_drop_allowed; the clan-war guard is an OR of killer.clan.isAtWarWith(victim.clan) and victim.clan.isAtWarWith(killer.clan), and it only affects the deferred non-karma branch because the karma branch requires karma > 0. No PvP-zone model exists so that input stays false. GM and festival guards are absent. The C4 non-karma NPC-killer drop branch is deferred (not silently added).",
           "citations": [
             "l2solo-js-die",
             "l2solo-js-pk-death-drop",
@@ -2571,7 +2571,7 @@
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "Native item eligibility excludes fixed id constants, starter catalog ids, hero jewelry 6611-6621 and beginner shots 5789/5790, matching pre-cutover JS; the Lisvus ListOfNonDroppableItems is larger (for example 10, 425, 461, 1146, 1147, 2368-2370, 7694) and some ids are already excluded by native starter flags. Pet-locked detection and the full item taxonomy remain a D2 cross-link (D1 R8).",
+          "summary": "Native item eligibility excludes fixed id constants, starter catalog ids, hero jewelry 6611-6621 and beginner shots 5789/5790, matching pre-cutover JS; the Lisvus ListOfNonDroppableItems is larger (for example 10, 425, 461, 1146, 1147, 2368-2370, 7694) and some ids are already excluded by native starter flags. Pet-locked detection and the full item taxonomy remain a D2 cross-link (D1 R8). Runtime apply_pk_death_drop hardcodes is_shadow=false, is_hero=false, is_newbie=false and pet_locked=false (pre-existing metadata limitation), so shadow/hero/newbie/pet-locked exclusions rely on kind, id-range and starter-catalog checks only.",
           "citations": [
             "lisvus-pc-death",
             "lisvus-pvp-properties"
@@ -2639,14 +2639,14 @@
           "die"
         ]
       },
-      "dataAudit": "Lisvus Rates.properties Karma*/Player* defaults and PVP.properties MinimumPKRequiredToDrop=5 audited against the public pinned files; item exclusion list compared with pre-cutover PkDropPolicy.js and the Lisvus non-droppable list (D1 R8 divergence recorded).",
+      "dataAudit": "Lisvus Rates.properties Karma*/Player* defaults and PVP.properties MinimumPKRequiredToDrop=5 audited against the public pinned files; item exclusion list compared with pre-cutover PkDropPolicy.js and the Lisvus non-droppable list (D1 R8 divergence recorded). Runtime eligibility hardcodes is_shadow/is_hero/is_newbie/pet_locked=false (pre-existing metadata limitation).",
       "leanSpecModule": null,
       "leanStatus": "not-modeled",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Wired: karma/pk enablement, configurable drop chance, per-item chance classes, eligibility exclusions, 10-item limit and RNG draw order, active-siege PK-drop skip and C4 mutual-war/PvP-zone guard criteria; pure policy cross-checked against PkDropPolicy.js and Die.js. Unwired: arena/duel PK-drop skip (no arena model), PvP-zone guard (no PvP-zone model), GM/festival guards, configurable non-droppable lists/pet-lock taxonomy and the deferred C4 non-karma NPC-killer drop branch. Tracked in issue 295.",
+      "gapNotes": "Wired: karma/pk enablement, configurable drop chance, per-item chance classes, eligibility exclusions, 10-item limit and RNG draw order, active-siege PK-drop skip and C4 either-direction clan-war/PvP-zone guard criteria; pure policy cross-checked against PkDropPolicy.js and Die.js. Runtime item metadata hardcodes is_shadow/is_hero/is_newbie/pet_locked=false (pre-existing limitation). Unwired: arena/duel PK-drop skip (no arena model), PvP-zone guard (no PvP-zone model), GM/festival guards, configurable non-droppable lists/pet-lock taxonomy and the deferred C4 non-karma NPC-killer drop branch. Tracked in issue 295.",
       "owner": "m2-2",
       "issue": "https://github.com/TON14/L2Solo/issues/295"
     },
@@ -3069,7 +3069,7 @@
           {
             "path": "crates/l2-cold-world-core/src/death.rs",
             "symbol": "death_level_interval",
-            "lines": "95-112"
+            "lines": "231-248"
           },
           {
             "path": "crates/l2-progression-verified/src/lib.rs",
@@ -3804,7 +3804,7 @@
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "on_player_died",
-            "lines": "98-104",
+            "lines": "294-300",
             "notes": "preserves an over-cap level when resolving the death penalty level"
           }
         ]
@@ -4616,12 +4616,12 @@
           {
             "path": "crates/l2-cold-world-core/src/karma.rs",
             "symbol": "karma_lost_for_experience",
-            "lines": "33-41"
+            "lines": "33-39"
           },
           {
             "path": "crates/l2-cold-world-core/src/karma.rs",
             "symbol": "death_karma_wash",
-            "lines": "43-51"
+            "lines": "45-51"
           },
           {
             "path": "crates/l2-cold-world-core/src/karma.rs",
@@ -4648,7 +4648,7 @@
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "on_player_died",
-            "lines": "210-364",
+            "lines": "215-366",
             "notes": "washes with death_karma_wash(ctx.pvp_zone); pvp_zone is derived but has no native model yet (G-03 partial)"
           }
         ]
@@ -4684,7 +4684,7 @@
         {
           "classification": "runtime_gap",
           "severity": "medium",
-          "summary": "The death karma wash now goes through death_karma_wash(ctx.pvp_zone); the derivation supplies pvp_zone=false because native has no PvP-zone model (G-03 partial, issue 295). Pure vectors/tests cover the PvP-zone suppression; EXP-gain wash runs in apply_karma_wash_after_exp_gain.",
+          "summary": "The death karma wash now goes through death_karma_wash(ctx.pvp_zone); the derivation supplies pvp_zone=false because native has no PvP-zone model (G-03 partial, issue 295). Pure vectors/tests cover the PvP-zone suppression; EXP-gain wash runs in apply_karma_wash_after_exp_gain. The generator replays Karma.js karmaWashForExperience/karmaLostForExperience for the wash/lost values only; the death-only PvP-zone suppression is transcribed as a reference formula from the unexported DeathExperience.karmaLost path and is not directly replayed.",
           "citations": [
             "l2solo-js-death-experience",
             "l2solo-js-die",
@@ -4757,7 +4757,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Pure integer wash/lost and the death PvP-zone suppression helper are proven/vector-pinned; EXP-gain wash and non-PvP death wash are wired in progression.rs/death.rs. The death call site passes ctx.pvp_zone through death_karma_wash, but native has no PvP-zone model so it stays false at runtime (G-03 partial/#295); i32/i64 edge behaviour is tested-only.",
+      "gapNotes": "Pure integer wash/lost and the death PvP-zone suppression helper are proven/vector-pinned; EXP-gain wash and non-PvP death wash are wired in progression.rs/death.rs. The death call site passes ctx.pvp_zone through death_karma_wash, but native has no PvP-zone model so it stays false at runtime (G-03 partial/#295). PvP-zone suppression is a reference-formula transcription from the unexported DeathExperience.karmaLost path; the generator's Karma.js replay covers karmaWashForExperience/karmaLostForExperience only. i32/i64 edge behaviour is tested-only.",
       "owner": "m2-d1",
       "issue": "https://github.com/TON14/L2Solo/issues/295"
     },
@@ -8054,7 +8054,7 @@
       ]
     },
     "oracle-vectors/pk-item-drop.json": {
-      "sha256": "ec08c7b346d45949a91294a56dec10cd2f07017d6daab6017fb1835ed8b6267e",
+      "sha256": "768ae34228e019a6173fcf0eed85e9b84c3c439e940fe5fa6ac0d94ced6413fe",
       "rules": [
         "death.karma_item_drop"
       ],

@@ -1721,7 +1721,7 @@
       ]
     },
     "oracle-vectors/pk-item-drop.json": {
-      "sha256": "ec08c7b346d45949a91294a56dec10cd2f07017d6daab6017fb1835ed8b6267e",
+      "sha256": "768ae34228e019a6173fcf0eed85e9b84c3c439e940fe5fa6ac0d94ced6413fe",
       "rules": [
         "death.karma_item_drop"
       ],

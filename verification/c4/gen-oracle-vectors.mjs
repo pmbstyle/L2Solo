@@ -9,6 +9,12 @@ import { execFileSync } from "node:child_process";
 // references, never from calling Rust. crossCheck() replays the real pre-cutover JS
 // modules for the exp/death/quest/rates/karma/PvP families and for the D2
 // drops-deep-blue, drops-roll, spoil, inventory-capacity and shop-sell vectors;
+// the karma replay covers Karma.js wash/lost only: the death-loss PvP-zone
+// suppression is a reference-formula transcription of the unexported
+// DeathExperience.karmaLost path, not a direct callback. For M2-2 the replay loads
+// real Die.js and PkDropPolicy.js; PkDeathDrop.js is only stubbed to record whether
+// Die.js invokes the drop, and the derivation outcome is checked through
+// DeathExperience.calculateLoss.
 // economy-adena-stack and warehouse use reference_formula provenance only (Adena/stack/
 // warehouse arithmetic is proved in l2-economy-lean, with no JS replay hook).
 
@@ -203,7 +209,10 @@ function refPkDropItemEligible(it) {
 }
 function refPkDeathDropAllowed(karma, pk, guards = {}) {
   if (guards.siegeOrArena || guards.pvpZoneWithPlayableKiller) return false;
-  if (guards.mutualClanWar && Number(karma) <= 0) return false;
+  // C4 onDieDropItem returns early for a playable killer in a PvP zone or when
+  // either clan is at war with the other (killer.clan.isAtWarWith(victim) OR
+  // victim.clan.isAtWarWith(killer)) and the victim has no karma.
+  if (guards.clanWarEitherDirection && Number(karma) <= 0) return false;
   return refPkDropEnabled(karma, pk);
 }
 function refRollPkDropPlan(candidates, dropChance, rolls) {
@@ -1117,9 +1126,9 @@ function buildPkItemDrop() {
     { id: "allowed-karma1-pk5", karma: 1, pk: 5, guards: {} },
     { id: "denied-siege-or-arena", karma: 240, pk: 5, guards: { siegeOrArena: true } },
     { id: "denied-pvp-zone-playable-killer", karma: 240, pk: 5, guards: { pvpZoneWithPlayableKiller: true } },
-    { id: "allowed-mutual-war-karma-branch", karma: 240, pk: 5, guards: { mutualClanWar: true } },
-    { id: "denied-mutual-war-no-karma", karma: 0, pk: 5, guards: { mutualClanWar: true } },
-    { id: "denied-combined-guards", karma: 240, pk: 5, guards: { siegeOrArena: true, pvpZoneWithPlayableKiller: true, mutualClanWar: true } }
+    { id: "allowed-clan-war-either-direction-karma-branch", karma: 240, pk: 5, guards: { clanWarEitherDirection: true } },
+    { id: "denied-clan-war-either-direction-no-karma", karma: 0, pk: 5, guards: { clanWarEitherDirection: true } },
+    { id: "denied-combined-guards", karma: 240, pk: 5, guards: { siegeOrArena: true, pvpZoneWithPlayableKiller: true, clanWarEitherDirection: true } }
   ];
   for (const c of allowedCases) {
     vectors.push(vec(
@@ -2579,6 +2588,9 @@ function crossCheck() {
   }
 
   // ---- M2-2 death-context derivation and PK item-drop vectors vs pre-cutover JS ----
+  // Real modules loaded: Die.js, PkDropPolicy.js, DeathExperience.js
+  // and the Die.js dependencies stubbed below. PkDeathDrop.js is NOT loaded; its
+  // `drop` export is stubbed to record whether Die.js invokes the PK drop.
   const realPkPolicy = loadPreCutover("src/GameServer/PkDropPolicy.js", {
     require: (p) => {
       if (p === "./Items/C4BeginnerShots") return { isRestricted: (id) => id === 5789 || id === 5790 };
@@ -2729,7 +2741,7 @@ function crossCheck() {
           };
           assertClose(realPkPolicy.eligible(mock), v.expected.eligible, "pk eligibility " + v.id);
         } else if (i.kind === "allowed") {
-          if (!i.guards.siegeOrArena && !i.guards.pvpZoneWithPlayableKiller && !i.guards.mutualClanWar) {
+          if (!i.guards.siegeOrArena && !i.guards.pvpZoneWithPlayableKiller && !i.guards.clanWarEitherDirection) {
             assertClose(realPkPolicy.enabled({ stats: { karma: i.karma, pk: i.pk } }), v.expected.allowed, "pk allowed " + v.id);
           }
         } else if (i.kind === "rollPlan") {
@@ -2827,6 +2839,10 @@ function crossCheck() {
   }
 
   const karmaFile = JSON.parse(files.get("oracle-vectors/karma-exp-wash.json"));
+  // Karma.js exports only the wash/lost arithmetic; the death-only PvP-zone
+  // suppression is transcribed in the reference formula from the unexported
+  // DeathExperience.karmaLost path (the karmaFile expected values are not replayed
+  // through a real exported suppression helper).
   for (const v of karmaFile.vectors) {
     assertClose(realKarma.karmaWashForExperience(v.inputs.exp), v.expected.wash, "karma wash " + v.id);
     const actor = { fetchKarma: () => Math.max(0, Number(v.inputs.karmaHeld) || 0) };
