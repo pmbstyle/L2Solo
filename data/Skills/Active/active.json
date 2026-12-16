@@ -18209,32 +18209,32 @@
                 "power": 1,
                 "mp": 35,
                 "hp": 0,
-                "itemId": 0,
-                "itemCount": 0
+                "itemId": 3031,
+                "itemCount": 7
             },
             {
                 "level": 2,
                 "power": 1,
                 "mp": 44,
                 "hp": 0,
-                "itemId": 0,
-                "itemCount": 0
+                "itemId": 3031,
+                "itemCount": 9
             },
             {
                 "level": 3,
                 "power": 1,
                 "mp": 55,
                 "hp": 0,
-                "itemId": 0,
-                "itemCount": 0
+                "itemId": 3031,
+                "itemCount": 12
             },
             {
                 "level": 4,
                 "power": 1,
                 "mp": 65,
                 "hp": 0,
-                "itemId": 0,
-                "itemCount": 0
+                "itemId": 3031,
+                "itemCount": 15
             }
         ]
     },

@@ -246,6 +246,10 @@ pub(super) fn refresh_actor_equipment_and_stats(
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     }
 
+    // ToggleSkills.syncEquipment runs from the JS equipment/stat refresh: drop
+    // toggles whose weapon/shield requirement no longer holds after a swap.
+    super::toggle_skills::sync_toggle_equipment(world_data, store, state, conn_id, outbound);
+
     Some((ch, view))
 }
 

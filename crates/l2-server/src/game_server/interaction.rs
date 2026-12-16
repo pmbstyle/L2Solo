@@ -169,6 +169,19 @@ impl GameRuntime {
             return;
         };
 
+        // Select.js store interaction / BasicAction gate: control-impaired and
+        // fake-dead actors cannot select, interact or pick up (ActionFailed).
+        let now_ms = state.wall_clock.now_ms();
+        if state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| super::effects::basic_action_blocked(s, now_ms))
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
         // Any Action click closes an open merchant trade window; a second click
         // on a bot merchant re-opens it through handle_bot_click.
         if let Some(session) = state.sessions.get_mut(&conn_id) {

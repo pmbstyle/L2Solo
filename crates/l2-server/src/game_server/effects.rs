@@ -4,16 +4,24 @@
 use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use l2_c4_protocol::game_responses::encode_short_buff_status_update;
+use l2_c4_protocol::game_responses::{
+    encode_action_failed, encode_console_text, encode_magic_skill_canceld,
+    encode_short_buff_status_update, encode_stop_move,
+};
 use l2_c4_protocol::social_responses::encode_abnormal_status_update;
+use l2_c4_rules_core::{
+    calc_skill_effect_success_rate, debuff_resist_stat_code, resolve_effect_level_depend, STAT_CON,
+    STAT_MEN, STAT_NONE, STAT_WIT,
+};
+use l2_cold_world_core::hit_rules::{dot_tick_damage, trait_resist_modifier};
 use l2_hot_world_core::FLAG_MOVING;
 use l2_hot_combat_core::{
-    abnormal_mask_for_key, check_effect_displacement, limit_packet_effects, ordered_effect_indices,
-    resolve_effect_stack_order, select_slot_evictions, EffectKind, EffectStackMeta,
-    EffectStatModifiers, SELF_PACKET_LIMIT,
+    abnormal_mask_for_key, apply_base_stat_mod, check_effect_displacement, js_round,
+    limit_packet_effects, ordered_effect_indices, resolve_effect_stack_order, select_slot_evictions,
+    EffectImpairments, EffectKind, EffectStackMeta, EffectStatModifiers, SELF_PACKET_LIMIT,
 };
 use l2_quest_core::json::JsonValue as OutJson;
-use l2_skills_core::skill_rules::{resolve_rule, SkillSemantic, StatValue};
+use l2_skills_core::skill_rules::{resolve_rule, ResolvedTick, SkillSemantic, StatValue};
 
 use crate::json::{parse_json, JsonValue};
 
@@ -21,6 +29,32 @@ use super::*;
 
 const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
 const HP_REGEN_SKILL_IDS: [u32; 3] = [1044, 2139, 4326];
+const CONSOLE_ATTACK_FAILED: i32 = 158;
+const DOT_DEFAULT_INTERVAL_MS: u64 = 3000;
+const HOT_DEFAULT_INTERVAL_MS: u64 = 1000;
+
+/// One periodic effect tick (DoT damage, HoT heal, MP drain/heal) scheduled on
+/// the server wall clock. Expiry is still owned by `expires_at_ms`; a periodic
+/// tick never takes the target's last HP point (`HitRules.dotTickDamage`).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct PeriodicTick {
+    pub interval_ms: u64,
+    pub remaining: u32,
+    pub amount: f64,
+    pub next_at_ms: u64,
+}
+
+impl PeriodicTick {
+    /// Advances one due tick, returning its amount and whether ticks remain.
+    fn fire(&mut self, now_ms: u64) -> (f64, bool) {
+        let amount = self.amount;
+        self.remaining = self.remaining.saturating_sub(1);
+        // Like a delayed JS setInterval, a stalled tick fires once and the
+        // next one is scheduled a full interval out (no catch-up burst).
+        self.next_at_ms = now_ms.saturating_add(self.interval_ms.max(1));
+        (amount, self.remaining > 0)
+    }
+}
 
 /// Gear requirements of one active-effect conditional stat block, kept owned so
 /// blocks restored from the saved effects JSON can round-trip unchanged.
@@ -55,6 +89,15 @@ pub(super) struct ActiveEffect {
     pub toggle: bool,
     pub stats: Vec<(String, f64)>,
     pub conditional_stats: Vec<EffectConditionalStat>,
+    /// Boolean effect stats (e.g. `physicalMute`, `magicMute`, `immobile`,
+    /// `fakeDeath`, `silentMoving`) that the numeric stat accumulator drops.
+    pub bool_stats: Vec<(String, bool)>,
+    pub dot: Option<PeriodicTick>,
+    pub hot: Option<PeriodicTick>,
+    pub mana_dot: Option<PeriodicTick>,
+    pub mana_hot: Option<PeriodicTick>,
+    /// Caster object id for periodic ticks (0 when applied by an admin/console).
+    pub source_id: u32,
     pub expires_at_ms: Option<u64>,
     pub sequence: u64,
 }
@@ -74,7 +117,9 @@ impl ActiveEffect {
     }
 
     pub(super) fn has_stats(&self) -> bool {
-        !self.stats.is_empty() || self.conditional_stats.iter().any(|entry| !entry.stats.is_empty())
+        !self.stats.is_empty()
+            || self.conditional_stats.iter().any(|entry| !entry.stats.is_empty())
+            || !self.bool_stats.is_empty()
     }
 }
 
@@ -148,7 +193,45 @@ pub(super) fn apply_to_store(
     Some(removed)
 }
 
+/// Resolves one C4 periodic effect tick (`HitRules.dotOf` / `C4SkillEffects.hotFromSkill`)
+/// into wall-clock tick state. Damage/heal amount resolves by level first, then
+/// the fixed amount, then the skill's power; zero/negative counts or amounts
+/// yield no ticker.
+fn build_periodic_tick(
+    tick: &ResolvedTick,
+    level: i32,
+    now_ms: u64,
+    fallback_power: f64,
+    default_interval_ms: u64,
+) -> Option<PeriodicTick> {
+    let by_level = if tick.amount_by_level.is_empty() {
+        None
+    } else {
+        let idx = ((level.max(1) - 1) as usize).min(tick.amount_by_level.len() - 1);
+        tick.amount_by_level.get(idx).copied()
+    };
+    let amount = tick.amount.or(by_level).unwrap_or(fallback_power);
+    if !amount.is_finite() || amount <= 0.0 || tick.count <= 0 {
+        return None;
+    }
+    let interval_ms = if tick.interval_ms > 0 {
+        tick.interval_ms as u64
+    } else {
+        default_interval_ms
+    }
+    .max(1);
+    Some(PeriodicTick {
+        interval_ms,
+        remaining: tick.count as u32,
+        amount,
+        next_at_ms: now_ms.saturating_add(interval_ms),
+    })
+}
+
 /// Builds an [`ActiveEffect`] from a skill's resolved [`SkillSemantic`].
+///
+/// Toggle effects are allowed to have `duration_ms == 0` (no expiry; the toggle
+/// lifecycle owns switching them off); every non-toggle effect needs a duration.
 pub(super) fn build_effect_from_semantic(
     skill_id: u32,
     level: i32,
@@ -157,7 +240,8 @@ pub(super) fn build_effect_from_semantic(
     semantic: &SkillSemantic,
     now_ms: u64,
 ) -> Option<ActiveEffect> {
-    if duration_ms == 0 {
+    let is_toggle = semantic.operate_type.as_deref() == Some("toggle");
+    if duration_ms == 0 && !is_toggle {
         return None;
     }
     let key = semantic.effect.as_deref()?.trim();
@@ -170,11 +254,16 @@ pub(super) fn build_effect_from_semantic(
         _ => EffectKind::Buff,
     };
     let mut stats = Vec::new();
+    let mut bool_stats = Vec::new();
     for (k, v) in &semantic.stats {
-        if let StatValue::Num(n) = v {
-            if n.is_finite() {
-                stats.push((k.clone(), *n));
+        match v {
+            StatValue::Num(n) => {
+                if n.is_finite() {
+                    stats.push((k.clone(), *n));
+                }
             }
+            StatValue::Bool(b) => bool_stats.push((k.clone(), *b)),
+            StatValue::Str(_) => {}
         }
     }
     let conditional_stats = semantic
@@ -224,11 +313,29 @@ pub(super) fn build_effect_from_semantic(
         .as_deref()
         .unwrap_or(semantic.trait_name.as_str());
     let category = if category.is_empty() { key } else { category };
+    let level = level.max(1);
+    let fallback_power = semantic.power.unwrap_or(0.0);
+    let dot = semantic
+        .dot
+        .as_ref()
+        .and_then(|t| build_periodic_tick(t, level, now_ms, fallback_power, DOT_DEFAULT_INTERVAL_MS));
+    let hot = semantic
+        .hot
+        .as_ref()
+        .and_then(|t| build_periodic_tick(t, level, now_ms, fallback_power, HOT_DEFAULT_INTERVAL_MS));
+    let mana_dot = semantic
+        .mana_dot
+        .as_ref()
+        .and_then(|t| build_periodic_tick(t, level, now_ms, fallback_power, HOT_DEFAULT_INTERVAL_MS));
+    let mana_hot = semantic
+        .mana_hot
+        .as_ref()
+        .and_then(|t| build_periodic_tick(t, level, now_ms, fallback_power, HOT_DEFAULT_INTERVAL_MS));
 
     Some(ActiveEffect {
         key: key.to_string(),
         id: skill_id,
-        level: level.max(1),
+        level,
         name: if name.is_empty() {
             key.to_string()
         } else {
@@ -239,10 +346,20 @@ pub(super) fn build_effect_from_semantic(
         stack_family,
         stack_order,
         dispellable: semantic.dispellable.unwrap_or(true),
-        toggle: semantic.operate_type.as_deref() == Some("toggle"),
+        toggle: is_toggle,
         stats,
         conditional_stats,
-        expires_at_ms: Some(now_ms.saturating_add(duration_ms)),
+        bool_stats,
+        dot,
+        hot,
+        mana_dot,
+        mana_hot,
+        source_id: 0,
+        expires_at_ms: if is_toggle && duration_ms == 0 {
+            None
+        } else {
+            Some(now_ms.saturating_add(duration_ms))
+        },
         sequence: 0,
     })
 }
@@ -274,6 +391,275 @@ pub(super) fn compute_abnormal_mask(effects: &[ActiveEffect], now_ms: u64) -> u3
         mask |= abnormal_mask_for_key(&eff.key) | abnormal_mask_for_key(&eff.category);
     }
     mask
+}
+
+/// Derives C4 control impairments from active effects at `now_ms`.
+pub(super) fn compute_impairments(effects: &[ActiveEffect], now_ms: u64) -> EffectImpairments {
+    let mut imp = EffectImpairments::default();
+    for eff in effects {
+        if eff.kind != EffectKind::Debuff {
+            continue;
+        }
+        if eff.expires_at_ms.is_some_and(|exp| exp <= now_ms) {
+            continue;
+        }
+        imp.absorb_control(&eff.key, &eff.category);
+        for (k, v) in &eff.bool_stats {
+            imp.absorb_bool_stat(k, *v);
+        }
+        for (k, v) in &eff.stats {
+            if k == "immobile" && v.is_finite() && *v != 0.0 {
+                imp.immobile = true;
+            }
+        }
+    }
+    imp
+}
+
+pub(super) fn player_impairments(session: &ConnSession, now_ms: u64) -> EffectImpairments {
+    compute_impairments(&session.effects, now_ms)
+}
+
+/// `EffectRestrictions.canUseBasicAction` (`disabled` / control) plus Fake Death:
+/// `BasicAction`, `Select` and `SocialAction` reject blocked actors with
+/// `ActionFailed` (TON14/L2Solo#277).
+pub(super) fn basic_action_blocked(session: &ConnSession, now_ms: u64) -> bool {
+    super::toggle_skills::is_fake_dead(session)
+        || !l2_hot_combat_core::can_use_basic_action(&player_impairments(session, now_ms))
+}
+
+pub(super) fn npc_impairments(state: &WorldState, npc_id: u32, now_ms: u64) -> EffectImpairments {
+    state
+        .npc_world
+        .npc_effects
+        .get(&npc_id)
+        .map(|effects| compute_impairments(effects, now_ms))
+        .unwrap_or_default()
+}
+
+/// Trait resist keys (`HitRules.resistStats`): shock -> stun, banes -> cancel.
+fn trait_resist_keys(effect_trait: Option<&str>, trait_name: &str) -> (String, String) {
+    let raw = effect_trait
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(trait_name)
+        .trim()
+        .to_ascii_lowercase();
+    match raw.as_str() {
+        "shock" => ("stunresist".to_string(), "stunvuln".to_string()),
+        "warrior_bane" | "mage_bane" => ("cancelresist".to_string(), "cancelvuln".to_string()),
+        other => (format!("{other}resist"), format!("{other}vuln")),
+    }
+}
+
+/// Target's trait resistance multiplier from active effect stats
+/// (`max(0, 1 - resist/100) * max(0, vulnerability)`).
+fn trait_resist_modifier_for(
+    effects: &[ActiveEffect],
+    now_ms: u64,
+    effect_trait: Option<&str>,
+    trait_name: &str,
+) -> f64 {
+    let (resist_key, vuln_key) = trait_resist_keys(effect_trait, trait_name);
+    let mut resist = 0.0;
+    let mut vuln = 1.0;
+    for eff in effects {
+        if eff.expires_at_ms.is_some_and(|exp| exp <= now_ms) {
+            continue;
+        }
+        for (k, v) in &eff.stats {
+            if !v.is_finite() {
+                continue;
+            }
+            let kl = k.to_ascii_lowercase();
+            if kl == resist_key {
+                resist += *v;
+            } else if kl == vuln_key {
+                vuln *= *v;
+            }
+        }
+    }
+    trait_resist_modifier(resist, vuln)
+}
+
+struct EffectTargetLandInfo {
+    level: f64,
+    m_def: f64,
+    base_con: f64,
+    base_men: f64,
+    base_wit: f64,
+    trait_resist_modifier: f64,
+    is_attackable_npc: bool,
+    is_undead: bool,
+}
+
+fn effect_target_land_info(
+    world_data: &LoadedWorldData,
+    state: &WorldState,
+    target_id: u32,
+    now_ms: u64,
+    effect_trait: Option<&str>,
+    trait_name: &str,
+) -> Option<EffectTargetLandInfo> {
+    if let Some(npc) = state.npc_world.npcs.get(&target_id) {
+        let tmpl = &npc.template;
+        let effs = state
+            .npc_world
+            .npc_effects
+            .get(&target_id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let mods = compute_modifiers(effs, now_ms);
+        return Some(EffectTargetLandInfo {
+            level: f64::from(tmpl.level.max(1)),
+            m_def: tmpl.m_def,
+            base_con: f64::from(apply_base_stat_mod(tmpl.base_con, mods.con_add, mods.con_mul)),
+            base_men: f64::from(apply_base_stat_mod(tmpl.base_men, mods.men_add, mods.men_mul)),
+            base_wit: f64::from(apply_base_stat_mod(tmpl.base_wit, mods.wit_add, mods.wit_mul)),
+            trait_resist_modifier: trait_resist_modifier_for(
+                effs,
+                now_ms,
+                effect_trait,
+                trait_name,
+            ),
+            is_attackable_npc: tmpl.is_attackable(),
+            is_undead: tmpl.undead,
+        });
+    }
+    if let Some(&target_conn) = state.char_to_conn.get(&i64::from(target_id)) {
+        let session = state.sessions.get(&target_conn)?;
+        let actor = session.actor.as_ref()?;
+        let mods = compute_modifiers(&session.effects, now_ms);
+        let tmpl = world_data.static_world.get_class_template(actor.class_id as u32);
+        let (base_con, base_men, base_wit) = tmpl
+            .map(|t| (t.base_con, t.base_men, t.base_wit))
+            .unwrap_or((43.0, 25.0, 11.0));
+        return Some(EffectTargetLandInfo {
+            level: f64::from(actor.level.max(1)),
+            m_def: actor.combat.m_def,
+            base_con: f64::from(apply_base_stat_mod(
+                base_con as i32,
+                mods.con_add,
+                mods.con_mul,
+            )),
+            base_men: f64::from(apply_base_stat_mod(
+                base_men as i32,
+                mods.men_add,
+                mods.men_mul,
+            )),
+            base_wit: f64::from(apply_base_stat_mod(
+                base_wit as i32,
+                mods.wit_add,
+                mods.wit_mul,
+            )),
+            trait_resist_modifier: trait_resist_modifier_for(
+                &session.effects,
+                now_ms,
+                effect_trait,
+                trait_name,
+            ),
+            is_attackable_npc: false,
+            is_undead: false,
+        });
+    }
+    // Bots: only level/M.DEF are exposed by the visibility layer.
+    let (level, m_def, _p_def) = super::bot_visibility::bot_skill_defender(state, target_id)?;
+    Some(EffectTargetLandInfo {
+        level: f64::from(level.max(1)),
+        m_def,
+        base_con: 20.0,
+        base_men: 20.0,
+        base_wit: 20.0,
+        trait_resist_modifier: 1.0,
+        is_attackable_npc: false,
+        is_undead: false,
+    })
+}
+
+fn caster_land_stats(state: &WorldState, caster_id: u32) -> Option<(f64, f64)> {
+    let conn = state.char_to_conn.get(&i64::from(caster_id))?;
+    let actor = state.sessions.get(conn)?.actor.as_ref()?;
+    Some((f64::from(actor.level.max(1)), actor.combat.m_atk))
+}
+
+fn emit_caster_attack_failed(state: &mut WorldState, caster_id: u32, outbound: &mut Vec<OutboundCmd>) {
+    if let Some(&caster_conn) = state.char_to_conn.get(&i64::from(caster_id)) {
+        let msg = encode_console_text(CONSOLE_ATTACK_FAILED, &[]);
+        queue_send(&mut state.sessions, caster_conn, &msg, outbound);
+    }
+}
+
+/// Rolls an offensive effect's C4 land chance (`HitRules.effectLandChance`) and
+/// returns `true` when it lands. Self/party buffs and non-offensive effects do
+/// not roll. On a resisted roll the caster receives ConsoleText 158.
+#[allow(clippy::too_many_arguments)]
+fn roll_effect_land(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    caster_id: u32,
+    target_id: u32,
+    magic: bool,
+    semantic: &SkillSemantic,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let is_offensive = semantic.target != "self" && semantic.effect_type.as_deref() != Some("buff");
+    if !is_offensive {
+        return true;
+    }
+    let effect = semantic.effect.as_deref().unwrap_or("");
+    let effect_trait = semantic.effect_trait.as_deref().filter(|s| !s.trim().is_empty());
+    let trait_name = semantic.trait_name.as_str();
+    let Some(target_info) = effect_target_land_info(
+        world_data,
+        state,
+        target_id,
+        now_ms,
+        effect_trait,
+        trait_name,
+    ) else {
+        return true;
+    };
+    if (semantic.mob_only && !target_info.is_attackable_npc)
+        || (semantic.undead_only && !target_info.is_undead)
+    {
+        emit_caster_attack_failed(state, caster_id, outbound);
+        return false;
+    }
+    let Some((attacker_level, attacker_m_atk)) = caster_land_stats(state, caster_id) else {
+        return true;
+    };
+    let effective_trait = effect_trait.unwrap_or(trait_name);
+    let effect_depend =
+        resolve_effect_level_depend(semantic.level_depend, effect, effective_trait, trait_name);
+    let resist_stat = debuff_resist_stat_code(effective_trait, effect);
+    let (stat_code, stat_val) = match resist_stat {
+        STAT_CON => (STAT_CON, js_round(target_info.base_con).clamp(0.0, 99.0) as i32),
+        STAT_MEN => (STAT_MEN, js_round(target_info.base_men).clamp(0.0, 99.0) as i32),
+        STAT_WIT => (STAT_WIT, js_round(target_info.base_wit).clamp(0.0, 99.0) as i32),
+        _ => (STAT_NONE, 20),
+    };
+    let chance = calc_skill_effect_success_rate(
+        semantic.base_land_rate.unwrap_or(100.0),
+        magic,
+        attacker_m_atk,
+        target_info.m_def,
+        false,
+        false,
+        false,
+        attacker_level,
+        target_info.level,
+        semantic.magic_level.unwrap_or(0.0),
+        effect_depend,
+        target_info.trait_resist_modifier,
+        stat_code,
+        stat_val,
+    );
+    let roll = state.npc_world.rng.next_f64();
+    if chance > 0.0 && chance >= roll * 100.0 {
+        return true;
+    }
+    emit_caster_attack_failed(state, caster_id, outbound);
+    false
 }
 
 /// Returns earliest expiration timestamp in `effects`, if any.
@@ -510,12 +896,17 @@ pub(super) fn serialize_effects_json(effects: &[ActiveEffect], now_ms: u64) -> S
             continue;
         }
         let abs_expires_at = unix_ms.saturating_add(exp.saturating_sub(now_ms));
-        let stats_obj = OutJson::Object(
-            eff.stats
-                .iter()
-                .map(|(k, v)| (k.clone(), OutJson::Number(*v)))
-                .collect(),
-        );
+        // JS persists effect stats as one object that may contain booleans
+        // (e.g. `physicalMute`, `magicMute`, `immobile`); keep both kinds.
+        let mut stat_fields: Vec<(String, OutJson)> = eff
+            .stats
+            .iter()
+            .map(|(k, v)| (k.clone(), OutJson::Number(*v)))
+            .collect();
+        for (k, v) in &eff.bool_stats {
+            stat_fields.push((k.clone(), OutJson::Bool(*v)));
+        }
+        let stats_obj = OutJson::Object(stat_fields);
         let mut fields = vec![
             ("key".to_string(), OutJson::String(eff.key.clone())),
             ("id".to_string(), OutJson::Number(f64::from(eff.id))),
@@ -614,10 +1005,13 @@ pub(super) fn restore_effects_from_json(
             .and_then(JsonValue::as_bool)
             .unwrap_or(true);
         let mut stats = Vec::new();
+        let mut bool_stats = Vec::new();
         if let Some(stats_map) = obj.get("stats").and_then(JsonValue::as_object) {
             for (k, v) in stats_map {
                 if let Some(n) = v.as_f64() {
                     stats.push((k.clone(), n));
+                } else if let Some(b) = v.as_bool() {
+                    bool_stats.push((k.clone(), b));
                 }
             }
         }
@@ -649,6 +1043,12 @@ pub(super) fn restore_effects_from_json(
             toggle: false,
             stats,
             conditional_stats,
+            bool_stats,
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
             expires_at_ms: Some(now_ms.saturating_add(remaining_ms)),
             sequence: seq,
         };
@@ -851,6 +1251,140 @@ pub(super) fn refresh_player_after_effect_change(
     }
 }
 
+/// C4 `EffectRestrictions.interruptOnApply` for a player target: control
+/// interrupts attacks/casts/travel; root stops travel only; a matching skill
+/// mute aborts the cast in progress.
+fn interrupt_player_on_effect(
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((imp, active_cast_magic, in_stance, was_moving, head, snap_pos)) =
+        state.sessions.get(&conn_id).and_then(|s| {
+            let actor = s.actor.as_ref()?;
+            if actor.char_id as u32 != player_id {
+                return None;
+            }
+            let snap = state.hot_world.get_entity(player_id)?;
+            let imp = player_impairments(s, now_ms);
+            Some((
+                imp,
+                s.combat.active_cast.map(|c| c.magic_skill),
+                s.combat.in_stance,
+                (snap.flags & FLAG_MOVING) != 0,
+                actor.head,
+                (
+                    f64_to_i32(f64::from(snap.x)),
+                    f64_to_i32(f64::from(snap.y)),
+                    f64_to_i32(f64::from(snap.z)),
+                ),
+            ))
+        })
+    else {
+        return;
+    };
+
+    // A cast whose magic/physical channel is muted is aborted (JS interruptOnApply).
+    if let Some(cast_magic) = active_cast_magic {
+        if !l2_hot_combat_core::can_cast(&imp, cast_magic) {
+            if let Some(s) = state.sessions.get_mut(&conn_id) {
+                s.combat.active_cast = None;
+                s.combat.queued_skill = None;
+            }
+            let cancel = encode_magic_skill_canceld(player_id as i32);
+            broadcast_to_player_and_viewers(state, conn_id, &cancel, outbound);
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+    }
+
+    if !l2_hot_combat_core::can_move(&imp) {
+        let _ = state.hot_world.stop_movement(player_id);
+        if was_moving {
+            let stop = encode_stop_move(
+                player_id as i32,
+                snap_pos.0,
+                snap_pos.1,
+                snap_pos.2,
+                head,
+            );
+            broadcast_to_player_and_viewers(state, conn_id, &stop, outbound);
+        }
+    }
+
+    let (approach_at_all, abort_actions) = if imp.disabled {
+        (true, true)
+    } else if imp.rooted || imp.immobile {
+        (true, false)
+    } else {
+        (false, false)
+    };
+    if approach_at_all {
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            s.player_approach = None;
+            s.skill_approach = None;
+            s.pickup_approach = None;
+            if abort_actions {
+                s.combat.auto_target_id = None;
+                s.combat.repeat_target_id = None;
+                s.combat.pending_hit = None;
+                s.combat.swing_end_ms = 0;
+                s.combat.queued_move = None;
+                s.combat.queued_skill = None;
+                s.combat.active_cast = None;
+                s.combat.in_stance = false;
+                s.combat.stance_expires_at_ms = 0;
+            }
+        }
+        if abort_actions && in_stance {
+            let stop_stance = l2_c4_protocol::game_responses::encode_auto_attack_stop(player_id as i32);
+            broadcast_to_player_and_viewers(state, conn_id, &stop_stance, outbound);
+        }
+    }
+}
+
+/// C4 `EffectRestrictions.interruptOnApply` for an NPC target: control/root
+/// stops travel and drops the in-flight swing, but keeps the combat target/hate
+/// so the loop resumes when the effect is released.
+fn interrupt_npc_on_effect(
+    state: &mut WorldState,
+    npc_id: u32,
+    caster_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let imp = npc_impairments(state, npc_id, now_ms);
+    if !(imp.disabled || imp.rooted || imp.immobile) {
+        return;
+    }
+    let was_moving = state
+        .hot_world
+        .get_entity(npc_id)
+        .is_some_and(|s| (s.flags & FLAG_MOVING) != 0);
+    let _ = state.hot_world.stop_movement(npc_id);
+    if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
+        if let Some(combat) = npc.combat.as_mut() {
+            combat.pending_hit = None;
+            combat.swing_end_ms = 0;
+        }
+    }
+    if was_moving {
+        if let Some(snap) = state.hot_world.get_entity(npc_id) {
+            let head = state.npc_world.npcs.get(&npc_id).map(|n| n.head).unwrap_or(0);
+            let stop = encode_stop_move(
+                npc_id as i32,
+                f64_to_i32(f64::from(snap.x)),
+                f64_to_i32(f64::from(snap.y)),
+                f64_to_i32(f64::from(snap.z)),
+                head,
+            );
+            broadcast_to_npc_viewers(state, npc_id, Some(caster_id), &stop, outbound);
+        }
+    }
+}
+
 /// Applies a skill's abnormal effect to `target_id` (player or NPC/summon).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn apply_skill_effect_to_target(
@@ -880,12 +1414,21 @@ pub(super) fn apply_skill_effect_to_target(
         def.spell,
         f64::from(def.distance),
     );
+    let magic = semantic.is_magic.unwrap_or(def.spell);
+    // Offensive effects roll the C4 land chance before touching the target:
+    // resistance from trait resists/vulnerabilities and CON/MEN/WIT base stats,
+    // magic M.Atk/M.Def scaling and the level/levelDepend modifier.
+    if !roll_effect_land(
+        world_data, state, caster_id, target_id, magic, &semantic, now_ms, outbound,
+    ) {
+        return false;
+    }
     let duration_ms = semantic
         .duration_ms
         .unwrap_or(f64::from(def.buff))
         .round()
         .max(0.0) as u64;
-    let Some(effect) = build_effect_from_semantic(
+    let Some(mut effect) = build_effect_from_semantic(
         skill_id,
         level_def.level,
         &def.name,
@@ -895,6 +1438,7 @@ pub(super) fn apply_skill_effect_to_target(
     ) else {
         return false;
     };
+    effect.source_id = caster_id;
     let new_has_stats = effect.has_stats();
 
     if let Some(&target_conn) = state.char_to_conn.get(&i64::from(target_id)) {
@@ -911,6 +1455,7 @@ pub(super) fn apply_skill_effect_to_target(
             s.next_effect_expiry_ms = next_expiry_ms(&s.effects);
         }
         let recompute = new_has_stats || removed.iter().any(ActiveEffect::has_stats);
+        interrupt_player_on_effect(state, target_conn, target_id, now_ms, outbound);
         refresh_player_after_effect_change(
             world_data,
             store,
@@ -933,6 +1478,7 @@ pub(super) fn apply_skill_effect_to_target(
         }
         let next_exp = next_expiry_ms(entry);
         state.npc_world.schedule_effect_expiry(target_id, next_exp);
+        interrupt_npc_on_effect(state, target_id, caster_id, now_ms, outbound);
         if let (Some(npc), Some(snap)) = (
             state.npc_world.npcs.get(&target_id),
             state.hot_world.get_entity(target_id),
@@ -981,6 +1527,438 @@ pub(super) fn clear_player_effects_on_death(
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PeriodicKind {
+    Dot,
+    Hot,
+    ManaDot,
+    ManaHot,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct PendingPeriodicTick {
+    kind: PeriodicKind,
+    amount: f64,
+    source_id: u32,
+    effect_id: u32,
+}
+
+fn advance_periodic_slot(
+    slot: &mut Option<PeriodicTick>,
+    now_ms: u64,
+    kind: PeriodicKind,
+    source_id: u32,
+    effect_id: u32,
+    events: &mut Vec<PendingPeriodicTick>,
+) {
+    let Some(tick) = slot.as_mut() else {
+        return;
+    };
+    if tick.remaining == 0 || tick.next_at_ms > now_ms {
+        return;
+    }
+    let (amount, more) = tick.fire(now_ms);
+    events.push(PendingPeriodicTick {
+        kind,
+        amount,
+        source_id,
+        effect_id,
+    });
+    if !more {
+        *slot = None;
+    }
+}
+
+/// Removes Sleep debuffs from a player (wake on damage).
+pub(super) fn wake_player_sleep(state: &mut WorldState, conn_id: u64) -> bool {
+    let Some(session) = state.sessions.get_mut(&conn_id) else {
+        return false;
+    };
+    let before = session.effects.len();
+    session.effects.retain(|e| {
+        e.kind != EffectKind::Debuff || !(e.key == "sleep" || e.category == "sleep")
+    });
+    if session.effects.len() == before {
+        return false;
+    }
+    session.next_effect_expiry_ms = next_expiry_ms(&session.effects);
+    true
+}
+
+/// Removes Sleep debuffs from an NPC and refreshes its NpcInfo viewers (wake on
+/// direct damage; DoT keeps an NPC asleep, matching C4/Lisvus).
+pub(super) fn wake_npc_sleep(
+    state: &mut WorldState,
+    npc_id: u32,
+    now_ms: u64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let mut removed = false;
+    if let Some(effs) = state.npc_world.npc_effects.get_mut(&npc_id) {
+        let before = effs.len();
+        effs.retain(|e| {
+            e.kind != EffectKind::Debuff || !(e.key == "sleep" || e.category == "sleep")
+        });
+        removed = effs.len() != before;
+        if removed {
+            let next = next_expiry_ms(effs);
+            if effs.is_empty() {
+                state.npc_world.npc_effects.remove(&npc_id);
+            }
+            state.npc_world.schedule_effect_expiry(npc_id, next);
+        }
+    }
+    if removed {
+        if let (Some(npc), Some(snap)) = (
+            state.npc_world.npcs.get(&npc_id),
+            state.hot_world.get_entity(npc_id),
+        ) {
+            let effs = state
+                .npc_world
+                .npc_effects
+                .get(&npc_id)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let pkt =
+                build_npc_info_packet_with_effects(npc, &snap, show_monster_level, effs, now_ms);
+            broadcast_to_npc_viewers(state, npc_id, None, &pkt, outbound);
+        }
+    }
+    removed
+}
+
+fn collect_player_periodic_events(
+    state: &mut WorldState,
+    now_ms: u64,
+) -> Vec<(u64, u32, PendingPeriodicTick)> {
+    let mut events = Vec::new();
+    for (&conn_id, session) in &mut state.sessions {
+        if session.phase != ConnPhase::InWorld {
+            continue;
+        }
+        let Some(char_id) = session.actor.as_ref().map(|a| a.char_id as u32) else {
+            continue;
+        };
+        for eff in &mut session.effects {
+            let source_id = eff.source_id;
+            let effect_id = eff.id;
+            let mut local = Vec::new();
+            advance_periodic_slot(
+                &mut eff.dot,
+                now_ms,
+                PeriodicKind::Dot,
+                source_id,
+                effect_id,
+                &mut local,
+            );
+            advance_periodic_slot(
+                &mut eff.hot,
+                now_ms,
+                PeriodicKind::Hot,
+                source_id,
+                effect_id,
+                &mut local,
+            );
+            advance_periodic_slot(
+                &mut eff.mana_dot,
+                now_ms,
+                PeriodicKind::ManaDot,
+                source_id,
+                effect_id,
+                &mut local,
+            );
+            advance_periodic_slot(
+                &mut eff.mana_hot,
+                now_ms,
+                PeriodicKind::ManaHot,
+                source_id,
+                effect_id,
+                &mut local,
+            );
+            for tick in local {
+                events.push((conn_id, char_id, tick));
+            }
+        }
+    }
+    events
+}
+
+fn collect_npc_periodic_events(
+    state: &mut WorldState,
+    now_ms: u64,
+) -> Vec<(u32, PendingPeriodicTick)> {
+    let mut events = Vec::new();
+    for (&npc_id, effects) in state.npc_world.npc_effects.iter_mut() {
+        for eff in effects.iter_mut() {
+            let source_id = eff.source_id;
+            let effect_id = eff.id;
+            let mut local = Vec::new();
+            advance_periodic_slot(
+                &mut eff.dot,
+                now_ms,
+                PeriodicKind::Dot,
+                source_id,
+                effect_id,
+                &mut local,
+            );
+            advance_periodic_slot(
+                &mut eff.hot,
+                now_ms,
+                PeriodicKind::Hot,
+                source_id,
+                effect_id,
+                &mut local,
+            );
+            advance_periodic_slot(
+                &mut eff.mana_dot,
+                now_ms,
+                PeriodicKind::ManaDot,
+                source_id,
+                effect_id,
+                &mut local,
+            );
+            advance_periodic_slot(
+                &mut eff.mana_hot,
+                now_ms,
+                PeriodicKind::ManaHot,
+                source_id,
+                effect_id,
+                &mut local,
+            );
+            for tick in local {
+                events.push((npc_id, tick));
+            }
+        }
+    }
+    events
+}
+
+/// Applies due periodic ticks on player targets: HP DoT (never the last HP),
+/// HoT heal, MP drain/heal; wakes Sleep on damage and refreshes HP-threshold
+/// conditional stats.
+fn apply_player_periodic_events(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    now_ms: u64,
+    events: Vec<(u64, u32, PendingPeriodicTick)>,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    for (conn_id, char_id, tick) in events {
+        let target_conn = state
+            .char_to_conn
+            .get(&i64::from(char_id))
+            .copied()
+            .unwrap_or(conn_id);
+        let Some(snap) = state.hot_world.get_entity(char_id) else {
+            continue;
+        };
+        if (snap.flags & l2_hot_world_core::FLAG_ALIVE) == 0 {
+            continue;
+        }
+        match tick.kind {
+            PeriodicKind::Dot => {
+                let taken = dot_tick_damage(f64::from(snap.hp), tick.amount, false) as f32;
+                if taken <= 0.0 {
+                    continue;
+                }
+                let new_hp = (snap.hp - taken).max(1.0);
+                let _ = state.hot_world.set_vitals(
+                    char_id,
+                    new_hp,
+                    snap.max_hp,
+                    snap.mp,
+                    snap.max_mp,
+                    snap.cp,
+                    snap.max_cp,
+                );
+                let status = build_vitals_status_update(
+                    char_id as i32,
+                    f64::from(new_hp),
+                    f64::from(snap.max_hp),
+                    f64::from(snap.mp),
+                    f64::from(snap.max_mp),
+                    f64::from(snap.cp),
+                    f64::from(snap.max_cp),
+                );
+                queue_send(&mut state.sessions, target_conn, &status, outbound);
+                if wake_player_sleep(state, target_conn) {
+                    refresh_player_after_effect_change(
+                        world_data,
+                        store,
+                        state,
+                        target_conn,
+                        now_ms,
+                        false,
+                        outbound,
+                    );
+                }
+                super::items::refresh_player_conditional_stats_after_hp_change(
+                    world_data,
+                    store,
+                    state,
+                    target_conn,
+                    super::items::HpRefreshChange {
+                        old_hp: f64::from(snap.hp),
+                        new_hp: f64::from(new_hp),
+                        send_status_update: false,
+                    },
+                    outbound,
+                );
+            }
+            PeriodicKind::Hot => {
+                let new_hp = (snap.hp + tick.amount as f32).min(snap.max_hp);
+                if new_hp <= snap.hp {
+                    continue;
+                }
+                let _ = state.hot_world.set_vitals(
+                    char_id,
+                    new_hp,
+                    snap.max_hp,
+                    snap.mp,
+                    snap.max_mp,
+                    snap.cp,
+                    snap.max_cp,
+                );
+                let status = build_vitals_status_update(
+                    char_id as i32,
+                    f64::from(new_hp),
+                    f64::from(snap.max_hp),
+                    f64::from(snap.mp),
+                    f64::from(snap.max_mp),
+                    f64::from(snap.cp),
+                    f64::from(snap.max_cp),
+                );
+                queue_send(&mut state.sessions, target_conn, &status, outbound);
+                super::items::refresh_player_conditional_stats_after_hp_change(
+                    world_data,
+                    store,
+                    state,
+                    target_conn,
+                    super::items::HpRefreshChange {
+                        old_hp: f64::from(snap.hp),
+                        new_hp: f64::from(new_hp),
+                        send_status_update: false,
+                    },
+                    outbound,
+                );
+            }
+            PeriodicKind::ManaDot => {
+                let new_mp = (snap.mp - tick.amount as f32).max(0.0);
+                if new_mp >= snap.mp {
+                    continue;
+                }
+                let _ = state.hot_world.set_vitals(
+                    char_id,
+                    snap.hp,
+                    snap.max_hp,
+                    new_mp,
+                    snap.max_mp,
+                    snap.cp,
+                    snap.max_cp,
+                );
+                let status = build_vitals_status_update(
+                    char_id as i32,
+                    f64::from(snap.hp),
+                    f64::from(snap.max_hp),
+                    f64::from(new_mp),
+                    f64::from(snap.max_mp),
+                    f64::from(snap.cp),
+                    f64::from(snap.max_cp),
+                );
+                queue_send(&mut state.sessions, target_conn, &status, outbound);
+            }
+            PeriodicKind::ManaHot => {
+                let new_mp = (snap.mp + tick.amount as f32).min(snap.max_mp);
+                if new_mp <= snap.mp {
+                    continue;
+                }
+                let _ = state.hot_world.set_vitals(
+                    char_id,
+                    snap.hp,
+                    snap.max_hp,
+                    new_mp,
+                    snap.max_mp,
+                    snap.cp,
+                    snap.max_cp,
+                );
+                let status = build_vitals_status_update(
+                    char_id as i32,
+                    f64::from(snap.hp),
+                    f64::from(snap.max_hp),
+                    f64::from(new_mp),
+                    f64::from(snap.max_mp),
+                    f64::from(snap.cp),
+                    f64::from(snap.max_cp),
+                );
+                queue_send(&mut state.sessions, target_conn, &status, outbound);
+            }
+        }
+        let _ = tick.effect_id;
+    }
+}
+
+/// Applies due periodic ticks on NPC/summon targets. DoT damage is attributed
+/// to `source_id` for aggro/combat entry but does not wake a sleeping NPC.
+fn apply_npc_periodic_events(
+    state: &mut WorldState,
+    now_ms: u64,
+    events: Vec<(u32, PendingPeriodicTick)>,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    for (npc_id, tick) in events {
+        let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
+            continue;
+        };
+        if npc.dead {
+            continue;
+        }
+        let attackable = npc.template.is_attackable();
+        let Some(snap) = state.hot_world.get_entity(npc_id) else {
+            continue;
+        };
+        let (new_hp, new_mp) = match tick.kind {
+            PeriodicKind::Dot => {
+                let taken = dot_tick_damage(f64::from(snap.hp), tick.amount, false) as f32;
+                if taken <= 0.0 {
+                    continue;
+                }
+                ((snap.hp - taken).max(1.0), snap.mp)
+            }
+            PeriodicKind::Hot => ((snap.hp + tick.amount as f32).min(snap.max_hp), snap.mp),
+            PeriodicKind::ManaDot => (snap.hp, (snap.mp - tick.amount as f32).max(0.0)),
+            PeriodicKind::ManaHot => (snap.hp, (snap.mp + tick.amount as f32).min(snap.max_mp)),
+        };
+        if new_hp == snap.hp && new_mp == snap.mp {
+            continue;
+        }
+        let _ = state.hot_world.set_vitals(
+            npc_id,
+            new_hp,
+            snap.max_hp,
+            new_mp,
+            snap.max_mp,
+            snap.cp,
+            snap.max_cp,
+        );
+        let status = build_vitals_status_update(
+            npc_id as i32,
+            f64::from(new_hp),
+            f64::from(snap.max_hp),
+            f64::from(new_mp),
+            f64::from(snap.max_mp),
+            0.0,
+            0.0,
+        );
+        broadcast_to_npc_viewers(state, npc_id, Some(tick.source_id), &status, outbound);
+        if tick.kind == PeriodicKind::Dot && attackable && tick.source_id != 0 {
+            super::combat::enter_npc_combat(state, npc_id, tick.source_id, now_ms, outbound);
+        }
+        let _ = tick.effect_id;
+    }
+}
+
 /// Processes due effect expirations and pending death-effect stat recomputes on the tick clock.
 pub(super) fn tick_effects(
     world_data: &LoadedWorldData,
@@ -990,6 +1968,13 @@ pub(super) fn tick_effects(
     show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    // Periodic ticks run before expiry pruning so a tick due at expires_at
+    // still fires on the final tick (JS setInterval + timeout ordering).
+    let player_ticks = collect_player_periodic_events(state, now_ms);
+    apply_player_periodic_events(world_data, store, state, now_ms, player_ticks, outbound);
+    let npc_ticks = collect_npc_periodic_events(state, now_ms);
+    apply_npc_periodic_events(state, now_ms, npc_ticks, outbound);
+
     let mut refresh_conns: Vec<(u64, bool)> = Vec::new();
     for (&conn_id, session) in &mut state.sessions {
         if session.phase != ConnPhase::InWorld {
@@ -1073,6 +2058,11 @@ pub(super) fn tick_effects(
             }
         }
     }
+
+    // C4 sonic/force charge stack expiry and death cleanup.
+    super::skill_requirements::tick_charges(state, now_ms, outbound);
+    // Toggle upkeep (MP/HP drains, Relax seated/full-HP, Fake Death auto-off).
+    super::toggle_skills::tick_toggle_state(world_data, store, state, now_ms, outbound);
 }
 
 #[cfg(test)]
@@ -1268,6 +2258,87 @@ mod tests {
     }
 
     #[test]
+    fn serialize_restore_keeps_conditional_bool_and_periodic_fields() {
+        let now = 10_000u64;
+        let cond = EffectConditionalStat {
+            condition: l2_skills_core::skill_rules::CondStatConditionDef {
+                actor_hp_percent_at_most: Some(60.0),
+                moving: None,
+                seated: None,
+                walking: None,
+            },
+            requires: None,
+            stats: vec![("p_atk".to_string(), 1.5)],
+        };
+        let make = |stats: Vec<(String, f64)>,
+                    conditional: Vec<EffectConditionalStat>,
+                    bools: Vec<(String, bool)>,
+                    dot: Option<PeriodicTick>,
+                    hot: Option<PeriodicTick>| ActiveEffect {
+            key: "combo".to_string(),
+            id: 9900,
+            level: 1,
+            name: "Combo".to_string(),
+            kind: EffectKind::Buff,
+            category: "combo".to_string(),
+            stack_family: None,
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats,
+            conditional_stats: conditional,
+            bool_stats: bools,
+            dot,
+            hot,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 9001,
+            expires_at_ms: Some(now + 60_000),
+            sequence: 1,
+        };
+        let tick = |amount: f64| PeriodicTick {
+            interval_ms: 1_000,
+            remaining: 3,
+            amount,
+            next_at_ms: now + 1_000,
+        };
+        let eff = make(
+            vec![("p_def".to_string(), 5.0)],
+            vec![cond.clone()],
+            vec![("silentMoving".to_string(), true)],
+            Some(tick(10.0)),
+            Some(tick(20.0)),
+        );
+        assert!(eff.has_stats(), "stats/conditional/bool keep has_stats true");
+        let json = serialize_effects_json(std::slice::from_ref(&eff), now);
+        assert!(json.contains("\"conditionalStats\""), "conditionalStats persisted: {json}");
+        assert!(json.contains("\"silentMoving\":true"), "bool stats persisted in stats: {json}");
+        assert!(!json.contains("\"dot\""), "periodic tick state is not persisted: {json}");
+        let mut next_seq = 2;
+        let restored = restore_effects_from_json(&json, now + 500, &mut next_seq);
+        assert_eq!(restored.len(), 1, "buff restored");
+        let r = &restored[0];
+        assert!(
+            r.stats.iter().any(|(k, v)| k == "p_def" && (*v - 5.0).abs() < 1e-9),
+            "numeric stats restored: {:?}",
+            r.stats
+        );
+        assert_eq!(r.conditional_stats, eff.conditional_stats);
+        assert_eq!(r.bool_stats, eff.bool_stats);
+        assert!(
+            r.dot.is_none() && r.hot.is_none(),
+            "DoT/HoT tick state is not restored (documented persistence gap)"
+        );
+        assert!(r.has_stats());
+        // has_stats also holds when only conditional stats are present, and stays
+        // false for a periodic-only effect with no stat payload.
+        let conditional_only = make(Vec::new(), vec![cond], Vec::new(), None, None);
+        assert!(conditional_only.has_stats());
+        let periodic_only = make(Vec::new(), Vec::new(), Vec::new(), Some(tick(10.0)), None);
+        assert!(!periodic_only.has_stats());
+    }
+
+    #[test]
     fn self_buff_updates_stats_emits_abnormal_expires_and_persists() {
         let (world_data, store, mut state, player_id) = buff_test_world();
         let base_p_def = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().combat.p_def;
@@ -1277,8 +2348,17 @@ mod tests {
         let mut out = Vec::new();
         handle_skill_use_request(&world_data, &store, &mut state, 1, 1040, false, &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x48)); // SkillStarted
+        let land_at = state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .combat
+            .active_cast
+            .as_ref()
+            .expect("active Shield cast")
+            .land_at_ms;
         out.clear();
-        tick_combat(&world_data, &store, &mut state, t0 + 4000, &mut out);
+        tick_combat(&world_data, &store, &mut state, land_at, &mut out);
         let pkts = packets_of(&out);
         let abn = pkts.iter().find(|p| p[0] == 0x7f).expect("AbnormalStatusUpdate");
         let mut r = PacketReader::new(abn);
@@ -1349,5 +2429,61 @@ mod tests {
             .find(|p| p[0] == 0x7f)
             .expect("empty AbnormalStatusUpdate on death");
         assert_eq!(PacketReader::new(&death_abn).read_h().unwrap(), 0);
+    }
+
+    #[test]
+    fn arcane_chaos_and_vortex_share_single_multi_debuff_slot() {
+        let now = 1_000u64;
+        let make = |id: u32, key: &str, family: Option<&str>, seq: u64| ActiveEffect {
+            key: key.to_string(),
+            id,
+            level: 1,
+            name: key.to_string(),
+            kind: EffectKind::Debuff,
+            category: "debuff".to_string(),
+            stack_family: family.map(str::to_string),
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats: Vec::new(),
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
+            expires_at_ms: Some(now + 30_000),
+            sequence: seq,
+        };
+        let arcane = make(1338, "arcane_chaos", Some("multiple_debuff"), 1);
+        let fire = make(1339, "fire_vortex", Some("multiple_debuff"), 2);
+
+        // Equal-order multi_debuff debuffs cannot coexist: incoming one is blocked.
+        let mut next_seq = 2;
+        let mut store = vec![fire.clone()];
+        assert!(
+            apply_to_store(&mut store, &mut next_seq, arcane.clone(), now).is_none(),
+            "Arcane Chaos (1338) must not stack alongside Fire Vortex (1339)"
+        );
+        assert_eq!(store.len(), 1);
+        assert_eq!(store[0].id, 1339);
+
+        let mut store = vec![arcane.clone()];
+        assert!(
+            apply_to_store(&mut store, &mut next_seq, fire.clone(), now).is_none(),
+            "Fire Vortex must not stack alongside Arcane Chaos"
+        );
+        assert_eq!(store.len(), 1);
+        assert_eq!(store[0].id, 1338);
+
+        // Negative control: a debuff from another family still stacks with Arcane Chaos.
+        let poison = make(129, "poison", None, 3);
+        let mut store = vec![arcane];
+        assert!(
+            apply_to_store(&mut store, &mut next_seq, poison, now).is_some(),
+            "unrelated poison debuff must still apply"
+        );
+        assert_eq!(store.len(), 2);
     }
 }

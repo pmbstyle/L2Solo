@@ -298,6 +298,12 @@ fn apply_damage_to_npc(
     );
     broadcast_to_npc_viewers(state, npc_id, Some(attacker_id), &status_pkt, outbound);
 
+    if new_hp > 0.0 {
+        // Direct damage wakes a sleeping NPC; only DoT ticks keep it asleep.
+        let show = state.npc_world.show_monster_level;
+        super::effects::wake_npc_sleep(state, npc_id, now_ms, show, outbound);
+    }
+
     if new_hp <= 0.0 {
         if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
             npc.dead = true;
@@ -405,6 +411,15 @@ fn apply_damage_to_player(
     if (snap.flags & FLAG_ALIVE) == 0 {
         return 0;
     }
+    // Fake Death (EffectRestrictions.canAttack / Npc.js fakeDeath gate): a
+    // fake-dead player takes no NPC hit even from an in-flight pending swing.
+    if state
+        .sessions
+        .get(&target_conn)
+        .is_some_and(super::toggle_skills::is_fake_dead)
+    {
+        return 0;
+    }
 
     let dmg = damage.max(0) as f32;
     let attacker_playable = attacker_id != player_id
@@ -443,6 +458,22 @@ fn apply_damage_to_player(
     );
     queue_send(&mut state.sessions, target_conn, &status_pkt, outbound);
 
+    if new_hp > 0.0 && super::effects::wake_player_sleep(state, target_conn) {
+        if let Some((world_data, store)) = refresh {
+            super::effects::refresh_player_after_effect_change(
+                world_data,
+                store,
+                state,
+                target_conn,
+                now_ms,
+                false,
+                outbound,
+            );
+        } else if let Some(s) = state.sessions.get_mut(&target_conn) {
+            s.pending_death_effect_recompute = true;
+        }
+    }
+
     if new_hp <= 0.0 {
         let _ = state
             .hot_world
@@ -465,6 +496,8 @@ fn apply_damage_to_player(
             queue_send(&mut state.sessions, target_conn, &empty_abn, outbound);
             queue_send(&mut state.sessions, target_conn, &empty_sb, outbound);
         }
+        // Die.js `ChargeLifecycle.clear`: drop sonic/force charges on death.
+        super::skill_requirements::clear_charges(state, target_conn, outbound);
         let die_pkt = encode_die(player_id as i32, false, false, false, false);
         broadcast_to_player_and_viewers(state, target_conn, &die_pkt, outbound);
         super::summon::unsummon_for_owner(state, i64::from(player_id), outbound);
@@ -530,6 +563,17 @@ fn enter_npc_combat_impl(
     outbound: &mut Vec<OutboundCmd>,
     require_attackable: bool,
 ) {
+    // Fake Death (`EffectRestrictions.canAttack` / Npc canAggro): no new NPC
+    // fight may start against a fake-dead player, regardless of the caller
+    // (aggro sweep, social assist, guard engagement, DoT re-aggro).
+    if state
+        .char_to_conn
+        .get(&i64::from(attacker_id))
+        .and_then(|conn_id| state.sessions.get(conn_id))
+        .is_some_and(super::toggle_skills::is_fake_dead)
+    {
+        return;
+    }
     let already_in_combat = {
         let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) else {
             return;
@@ -611,6 +655,37 @@ fn end_npc_fight(state: &mut WorldState, npc_id: u32, outbound: &mut Vec<Outboun
     broadcast_to_npc_viewers(state, npc_id, None, &walk_pkt, outbound);
 }
 
+/// Ends every NPC fight targeting `target_id` (`Npc.abortCombatState` with
+/// `preserveAggro: true`, called from `ToggleSkills.startFakeDeath`). Rust NPCs
+/// keep no hate list yet, so ending the loop preserves re-engagement once Fake
+/// Death is switched off.
+pub(super) fn end_npc_fights_targeting(
+    state: &mut WorldState,
+    target_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> usize {
+    let npc_ids: Vec<u32> = state
+        .npc_world
+        .npcs
+        .iter()
+        .filter(|(_, npc)| {
+            npc.combat
+                .as_ref()
+                .is_some_and(|combat| combat.target_id == target_id)
+        })
+        .map(|(&npc_id, _)| npc_id)
+        .collect();
+    for &npc_id in &npc_ids {
+        end_npc_fight(state, npc_id, outbound);
+        state.npc_world.active_combat_set.remove(&npc_id);
+        state
+            .npc_world
+            .active_combat_npcs
+            .retain(|&active_id| active_id != npc_id);
+    }
+    npc_ids.len()
+}
+
 pub(super) fn enter_player_combat_stance(
     state: &mut WorldState,
     conn_id: u64,
@@ -661,6 +736,10 @@ impl GameRuntime {
         ctrl: bool,
         outbound: &mut Vec<OutboundCmd>,
     ) {
+        // Fake Death blocks ordinary attacks (EffectRestrictions.canAttack).
+        if super::toggle_skills::reject_fake_dead_action(state, conn_id, outbound) {
+            return;
+        }
         let now_ms = state.wall_clock.now_ms();
         let Some((
             player_id,
@@ -703,6 +782,19 @@ impl GameRuntime {
         // C4 Weight Penalty Lv3+ (skill 4270 physical/magic mute) blocks attacks,
         // matching EffectRestrictions.canAttack.
         if super::stat_sources::weight_penalty_blocks_combat_for(state, conn_id) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        // C4 control blocks auto-attacks (Stun/Sleep/Paralyze/Fear); physical
+        // mute deliberately does NOT, so a doomed monster/player keeps swinging
+        // (TON14/L2Solo#193).
+        let impairments = state
+            .sessions
+            .get(&conn_id)
+            .map(|s| super::effects::player_impairments(s, now_ms))
+            .unwrap_or_default();
+        if !l2_hot_combat_core::can_attack(&impairments) {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -790,6 +882,11 @@ impl GameRuntime {
             }
         }
         let talk_only = !target_attackable && !ctrl;
+        if talk_only && !l2_hot_combat_core::can_use_basic_action(&impairments) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
         let required_range = if talk_only {
             npc_dialog::TALK_RANGE
         } else {
@@ -821,6 +918,11 @@ impl GameRuntime {
         }
 
         if !is_within_range(px, py, player_radius, tx, ty, target_radius, required_range) {
+            if !l2_hot_combat_core::can_move(&impairments) {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
             begin_player_approach(
                 state,
                 conn_id,
@@ -1083,13 +1185,21 @@ fn start_player_melee_swing(
 /// Whether `session`'s actor is hidden from ordinary monster aggro via a
 /// `silentMoving` effect (Silent Move / Chameleon Rest / Dance of Shadow).
 fn session_is_silent_moving(session: &ConnSession, now_ms: u64) -> bool {
-    session.effects.iter().any(|eff| {
-        eff.expires_at_ms.is_none_or(|exp| exp > now_ms)
-            && eff
-                .stats
-                .iter()
-                .any(|(key, value)| key == "silentMoving" && *value != 0.0)
-    })
+    // Toggle skills (Silent Move, Rest of Chameleon) carry the flag both in
+    // their toggle state and as a boolean effect stat; other stealth effects
+    // (Dance of Shadow) may build `silentMoving` as a bool or numeric stat.
+    super::toggle_skills::is_silent_moving(session)
+        || session.effects.iter().any(|eff| {
+            eff.expires_at_ms.is_none_or(|exp| exp > now_ms)
+                && (eff
+                    .bool_stats
+                    .iter()
+                    .any(|(key, value)| key == "silentMoving" && *value)
+                    || eff
+                        .stats
+                        .iter()
+                        .any(|(key, value)| key == "silentMoving" && *value != 0.0))
+        })
 }
 
 /// 1 Hz C4 auto-aggro sweep (`NpcAggro.tickLiveActors`): live players pull
@@ -1152,6 +1262,15 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
         if !live {
             continue;
         }
+        // Fake Death removes the actor from aggro candidates entirely, including
+        // raid bosses that see through Silent Move.
+        if state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(super::toggle_skills::is_fake_dead)
+        {
+            continue;
+        }
         // Native has no hot-path geodata line-of-sight reader; JS
         // `GeodataEngine.hasLineOfSight` also returns true when geodata is
         // unloaded, so the sweep treats LOS as clear.
@@ -1169,7 +1288,8 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
                 return None;
             }
             let actor = session.actor.as_ref()?;
-            (actor.karma > 0).then_some(actor.char_id as u32)
+            ((actor.karma > 0) && !super::toggle_skills::is_fake_dead(session))
+                .then_some(actor.char_id as u32)
         })
         .collect();
     for actor_id in red_actors {
@@ -1245,6 +1365,15 @@ pub(super) fn notify_social_aggro(
         .unwrap_or(attacker_id);
     if effective_attacker == attacked_npc_id
         || !state.char_to_conn.contains_key(&i64::from(effective_attacker))
+    {
+        return;
+    }
+    // Fake Death removes the attacker from social-assist candidate selection.
+    if state
+        .char_to_conn
+        .get(&i64::from(effective_attacker))
+        .and_then(|conn_id| state.sessions.get(conn_id))
+        .is_some_and(super::toggle_skills::is_fake_dead)
     {
         return;
     }
@@ -1346,6 +1475,11 @@ fn tick_player_combat(
     else {
         return;
     };
+    let impairments = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| super::effects::player_impairments(s, now_ms))
+        .unwrap_or_default();
 
     let Some(psnap) = state.hot_world.get_entity(player_id) else {
         return;
@@ -1460,7 +1594,11 @@ fn tick_player_combat(
                         s.player_approach = None;
                     }
                     let _ = state.hot_world.stop_movement(player_id);
-                    if approach.talk {
+                    if !l2_hot_combat_core::can_attack(&impairments)
+                        || (approach.talk && !l2_hot_combat_core::can_use_basic_action(&impairments))
+                    {
+                        // Control caught up with the approach; stay put.
+                    } else if approach.talk {
                         npc_dialog::on_npc_talk(
                             world_data,
                             store,
@@ -1483,17 +1621,25 @@ fn tick_player_combat(
                     }
                     return;
                 } else if now_ms >= approach.next_repath_ms {
-                    approach.next_repath_ms = now_ms.saturating_add(APPROACH_REPATH_INTERVAL_MS);
-                    begin_player_approach(
-                        state,
-                        conn_id,
-                        player_id,
-                        approach.target_id,
-                        approach.attack_range,
-                        approach.talk,
-                        now_ms,
-                        outbound,
-                    );
+                    if l2_hot_combat_core::can_move(&impairments) {
+                        approach.next_repath_ms =
+                            now_ms.saturating_add(APPROACH_REPATH_INTERVAL_MS);
+                        begin_player_approach(
+                            state,
+                            conn_id,
+                            player_id,
+                            approach.target_id,
+                            approach.attack_range,
+                            approach.talk,
+                            now_ms,
+                            outbound,
+                        );
+                    } else {
+                        if let Some(s) = state.sessions.get_mut(&conn_id) {
+                            s.player_approach = None;
+                        }
+                        let _ = state.hot_world.stop_movement(player_id);
+                    }
                 }
             }
         } else {
@@ -1525,7 +1671,7 @@ fn tick_player_combat(
                         state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| !n.dead)
                     }
             });
-            if player_alive && target_ok {
+            if player_alive && target_ok && l2_hot_combat_core::can_attack(&impairments) {
                 if hit.landed && hit.damage > 0 {
                     let dealt = apply_damage_with_stats(
                         world_data,
@@ -1583,7 +1729,9 @@ fn tick_player_combat(
             .unwrap_or((None, None, None));
         if player_alive {
             if let Some((dst_x, dst_y, dst_z)) = queued_move {
-                super::movement::start_player_move_to(state, conn_id, dst_x, dst_y, dst_z, outbound);
+                if l2_hot_combat_core::can_move(&impairments) {
+                    super::movement::start_player_move_to(state, conn_id, dst_x, dst_y, dst_z, outbound);
+                }
             } else if let Some((next_skill_id, next_ctrl)) = queued_skill {
                 handle_skill_use_request(
                     world_data,
@@ -1614,17 +1762,19 @@ fn tick_player_combat(
                     let ty = f64::from(tsnap.y);
                     if distance_2d(px, py, tx, ty) < WORLD_CLIENT_VIEW_RADIUS {
                         if is_within_range(px, py, player_radius, tx, ty, t_radius, attack_range) {
-                            start_player_melee_swing(
-                                world_data,
-                                store,
-                                state,
-                                conn_id,
-                                player_id,
-                                next_target_id,
-                                now_ms,
-                                outbound,
-                            );
-                        } else {
+                            if l2_hot_combat_core::can_attack(&impairments) {
+                                start_player_melee_swing(
+                                    world_data,
+                                    store,
+                                    state,
+                                    conn_id,
+                                    player_id,
+                                    next_target_id,
+                                    now_ms,
+                                    outbound,
+                                );
+                            }
+                        } else if l2_hot_combat_core::can_move(&impairments) {
                             begin_player_approach(
                                 state,
                                 conn_id,
@@ -1635,6 +1785,8 @@ fn tick_player_combat(
                                 now_ms,
                                 outbound,
                             );
+                        } else if let Some(s) = state.sessions.get_mut(&conn_id) {
+                            s.combat.auto_target_id = None;
                         }
                     } else if let Some(s) = state.sessions.get_mut(&conn_id) {
                         s.combat.auto_target_id = None;
@@ -1719,6 +1871,15 @@ fn tick_single_npc_combat(
         end_npc_fight(state, npc_id, outbound);
         return false;
     };
+    // Npc.js ends the fight when the target is fake-dead (preserve aggro).
+    if state
+        .sessions
+        .get(&target_conn)
+        .is_some_and(super::toggle_skills::is_fake_dead)
+    {
+        end_npc_fight(state, npc_id, outbound);
+        return false;
+    }
     let Some((tsnap, player_p_def, player_evasion, player_shield_p_def, player_shield_rate, player_dex, player_radius, player_head)) =
         state.sessions.get(&target_conn).and_then(|s| {
             let a = s.actor.as_ref()?;
@@ -1742,6 +1903,29 @@ fn tick_single_npc_combat(
     if (tsnap.flags & FLAG_ALIVE) == 0 {
         end_npc_fight(state, npc_id, outbound);
         return false;
+    }
+
+    // C4 control (Stun/Sleep/Paralyze/Fear) suspends the combat loop while
+    // keeping its target/hate: the NPC stops moving and takes no actions until
+    // the effect expires. Root/immobile stops only travel; an in-range swing
+    // still lands. Physical mute never reaches here (it does not block AI).
+    let npc_impairments = super::effects::npc_impairments(state, npc_id, now_ms);
+    let npc_can_move = l2_hot_combat_core::can_move(&npc_impairments);
+    let npc_moving = (nsnap.flags & l2_hot_world_core::FLAG_MOVING) != 0;
+    if !npc_can_move && npc_moving {
+        let _ = state.hot_world.stop_movement(npc_id);
+        let head = state.npc_world.npcs.get(&npc_id).map(|n| n.head).unwrap_or(0);
+        let stop = encode_stop_move(
+            npc_id as i32,
+            f64_to_i32(f64::from(nsnap.x)),
+            f64_to_i32(f64::from(nsnap.y)),
+            f64_to_i32(f64::from(nsnap.z)),
+            head,
+        );
+        broadcast_to_npc_viewers(state, npc_id, Some(target_id), &stop, outbound);
+    }
+    if !l2_hot_combat_core::can_attack(&npc_impairments) {
+        return true;
     }
 
     let nx = f64::from(nsnap.x);
@@ -1872,7 +2056,7 @@ fn tick_single_npc_combat(
                 });
             }
         }
-    } else if (nsnap.flags & l2_hot_world_core::FLAG_MOVING) == 0 {
+    } else if (nsnap.flags & l2_hot_world_core::FLAG_MOVING) == 0 && npc_can_move {
         // Approach player
         let (stop_x, stop_y, stop_z) =
             action_stop_coords(nx, ny, nz, tx, ty, tz, atk_range, false);
@@ -2360,6 +2544,12 @@ mod tests {
             toggle: true,
             stats: vec![("silentMoving".to_string(), 1.0)],
             conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
             expires_at_ms: None,
             sequence: 0,
         }

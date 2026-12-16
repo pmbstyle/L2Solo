@@ -683,7 +683,18 @@ mod tests {
                 loc_x: PLAYER_X as i32,
                 loc_y: PLAYER_Y as i32,
                 loc_z: PLAYER_Z as i32,
-                starter_items: Vec::new(),
+                // Spoil Crush (348) requires a blunt weapon (C4 weaponsAllowed
+                // 16392 = Blunt | BigBlunt); equip the built-in Guild Member's
+                // Club so the cast passes the #276 requirement gate.
+                starter_items: vec![NewItemSpec {
+                    self_id: 2370,
+                    name: String::new(),
+                    amount: 1,
+                    equipped: true,
+                    slot: 7,
+                    class1: 0,
+                    class2: 0,
+                }],
                 starter_skills: Vec::new(),
                 starter_shortcuts: Vec::new(),
             })
@@ -896,6 +907,20 @@ mod tests {
             .collect()
     }
 
+    /// Capture the cast's own landing deadline so ticks are not tied to a
+    /// wall-clock t0 that may have advanced before the request started.
+    fn active_cast_land_at(state: &WorldState) -> u64 {
+        state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .combat
+            .active_cast
+            .as_ref()
+            .expect("active skill cast")
+            .land_at_ms
+    }
+
     #[test]
     fn spoil_constants_match_c4_reference() {
         assert_eq!(SPOILED_CORPSE_TIME_MS, 30_000);
@@ -906,7 +931,6 @@ mod tests {
     #[test]
     fn spoil_marks_target_then_sweep_awards_spoils_and_removes_corpse() {
         let mut f = spoil_fixture(1, 100.0, false);
-        let t0 = f.state.wall_clock.now_ms();
         let player_id = f.player_id;
         let mob_id = f.mob_id;
         let mut out = Vec::new();
@@ -922,9 +946,10 @@ mod tests {
         handle_skill_use_request(&f.world_data, &f.store, &mut f.state, 1, 254, false, &mut out);
         let ops: Vec<u8> = packets_of(&out).iter().map(|p| p[0]).collect();
         assert_eq!(ops, vec![0x48, 0x6d, 0x64], "SkillStarted, bar, used-skill text");
+        let land_at = active_cast_land_at(&f.state);
         let mp_before = f.state.hot_world.get_entity(player_id).unwrap().mp;
         out.clear();
-        tick_combat(&f.world_data, &f.store, &mut f.state, t0 + 5_000, &mut out);
+        tick_combat(&f.world_data, &f.store, &mut f.state, land_at, &mut out);
         let pkts = packets_of(&out);
         assert!(
             console_ids(&pkts).contains(&612),
@@ -948,7 +973,7 @@ mod tests {
 
         // Kill: Die carries the sweepable flag and the corpse lasts 30 s.
         out.clear();
-        let death_ms = t0 + 5_100;
+        let death_ms = land_at + 100;
         apply_damage_with_stats(
             &f.world_data,
             &f.store,
@@ -979,8 +1004,9 @@ mod tests {
         handle_skill_use_request(&f.world_data, &f.store, &mut f.state, 1, 42, false, &mut out);
         let ops: Vec<u8> = packets_of(&out).iter().map(|p| p[0]).collect();
         assert_eq!(ops, vec![0x48, 0x6d, 0x64], "Sweep SkillStarted, bar, used-skill text");
+        let sweep_land_at = active_cast_land_at(&f.state);
         out.clear();
-        tick_combat(&f.world_data, &f.store, &mut f.state, t0 + 9_000, &mut out);
+        tick_combat(&f.world_data, &f.store, &mut f.state, sweep_land_at, &mut out);
         let sweep_pkts = packets_of(&out);
         let sweep_ops: Vec<u8> = sweep_pkts.iter().map(|p| p[0]).collect();
         assert!(sweep_ops.contains(&0x12), "corpse DeleteObject: {sweep_ops:?}");
@@ -1011,13 +1037,13 @@ mod tests {
         // Level 70 target vs level 5 actor with Spoil Lv1 magic level 10:
         // failure threshold is enormous, so the roll always fails.
         let mut f = spoil_fixture(70, 100.0, false);
-        let t0 = f.state.wall_clock.now_ms();
         let player_id = f.player_id;
         let mob_id = f.mob_id;
         let mut out = Vec::new();
         handle_skill_use_request(&f.world_data, &f.store, &mut f.state, 1, 254, false, &mut out);
+        let land_at = active_cast_land_at(&f.state);
         out.clear();
-        tick_combat(&f.world_data, &f.store, &mut f.state, t0 + 5_000, &mut out);
+        tick_combat(&f.world_data, &f.store, &mut f.state, land_at, &mut out);
         let pkts = packets_of(&out);
         assert!(!console_ids(&pkts).contains(&612), "failed Spoil must not announce 612");
         let npc = f.state.npc_world.npcs.get(&mob_id).unwrap();
@@ -1036,13 +1062,13 @@ mod tests {
     #[test]
     fn sweep_deep_blue_uses_killer_level_not_sweeper_level() {
         let mut f = spoil_fixture(1, 100.0, false);
-        let t0 = f.state.wall_clock.now_ms();
         let spoiler_id = f.player_id;
         let mob_id = f.mob_id;
         let mut out = Vec::new();
         handle_skill_use_request(&f.world_data, &f.store, &mut f.state, 1, 254, false, &mut out);
+        let land_at = active_cast_land_at(&f.state);
         out.clear();
-        tick_combat(&f.world_data, &f.store, &mut f.state, t0 + 5_000, &mut out);
+        tick_combat(&f.world_data, &f.store, &mut f.state, land_at, &mut out);
         assert!(f
             .state
             .npc_world
@@ -1062,7 +1088,7 @@ mod tests {
             killer_id,
             mob_id,
             500,
-            t0 + 5_100,
+            land_at + 100,
             &mut out,
         );
         assert!(f.state.npc_world.npcs.get(&mob_id).unwrap().dead);
@@ -1085,8 +1111,9 @@ mod tests {
             vec![0x48, 0x6d, 0x64],
             "Sweep cast starts"
         );
+        let sweep_land_at = active_cast_land_at(&f.state);
         out.clear();
-        tick_combat(&f.world_data, &f.store, &mut f.state, t0 + 9_000, &mut out);
+        tick_combat(&f.world_data, &f.store, &mut f.state, sweep_land_at, &mut out);
         let sweep_pkts = packets_of(&out);
         let sweep_ops: Vec<u8> = sweep_pkts.iter().map(|p| p[0]).collect();
         assert!(
@@ -1109,12 +1136,12 @@ mod tests {
     #[test]
     fn spoil_crush_marks_surviving_target_on_hit() {
         let mut f = spoil_fixture(1, 1_000.0, false);
-        let t0 = f.state.wall_clock.now_ms();
         let mob_id = f.mob_id;
         let mut out = Vec::new();
         handle_skill_use_request(&f.world_data, &f.store, &mut f.state, 1, 348, false, &mut out);
+        let land_at = active_cast_land_at(&f.state);
         out.clear();
-        tick_combat(&f.world_data, &f.store, &mut f.state, t0 + 5_000, &mut out);
+        tick_combat(&f.world_data, &f.store, &mut f.state, land_at, &mut out);
         let pkts = packets_of(&out);
         assert!(
             console_ids(&pkts).contains(&612),
@@ -1129,13 +1156,13 @@ mod tests {
     #[test]
     fn spoil_festival_marks_nearby_targets() {
         let mut f = spoil_fixture(1, 100.0, true);
-        let t0 = f.state.wall_clock.now_ms();
         let mob_id = f.mob_id;
         let second_id = f.second_mob_id.expect("secondary mob");
         let mut out = Vec::new();
         handle_skill_use_request(&f.world_data, &f.store, &mut f.state, 1, 302, false, &mut out);
+        let land_at = active_cast_land_at(&f.state);
         out.clear();
-        tick_combat(&f.world_data, &f.store, &mut f.state, t0 + 5_000, &mut out);
+        tick_combat(&f.world_data, &f.store, &mut f.state, land_at, &mut out);
         assert!(f.state.npc_world.npcs.get(&mob_id).unwrap().spoil.is_some());
         assert!(
             f.state.npc_world.npcs.get(&second_id).unwrap().spoil.is_some(),
@@ -1146,13 +1173,13 @@ mod tests {
     #[test]
     fn sweep_rejects_wrong_spoiler_and_preserves_corpse() {
         let mut f = spoil_fixture(1, 100.0, false);
-        let t0 = f.state.wall_clock.now_ms();
         let player_id = f.player_id;
         let mob_id = f.mob_id;
         let mut out = Vec::new();
         handle_skill_use_request(&f.world_data, &f.store, &mut f.state, 1, 254, false, &mut out);
+        let land_at = active_cast_land_at(&f.state);
         out.clear();
-        tick_combat(&f.world_data, &f.store, &mut f.state, t0 + 5_000, &mut out);
+        tick_combat(&f.world_data, &f.store, &mut f.state, land_at, &mut out);
         out.clear();
         apply_damage_with_stats(
             &f.world_data,
@@ -1161,7 +1188,7 @@ mod tests {
             player_id,
             mob_id,
             500,
-            t0 + 5_100,
+            land_at + 100,
             &mut out,
         );
         assert!(f.state.npc_world.npcs.get(&mob_id).unwrap().dead);

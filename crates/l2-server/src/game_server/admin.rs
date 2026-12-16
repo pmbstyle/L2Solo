@@ -2548,6 +2548,12 @@ mod tests {
             toggle: false,
             stats: Vec::new(),
             conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
             expires_at_ms: Some(before_debuff_ms + 60_000),
             sequence: 9999,
         });

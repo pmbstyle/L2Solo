@@ -90,6 +90,9 @@ pub struct EffectStatModifiers {
     pub reg_cp_mul: f64,
     pub p_crit_damage_mul: f64,
     pub p_crit_damage_add: f64,
+    /// Blow land-rate multiplier (`EffectStats.multiplier(actor, 'blowRateMul')`),
+    /// e.g. Dagger Focus 355 and Focus Chance 356/357.
+    pub blow_rate_mul: f64,
     pub s_def_mul: f64,
     pub s_def_add: f64,
     pub r_shld_mul: f64,
@@ -154,6 +157,7 @@ impl Default for EffectStatModifiers {
             reg_cp_mul: 1.0,
             p_crit_damage_mul: 1.0,
             p_crit_damage_add: 0.0,
+            blow_rate_mul: 1.0,
             s_def_mul: 1.0,
             s_def_add: 0.0,
             r_shld_mul: 1.0,
@@ -222,6 +226,7 @@ impl EffectStatModifiers {
             "regCp" => self.reg_cp_mul *= value,
             "pCritDamageMul" => self.p_crit_damage_mul *= value,
             "pCritDamageAdd" => self.p_crit_damage_add += value,
+            "blowRateMul" => self.blow_rate_mul *= value,
             "sDefMul" => self.s_def_mul *= value,
             "sDefAdd" => self.s_def_add += value,
             "rShldMul" => self.r_shld_mul *= value,
@@ -271,6 +276,95 @@ pub fn abnormal_mask_for_key(key_or_category: &str) -> u32 {
         "petrification" => ABNORMAL_MASK_PETRIFICATION,
         _ => 0,
     }
+}
+
+/// C4 abnormal-effect control/impairment flags derived from active debuffs
+/// (`EffectStore.impairments`). Physical and magic mutes are deliberately
+/// separate: `physicalMute` silences physical skills only and never blocks a
+/// normal weapon auto-attack or monster chase AI (TON14/L2Solo#193).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct EffectImpairments {
+    pub disabled: bool,
+    pub afraid: bool,
+    pub confused: bool,
+    pub rooted: bool,
+    pub silenced: bool,
+    pub physical_muted: bool,
+    pub magic_muted: bool,
+    pub immobile: bool,
+}
+
+impl EffectImpairments {
+    /// Folds one active debuff's key/category into the control flags.
+    pub fn absorb_control(&mut self, key: &str, category: &str) {
+        let k = key.trim();
+        let c = category.trim();
+        let is = |needle: &str| k == needle || c == needle;
+        if ["stun", "sleep", "paralyze", "fear"].iter().any(|n| is(n)) {
+            self.disabled = true;
+        }
+        if is("fear") {
+            self.afraid = true;
+        }
+        if is("confusion") {
+            self.confused = true;
+        }
+        if is("root") {
+            self.rooted = true;
+        }
+        if is("silence") {
+            self.silenced = true;
+        }
+    }
+
+    /// Folds one boolean effect stat (`physicalMute`, `magicMute`, `immobile`, ...).
+    pub fn absorb_bool_stat(&mut self, key: &str, value: bool) {
+        if !value {
+            return;
+        }
+        match key {
+            "physicalMute" => self.physical_muted = true,
+            "magicMute" => self.magic_muted = true,
+            "immobile" => self.immobile = true,
+            "stunned" => self.disabled = true,
+            _ => {}
+        }
+    }
+}
+
+/// Normal auto-attack / monster AI attack permission (`EffectRestrictions.canAttack`).
+/// `physicalMute` must not block it (TON14/L2Solo#193).
+#[inline]
+pub fn can_attack(impairments: &EffectImpairments) -> bool {
+    !impairments.disabled
+}
+
+/// Movement permission (`EffectRestrictions.canMove`): control and root/immobile
+/// stop travel; `physicalMute`/`magicMute` do not.
+#[inline]
+pub fn can_move(impairments: &EffectImpairments) -> bool {
+    !(impairments.disabled || impairments.rooted || impairments.immobile)
+}
+
+/// Skill cast permission (`EffectRestrictions.canCast` + physical/magic mute split):
+/// `silence`/control block every cast, `magicMute` blocks magic skills and
+/// `physicalMute` blocks physical skills only.
+#[inline]
+pub fn can_cast(impairments: &EffectImpairments, magic_skill: bool) -> bool {
+    if impairments.disabled || impairments.silenced {
+        return false;
+    }
+    if magic_skill {
+        !impairments.magic_muted
+    } else {
+        !impairments.physical_muted
+    }
+}
+
+/// Basic social/pickup action permission (`EffectRestrictions.canUseBasicAction`).
+#[inline]
+pub fn can_use_basic_action(impairments: &EffectImpairments) -> bool {
+    !impairments.disabled
 }
 
 /// Resolves C4 stack order for an effect (`EffectStore.js::resolveStackOrder`).
@@ -477,5 +571,71 @@ mod tests {
         // Cat The Cat A: base pAtk=53.4233694157268 * 1.08 = 57.6972... -> 58
         assert_eq!(npc_effect_adjusted(53.4233694157268, 0.0, 1.08, false), 58.0);
         assert_eq!(npc_effect_adjusted(120.0, 20.0, 1.0, true), 140.0);
+    }
+
+    #[test]
+    fn impairments_split_physical_mute_from_auto_attacks() {
+        // Positive control: Stun disables move, auto-attack, and casting.
+        let mut stunned = EffectImpairments::default();
+        stunned.absorb_control("stun", "shock");
+        assert!(stunned.disabled);
+        assert!(!can_move(&stunned));
+        assert!(!can_attack(&stunned));
+        assert!(!can_cast(&stunned, true));
+        assert!(!can_cast(&stunned, false));
+        assert!(!can_use_basic_action(&stunned));
+
+        // Curse of Doom (1336): magicMute + physicalMute silences skills but
+        // must NOT freeze normal auto-attacks or monster chase AI (#193).
+        let mut doomed = EffectImpairments::default();
+        doomed.absorb_control("curse_of_doom", "mute");
+        doomed.absorb_bool_stat("magicMute", true);
+        doomed.absorb_bool_stat("physicalMute", true);
+        assert!(!doomed.disabled);
+        assert!(can_move(&doomed));
+        assert!(can_attack(&doomed), "physicalMute must allow normal auto-attacks");
+        assert!(!can_cast(&doomed, true));
+        assert!(!can_cast(&doomed, false));
+
+        // Shield Slam (353): physicalMute only blocks physical skills; magic
+        // skills and auto-attacks remain available.
+        let mut phys_mute = EffectImpairments::default();
+        phys_mute.absorb_control("physical_mute", "mute");
+        phys_mute.absorb_bool_stat("physicalMute", true);
+        assert!(can_attack(&phys_mute));
+        assert!(can_cast(&phys_mute, true));
+        assert!(!can_cast(&phys_mute, false));
+
+        // Root blocks travel only; Sleep disables auto-attack, movement and casts.
+        let mut rooted = EffectImpairments::default();
+        rooted.absorb_control("root", "root");
+        assert!(!can_move(&rooted));
+        assert!(can_attack(&rooted));
+        assert!(can_cast(&rooted, true));
+
+        let mut asleep = EffectImpairments::default();
+        asleep.absorb_control("sleep", "sleep");
+        assert!(!can_move(&asleep));
+        assert!(!can_attack(&asleep));
+        assert!(!can_cast(&asleep, true));
+
+        // Silence key blocks all casts; magicMute alone leaves physical skills usable.
+        let mut silence = EffectImpairments::default();
+        silence.absorb_control("silence", "silence");
+        assert!(can_attack(&silence));
+        assert!(!can_cast(&silence, true));
+        assert!(!can_cast(&silence, false));
+
+        let mut magic_mute = EffectImpairments::default();
+        magic_mute.absorb_bool_stat("magicMute", true);
+        assert!(can_cast(&magic_mute, false));
+        assert!(!can_cast(&magic_mute, true));
+
+        // Immobile stops locomotion but not attacking/casting.
+        let mut immobile = EffectImpairments::default();
+        immobile.absorb_bool_stat("immobile", true);
+        assert!(!can_move(&immobile));
+        assert!(can_attack(&immobile));
+        assert!(can_cast(&immobile, true));
     }
 }

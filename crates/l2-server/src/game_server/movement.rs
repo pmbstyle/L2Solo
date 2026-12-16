@@ -86,6 +86,10 @@ impl GameRuntime {
         dst_z: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
+        // Fake Death blocks movement (EffectRestrictions.canMove).
+        if super::toggle_skills::reject_fake_dead_action(state, conn_id, outbound) {
+            return;
+        }
         let now_ms = state.wall_clock.now_ms();
         let Some((char_id, is_blocked)) = state
             .sessions
@@ -122,6 +126,19 @@ impl GameRuntime {
             return;
         };
         if (snap.flags & FLAG_ALIVE) == 0 {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
+        // C4 control/root/immobile disables locomotion; a rooted character is
+        // refused a move request instead of walking out of the root.
+        let impairments = state
+            .sessions
+            .get(&conn_id)
+            .map(|s| super::effects::player_impairments(s, now_ms))
+            .unwrap_or_default();
+        if !l2_hot_combat_core::can_move(&impairments) {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;

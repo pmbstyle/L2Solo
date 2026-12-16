@@ -298,7 +298,9 @@ pub struct SkillSemantic {
     pub ss_boost: Option<f64>,
     pub base_land_rate: Option<f64>,
     pub base_crit_rate: Option<f64>,
-    pub level_depend: f64,
+    /// Explicit C4 `level_depend` (None when the skill data omits it, so the
+    /// effect-land caller can apply the per-effect default of 1/2).
+    pub level_depend: Option<f64>,
     pub magic_level: Option<f64>,
     pub blow_chance: Option<f64>,
     pub heal_power: Option<f64>,
@@ -893,7 +895,7 @@ pub fn resolve_rule(
             .or_else(|| get_num(NumProp::BaseLandRate))
             .or(inf.base_land_rate),
         base_crit_rate: get_num(NumProp::BaseCritRate),
-        level_depend: get_num(NumProp::LevelDepend).unwrap_or(0.0),
+        level_depend: get_num(NumProp::LevelDepend),
         magic_level: get_arr(ArrProp::MagicLevelByLevel).or_else(|| get_num(NumProp::MagicLevel)),
         blow_chance: get_num(NumProp::BlowChance).or(inf.blow_chance),
         heal_power: get_arr(ArrProp::HealPowerByLevel).or_else(|| get_num(NumProp::HealPower)),
@@ -995,5 +997,29 @@ mod tests {
         assert!(hits_area(Some("area")));
         assert!(!provokes_npc("enemy", None, "blow"));
         assert!(provokes_npc("enemy", None, "damage"));
+    }
+
+    #[test]
+    fn arcane_chaos_shares_multi_debuff_stack_with_vortex_skills() {
+        // Positive control: the four Vortex skills and Dark Vortex share the C4
+        // multi_debuff slot (stackFamily multiple_debuff, stackOrder 1).
+        let fire = resolve_rule(1339, 1, "Fire Vortex", 140.0, 30_000.0, true, 900.0);
+        assert_eq!(fire.stack_family.as_deref(), Some("multiple_debuff"));
+        assert_eq!(fire.stack_order, Some(1.0));
+
+        // RED: Arcane Chaos (1338) has C4 abnormal_type multi_debuff and must
+        // share the same stack family/order so it cannot stack with a Vortex.
+        let arcane = resolve_rule(1338, 1, "Arcane Chaos", 40.0, 30_000.0, true, 600.0);
+        assert_eq!(
+            arcane.stack_family.as_deref(),
+            Some("multiple_debuff"),
+            "Arcane Chaos (1338) must share the C4 multi_debuff stack family"
+        );
+        assert_eq!(arcane.stack_order, Some(1.0));
+
+        // Negative control: a control debuff keeps its own family/order.
+        let stun = resolve_rule(100, 1, "Stun Attack", 30.0, 9_000.0, false, 40.0);
+        assert_eq!(stun.stack_family.as_deref(), Some("Stun"));
+        assert_eq!(stun.stack_order, Some(1.0));
     }
 }

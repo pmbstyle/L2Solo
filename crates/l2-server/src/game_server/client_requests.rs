@@ -152,7 +152,7 @@ fn send_action_failed_in_world(state: &mut WorldState, conn_id: u64, outbound: &
 
 /// Sends the self load `StatusUpdate` (`0x0e`) JS `Backpack.deleteItem` emits after
 /// `ItemsList` via `syncActorLoad` for non-equipped removals.
-fn send_self_load_status_update(
+pub(super) fn send_self_load_status_update(
     state: &mut WorldState,
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
@@ -204,6 +204,18 @@ impl GameRuntime {
             return;
         };
         if !actor_alive_and_moving(state, char_id).is_some_and(|(alive, _)| alive) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        // BasicAction.js rejects when `EffectRestrictions.canUseBasicAction` is
+        // false (control impairments or Fake Death).
+        let now_ms = state.wall_clock.now_ms();
+        if state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| super::effects::basic_action_blocked(s, now_ms))
+        {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -387,6 +399,17 @@ impl GameRuntime {
         let Some((char_id, _)) = actor_in_world(state, conn_id) else {
             return;
         };
+        // SocialAction.js rejects control-impaired and fake-dead actors with ActionFailed.
+        let now_ms = state.wall_clock.now_ms();
+        if state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| super::effects::basic_action_blocked(s, now_ms))
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
         let Some((alive, moving)) = actor_alive_and_moving(state, char_id) else {
             return;
         };
@@ -424,6 +447,18 @@ impl GameRuntime {
             return;
         };
         if !alive {
+            return;
+        }
+        // ChangeWaitType is the explicit sit/stand request; reject it under the
+        // same BasicAction impairment / Fake Death gate.
+        let now_ms = state.wall_clock.now_ms();
+        if state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| super::effects::basic_action_blocked(s, now_ms))
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
         let target_seated = wait_type == 0;
