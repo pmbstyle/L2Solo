@@ -2095,7 +2095,10 @@ mod tests {
     use std::collections::BTreeMap;
     use l2_c4_protocol::wire::PacketReader;
     use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_REAL_PLAYER};
+    use std::sync::atomic::AtomicU64;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    static NEXT_TEMP_DB: AtomicU64 = AtomicU64::new(0);
 
     fn test_world_state(
         gremlin_hp: f64,
@@ -2268,7 +2271,11 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let db_path = std::env::temp_dir().join(format!("l2_combat_exp_{nanos}.sqlite"));
+        let db_path = std::env::temp_dir().join(format!(
+            "l2_combat_exp_{}_{}_{nanos}.sqlite",
+            std::process::id(),
+            NEXT_TEMP_DB.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        ));
         let _ = std::fs::remove_file(&db_path);
         let (mut store, _) = WorldStore::open(&db_path).unwrap();
         store.ensure_account("headless_1", "test").unwrap();
