@@ -9,6 +9,7 @@
 //!   requester;
 //! * `AddTradeItem` -> validates the offered stack, sends `TradeOwnAdd` (0x20) +
 //!   `TradeUpdate` (0x74) to the owner and `TradeOtherAdd` (0x21) to the partner;
+//!   duplicate object ids are rejected per the C4 `TradeList.addItem` reference;
 //! * `TradeDone(1)` on both sides -> atomic SQLite settlement
 //!   (`WorldStore::settle_player_trade`), refreshed `UserInfo`/`ItemsList`/load
 //!   status and `TradeDone(1)` to both; any mismatch, range/store/death/logout
@@ -334,6 +335,12 @@ fn trade_start_rows(world_data: &LoadedWorldData, ch: &CharacterRecord) -> Vec<f
 
 /// C4 `TradeUpdate` rows for the owner's offered items: each row carries the
 /// remaining inventory count (`kind` 3 for a stackable remainder, else 2).
+///
+/// The C4 reference (`L2JLisvus TradeUpdate.writeImpl`) writes `count =`
+/// `tradeList.items.length` followed by one row per offered item; aCis/Interlude
+/// instead writes `count = 1` with only the just-added row. Both are accepted by
+/// a count-looping client; this server follows the C4 protocol 656 layout and
+/// emits the full offered list on every `TradeOwnAdd` + `TradeUpdate` pair.
 fn trade_update_rows(
     world_data: &LoadedWorldData,
     ch: &CharacterRecord,
@@ -700,6 +707,10 @@ impl GameRuntime {
             return;
         }
         if trade.items.iter().any(|line| line.object_id == object_id) {
+            // C4 `TradeList.addItem` rejects an objectId already present in the
+            // trade list (aCis/Interlude and the JS bot-trade service accumulate the
+            // count instead). Keep the C4 rejection; `validate` in settlement also
+            // rejects duplicate object ids.
             send_action_failed(state, conn_id, outbound);
             return;
         }

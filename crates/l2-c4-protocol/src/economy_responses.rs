@@ -98,6 +98,11 @@ pub const TRADE_UPDATE_F64_STRIDE: usize = 8;
 
 /// C4 `TradeUpdate` (0x74): refreshes the owner's tradable inventory view in
 /// the trade window after adding an item (`TradeOwnAdd` + `TradeUpdate`).
+///
+/// Mirrors the C4 reference (`L2JLisvus TradeUpdate.writeImpl`): `count` rows,
+/// one per offered item, each with the remaining inventory amount (`kind` 3)
+/// or `kind` 2 when nothing remains/non-stackable. aCis/Interlude writes only
+/// the just-added row with `count = 1`; both span the same item line layout.
 pub fn encode_trade_update(rows: &[f64]) -> Vec<u8> {
     let chunks = rows.as_chunks::<TRADE_UPDATE_F64_STRIDE>().0;
     let count = chunks.len().min(i16::MAX as usize);

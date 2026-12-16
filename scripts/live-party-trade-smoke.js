@@ -6,9 +6,9 @@
  *
  * Boots an isolated native l2-server on ephemeral ports with a throwaway SQLite
  * database and drives the real C4 GameServer protocol with several vendored
- * headless clients. Covers #285 (player party invite/answer/oust/leave/dismiss,
+ * headless clients. Covers TON14/L2Solo#285 (player party invite/answer/oust/leave/dismiss,
  * party HUD windows, party chat, party EXP/SP split, party quest kill credit,
- * relogin cleanup) and #189 (player-to-player trade request/accept/decline,
+ * relogin cleanup) and TON14/L2Solo#189 (player-to-player trade request/accept/decline,
  * escrow add, confirm/cancel, range/safety guards, atomic settlement and
  * persistence).
  *
@@ -275,8 +275,8 @@ async function waitForReady(proc, readyFile, logs, timeoutMs = 30000) {
     throw new Error('l2-server did not become ready in ' + timeoutMs + 'ms: ' + logs.text.slice(-800));
 }
 
-async function stopServer(proc) {
-    if (!proc) return;
+async function stopServer(proc, { strict = false, label = 'clean shutdown', logTail = null } = {}) {
+    if (!proc) return null;
     const exited = () => proc.exitCode !== null || proc.signalCode !== null;
     if (!exited()) {
         try { if (proc.stdin && !proc.stdin.destroyed) { proc.stdin.write('quit\n'); proc.stdin.end(); } } catch (_) { /* ignore */ }
@@ -285,6 +285,20 @@ async function stopServer(proc) {
         if (!exited()) { try { proc.kill('SIGTERM'); } catch (_) { /* ignore */ } deadline = Date.now() + 3000; while (!exited() && Date.now() < deadline) await sleep(100); }
         if (!exited()) { try { proc.kill('SIGKILL'); } catch (_) { /* ignore */ } await sleep(300); }
     }
+    const state = {
+        exitCode: proc.exitCode,
+        signalCode: proc.signalCode,
+        clean: proc.signalCode === null && proc.exitCode === 0
+    };
+    if (strict) {
+        const tail = logTail ? '\n--- l2-server log tail ---\n' + logTail() : '';
+        assert.strictEqual(proc.signalCode, null,
+            label + ': server was terminated by signal ' + proc.signalCode
+            + ' instead of exiting cleanly on stdin quit/EOF' + tail);
+        assert.strictEqual(proc.exitCode, 0,
+            label + ': clean shutdown must exit with code 0, got ' + proc.exitCode + tail);
+    }
+    return state;
 }
 
 // ---------------------------------------------------------------------------
@@ -699,7 +713,7 @@ async function main() {
         for (const session of [Q1, Q2]) { try { await session.client.logoutAndClose(); } catch (_) { /* closed */ } }
 
         // =====================================================================
-        // 4. Player-to-player trade (#189)
+        // 4. Player-to-player trade (TON14/L2Solo#189)
         // =====================================================================
         say('--- player trade ---');
         const T1 = await loginAs('headless_6');
@@ -918,7 +932,29 @@ async function main() {
         if (!opts.json) { console.error('[FAIL] ' + result.error); if (result.serverLogTail) console.error('--- l2-server log tail ---\n' + result.serverLogTail); }
     } finally {
         for (const client of openClients) { try { client.close(); } catch (_) { /* already closed */ } }
-        await stopServer(proc);
+        try {
+            const shutdown = await stopServer(proc, {
+                strict: true,
+                label: 'clean shutdown',
+                logTail: () => logs.text
+            });
+            result.evidence.shutdown = shutdown;
+            if (result.ok && shutdown) {
+                result.checks.push({ name: 'clean shutdown exit 0', ok: true, detail: shutdown });
+                if (!opts.json) console.log('[PASS] clean shutdown exit 0 ' + JSON.stringify(shutdown));
+            }
+        } catch (shutdownError) {
+            result.evidence.shutdown = {
+                exitCode: proc ? proc.exitCode : null,
+                signalCode: proc ? proc.signalCode : null,
+                clean: false
+            };
+            if (result.ok) {
+                result.ok = false;
+                result.error = shutdownError.message;
+            }
+            if (!opts.json) console.error('[FAIL] ' + shutdownError.message);
+        }
         try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) { /* temp cleanup */ }
     }
     if (opts.json) console.log(JSON.stringify(result, null, 2));

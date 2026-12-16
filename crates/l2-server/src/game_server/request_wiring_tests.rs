@@ -2107,7 +2107,8 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
 }
 
 // ---------------------------------------------------------------------------
-// Player party state (#285) and player-to-player escrow trade (#189)
+// Player party state (TON14/L2Solo#285) and player-to-player escrow trade
+// (TON14/L2Solo#189)
 // ---------------------------------------------------------------------------
 
 fn ask_team_up_packet(name: &str, distribution: i32) -> Vec<u8> {

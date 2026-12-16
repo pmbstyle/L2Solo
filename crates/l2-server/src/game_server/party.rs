@@ -70,6 +70,41 @@ impl PartyRegistry {
     }
 }
 
+#[cfg(test)]
+impl PartyRegistry {
+    /// Test-only: registers a party with a leader and `(char_id, name)` members.
+    /// The leader is added first; all members must be distinct positive ids.
+    pub(super) fn insert_test_party(
+        &mut self,
+        leader_char_id: i64,
+        distribution: i32,
+        members: &[(i64, &str)],
+    ) -> u64 {
+        self.next_id = self.next_id.saturating_add(1);
+        let id = self.next_id;
+        let mut roster = PartyRoster::new(leader_char_id, distribution).expect("valid test leader");
+        let mut names = HashMap::new();
+        for &(char_id, name) in members {
+            names.insert(char_id, name.to_string());
+            if char_id != leader_char_id {
+                roster.add_member(char_id).expect("valid test member");
+            }
+        }
+        self.groups.insert(
+            id,
+            PartyGroup {
+                roster,
+                names,
+                last_hud: HashMap::new(),
+                last_hud_ms: HashMap::new(),
+                last_pos: HashMap::new(),
+                last_pos_ms: 0,
+            },
+        );
+        id
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct HudSnapshot {
     level: i32,

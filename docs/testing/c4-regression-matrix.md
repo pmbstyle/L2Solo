@@ -59,7 +59,7 @@ node scripts/live-exp-smoke.js
 The local workspace QA harness `wire-suite` (outside this repository) also carries
 the same suite as `exp-and-levels`, plus broader multi-client suites; see Section 6.
 
-### Tier 0b — live TCP party and player-trade smoke (fast, ~35 s, multi-client)
+### Tier 0b — live TCP party and player-trade smoke (~75 s, multi-client)
 
 ```bash
 cargo build --release -p l2-server
@@ -69,7 +69,7 @@ node scripts/live-party-trade-smoke.js --binary target/release/l2-server
 
 - `scripts/live-party-trade-smoke.js` boots an isolated server with a temp DB and
   drives seven headless clients through the real C4 protocol.
-- Party coverage (#285): two-client invite/accept (`AskForTeamUp` 0x39 ->
+- Party coverage (TON14/L2Solo#285): two-client invite/accept (`AskForTeamUp` 0x39 ->
   `JoinParty(1)` + `PartySmallWindowAll` excluding self + `PartySmallWindowAdd` +
   `PartyMemberPosition`), decline (`JoinParty(0)`), invite guards, third-member
   join, party chat (Speak type 3 to every member), HUD `PartySmallWindowUpdate`
@@ -83,13 +83,22 @@ node scripts/live-party-trade-smoke.js --binary target/release/l2-server
   cutoff pair (only the level-20 member receives the share).
 - Party quest credit: both Q258 members receive `QuestList`, the quest item
   sound, the 40th Wolf Pelt and the `cond` 1 -> 2 transition from one wolf kill.
-- Player trade coverage (#189): `TradeRequest` -> `SendTradeRequest` (0x5e),
+- Player trade coverage (TON14/L2Solo#189): `TradeRequest` -> `SendTradeRequest` (0x5e),
   decline, duplicate/over-count/unknown-object guards, cancel, out-of-range and
   logout cancellation, two-sided add (`TradeOwnAdd` + `TradeUpdate` +
   `TradeOtherAdd`), first-confirm lock, atomic settlement (Adena/potions/
   D-grade shots plus a non-stackable dagger), refreshed `UserInfo`/`ItemsList`/
   load `StatusUpdate` + `TradeDone(1)`, and relogin persistence.
-- On the #285/#189 branch the smoke is **GREEN** on a debug build.
+- The smoke is **GREEN** on debug and release builds (measured 74 s release /
+  76 s debug under host load; fixed login/teleport/kill sleeps dominate) with
+  24 scenario checks plus a clean stdin-quit/EOF shutdown assertion (exit code
+  0, no SIGTERM/SIGKILL).
+- Trade reference notes: `TradeUpdate` (0x74) follows the C4 reference
+  (`count = N` with one row per offered item carrying its remaining quantity);
+  aCis/Interlude writes `count = 1` with only the just-added row. A duplicate
+  `AddTradeItem` for an object already in the offer is rejected, matching the C4
+  `TradeList.addItem` reference (JS bot trade and aCis/Interlude accumulate the
+  count instead).
 
 ### Tier 1 — PR CI (light, automatic)
 
