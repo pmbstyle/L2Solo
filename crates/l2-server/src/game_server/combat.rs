@@ -411,6 +411,15 @@ fn apply_damage_to_player(
     if (snap.flags & FLAG_ALIVE) == 0 {
         return 0;
     }
+    // Fake Death (EffectRestrictions.canAttack / Npc.js fakeDeath gate): a
+    // fake-dead player takes no NPC hit even from an in-flight pending swing.
+    if state
+        .sessions
+        .get(&target_conn)
+        .is_some_and(super::toggle_skills::is_fake_dead)
+    {
+        return 0;
+    }
 
     let dmg = damage.max(0) as f32;
     let attacker_playable = attacker_id != player_id
@@ -487,6 +496,8 @@ fn apply_damage_to_player(
             queue_send(&mut state.sessions, target_conn, &empty_abn, outbound);
             queue_send(&mut state.sessions, target_conn, &empty_sb, outbound);
         }
+        // Die.js `ChargeLifecycle.clear`: drop sonic/force charges on death.
+        super::skill_requirements::clear_charges(state, target_conn, outbound);
         let die_pkt = encode_die(player_id as i32, false, false, false, false);
         broadcast_to_player_and_viewers(state, target_conn, &die_pkt, outbound);
         super::summon::unsummon_for_owner(state, i64::from(player_id), outbound);
@@ -633,6 +644,37 @@ fn end_npc_fight(state: &mut WorldState, npc_id: u32, outbound: &mut Vec<Outboun
     broadcast_to_npc_viewers(state, npc_id, None, &walk_pkt, outbound);
 }
 
+/// Ends every NPC fight targeting `target_id` (`Npc.abortCombatState` with
+/// `preserveAggro: true`, called from `ToggleSkills.startFakeDeath`). Rust NPCs
+/// keep no hate list yet, so ending the loop preserves re-engagement once Fake
+/// Death is switched off.
+pub(super) fn end_npc_fights_targeting(
+    state: &mut WorldState,
+    target_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> usize {
+    let npc_ids: Vec<u32> = state
+        .npc_world
+        .npcs
+        .iter()
+        .filter(|(_, npc)| {
+            npc.combat
+                .as_ref()
+                .is_some_and(|combat| combat.target_id == target_id)
+        })
+        .map(|(&npc_id, _)| npc_id)
+        .collect();
+    for &npc_id in &npc_ids {
+        end_npc_fight(state, npc_id, outbound);
+        state.npc_world.active_combat_set.remove(&npc_id);
+        state
+            .npc_world
+            .active_combat_npcs
+            .retain(|&active_id| active_id != npc_id);
+    }
+    npc_ids.len()
+}
+
 pub(super) fn enter_player_combat_stance(
     state: &mut WorldState,
     conn_id: u64,
@@ -683,6 +725,10 @@ impl GameRuntime {
         ctrl: bool,
         outbound: &mut Vec<OutboundCmd>,
     ) {
+        // Fake Death blocks ordinary attacks (EffectRestrictions.canAttack).
+        if super::toggle_skills::reject_fake_dead_action(state, conn_id, outbound) {
+            return;
+        }
         let now_ms = state.wall_clock.now_ms();
         let Some((
             player_id,
@@ -1787,6 +1833,15 @@ fn tick_single_npc_combat(
         end_npc_fight(state, npc_id, outbound);
         return false;
     };
+    // Npc.js ends the fight when the target is fake-dead (preserve aggro).
+    if state
+        .sessions
+        .get(&target_conn)
+        .is_some_and(super::toggle_skills::is_fake_dead)
+    {
+        end_npc_fight(state, npc_id, outbound);
+        return false;
+    }
     let Some((tsnap, player_p_def, player_evasion, player_shield_p_def, player_shield_rate, player_dex, player_radius, player_head)) =
         state.sessions.get(&target_conn).and_then(|s| {
             let a = s.actor.as_ref()?;

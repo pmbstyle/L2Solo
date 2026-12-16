@@ -59,6 +59,7 @@ pub(super) struct PlayerActiveCast {
     pub spoil_on_hit: bool,
     pub is_drain_skill: bool,
     pub is_cleanse_skill: bool,
+    pub is_create_item_skill: bool,
     pub is_summon_skill: bool,
     pub absorb_part: f64,
     pub absorb_abs: f64,
@@ -94,7 +95,7 @@ fn is_corpse_target_kind(target_kind: &str) -> bool {
 fn is_damage_skill_type(skill_type: &str) -> bool {
     matches!(
         skill_type,
-        "damage" | "damageEffect" | "deathLink" | "fatal"
+        "damage" | "damageEffect" | "deathLink" | "fatal" | "blow" | "charge"
     )
 }
 
@@ -194,7 +195,7 @@ fn effective_skill_power(
     }
 }
 
-fn resolve_known_skill<'a>(
+pub(super) fn resolve_known_skill<'a>(
     world_data: &'a LoadedWorldData,
     session: &ConnSession,
     skill_id: i32,
@@ -578,6 +579,7 @@ fn begin_skill_cast(
     let is_spoil = semantic.skill_type == "spoil";
     let is_sweep = semantic.skill_type == "sweep";
     let spoil_on_hit = semantic.spoil_on_hit;
+    let is_create_item_skill = semantic.skill_type == "createItem";
     let is_corpse_target = is_corpse_target_kind(&semantic.target);
     let magic_level = semantic.magic_level.unwrap_or(0.0);
     let level_depend = semantic.level_depend.unwrap_or(0.0);
@@ -608,6 +610,7 @@ fn begin_skill_cast(
             spoil_on_hit,
             is_drain_skill,
             is_cleanse_skill,
+            is_create_item_skill,
             is_summon_skill,
             absorb_part: semantic.absorb_part,
             absorb_abs: semantic.absorb_abs,
@@ -667,6 +670,21 @@ pub(super) fn handle_skill_use_request(
     ctrl: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    // Toggle skills (ToggleSkills.js) run outside the cast pipeline: re-cast
+    // turns an active toggle off, otherwise it activates. Fake Death also
+    // blocks ordinary actions here.
+    if super::toggle_skills::handle_toggle_request(
+        world_data, store, state, conn_id, skill_id, outbound,
+    ) {
+        return;
+    }
+    // Active-skill requirements (Attack.skillUseConditionFailure) reject before
+    // the cast starts so no MP, cooldown or movement is spent.
+    if super::skill_requirements::reject_if_unmet(
+        world_data, store, state, conn_id, skill_id, outbound,
+    ) {
+        return;
+    }
     let now_ms = state.wall_clock.now_ms();
     let Some((player_id, is_alive, is_moving, target_sel, is_blocked, reuse_until)) = state
         .sessions
@@ -1257,6 +1275,11 @@ pub(super) fn tick_player_skill_cast(
                 );
             } else if cast.is_cleanse_skill {
                 apply_skill_cleanse(world_data, store, state, &cast, now_ms, outbound);
+            } else if cast.is_create_item_skill {
+                // C4SkillEffects CREATE_ITEM: consume material, create product.
+                super::skill_requirements::apply_create_item(
+                    world_data, store, state, conn_id, player_id, &cast, outbound,
+                );
             }
             if cast.is_effect_skill {
                 super::effects::apply_skill_effect_to_target(
@@ -1373,6 +1396,14 @@ fn apply_skill_damage(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    // Blow skills (`Formulas.calcBlowDamage` + land roll) and sonic/force charge
+    // skills have their own landing rules; everything else uses the generic
+    // physical / magic formula below.
+    if super::blow_skills::try_handle_cast_damage(
+        world_data, store, state, conn_id, player_id, cast, now_ms, outbound,
+    ) {
+        return;
+    }
     let Some((attacker_level, combat_stats)) = state
         .sessions
         .get(&conn_id)
@@ -2458,6 +2489,7 @@ mod tests {
             is_effect_skill: false,
             is_drain_skill: true,
             is_cleanse_skill: false,
+            is_create_item_skill: false,
             is_summon_skill: false,
             absorb_part: 0.4,
             absorb_abs: 0.0,

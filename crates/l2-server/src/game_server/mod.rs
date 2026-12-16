@@ -47,6 +47,7 @@ mod admin;
 mod aoi;
 mod client_requests;
 mod bot_visibility;
+mod blow_skills;
 mod clan;
 mod combat;
 mod craft;
@@ -77,6 +78,7 @@ mod trade;
 mod shop;
 mod shortcuts;
 mod simulation;
+mod skill_requirements;
 mod skills;
 mod skills_list;
 mod spoil_sweep;
@@ -84,6 +86,7 @@ mod stat_sources;
 mod summon;
 mod teleport;
 mod timefmt;
+mod toggle_skills;
 mod warehouse;
 mod world_time;
 
@@ -326,6 +329,11 @@ struct ConnSession {
     effects: Vec<ActiveEffect>,
     next_effect_expiry_ms: Option<u64>,
     pending_death_effect_recompute: bool,
+    /// C4 sonic/force charges (`ChargeLifecycle`), ten-minute stack deadline.
+    charges: i32,
+    charges_expire_at_ms: u64,
+    /// Active toggle skills (drains, Relax/stealth/Fake Death state).
+    toggle_states: Vec<toggle_skills::ToggleState>,
     combat: PlayerCombatState,
     actor: Option<PlayerActorView>,
 }
@@ -374,6 +382,9 @@ impl ConnSession {
             effects: Vec::new(),
             next_effect_expiry_ms: None,
             pending_death_effect_recompute: false,
+            charges: 0,
+            charges_expire_at_ms: 0,
+            toggle_states: Vec::new(),
             combat: PlayerCombatState::default(),
             actor: None,
         }

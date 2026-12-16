@@ -70,6 +70,9 @@ pub(super) fn despawn_session_actor(
         session.effects.clear();
         session.next_effect_expiry_ms = None;
         session.pending_death_effect_recompute = false;
+        session.charges = 0;
+        session.charges_expire_at_ms = 0;
+        session.toggle_states.clear();
         session.combat.reset();
         return;
     }
@@ -91,6 +94,9 @@ pub(super) fn despawn_session_actor(
     session.effects.clear();
     session.next_effect_expiry_ms = None;
     session.pending_death_effect_recompute = false;
+    session.charges = 0;
+    session.charges_expire_at_ms = 0;
+    session.toggle_states.clear();
     session.known_npcs.clear();
     session.known_ground_items.clear();
     session.known_skills.clear();

@@ -42,6 +42,11 @@ pub const HITFLAG_CRIT: u8 = 0x20;
 pub const HITFLAG_SHLD: u8 = 0x40;
 pub const HITFLAG_MISS: u8 = 0x80;
 
+/// Blow land-condition bits carried in `SkillSemantic.requires.condition`
+/// (`HitRules.COND_BEHIND` / `COND_CRIT`).
+pub const BLOW_COND_BEHIND: u32 = 0x0008;
+pub const BLOW_COND_CRIT: u32 = 0x0010;
+
 /// Weapon category parsed from C4 item template `kind` strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WeaponKind {
@@ -768,6 +773,76 @@ pub fn calc_melee_damage(
         damage = 70.0 * damage / safe_pdef;
     }
     damage * p_atk_rnd_mul
+}
+
+/// C4 blow land chance in percent (`HitRules.blowLandChance`, latest pre-cutover JS).
+///
+/// A blow whose condition includes `BLOW_COND_BEHIND` lands only from behind; one
+/// that includes `BLOW_COND_CRIT` lands 70% from behind, 60% from the side and 50%
+/// from the front, scaled by DEX and `rate_mul` (the attacker's blow-rate
+/// multipliers); any other blow lands unconditionally.
+#[inline]
+pub fn blow_land_chance(cond: u32, dex: f64, rate_mul: f64, behind: bool, front: bool) -> f64 {
+    if (cond & BLOW_COND_BEHIND) != 0 && !behind {
+        return 0.0;
+    }
+    if (cond & BLOW_COND_CRIT) == 0 {
+        return 100.0;
+    }
+    let base = if behind {
+        70.0
+    } else if front {
+        50.0
+    } else {
+        60.0
+    };
+    let dex = if dex.is_finite() { dex } else { 20.0 };
+    let rate = if rate_mul.is_finite() { rate_mul } else { 1.0 };
+    (base * (1.0 + (dex - 20.0) / 100.0) * rate).max(0.0)
+}
+
+/// C4 blow land roll (`HitRules.blowLands`). `roll` is a uniform `[0, 1)` sample.
+#[inline]
+pub fn blow_lands(
+    cond: u32,
+    dex: f64,
+    rate_mul: f64,
+    behind: bool,
+    front: bool,
+    roll: f64,
+) -> bool {
+    let chance = blow_land_chance(cond, dex, rate_mul, behind, front);
+    if chance <= 0.0 {
+        return false;
+    }
+    (cond & BLOW_COND_CRIT) == 0 || chance >= roll * 100.0
+}
+
+/// Raw blow damage formula (`Formulas.calcBlowDamage`, latest pre-cutover JS),
+/// before rounding. Mirrors `l2_cold_world_core::hit_rules::calc_blow_damage`.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn calc_blow_damage(
+    p_atk: f64,
+    p_atk_rnd: f64,
+    p_def: f64,
+    power: f64,
+    soulshot: bool,
+    crit_damage_mul: f64,
+    crit_damage_add: f64,
+    rng_roll: f64,
+) -> f64 {
+    let mul = if crit_damage_mul.is_finite() && crit_damage_mul > 0.0 {
+        crit_damage_mul
+    } else {
+        1.0
+    };
+    let mut damage = (finite_or_zero(p_atk) * if soulshot { 2.0 } else { 1.0 })
+        + finite_or_zero(power);
+    damage = (mul * damage) + (finite_or_zero(crit_damage_add) * 6.5);
+    let rnd_span = finite_or_zero(p_atk_rnd).max(0.0);
+    let r = finite_or_zero(rng_roll).clamp(0.0, 1.0);
+    (70.0 * damage / p_def.max(1.0)) + (rnd_span * r)
 }
 
 /// Attacker stats for resolving a single normal melee hit (`HitRules.melee`).
@@ -1545,5 +1620,103 @@ mod tests {
         assert_eq!(plain.run_speed, 127);
         assert!((plain.run_speed_raw - 126.5).abs() < 1e-9);
         assert!((plain.walk_speed_raw - 88.0).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod blow_tests {
+    use super::*;
+
+    fn close(actual: f64, expected: f64, message: &str) {
+        assert!(
+            (actual - expected).abs() < 1e-9,
+            "{message}: got {actual}, expected {expected}"
+        );
+    }
+
+    #[test]
+    fn blow_land_chance_matches_c4_formula() {
+        // Critical blow (Mortal Blow 16 / Deadly Blow 263 / Blinding Blow 321):
+        // 70% behind, 60% side, 50% front, +1% per DEX above 20, x blowRateMul.
+        close(blow_land_chance(BLOW_COND_CRIT, 30.0, 1.0, true, false), 77.0, "behind DEX30");
+        close(blow_land_chance(BLOW_COND_CRIT, 30.0, 1.0, false, false), 66.0, "side DEX30");
+        close(blow_land_chance(BLOW_COND_CRIT, 30.0, 1.0, false, true), 55.0, "front DEX30");
+        close(blow_land_chance(BLOW_COND_CRIT, 20.0, 1.0, true, false), 70.0, "behind DEX20");
+        close(blow_land_chance(BLOW_COND_CRIT, 20.0, 1.6, true, false), 112.0, "Dagger Focus x1.6");
+        close(blow_land_chance(BLOW_COND_CRIT, 30.0, 0.0, true, false), 0.0, "rateMul 0");
+        // Backstab 30 requires the rear (condition 0x08).
+        close(blow_land_chance(BLOW_COND_BEHIND, 30.0, 1.0, true, false), 100.0, "behind only");
+        close(blow_land_chance(BLOW_COND_BEHIND, 30.0, 1.0, false, true), 0.0, "front rejected");
+        close(
+            blow_land_chance(BLOW_COND_BEHIND | BLOW_COND_CRIT, 30.0, 1.0, true, false),
+            77.0,
+            "behind+crit behind",
+        );
+        close(
+            blow_land_chance(BLOW_COND_BEHIND | BLOW_COND_CRIT, 30.0, 1.0, false, false),
+            0.0,
+            "behind+crit not behind",
+        );
+        // 344 Lethal Blow / 4732-4733 have no land condition: always 100%.
+        close(blow_land_chance(0, 20.0, 1.0, false, true), 100.0, "unconditional blow");
+    }
+
+    #[test]
+    fn blow_lands_rolls_only_for_critical_blows() {
+        assert!(blow_lands(BLOW_COND_CRIT, 30.0, 1.0, true, false, 0.769));
+        assert!(!blow_lands(BLOW_COND_CRIT, 30.0, 1.0, true, false, 0.771));
+        // Backstab/lunge land by position alone: any roll.
+        assert!(blow_lands(BLOW_COND_BEHIND, 30.0, 1.0, true, false, 0.999));
+        assert!(!blow_lands(BLOW_COND_BEHIND, 30.0, 1.0, false, true, 0.0));
+        // No land condition: lands without rolling.
+        assert!(blow_lands(0, 20.0, 1.0, false, true, 0.999));
+        // A zero chance from the position never falls through to the roll.
+        assert!(!blow_lands(BLOW_COND_BEHIND | BLOW_COND_CRIT, 30.0, 1.0, false, false, 0.0));
+    }
+
+    #[test]
+    fn blow_damage_matches_js_formula() {
+        // (70 * ((pAtk * shot) + power) / pDef) + (pAtkRnd * roll)
+        close(
+            calc_blow_damage(100.0, 0.0, 50.0, 0.0, false, 1.0, 0.0, 0.0),
+            140.0,
+            "base",
+        );
+        close(
+            calc_blow_damage(100.0, 20.0, 50.0, 0.0, false, 1.0, 0.0, 0.5),
+            150.0,
+            "weapon spread",
+        );
+        close(
+            calc_blow_damage(100.0, 0.0, 50.0, 0.0, true, 1.0, 0.0, 0.0),
+            280.0,
+            "soulshot doubles pAtk",
+        );
+        close(
+            calc_blow_damage(100.0, 0.0, 50.0, 0.0, false, 1.5, 0.0, 0.0),
+            210.0,
+            "critical damage multiplier",
+        );
+        // Critical Power / Vicious Stance add 6.5x the flat bonus before scaling:
+        // 70 * (100 + 35 * 6.5) / 50 = 458.5.
+        close(
+            calc_blow_damage(100.0, 0.0, 50.0, 0.0, false, 1.0, 35.0, 0.0),
+            458.5,
+            "critical damage add",
+        );
+        // Mortal Blow lv6 (power 137), Dagger 10 (pAtk 5, pAtkRnd 5), Gremlin pDef 39.
+        // 70 * (5 + 137) / 39 = 254.87179...
+        let expected = 70.0 * (5.0 + 137.0) / 39.0;
+        close(
+            calc_blow_damage(5.0, 5.0, 39.0, 137.0, false, 1.0, 0.0, 0.0),
+            expected,
+            "Mortal Blow lv6 dagger",
+        );
+        // A zero/negative pDef is clamped to 1, as in Formulas.calcBlowDamage.
+        close(
+            calc_blow_damage(10.0, 0.0, 0.0, 0.0, false, 1.0, 0.0, 0.0),
+            700.0,
+            "pDef clamp",
+        );
     }
 }

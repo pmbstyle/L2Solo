@@ -86,6 +86,10 @@ impl GameRuntime {
         dst_z: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
+        // Fake Death blocks movement (EffectRestrictions.canMove).
+        if super::toggle_skills::reject_fake_dead_action(state, conn_id, outbound) {
+            return;
+        }
         let now_ms = state.wall_clock.now_ms();
         let Some((char_id, is_blocked)) = state
             .sessions

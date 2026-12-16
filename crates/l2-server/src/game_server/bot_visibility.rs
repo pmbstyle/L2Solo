@@ -3838,6 +3838,7 @@ mod tests {
                 spoil_on_hit: false,
                 is_drain_skill: false,
                 is_cleanse_skill: false,
+                is_create_item_skill: false,
                 is_summon_skill: false,
                 absorb_part: 0.0,
                 absorb_abs: 0.0,

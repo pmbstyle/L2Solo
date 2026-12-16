@@ -420,6 +420,14 @@ pub(super) fn player_impairments(session: &ConnSession, now_ms: u64) -> EffectIm
     compute_impairments(&session.effects, now_ms)
 }
 
+/// `EffectRestrictions.canUseBasicAction` (`disabled` / control) plus Fake Death:
+/// `BasicAction`, `Select` and `SocialAction` reject blocked actors with
+/// `ActionFailed` (TON14/L2Solo#277).
+pub(super) fn basic_action_blocked(session: &ConnSession, now_ms: u64) -> bool {
+    super::toggle_skills::is_fake_dead(session)
+        || !l2_hot_combat_core::can_use_basic_action(&player_impairments(session, now_ms))
+}
+
 pub(super) fn npc_impairments(state: &WorldState, npc_id: u32, now_ms: u64) -> EffectImpairments {
     state
         .npc_world
@@ -2050,6 +2058,11 @@ pub(super) fn tick_effects(
             }
         }
     }
+
+    // C4 sonic/force charge stack expiry and death cleanup.
+    super::skill_requirements::tick_charges(state, now_ms, outbound);
+    // Toggle upkeep (MP/HP drains, Relax seated/full-HP, Fake Death auto-off).
+    super::toggle_skills::tick_toggle_state(world_data, store, state, now_ms, outbound);
 }
 
 #[cfg(test)]

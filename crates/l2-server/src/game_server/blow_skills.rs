@@ -1,0 +1,395 @@
+//! Hot-world cast-damage branches that execute outside the generic physical /
+//! magic skill formulas: C4 dagger blow skills (`HitRules.blowLandChance` /
+//! `Formulas.calcBlowDamage`) and sonic/force charge skills (`ChargeLifecycle`).
+
+use l2_c4_protocol::game_responses::{encode_action_failed, encode_console_text, ConsoleParam};
+use l2_hot_combat_core::{
+    blow_lands, calc_blow_damage, calc_melee_damage, is_behind_target, is_facing, js_round,
+    roll_shield_use, shield_block_rate, DEFAULT_SHIELD_DEFENCE_ANGLE,
+    SHIELD_DEFENSE_PERFECT_BLOCK, SHIELD_DEFENSE_SUCCEED,
+};
+use l2_skills_core::skill_rules::{resolve_rule, SkillSemantic};
+
+use super::*;
+
+const CONSOLE_ACTOR_HIT: i32 = 35;
+const CONSOLE_MISSED_HIT: i32 = 43;
+
+/// Defender terms for a blow: P.Def, shield block and the facing heading used by
+/// `isBehindTarget` / `isFacing`.
+struct BlowTarget {
+    p_def: f64,
+    shield_p_def: f64,
+    shield_rate: f64,
+    shield_dex: i32,
+    head: i32,
+    npc_attackable: bool,
+}
+
+fn resolve_blow_target(state: &WorldState, target_id: u32) -> Option<BlowTarget> {
+    if let Some(npc) = state.npc_world.npcs.get(&target_id) {
+        if npc.dead {
+            return None;
+        }
+        return Some(BlowTarget {
+            p_def: npc.template.p_def,
+            shield_p_def: 0.0,
+            shield_rate: 0.0,
+            shield_dex: 0,
+            head: npc.head,
+            npc_attackable: npc.template.is_attackable(),
+        });
+    }
+    if let Some(&target_conn) = state.char_to_conn.get(&i64::from(target_id)) {
+        let target = state.sessions.get(&target_conn).and_then(|s| s.actor.as_ref())?;
+        return Some(BlowTarget {
+            p_def: target.combat.p_def,
+            shield_p_def: target.combat.shield_p_def,
+            shield_rate: target.combat.shield_rate,
+            shield_dex: target.combat.dex,
+            head: target.head,
+            npc_attackable: false,
+        });
+    }
+    let bot = super::bot_visibility::bot_melee_target(state, target_id)?;
+    if bot.dead {
+        return None;
+    }
+    Some(BlowTarget {
+        p_def: bot.p_def,
+        shield_p_def: bot.shield_p_def,
+        shield_rate: bot.shield_rate,
+        shield_dex: bot.dex,
+        head: bot.head,
+        npc_attackable: false,
+    })
+}
+
+/// Applies a resolved cast hit and its aggression, mirroring the tail of
+/// `skills::apply_skill_damage`.
+#[allow(clippy::too_many_arguments)]
+fn apply_cast_hit(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    damage: i32,
+    npc_attackable: bool,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if damage > 0 {
+        let hit_msg = encode_console_text(
+            CONSOLE_ACTOR_HIT,
+            &[ConsoleParam::Int {
+                kind: 1,
+                value: damage,
+            }],
+        );
+        queue_send(&mut state.sessions, conn_id, &hit_msg, outbound);
+        super::combat::apply_damage_with_stats(
+            world_data,
+            store,
+            state,
+            player_id,
+            cast.target_id,
+            damage,
+            now_ms,
+            outbound,
+        );
+    } else if cast.is_enemy_target && npc_attackable {
+        super::combat::enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
+    } else if cast.is_enemy_target {
+        if super::bot_visibility::is_bot_id(state, cast.target_id) {
+            super::bot_visibility::notify_bot_attacked(state, cast.target_id, player_id);
+        } else if npc_attackable {
+            super::combat::enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
+        }
+    }
+}
+
+/// Entry hook from the top of `skills::apply_skill_damage`. Returns `true` when
+/// this cast's landing was fully handled here (blow, charge grant, or
+/// charge-spender damage) and the generic formula must not run.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn try_handle_cast_damage(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(def) = world_data.skill_def(cast.skill_id) else {
+        return false;
+    };
+    let Some(level_def) = def.resolve_level_def(cast.skill_level) else {
+        return false;
+    };
+    let semantic = resolve_rule(
+        cast.skill_id as i32,
+        level_def.level,
+        &def.name,
+        level_def.power,
+        f64::from(def.buff),
+        def.spell,
+        f64::from(def.distance),
+    );
+    let required_charges = semantic
+        .requires
+        .as_ref()
+        .and_then(|r| r.charges)
+        .unwrap_or(0)
+        .max(0);
+    match semantic.skill_type.as_str() {
+        "blow" => {
+            apply_blow_damage(
+                world_data, store, state, conn_id, player_id, cast, &semantic, now_ms, outbound,
+            );
+            true
+        }
+        "charge" => {
+            let max_charges = semantic
+                .max_charges
+                .unwrap_or(cast.power)
+                .max(0.0)
+                .round() as i32;
+            super::skill_requirements::grant_charges(
+                state,
+                conn_id,
+                1,
+                max_charges,
+                now_ms,
+                outbound,
+            );
+            true
+        }
+        _ if required_charges > 0 && !cast.magic_skill => {
+            apply_charge_spender_damage(
+                world_data, store, state, conn_id, player_id, cast, required_charges, now_ms,
+                outbound,
+            );
+            true
+        }
+        _ => {
+            let charge_on_use = semantic.charge_on_use.unwrap_or(0.0);
+            if charge_on_use > 0.0 {
+                let max_charges = semantic.max_charges.unwrap_or(0.0).max(0.0).round() as i32;
+                super::skill_requirements::grant_charges(
+                    state,
+                    conn_id,
+                    charge_on_use.round() as i32,
+                    max_charges,
+                    now_ms,
+                    outbound,
+                );
+            }
+            false
+        }
+    }
+}
+
+/// `C4SkillEffects` BLOW branch: roll the C4 blow land chance, then resolve the
+/// blow hit (`HitRules.physicalSkill` with `Formulas.calcBlowDamage`).
+#[allow(clippy::too_many_arguments)]
+fn apply_blow_damage(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    semantic: &SkillSemantic,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let (Some(psnap), Some(tsnap), Some(target)) = (
+        state.hot_world.get_entity(player_id),
+        state.hot_world.get_entity(cast.target_id),
+        resolve_blow_target(state, cast.target_id),
+    ) else {
+        return;
+    };
+    let Some((combat_stats, mods)) = state.sessions.get(&conn_id).and_then(|s| {
+        let actor = s.actor.as_ref()?;
+        Some((
+            actor.combat,
+            super::effects::compute_modifiers(&s.effects, now_ms),
+        ))
+    }) else {
+        return;
+    };
+    let px = f64::from(psnap.x);
+    let py = f64::from(psnap.y);
+    let tx = f64::from(tsnap.x);
+    let ty = f64::from(tsnap.y);
+    let behind = is_behind_target(px, py, tx, ty, target.head);
+    let front = !behind && is_facing(tx, ty, target.head, px, py, 120.0);
+    let condition = semantic
+        .requires
+        .as_ref()
+        .and_then(|r| r.condition)
+        .unwrap_or(0)
+        .max(0) as u32;
+    let land_roll = state.npc_world.rng.next_f64();
+    let landed = blow_lands(
+        condition,
+        f64::from(combat_stats.dex),
+        mods.blow_rate_mul,
+        behind,
+        front,
+        land_roll,
+    );
+    if !landed {
+        let miss_msg = encode_console_text(CONSOLE_MISSED_HIT, &[]);
+        queue_send(&mut state.sessions, conn_id, &miss_msg, outbound);
+        // Attack.recordPlayerAggression: a missed hostile blow still draws aggro.
+        if cast.is_enemy_target && target.npc_attackable {
+            super::combat::enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
+        } else if cast.is_enemy_target && super::bot_visibility::is_bot_id(state, cast.target_id) {
+            super::bot_visibility::notify_bot_attacked(state, cast.target_id, player_id);
+        }
+        return;
+    }
+    let bow = combat_stats.weapon_kind.is_bow();
+    let facing = is_facing(
+        tx,
+        ty,
+        target.head,
+        px,
+        py,
+        DEFAULT_SHIELD_DEFENCE_ANGLE,
+    );
+    let (roll_perfect, roll_block) = if shield_block_rate(
+        target.shield_rate,
+        target.shield_dex,
+        facing,
+        bow,
+    ) > 0.0
+    {
+        (
+            state.npc_world.rng.next_f64(),
+            state.npc_world.rng.next_f64(),
+        )
+    } else {
+        (0.0, 0.0)
+    };
+    let shield = roll_shield_use(
+        target.shield_rate,
+        target.shield_dex,
+        facing,
+        bow,
+        roll_perfect,
+        roll_block,
+    );
+    if shield == SHIELD_DEFENSE_PERFECT_BLOCK {
+        apply_cast_hit(
+            world_data, store, state, conn_id, player_id, cast, 1, target.npc_attackable, now_ms,
+            outbound,
+        );
+        return;
+    }
+    let guarded_p_def = target.p_def
+        + if shield == SHIELD_DEFENSE_SUCCEED {
+            target.shield_p_def
+        } else {
+            0.0
+        };
+    let spread_roll = state.npc_world.rng.next_f64();
+    let raw = calc_blow_damage(
+        combat_stats.p_atk,
+        combat_stats.p_atk_rnd,
+        guarded_p_def,
+        cast.power,
+        false,
+        mods.p_crit_damage_mul,
+        mods.p_crit_damage_add,
+        spread_roll,
+    );
+    let damage = f64_to_i32(js_round(raw)).max(0);
+    apply_cast_hit(
+        world_data, store, state, conn_id, player_id, cast, damage, target.npc_attackable,
+        now_ms, outbound,
+    );
+}
+
+/// Charge-spender physical skill: consume the required charges and scale damage
+/// by `0.8 + 0.201 * charges` (`C4SkillEffects` DAMAGE branch).
+#[allow(clippy::too_many_arguments)]
+fn apply_charge_spender_damage(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    required_charges: i32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((combat_stats, target_p_def, npc_attackable)) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| {
+            let actor = s.actor.as_ref()?;
+            let (target_p_def, npc_attackable) = if let Some(npc) = state.npc_world.npcs.get(&cast.target_id) {
+                (npc.template.p_def, npc.template.is_attackable())
+            } else if let Some(&target_conn) = state.char_to_conn.get(&i64::from(cast.target_id)) {
+                let target = state.sessions.get(&target_conn).and_then(|ts| ts.actor.as_ref())?;
+                (target.combat.p_def, false)
+            } else if let Some((_, _, p_def)) =
+                super::bot_visibility::bot_skill_defender(state, cast.target_id)
+            {
+                (p_def, false)
+            } else {
+                return None;
+            };
+            Some((actor.combat, target_p_def, npc_attackable))
+        })
+    else {
+        return;
+    };
+    // ChargeLifecycle.consume: the damage multiplier reads the count before the
+    // required charges are spent (C4SkillEffects uses activeSkillChargeCount).
+    let (ok, previous) =
+        super::skill_requirements::consume_charges(state, conn_id, required_charges, outbound);
+    if !ok {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let charge_count = previous.max(required_charges);
+    let spread_roll = state.npc_world.rng.next_f64();
+    let raw = calc_melee_damage(
+        combat_stats.p_atk,
+        combat_stats.p_atk_rnd,
+        target_p_def,
+        false,
+        false,
+        cast.power,
+        1.0,
+        0.0,
+        spread_roll,
+    );
+    let base = f64_to_i32(js_round(raw)).max(0);
+    let damage = f64_to_i32(js_round(
+        f64::from(base) * super::skill_requirements::charge_damage_multiplier(charge_count),
+    ))
+    .max(0);
+    apply_cast_hit(
+        world_data,
+        store,
+        state,
+        conn_id,
+        player_id,
+        cast,
+        damage,
+        npc_attackable,
+        now_ms,
+        outbound,
+    );
+}

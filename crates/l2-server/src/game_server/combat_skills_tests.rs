@@ -148,7 +148,10 @@ fn build_world(tag: &str, spec: WorldSpec<'_>) -> CombatWorld {
                     loc_x: spec.mob_x,
                     loc_y: WORLD_Y,
                     loc_z: WORLD_Z,
-                    head: 0,
+                    // Non-zero heading: fixed spawns with head 0 randomize the
+                    // heading from the RNG; heading 1 faces +x (the player at
+                    // mob_x - 30 is behind, at mob_x + 30 is in front).
+                    head: 1,
                 }],
                 total: 1,
                 respawn_sec: 10,
