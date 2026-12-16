@@ -23,6 +23,7 @@ use l2_spot_eval_core::town_ways::flat_dist;
 use l2_wish_core::admit::{admit_gear, AdmitParams};
 use l2_cold_world_core::rewards::mob_experience_rewards;
 use l2_cold_world_core::rng::{ColdRng, FastRng};
+use l2_progression_verified::resolve_exp_progression;
 use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
 use l2_siege_core::rules::{first_window, next_start_at};
 use l2_trade_core::board_index::{compare_lines, BoardLine};
@@ -504,6 +505,7 @@ fn make_bot(
     local_index: u64,
     level_hint: Option<i32>,
     now_ms: i64,
+    max_level: u32,
 ) -> Option<BotState> {
     let base = base_for_index(local_index as f64, &format!("bot_{seq}"), Some(region))?;
     let is_dwarf = base.race == 4;
@@ -520,7 +522,9 @@ fn make_bot(
         role_lower: role.as_str(),
         service_crafter,
     };
-    let level = level_hint.unwrap_or_else(|| 1 + (hash64(seq) % 8) as i32);
+    let level = level_hint
+        .unwrap_or_else(|| 1 + (hash64(seq) % 8) as i32)
+        .clamp(1, max_level.max(1) as i32);
     let class_id = base.class_id.max(0) as u32;
     let (max_hp, max_mp, _) = world.vitals_for(class_id, level.max(1) as u32);
     let spawn = spawn_point_for(world, class_id, base.race, seq);
@@ -998,12 +1002,21 @@ impl LivingWorld {
             .map(|st| st.bot_clan_ids())
             .unwrap_or_default();
         let spots = &self.spots;
+        let cap_level = config.effective_max_level().max(1);
+        let bot_thresholds = &world.static_world.experience().levels;
+        let max_allowed_bot_exp = bot_thresholds
+            .get(cap_level as usize)
+            .map(|upper| upper.saturating_sub(1))
+            .unwrap_or(0);
         let mut reconciled_ids: HashSet<i64> = HashSet::new();
         for row in rows {
             let Some((name, class_id, race, sex)) = basics.get(&row.character_id).cloned() else {
                 continue;
             };
-            let level = row.level.max(1);
+            let level = row.level.max(1).min(cap_level as i32);
+            let stored_exp = row
+                .exp
+                .min(max_allowed_bot_exp.min(i64::MAX as u64) as i64);
             let stored_class = class_id.max(0) as u32;
             // Reconcile bots that gained levels while the server was down (or
             // were seeded at a high level) with their deterministic C4 branch.
@@ -1038,7 +1051,7 @@ impl LivingWorld {
                 race,
                 sex,
                 level,
-                exp: row.exp,
+                exp: stored_exp,
                 sp: row.sp,
                 adena: row.adena,
                 hp: if promoted && !restored_dead {
@@ -1248,6 +1261,7 @@ impl LivingWorld {
         world: &LoadedWorldData,
         store: &Arc<Mutex<WorldStore>>,
         now_ms: i64,
+        max_level: u32,
     ) {
         const MAX_SPAWNS_PER_TICK: usize = 8;
         let take = self.pending_spawns.len().min(MAX_SPAWNS_PER_TICK);
@@ -1262,6 +1276,7 @@ impl LivingWorld {
                 pending.local_index,
                 pending.level_hint,
                 now_ms,
+                max_level,
             ) {
                 self.add_bot(bot);
             }
@@ -1330,7 +1345,7 @@ impl LivingWorld {
                 now_ms + config.bot_population.generated_cold_seed_delay_ms.max(1_000) as i64;
         }
         if !self.pending_spawns.is_empty() {
-            self.drain_pending_spawns(world, store, now_ms);
+            self.drain_pending_spawns(world, store, now_ms, config.effective_max_level());
         }
 
         // Hot/cold "flashlight": players promote nearby bots to hot actors.
@@ -1370,9 +1385,20 @@ impl LivingWorld {
             .collect();
         if !due_indices.is_empty() {
             let snapshots: Vec<BotState> = due_indices.iter().map(|&i| self.bots[i].clone()).collect();
+            let max_level = config.effective_max_level();
             let deltas: Vec<BotDelta> = snapshots
                 .par_iter()
-                .map(|bot| simulate_cold_bot(bot, world, now_ms, exp_mult, sp_mult, adena_mult))
+                .map(|bot| {
+                    simulate_cold_bot(
+                        bot,
+                        world,
+                        now_ms,
+                        exp_mult,
+                        sp_mult,
+                        adena_mult,
+                        max_level,
+                    )
+                })
                 .collect();
             let mut rehunt: Vec<usize> = Vec::new();
             for (slot, delta) in due_indices.into_iter().zip(deltas) {
@@ -2325,6 +2351,7 @@ fn simulate_cold_bot(
     exp_mult: f64,
     sp_mult: f64,
     adena_mult: f64,
+    max_level: u32,
 ) -> BotDelta {
     let dt = (now_ms - bot.last_resolved_ms).clamp(0, MAX_DT_MS);
     let mut rng = FastRng::from_seed(
@@ -2360,20 +2387,21 @@ fn simulate_cold_bot(
             );
             let gain_exp = gain_exp * exp_mult;
             let gain_sp = gain_sp * sp_mult;
-            exp = exp.saturating_add(gain_exp.round() as i64);
+            let requested_exp = gain_exp.max(0.0).round() as u64;
+            let progression = resolve_exp_progression(
+                exp.max(0) as u64,
+                requested_exp,
+                level.max(1) as u32,
+                max_level.max(1),
+                &exp_table.levels,
+            );
+            exp = i64::try_from(progression.total_exp).unwrap_or(i64::MAX);
+            level = i32::try_from(progression.level).unwrap_or(level);
             sp = sp.saturating_add(gain_sp.round() as i64);
             let base_adena = (bot.mob_level * 10.0 + rng.next_f64() * bot.mob_level * 4.0)
                 * adena_mult;
             adena = adena.saturating_add(base_adena.round() as i64);
             kills += 1;
-            // Level up using cumulative experience thresholds.
-            while let Some(req) = exp_table.exp_for_level((level + 1) as u32) {
-                if exp as u64 >= req {
-                    level += 1;
-                } else {
-                    break;
-                }
-            }
             let _ = rest;
         }
     }
@@ -3253,4 +3281,68 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn bot_spawn_and_progression_respect_effective_content_cap() {
+        let (_dir, store, world) = temp_dir("bot-cap");
+        let mut config = SimulationConfig::default();
+        config.general = GeneralConfig::default();
+        config.general.max_level = 50;
+        config.progression.content_cap = Some(40);
+        config.bot_population = BotPopulationConfig {
+            enabled: true,
+            starter_bots_per_race: 1,
+            max_playing_population: 8,
+            max_bots: 8,
+            ..BotPopulationConfig::default()
+        };
+        let mut living = LivingWorld::default();
+        living.initialize(&world, &config, &store, 1_000);
+        living.tick(&world, &config, &store, 1_100, &[]);
+        assert!(!living.bots.is_empty());
+        let max_allowed_40 = world.static_world.experience().levels[40] - 1;
+
+        // A spawn hint above the effective cap is clamped to 40.
+        let high = make_bot(
+            &world,
+            &living.spots,
+            &store,
+            999_999,
+            "human",
+            0,
+            Some(45),
+            1_000,
+            40,
+        )
+        .expect("bot");
+        assert_eq!(high.level, 40, "bot spawn level clamps to contentCap");
+
+        // A bot at the cap accumulates EXP only up to maximumAllowedExperience(40)
+        // and cannot level past 40 even with a huge kill award.
+        let mut bot = living.bots[0].clone();
+        bot.level = 40;
+        bot.exp = (max_allowed_40 - 1) as i64;
+        bot.mob_level = 40.0;
+        bot.mob_max_hp = 1.0;
+        bot.mob_exp = 10_000_000.0;
+        bot.mob_sp = 0.0;
+        bot.kill_progress = 0.0;
+        bot.last_resolved_ms = 0;
+        let delta = simulate_cold_bot(&bot, &world, 100_000, 1.0, 1.0, 1.0, 40);
+        assert!(delta.kills >= 1);
+        assert_eq!(delta.level, 40, "bot must not level past contentCap");
+        assert_eq!(
+            delta.exp as u64, max_allowed_40,
+            "bot EXP clamps to maximumAllowedExperience(40)"
+        );
+
+        // A bot just below the cap reaches 40 but stops there.
+        let mut below = bot.clone();
+        below.level = 39;
+        below.exp = 0;
+        let delta_below = simulate_cold_bot(&below, &world, 100_000, 1.0, 1.0, 1.0, 40);
+        assert_eq!(delta_below.level, 40);
+        assert_eq!(delta_below.exp as u64, max_allowed_40);
+    }
+
 }

@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use l2_economy_verified::{merge_stacks, split_stack, warehouse_deposit_fee, MAX_ADENA, MAX_STACK};
+use l2_progression_verified::resolve_exp_progression;
 use l2_quest_core::beginner_reward::{flag_for_new_character, NewbiePolicy};
 use l2_quest_core::json::write_json_escaped;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
@@ -5135,6 +5136,7 @@ impl WorldStore {
         exp: i64,
         sp: i64,
         beginner_received: Option<i32>,
+        max_level: u32,
     ) -> io::Result<QuestStepCommitOutcome> {
         let world_data = self.world_data.clone();
         let tx = self
@@ -5254,24 +5256,36 @@ impl WorldStore {
         if exp > 0 || sp > 0 {
             let add_exp = exp.max(0);
             let add_sp = sp.max(0);
-            let next_exp = total_exp.saturating_add(add_exp);
             let next_sp = total_sp.saturating_add(add_sp);
-            if let Some(wd) = world_data.as_deref() {
+            let (next_level, next_exp, awarded_exp) = if let Some(wd) = world_data.as_deref() {
                 let exp_table = wd.static_world.experience();
-                while let Some(req) = exp_table.exp_for_level((level + 1) as u32) {
-                    if (next_exp as u64) >= req {
-                        level += 1;
-                    } else {
-                        break;
-                    }
-                }
-            }
+                let cap = max_level.max(1);
+                let progression = resolve_exp_progression(
+                    total_exp.max(0) as u64,
+                    add_exp as u64,
+                    level.max(1) as u32,
+                    cap,
+                    &exp_table.levels,
+                );
+                (
+                    i32::try_from(progression.level).unwrap_or(level),
+                    i64::try_from(progression.total_exp).unwrap_or(i64::MAX),
+                    i64::try_from(progression.accepted).unwrap_or(0),
+                )
+            } else {
+                (level, total_exp.saturating_add(add_exp), 0)
+            };
+            level = next_level;
             tx.execute(
                 "UPDATE characters SET exp = ?1, sp = ?2, level = ?3 WHERE id = ?4",
                 params![next_exp, next_sp, level, character_id],
             )
             .map_err(sql_err)?;
-            granted_exp = next_exp - total_exp;
+            granted_exp = if world_data.is_some() {
+                awarded_exp
+            } else {
+                next_exp - total_exp
+            };
             granted_sp = next_sp - total_sp;
             total_exp = next_exp;
             total_sp = next_sp;
@@ -7369,6 +7383,71 @@ mod tests {
             .expect("save after delete frees a slot");
         assert!(after_del > 0);
         assert_eq!(s.fetch_saved_locations(hero.id).unwrap().len(), 100);
+    }
+    #[test]
+    fn quest_step_respects_effective_level_cap_for_exp_and_level() {
+        let dir = TempDirGuard::new("quest-cap");
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.set_world_data(Arc::clone(&world_data));
+        s.ensure_account("alice", "pw").unwrap();
+        let mut sp = spec("alice", "CapHero");
+        sp.level = 39;
+        let created = s.create_character(sp).unwrap();
+        let levels = &world_data.static_world.experience().levels;
+        let max_allowed_40 = levels[40] - 1;
+
+        // Level 39 + a huge quest EXP award under effective cap 40: level stops at
+        // 40 and total EXP clamps to maximumAllowedExperience(40) = levels[40] - 1.
+        let outcome = s
+            .apply_quest_step(
+                created.id,
+                999,
+                "created",
+                &BTreeMap::new(),
+                "started",
+                &BTreeMap::new(),
+                &[],
+                &[],
+                10_000_000_000,
+                7,
+                None,
+                40,
+            )
+            .unwrap();
+        assert_eq!(outcome.level, 40);
+        assert_eq!(outcome.total_exp as u64, max_allowed_40);
+        assert_eq!(outcome.granted_exp as u64, max_allowed_40);
+        assert_eq!(outcome.granted_sp, 7);
+        let ch = s.character_by_id(created.id).unwrap();
+        assert_eq!((ch.level, ch.exp as u64), (40, max_allowed_40));
+
+        // The same award under effective cap 30 clamps to level 30 / levels[30] - 1.
+        s.ensure_account("alice2", "pw").unwrap();
+        let mut sp2 = spec("alice2", "CapHero2");
+        sp2.level = 1;
+        let ch2 = s.create_character(sp2).unwrap();
+        let max_allowed_30 = levels[30] - 1;
+        let outcome2 = s
+            .apply_quest_step(
+                ch2.id,
+                999,
+                "created",
+                &BTreeMap::new(),
+                "started",
+                &BTreeMap::new(),
+                &[],
+                &[],
+                10_000_000_000,
+                0,
+                None,
+                30,
+            )
+            .unwrap();
+        assert_eq!(outcome2.level, 30);
+        assert_eq!(outcome2.total_exp as u64, max_allowed_30);
+        let ch2_row = s.character_by_id(ch2.id).unwrap();
+        assert_eq!((ch2_row.level, ch2_row.exp as u64), (30, max_allowed_30));
     }
 }
 
