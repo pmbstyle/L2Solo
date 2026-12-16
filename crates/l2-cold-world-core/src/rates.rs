@@ -117,7 +117,7 @@ pub fn deep_blue_rule(npc_level: f64, killer_level: f64) -> DeepBlueRule {
 }
 
 /// `ProgressionRates.deepBlueRule` highest attacker level: the JS rule takes
-/// `levelGap = npcLevel - max(killerLevel, ...attackerLevels)` and ignores
+/// `levelGap = max(killerLevel, ...attackerLevels) - npcLevel` and ignores
 /// missing, non-finite or non-positive levels. Callers that recorded attacker
 /// levels on the NPC pass them here instead of using only the last-hit killer.
 #[inline]

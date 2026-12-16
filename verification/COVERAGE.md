@@ -351,21 +351,28 @@ equivalence, overall > 100 yield semantics and the D2-4 warehouse 300-slot polic
   such as Q370 (3600) are granted verbatim and remain unscaled, matching pre-cutover JS/Lisvus.
   C4Spec/Quest Adena floor proofs, 14 quest-Adena vectors and the blank-rate native/JS divergence
   note are included.
-- **Normal-drop Deep Blue attacker levels (D2-2)**: `kill_rewards.rs::roll_reward_groups` now
-  consumes the highest/last recorded attacker levels like JS `NpcRewards` -> `deepBlueRule`
-  instead of only the last-hit killer level; the multi-attacker regression test fails on pre-fix
-  behaviour and passes with the fix, and the spoil positive-control test remains green. C4Spec/Drops
-  proves the deterministic rational rule; 7 new D2a vector files (269 vectors) cover the gap matrix,
-  multi-attacker selection, drop rolls, spoil rounding and guaranteed/remainder, Adena/stack caps,
-  warehouse fee/conservation, inventory capacity and NPC sale price/eligibility.
+- **Normal-drop Deep Blue attacker levels (D2-2, ordinary NPCs)**: `kill_rewards.rs::roll_reward_groups`
+  now consumes the highest/last recorded attacker levels like JS `NpcRewards` -> `deepBlueRule`
+  instead of only the last-hit killer level for ordinary NPCs; the multi-attacker regression test
+  fails on pre-fix behaviour and passes with the fix, and the spoil positive-control test remains
+  green. Spoil no-attacker fallback now stays inactive like JS instead of using the sweeper level
+  (new deterministic test). Grand Boss NPCs 12001/12052/12169 use JS
+  `GrandBossRuntime.dropContext` (main in-range damage contributor as `killerLevel`,
+  `attackerLevels` filtered to <= `npcLevel + 8`), which native does not implement (issue 336;
+  `drop.deep_blue` is `partial`), and JS `EffectTicker` DoT ticks record attacker levels while
+  native DoT ticks do not (issue 293). C4Spec/Drops proves the deterministic rational rule; 7 new
+  D2a vector files (269 vectors) cover the ordinary-NPC gap matrix, multi-attacker selection, drop
+  rolls, spoil rounding and guaranteed/remainder, Adena/stack caps, warehouse fee/conservation,
+  inventory capacity and NPC sale price/eligibility.
 
 Remaining gaps recorded in `verification/c4/gap-report.md`: runtime death no-penalty/quartering
 context wiring and PvP player-vs-player kill credit (tracked by issue 295), hot NPC combat max HP
 not yet using Strong Type scaling, servitor EXP penalty runtime hook (pure rule proven, no call
 site; G-05, issue 322), pet/summon reward shares, reference-emulator divergences, the JS-only
-`L2NODE_PROGRESSION_RATE` QA override, and the D2 open gaps: NPC castle tax/treasury (issue 317),
-recipe item references (issue 318), warehouse capacity policy (issue 319), trade capacity/overweight
-give-away parity (issue 320), enchant config (issue 321), item/pet metadata guards (issue 322),
+`L2NODE_PROGRESSION_RATE` QA override, and the D2 open gaps: Grand Boss drop context (issue 336),
+DoT attacker-level recording (issue 293), NPC castle tax/treasury (issue 317), recipe item
+references (issue 318), warehouse capacity policy (issue 319), trade capacity/overweight give-away
+parity (issue 320), enchant config (issue 321), item/pet metadata guards (issue 322),
 crafting/shop/trade/enchant rule registration, and the canonical item/shop data audit (D2-11). The Lean asset inventory of the
 eight promoted proof pairs is in `verification/c4/lean-assets.md` (three canonical, five promoted
 prototypes now covered by `verify.sh` and `lean-verification.yml`).

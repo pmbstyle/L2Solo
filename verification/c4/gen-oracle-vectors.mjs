@@ -5,6 +5,13 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
+// Expected vector values come from independent reference formulas and public C4/L2Solo
+// references, never from calling Rust. crossCheck() replays the real pre-cutover JS
+// modules for the exp/death/quest/rates/karma/PvP families and for the D2
+// drops-deep-blue, drops-roll, spoil, inventory-capacity and shop-sell vectors;
+// economy-adena-stack and warehouse use reference_formula provenance only (Adena/stack/
+// warehouse arithmetic is proved in l2-economy-lean, with no JS replay hook).
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../..");
 const ORACLE_DIR = path.join(HERE, "oracle-vectors");
@@ -409,7 +416,10 @@ function servitorXmlCitation(skillId) {
 // ---- D2 economy, inventory and drop/spoil reference formulas ----
 // Transcribed from the pinned pre-cutover JS (`ProgressionRates.js`, `NpcRewards.js`,
 // `EconomyNative.js`, `InventoryLimits.js`, `NpcSellRules.js`) and C4 rules; values are
-// never produced by calling Rust. `crossCheck()` replays them against the real JS.
+// never produced by calling Rust. `crossCheck()` replays the real JS modules for the
+// drops-deep-blue, drops-roll, spoil, inventory-capacity and shop-sell vectors;
+// economy-adena-stack and warehouse use `reference_formula` only (Adena/stack/warehouse
+// arithmetic is proved in l2-economy-lean and has no JS replay hook).
 const MAX_ADENA = 2_147_483_647;
 const MAX_STACK = 2_147_483_647;
 const WAREHOUSE_DEPOSIT_FEE_PER_SLOT = 30;

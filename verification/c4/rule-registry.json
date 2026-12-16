@@ -4675,7 +4675,7 @@
     {
       "id": "drop.deep_blue",
       "title": "Deep Blue level-gap penalty, chance multiplier and minimum chance",
-      "description": "Deep Blue activates when the highest positive level across the killer and every recorded attacker exceeds the NPC level by at least 9. It scales the group rate by a per-level penalty (9 percentage points per extra level above gap 8), divides by 3 and floors the group chance at 0.0001%; for an Adena (item 57) group the adjusted rate is also divided by the drop rate so a shared preset does not cancel the penalty. Pre-cutover JS NpcRewards/SpoilSweep pass dropLastAttackerLevel and dropAttackerLevels into deepBlueRule; native normal drops now do the same (D2-2 fixed), spoil already did, and cold simulation keeps its single-killer JS-cold contract.",
+      "description": "Deep Blue activates when the highest positive level across the killer and every recorded attacker exceeds the NPC level by at least 9. It scales the group rate by a per-level penalty (9 percentage points per extra level above gap 8), divides by 3 and floors the group chance at 0.0001%; for an Adena (item 57) group the adjusted rate is also divided by the drop rate so a shared preset does not cancel the penalty. For ordinary NPCs, pre-cutover JS NpcRewards/SpoilSweep pass dropLastAttackerLevel and dropAttackerLevels into deepBlueRule; native normal drops now do the same for ordinary NPCs (D2-2 fixed), spoil already did, and cold simulation keeps its single-killer JS-cold contract. Grand Boss NPCs 12001/12052/12169 use a separate JS GrandBossRuntime.dropContext (main damage contributor plus attackerLevels filtered to <= npcLevel + 8) that native does not implement yet (issue 336), and native periodic DoT ticks do not record attacker levels the way JS EffectTicker -> receivedHit does (issue 293).",
       "formula": "highestLevel = max(killerLevel, ...attackerLevels) over positive finite levels; levelGap = npcLevel > 0 ? highestLevel - npcLevel : 0; active = levelGap >= 9; penaltyPercent = active ? (levelGap - 8) * 9 : 0; chanceMultiplier = active ? max(0, (100 - penaltyPercent) / 100) / 3 : 1; minimumChance = active ? 0.0001 : 0; active Adena rate = rate * chanceMultiplier / dropRate (0 when dropRate <= 0), non-Adena rate = rate * chanceMultiplier",
       "authority": "pre-cutover L2Solo JS ProgressionRates.deepBlueRule/rewardGroupRoll and NpcRewards/SpoilSweep/ReceivedHit attacker-level context > L2J Lisvus L2Attackable reward/spoil/Deep Blue reference > C4 L2DropData MAX_CHANCE = 1,000,000 (0.0001% post-rounding floor)",
       "referenceSources": [
@@ -4734,23 +4734,82 @@
           "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
           "file": "core/java/net/sf/l2j/gameserver/model/L2Attackable.java",
           "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Attackable.java"
+        },
+        {
+          "citationId": "l2solo-js-grand-boss-runtime",
+          "symbol": "dropContext",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/RaidBoss/GrandBossRuntime.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/RaidBoss/GrandBossRuntime.js"
+        },
+        {
+          "citationId": "l2solo-js-grand-boss-runtime",
+          "symbol": "recordDamage",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/RaidBoss/GrandBossRuntime.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/RaidBoss/GrandBossRuntime.js"
+        },
+        {
+          "citationId": "l2solo-js-grand-boss-runtime",
+          "symbol": "DROP_REWARD_RANGE",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/RaidBoss/GrandBossRuntime.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/RaidBoss/GrandBossRuntime.js"
+        },
+        {
+          "citationId": "l2solo-js-grand-boss-rules",
+          "symbol": "isGrandBoss",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/RaidBoss/GrandBossRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/RaidBoss/GrandBossRules.js"
+        },
+        {
+          "citationId": "l2solo-js-grand-boss-rules",
+          "symbol": "templateId",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/RaidBoss/GrandBossRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/RaidBoss/GrandBossRules.js"
+        },
+        {
+          "citationId": "l2solo-js-effect-ticker",
+          "symbol": "applyDot",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Effects/EffectTicker.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Effects/EffectTicker.js"
+        },
+        {
+          "citationId": "l2solo-js-effect-ticker",
+          "symbol": "applyDamage",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Effects/EffectTicker.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Effects/EffectTicker.js"
         }
       ],
       "l2soloReferenceJs": {
         "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
         "paths": [
+          "src/GameServer/Effects/EffectTicker.js",
           "src/GameServer/Npc/Generics/ReceivedHit.js",
           "src/GameServer/Npc/SpoilSweep.js",
           "src/GameServer/ProgressionRates.js",
+          "src/GameServer/RaidBoss/GrandBossRules.js",
+          "src/GameServer/RaidBoss/GrandBossRuntime.js",
           "src/GameServer/World/Generics/NpcRewards.js"
         ],
         "symbols": [
+          "DROP_REWARD_RANGE",
+          "applyDamage",
+          "applyDot",
           "attackerLevel",
           "deepBlueRule",
+          "dropContext",
+          "isGrandBoss",
           "npcRewards",
           "receivedHit",
+          "recordDamage",
           "rewardGroupRoll",
-          "rollSpoils"
+          "rollSpoils",
+          "templateId"
         ]
       },
       "rustImplementation": {
@@ -4871,9 +4930,33 @@
           "classification": "simplification",
           "severity": "low",
           "summary": "Cold simulation BackgroundDropResolver uses one killer level (matching JS cold); the native cold rewards path keeps that single-level contract and is not covered by the attacker-level hot path."
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "D2-2 fix covers ordinary NPCs only. Grand Boss NPCs 12001/12052/12169 (GrandBossRules.isGrandBoss) use pre-cutover NpcRewards -> GrandBossRuntime.dropContext: killerLevel is the highest-damage online in-range (<= 1600) contributor and attackerLevels are all contribution levels filtered to <= npcLevel + 8. Native has no Grand Boss damage-contribution tracking and passes the recorded [highest, last] levels, so a non-main high-level attacker can over-apply Deep Blue (Queen Ant L40, main/last L45 with 1000 damage and non-main L78 with 100 damage: JS inactive, native gap 38 -> penalty 270 -> multiplier 0). Tracked in https://github.com/TON14/L2Solo/issues/336.",
+          "citations": [
+            "l2solo-js-grand-boss-runtime",
+            "l2solo-js-grand-boss-rules",
+            "l2solo-js-npc-rewards",
+            "l2solo-js-progression-rates"
+          ]
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "Pre-cutover JS EffectTicker DoT ticks call ReceivedHit, so the DoT source/owner levels are recorded in dropAttackerLevels; native effects.rs periodic NPC DoT ticks update HP directly and do not call record_drop_attacker_levels. A DoT contributor level can therefore be missing from the Deep Blue attacker set when another player lands the killing hit (hot-skill tracking follow-up, issue 293).",
+          "citations": [
+            "l2solo-js-effect-ticker",
+            "l2solo-js-npc-received-hit",
+            "l2solo-js-progression-rates"
+          ]
         }
       ],
       "citationIds": [
+        "l2solo-js-effect-ticker",
+        "l2solo-js-grand-boss-rules",
+        "l2solo-js-grand-boss-runtime",
         "l2solo-js-npc-received-hit",
         "l2solo-js-npc-rewards",
         "l2solo-js-progression-rates",
@@ -4904,30 +4987,40 @@
       "jsRef": {
         "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
         "paths": [
+          "src/GameServer/Effects/EffectTicker.js",
           "src/GameServer/Npc/Generics/ReceivedHit.js",
           "src/GameServer/Npc/SpoilSweep.js",
           "src/GameServer/ProgressionRates.js",
+          "src/GameServer/RaidBoss/GrandBossRules.js",
+          "src/GameServer/RaidBoss/GrandBossRuntime.js",
           "src/GameServer/World/Generics/NpcRewards.js"
         ],
         "symbols": [
+          "DROP_REWARD_RANGE",
+          "applyDamage",
+          "applyDot",
           "attackerLevel",
           "deepBlueRule",
+          "dropContext",
+          "isGrandBoss",
           "npcRewards",
           "receivedHit",
+          "recordDamage",
           "rewardGroupRoll",
-          "rollSpoils"
+          "rollSpoils",
+          "templateId"
         ]
       },
-      "dataAudit": "Deep Blue gap matrix (8/9/10/18/19/20+), penalty and multiplier values, negative/missing/zero levels, multi-attacker selection, Adena normalization at x1/x10/rate2/drop0 and minimum-chance boundaries in drops-deep-blue.json, cross-checked against real ProgressionRates.js.",
+      "dataAudit": "Deep Blue gap matrix (8/9/10/18/19/20+), penalty and multiplier values, negative/missing/zero levels, ordinary-NPC multi-attacker selection, Adena normalization at x1/x10/rate2/drop0 and minimum-chance boundaries in drops-deep-blue.json, cross-checked against real ProgressionRates.js. Grand Boss dropContext (ids 12001/12052/12169, main contributor + <= npcLevel+8 filter) and DoT-tick attacker recording are not vector-covered and remain open gaps (issues 336 and 293).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Drops.lean",
       "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
-      "gapStatus": "closed",
-      "gapNotes": "D2-2 fixed: normal drops consume recorded highest/last attacker levels like JS; spoil path already used highest/last and remains unchanged (positive control). C4Spec proves the deterministic rational rule; f64/RNG stay tested-only. Vectors cover gap 8/9/10/18/19/20+, negative/missing levels, multi-attacker maximum, Adena normalization at x1/x10/rate2/drop0 and the minimum-chance floor. Native cold path keeps the single-killer JS-cold contract.",
+      "gapStatus": "partial",
+      "gapNotes": "D2-2 fixed for ordinary NPCs: normal drops consume recorded highest/last attacker levels like JS; spoil path already used highest/last and remains unchanged (positive control). C4Spec proves the deterministic rational rule; f64/RNG stay tested-only. Vectors cover gap 8/9/10/18/19/20+, negative/missing levels, ordinary multi-attacker maximum, Adena normalization at x1/x10/rate2/drop0 and the minimum-chance floor. Remaining open gaps: Grand Boss NPCs 12001/12052/12169 use JS GrandBossRuntime.dropContext (main in-range damage contributor as killerLevel and attackerLevels filtered to <= npcLevel + 8) which native does not implement (issue 336); native DoT ticks do not record attacker levels like JS EffectTicker (issue 293); native cold path keeps the single-killer JS-cold contract.",
       "owner": "m3-d2",
-      "issue": null
+      "issue": "https://github.com/TON14/L2Solo/issues/336"
     },
     {
       "id": "drop.group_rate",
@@ -5512,7 +5605,7 @@
     {
       "id": "spoil.chance_and_amount",
       "title": "Independent spoil rows with 4-decimal rounding, guaranteed rolls and remainder",
-      "description": "Spoil groups roll every item row independently (not one item per group). For each row, baseChance = overall*item.chance/100 and baseRate = spoil group rate (or Adena rate when the row contains item 57); Deep Blue multiplies the rate by its chance multiplier and divides an Adena row (selfId 57) by the drop rate (0 when dropRate <= 0). scaled chance is zero unless both baseRate and baseChance are positive, otherwise max(0.0001, round(baseChance*rate*10000)/10000) (round-half-up to 4 decimals, 0.0001% floor). guaranteed = floor(scaled/100), remainder = scaled - guaranteed*100. A high-rate row draws one combined range min*guaranteed..max*guaranteed, then the remainder roll adds one base range draw when rng()*100 < remainder; rows with amount 0 are omitted. The Deep Blue context uses recorded killer/attacker levels, never the later sweeper level.",
+      "description": "Spoil groups roll every item row independently (not one item per group). For each row, baseChance = overall*item.chance/100 and baseRate = spoil group rate (or Adena rate when the row contains item 57); Deep Blue multiplies the rate by its chance multiplier and divides an Adena row (selfId 57) by the drop rate (0 when dropRate <= 0). scaled chance is zero unless both baseRate and baseChance are positive, otherwise max(0.0001, round(baseChance*rate*10000)/10000) (round-half-up to 4 decimals, 0.0001% floor). guaranteed = floor(scaled/100), remainder = scaled - guaranteed*100. A high-rate row draws one combined range min*guaranteed..max*guaranteed, then the remainder roll adds one base range draw when rng()*100 < remainder; rows with amount 0 are omitted. The Deep Blue context uses recorded killer/attacker levels, never the later sweeper level, and stays inactive when no attacker level was recorded (JS passes undefined killerLevel and empty attackerLevels; native fallback is 0, not the sweeper level).",
       "formula": "baseChance = overall*item.chance/100; rate = spoil group rate * (Deep Blue ? chanceMultiplier : 1), Adena row 57 also / dropRate (or 0); scaled = baseRate>0 && baseChance>0 ? max(0.0001, round(baseChance*rate*10000)/10000) : 0; guaranteed = floor(scaled/100); remainder = scaled - guaranteed*100; min = max(1, floor(item.min||1)); max = max(min, floor(item.max||min)); amount = guaranteed>0 ? draw(min*guaranteed, max*guaranteed) : 0; if rng()*100 < remainder add draw(min,max); include iff amount>0",
       "authority": "pre-cutover L2Solo JS ProgressionRates.spoilItemPlan/rollSpoilGroup, SpoilSweep.rollSpoils and ReceivedHit attacker-level context > L2J Lisvus L2Attackable per-row spoil reward (independent rows, high-rate shortcut, 1,000,000 per-million floor) > C4 spoil semantics",
       "referenceSources": [

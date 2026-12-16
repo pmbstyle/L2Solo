@@ -2283,7 +2283,7 @@
       "crossDomains": [
         "D3"
       ],
-      "gapNotes": "D2a registered inventory.capacity with 23 vectors matching pre-cutover JS InventoryLimits.capacidad/MAX_CAPACITY. Residual: slot-accounting conventions and overweight/over-capacity trade give-away parity (D2-5, issue 320), weight-penalty runtime uses a duplicate unproven f64 helper (D2-7, no issue), pickup overflow (D2-8, no issue), and C4 patch-notes URL/Lisvus 1372 citation are pending."
+      "gapNotes": "D2a registered inventory.capacity with 23 vectors matching pre-cutover JS InventoryLimits.capacity/MAX_CAPACITY. Residual: slot-accounting conventions and overweight/over-capacity trade give-away parity (D2-5, issue 320), weight-penalty runtime uses a duplicate unproven f64 helper (D2-7, no issue), pickup overflow (D2-8, no issue), and C4 patch-notes URL/Lisvus 1372 citation are pending."
     },
     {
       "rowId": "D2.drops-spoil-adena",
@@ -2368,12 +2368,12 @@
       "gapStatus": "partial",
       "owner": "m3-d2",
       "issue": "https://github.com/TON14/L2Solo/issues/288",
-      "plan": "Remaining: party loot distribution modes (#298) and Spoil Festival override (#296); define land_sweep capacity/overflow retention policy (D2-8 family, no issue); optionally align scatter draw order/geodata landing (R-D2-1 documented simplification); keep RNG/f64 tested-only.",
+      "plan": "Remaining: implement Grand Boss drop context (main damage contributor + <= npcLevel+8 attacker filter, issue 336); record attacker levels on DoT ticks like JS EffectTicker (issue 293); party loot distribution modes (issue 298) and Spoil Festival override (issue 296); define land_sweep capacity/overflow retention policy (D2-8 family, no issue); optionally align scatter draw order/geodata landing (R-D2-1 documented simplification); keep RNG/f64 tested-only.",
       "crossDomains": [
         "D1",
         "D3"
       ],
-      "gapNotes": "D2-2 fixed in this slice: normal drops use recorded highest/last attacker levels like JS; spoil path was already correct and is covered by a positive control. Residual open-gap items: party loot distribution modes and partyKillCredit (issue 298), Spoil Festival target-capture timing (issue 296), land_sweep full-bag/award-failure conservation (D2-8 family, no issue), and the documented scatter geodata landing simplification (R-D2-1)."
+      "gapNotes": "D2-2 fixed for ordinary NPCs in this slice: normal drops use recorded highest/last attacker levels like JS; spoil path was already correct and is covered by a positive control. Remaining open gaps: Grand Boss NPCs 12001/12052/12169 use JS GrandBossRuntime.dropContext (main in-range damage contributor as killerLevel, attackerLevels filtered to <= npcLevel+8) which native does not implement (issue 336, opened during review); native DoT ticks do not record attacker levels like JS EffectTicker (issue 293); party loot distribution modes and partyKillCredit (issue 298); Spoil Festival target-capture timing (issue 296); land_sweep full-bag/award-failure conservation (D2-8 family, no issue); and the documented scatter geodata landing simplification (R-D2-1)."
     },
     {
       "rowId": "D2.shops-prices-tax",
@@ -4187,6 +4187,9 @@
       "c4Authority": "C4 L2DropData MAX_CHANCE = 1,000,000 (0.0001% floor) and the 9-level-gap Deep Blue rule; L2J Lisvus L2Attackable reward/spoil reference > pre-cutover L2Solo JS parity reference",
       "semanticOwner": "l2-cold-world-core (rates) + l2-server combat/kill_rewards/spoil_sweep runtime",
       "publicCitations": [
+        "l2solo-js-effect-ticker",
+        "l2solo-js-grand-boss-rules",
+        "l2solo-js-grand-boss-runtime",
         "l2solo-js-npc-received-hit",
         "l2solo-js-npc-rewards",
         "l2solo-js-progression-rates",
@@ -4241,25 +4244,35 @@
       "jsRef": {
         "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
         "paths": [
+          "src/GameServer/Effects/EffectTicker.js",
           "src/GameServer/Npc/Generics/ReceivedHit.js",
           "src/GameServer/Npc/SpoilSweep.js",
           "src/GameServer/ProgressionRates.js",
+          "src/GameServer/RaidBoss/GrandBossRules.js",
+          "src/GameServer/RaidBoss/GrandBossRuntime.js",
           "src/GameServer/World/Generics/NpcRewards.js"
         ],
         "symbols": [
+          "DROP_REWARD_RANGE",
+          "applyDamage",
+          "applyDot",
           "attackerLevel",
           "deepBlueRule",
+          "dropContext",
+          "isGrandBoss",
           "npcRewards",
           "receivedHit",
+          "recordDamage",
           "rewardGroupRoll",
-          "rollSpoils"
+          "rollSpoils",
+          "templateId"
         ]
       },
-      "dataAudit": "Deep Blue gap matrix (8/9/10/18/19/20+), penalty and multiplier values, negative/missing/zero levels, multi-attacker selection, Adena normalization at x1/x10/rate2/drop0 and minimum-chance boundaries in drops-deep-blue.json, cross-checked against real ProgressionRates.js.",
-      "gapStatus": "closed",
-      "gapNotes": "D2-2 fixed: normal drops consume recorded highest/last attacker levels like JS; spoil path already used highest/last and remains unchanged (positive control). C4Spec proves the deterministic rational rule; f64/RNG stay tested-only. Vectors cover gap 8/9/10/18/19/20+, negative/missing levels, multi-attacker maximum, Adena normalization at x1/x10/rate2/drop0 and the minimum-chance floor. Native cold path keeps the single-killer JS-cold contract.",
+      "dataAudit": "Deep Blue gap matrix (8/9/10/18/19/20+), penalty and multiplier values, negative/missing/zero levels, ordinary-NPC multi-attacker selection, Adena normalization at x1/x10/rate2/drop0 and minimum-chance boundaries in drops-deep-blue.json, cross-checked against real ProgressionRates.js. Grand Boss dropContext (ids 12001/12052/12169, main contributor + <= npcLevel+8 filter) and DoT-tick attacker recording are not vector-covered and remain open gaps (issues 336 and 293).",
+      "gapStatus": "partial",
+      "gapNotes": "D2-2 fixed for ordinary NPCs: normal drops consume recorded highest/last attacker levels like JS; spoil path already used highest/last and remains unchanged (positive control). C4Spec proves the deterministic rational rule; f64/RNG stay tested-only. Vectors cover gap 8/9/10/18/19/20+, negative/missing levels, ordinary multi-attacker maximum, Adena normalization at x1/x10/rate2/drop0 and the minimum-chance floor. Remaining open gaps: Grand Boss NPCs 12001/12052/12169 use JS GrandBossRuntime.dropContext (main in-range damage contributor as killerLevel and attackerLevels filtered to <= npcLevel + 8) which native does not implement (issue 336); native DoT ticks do not record attacker levels like JS EffectTicker (issue 293); native cold path keeps the single-killer JS-cold contract.",
       "owner": "m3-d2",
-      "issue": null,
+      "issue": "https://github.com/TON14/L2Solo/issues/336",
       "crossDomains": [
         "D1",
         "D3"

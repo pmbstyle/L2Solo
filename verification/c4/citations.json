@@ -1182,6 +1182,48 @@
       ],
       "contentSha256": "b62f1796bcffc5c872d0726be7d79bd3a90bbad79f5ec10c2b59ebf45308262b",
       "notes": "Pre-cutover JS NPC hit handler: records dropAttackerLevels (attacker and acting player levels) and dropLastAttackerLevel on every damaging hit before the death pipeline; NpcRewards/SpoilSweep consume them for Deep Blue."
+    },
+    "l2solo-js-grand-boss-runtime": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/RaidBoss/GrandBossRuntime.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/RaidBoss/GrandBossRuntime.js",
+      "symbols": [
+        "dropContext",
+        "recordDamage",
+        "DROP_REWARD_RANGE",
+        "actingPlayer"
+      ],
+      "contentSha256": "475b5f8b28bc8f511069ec6a097fa04238c35c1e86901799dd7bc0e2731a835f",
+      "notes": "Pre-cutover JS Grand Boss reward context: dropContext picks the online in-range (<= 1600) main damage contributor as killerLevel and passes all contribution levels filtered to <= npcLevel + 8 as attackerLevels; recordDamage accumulates per-owner damage."
+    },
+    "l2solo-js-grand-boss-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/RaidBoss/GrandBossRules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/RaidBoss/GrandBossRules.js",
+      "symbols": [
+        "isGrandBoss",
+        "templateId",
+        "data"
+      ],
+      "contentSha256": "0570042107465e0ae8dbd9fc89f36a57b7db22e3b92567750eb639ebec6c429b",
+      "notes": "Pre-cutover JS Grand Boss catalog: isGrandBoss matches the epicDrops npcIds 12001/12052/12169 from data/RaidBoss/c4_grand_bosses.json."
+    },
+    "l2solo-js-effect-ticker": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Effects/EffectTicker.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Effects/EffectTicker.js",
+      "symbols": [
+        "applyDot",
+        "applyDamage"
+      ],
+      "contentSha256": "10d3071f8921c134174262fef3b12c72aa144422f34089ad4a342c27bde26ea8",
+      "notes": "Pre-cutover JS periodic effect ticker: DoT ticks route through applyDamage -> receivedHit, which records dropAttackerLevels; native effects.rs periodic NPC DoT ticks update HP directly and do not record attacker levels."
     }
   },
   "oracleVectorFiles": {
