@@ -1,0 +1,273 @@
+{
+  "schemaVersion": 1,
+  "shard": "D3a",
+  "notes": "Combat stats, hit/crit/magic, damage formulas (38 rules; D3 partition A).",
+  "rules": {
+    "npc.strong_type_max_hp": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d3a",
+      "justification": "Existing Lean evidence (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Npc.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "hit.night": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Hit modifier (z-diff, behind/front, night) and [200,980] per-mille clamp; rational model with clamp/known-value/monotonicity theorems; f64/RNG pinned by vectors."
+    },
+    "crit.physical": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Crit rate clamp [0,500], roll and crit-damage formula; rational model of bounds/monotonicity and anger add; f64/RNG vectors."
+    },
+    "crit.physical_skill": {
+      "formalizability": "rng-roll",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Skill crit rate baseCritRate*10*STR_mod, roll and damage doubling; rational model of rate/threshold and known values; vectors."
+    },
+    "crit.magic": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Magic crit rate clamp [0,300], roll and x4 sqrt damage; abstract sqrt rational model + bounds/monotonicity; f64/RNG vectors."
+    },
+    "stats.effect_stat_keys": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Multiplicative-product / additive-sum stat-key accumulation with defaults and gating; rational model of accumulation order and invariants; f64 key aggregates pinned by vectors."
+    },
+    "damage.target_modifiers": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Trait/undead/race modifier product and round-after ordering; rational model of modifier selection (default 1) and product bounds; vectors."
+    },
+    "pvp.damage_multiplier": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Playable-vs-playable PvP channel multiplier selection (default 1); rational model of gating predicate and multiplier bounds; vectors."
+    },
+    "stats.base_stat_tables": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d3a",
+      "justification": "Existing proven-component model (1 claimed theorems in crates/l2-c4-rules-lean/C4Lean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "stats.base_stat_composition": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d3a",
+      "justification": "Existing proven-component model (1 claimed theorems in crates/l2-stat-lean/StatLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "stats.hard_caps": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d3a",
+      "justification": "Existing Lean evidence (5 claimed theorems in crates/l2-c4-rules-lean/C4Lean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "stats.attack_defense_formulas": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "levelMod and STR/DEX/INT/MEN derived pAtk/mAtk/pDef/mDef with nested rounding; exact rational round-half-up model + monotonicity/bounds; double pinned by vectors."
+    },
+    "stats.accuracy_evasion_crit_speed": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "sqrt-based accuracy/evasion and clamped speeds; abstract sqrt model with monotonicity/bounds and proven caps; f64 pinned by vectors."
+    },
+    "stats.vitals_and_load": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d3a",
+      "justification": "Existing proven-component model (1 claimed theorems in crates/l2-stat-lean/StatLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "stats.conditional_stat_gating": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Gear-requirement + situation-condition gating; full Boolean predicate spec reusing Requirements bitmask/condition-flag models and proving clause equivalence."
+    },
+    "stats.situational_stat_multipliers": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Position-conditioned multipliers (behind/front/side) and requirement gating; rational model of multiplier bounds and position predicate; geometry/double pinned by vectors."
+    },
+    "hit.physical": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d3a",
+      "justification": "Existing proven-component model (1 claimed theorems in crates/l2-combat-lean/CombatLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "hit.attack_timing": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "melee/bow/skill hit, reuse and draw cycles with divisions and floors; rational model of floor bounds, min-500 and monotonicity; f64 pinned by vectors."
+    },
+    "hit.shield_block": {
+      "formalizability": "rng-roll",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Shield rate formula (DEX_mod, bow 1.3, facing) and perfect/succeed/fail outcome ordering; rational model of rate and thresholds + tie boundaries; RNG vectors."
+    },
+    "hit.blow_land": {
+      "formalizability": "rng-roll",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Blow land table (behind/front/side), condition flags and DEX factor; rational model with known values/bounds and inclusive roll threshold; vectors."
+    },
+    "magic.success_rate": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "failRate 1.3^diff with cap 9900 and clamp [1,99]; rational power model with monotonicity/bounds/cap theorems; powf/double pinned by vectors."
+    },
+    "magic.resist_outcome": {
+      "formalizability": "rng-roll",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "FULL/HALF/RESISTED decision tree with two rolls and level-diff rule; rational model of outcome ordering, half rounding and known values; vectors."
+    },
+    "hit.effect_land": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Effect-land rate formula (mAtk/mDef power, shot modifiers, level bands, stat/resist/vuln) and [1,99] clamp; math model with bounds and modifier monotonicity; f64 pinned by vectors."
+    },
+    "hit.lethal_strike": {
+      "formalizability": "rng-roll",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Lethal chance bands and 1-HP / half-kill outcomes; rational/integer model of bands, clamp and roll thresholds; vectors."
+    },
+    "hit.cast_break": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "sqrt-based cast-break chance clamp [1,99]; abstract sqrt rational model + bounds/monotonicity; no runtime implementation (issue 345)."
+    },
+    "damage.physical_formula": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "pDef guard (<=0/non-finite -> 1), spread, base, crit and round; rational model under round-half-up with degenerate-input guard and bounds; vectors."
+    },
+    "damage.physical_skill_resolution": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Resolution pipeline: shield roll, perfect-block=1, pDef guard, blow vs melee, crit, target/PvP modifiers; model stage composition and perfect-block/crit invariants; f64 stages via math model."
+    },
+    "damage.blow_formula": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Blow base/critAdd 6.5/70*damage/pDef + pAtkRnd*clamp(rng) and rounding; rational model of bounds/known values; vectors."
+    },
+    "damage.magic_formula": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "91*sqrt(boosted)*power/mDef, x4 crit and resist outcomes; abstract sqrt rational model with bounds/ordering; vectors."
+    },
+    "damage.reflection": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d3a",
+      "justification": "Existing proven-component model (1 claimed theorems in crates/l2-combat-lean/CombatLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "damage.life_steal": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "heal=max(0,min(missing,floor(pct/100*damage))); exact rational floor/min model with nonneg, missing-HP cap and no-revive invariants; vectors."
+    },
+    "damage.overhit_capture": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "Overhit capture context transition (capture/clear/consume iff attacker matches); full state-machine spec + invariants; related exp.overhit_bonus (issue 361)."
+    },
+    "damage.rounding_and_minimum": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d3a",
+      "justification": "round-half-up, minimum-damage distinctions (0 vs 1), half-resist max(1,round(raw/2)) and reflection floor; exact rational rounding theorems/known values; vectors."
+    },
+    "req.gear_requirements": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d3a",
+      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Requirements.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "req.bitmask_evaluator": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d3a",
+      "justification": "Existing Lean evidence (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Requirements.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "req.condition_flags": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d3a",
+      "justification": "Existing Lean evidence (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Requirements.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "weight.penalty_grade_and_effects": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d3a",
+      "justification": "Existing Lean evidence (6 claimed theorems in crates/l2-c4-rules-lean/C4Lean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "skillreq.weapon_mask_and_weapons_allowed": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d3a",
+      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Requirements.lean); strengthen to target A where tractable or record an explicit component limit."
+    }
+  }
+}

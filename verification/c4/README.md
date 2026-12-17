@@ -47,6 +47,10 @@ Reference emulator disagreements are recorded rather than silently merged; the C
 | `data-audit/` | Read-only D2 item/recipe/reward/shop data-invariant audit: `check_item_inventory_integrity.mjs` (`--check`, `--json`, `--emit-baseline`), `d2-baseline.json` (SHA-256 manifest of 195 source files, including the loader source and all read `data/Npcs` files, plus expected counts, known-gap id sets, duplicate details, bounds, shop census and NPC resolution counts), `README.md` (scope, baseline policy, update workflow, next steps), and `grand-boss-lisvus-reference.json` (pinned public Lisvus `npc.sql`/`npcskills.sql` extract for the 12 Grand Boss overlay NPC ids, with file SHA-256 anchors and the 3 scripted heal skill rows from `GrandBossRuntime.js`). |
 | `check-citations.py` | Validator (`--check`) for JSON parsing, citation id closure, vector hashes recorded in both `citations.json` and `rule-registry.json`, vector/registry consistency and forbidden-token hygiene across this directory. |
 | `check-coverage.py` | Validator (`--check`, default) and Markdown generator (`--write`) for the coverage matrix and requirements catalog: JSON/MD sync, 0 unmapped rows, allowed classifications, D1-D8 domain/area coverage, registry/citation/vector/Lean/data closure, per-rule oracle-vector membership, declaration-aware Lean theorem evidence, requirements-catalog closure (298/298 metric), hardening-convention validation (`provenScope`, `nativeRef`, `relatedIssues`, `relatedRules`, `plan`, `dataEvidence`, decision register), status consistency and forbidden-token hygiene across matrix/catalog/doc (run before any `--write`). |
+| `depth/D1.json` ... `depth/D8.json` | Per-shard Lean-depth annotations (schemaVersion 1): one entry per registry rule with `formalizability`, `targetLevel` (A-E), `priority` (P1-P3), `owner`, `justification` and optional `currentLevel`, `limit`, `approvalRef`. Shards `D3a`/`D3b` partition domain D3; the nine fragments together cover all 316 rules exactly once. |
+| `gen-depth-matrix.mjs` | Deterministic generator/checker (`--write`/`--check`) for `lean-depth-matrix.json` and `lean-depth-matrix.md` from `rule-registry.json` plus `depth/*.json`. Validates shard/domain closure, entry fields, target-E approval references and current-level/leanStatus consistency. |
+| `lean-depth-matrix.json` / `.md` | Generated Lean formalization depth matrix (Reference Model v2.0): 316 rules x domain x current leanStatus/classification/refinement x formalizability x current level x target level A-E x priority x owner x gap/issue x justification, with summary metrics and completion counters. Never hand-edit the MD; regenerate with `gen-depth-matrix.mjs --write`. |
+| `check-depth.py` | Independent depth validator (`--check`, `--strict`): fragment closure (316/316, no duplicates, shard/domain match), entry vocabulary, target-E `approvalRef`, current-level/leanStatus evidence consistency, committed matrix consistency (fields, summary, completion) and Markdown rule-id coverage. `--strict` additionally requires zero not-modeled rules and `currentLevel == targetLevel` for every rule. |
 | `README.md` | This document: authority order, coverage catalog, update protocol, commands, proof scope and f64 policy. |
 | `gap-report.md` | Systematic comparison of C4/public references and pre-cutover JS against current Rust pure cores and runtime call sites, with severity and classification. |
 
@@ -220,8 +224,30 @@ node verification/c4/gen-oracle-vectors.mjs --check
 node verification/c4/gen-crosscutting-catalog.mjs --check
 python3 verification/c4/check-citations.py --check
 python3 verification/c4/check-coverage.py --check
+node verification/c4/gen-depth-matrix.mjs --check
+python3 verification/c4/check-depth.py --check
 node verification/c4/data-audit/check_item_inventory_integrity.mjs --check
 ```
+
+## Lean formalization depth (Reference Model v2.0)
+
+The v1.0 coverage closure answers *which* rules exist and what evidence exists; v2.0 adds an explicit **Lean formalization depth** taxonomy and per-rule target. The machine-readable artifact is `lean-depth-matrix.json` (generated from `rule-registry.json` plus the per-shard annotations in `depth/*.json`) with its generated companion `lean-depth-matrix.md`; `check-depth.py` validates closure and consistency independently.
+
+| Level | Name | `leanStatus` | Meaning |
+| --- | --- | --- | --- |
+| A | proven-full | `proven` | Exact/deterministic semantics; Lean definition plus theorems establish full functional correspondence (spec, identity, known value, rounding, edge case) with an explicit scope. |
+| B | proven-component | `proven`, `proven-component`, `modeled-invariant` | Only invariants, properties or part of the function are proven; the limit is explicitly recorded; upgrade to A where tractable. |
+| C | math-model | `math-model` | f64/continuous/RNG rules: exact-rational or abstract mathematical model with proven bounds, monotonicity, rounding, clamp and known-value properties. Bit-exact double/RNG behaviour stays tested-only under oracle vectors and is never claimed as proven. |
+| D | data-invariant | `data-invariant` | Data/record/content rules: Lean schema or integrity predicates with proven invariants plus data-audit evidence; individual rows are not formalized. |
+| E | vector-only/out-of-scope | `not-applicable` | No Lean model by explicit approval (DEC id or issue URL in `approvalRef`); external schedules/scripts, RNG stream, unpinned authority or another unformalizable boundary. |
+
+`leanStatus` is additive over v1.0: it keeps `proven`, `proven-component`, `modeled-invariant`, `not-modeled`, `not-applicable` and adds `math-model` and `data-invariant`. `math-model` requires `leanSpecModule`, non-empty `leanSpec.theorems` and non-empty `oracleVectors`; `data-invariant` requires `leanSpecModule`, non-empty theorems, non-empty `dataAudit` and non-empty `dataEvidence` (mirrored on the rule row). The new depth fields live in the depth matrix, not in rule rows, so the v1.0 registry/matrix schema and closure checks are unchanged.
+
+Each `depth/<SHARD>.json` fragment (shards `D1`, `D2`, `D3a`, `D3b`, `D4`, `D5`, `D6`, `D7`, `D8`) annotates every registry rule of its shard with `formalizability` (`exact`, `f64-rational-rounding`, `rng-roll`, `data-schema`, `state-pipeline`, `external-out-of-scope`), `targetLevel` (A-E), `priority` (P1-P3), `owner`, `justification`, and optional `currentLevel`, `limit` and `approvalRef`. `currentLevel` is derived from the rule's `leanStatus` (`not-modeled` -> none, `proven`/`proven-component`/`modeled-invariant` -> B, `math-model` -> C, `data-invariant` -> D, `not-applicable` -> E); a proven rule is promoted to A only by an explicit `currentLevel: "A"` with justification.
+
+At the v2.0 baseline (develop `576a2e9de`, before the depth pass): 316/316 rules annotated; current levels A 5 / B 177 / C 0 / D 0 / E 0 / none 134; targets A 166 / B 23 / C 92 / D 35 / E 0; not-modeled 134 (exact 9, f64-rational-rounding 33, rng-roll 13, data-schema 27, state-pipeline 52). Completion requires 0 not-modeled rules and every rule at its target level; `check-depth.py --strict` encodes that gate.
+
+Update workflow: edit `depth/<SHARD>.json` and the affected registry/row entries, run `node verification/c4/gen-depth-matrix.mjs --write`, then `node verification/c4/gen-depth-matrix.mjs --check` and `python3 verification/c4/check-depth.py --check` (`--strict` at completion). CI runs both checks in the `c4-spec` job.
 
 `check-citations.py` also runs without `--check`; the flag simply states the read-only intent explicitly. On failure it prints every actionable error (file, record and reason) and exits non-zero. `check-coverage.py` behaves the same way; its `--write` mode regenerates `coverage-matrix.md` from `coverage-matrix.json` and then validates, refusing to write while validation errors exist. A passing run prints the existing matrix summary plus the `Coverage catalog: ...` metric line; `--write` validates the catalog and hardening conventions before regenerating `coverage-matrix.md`. `coverage-requirements.md` documents the discovery-closure catalog and its routing.
 

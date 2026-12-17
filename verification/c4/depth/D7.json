@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "shard": "D7",
+  "notes": "Quests, NPC, content and data invariants (34 rules).",
+  "rules": {
+    "npc.grand_boss_overlay": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Grand-boss overlay replaces base rows, effectiveMaxHp formula and kill EXP/SP coefficients; Lean overlay/data integrity predicates + dataEvidence; issue 328."
+    },
+    "quest.registry_activation": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Quest registry sets, disabled reasons and handler counts; Lean registry schema invariants (registered/disabled partition) + dataEvidence; issue 327."
+    },
+    "quest.family_runtime_adapters": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "B",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Adapter contract per quest family: typed context build and atomic outcome action ordering; model the contract/ordering invariants; runtime adapter gaps open (issue 327)."
+    },
+    "quest.talk_selection": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+    },
+    "quest.bypass_event_gating": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+    },
+    "quest.hook_dispatch": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d7",
+      "justification": "Hook dispatch eligibility predicates (started quest, actor/party range 2500/z<=400, rewarded-set opt-in, bot exclusion); full predicate spec; issue 327."
+    },
+    "quest.client_journal_condition": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+    },
+    "quest.abort_cleanup": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+    },
+    "quest.first_profession_transfer": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d7",
+      "justification": "First-profession AwardFirstProfession only on verified final hand-in; eligibility (target map + level>=20) and persistence ordering; full transition spec; issue 327."
+    },
+    "quest.quest_spawn_ownership": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+    },
+    "quest.declarative_requirements": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+    },
+    "quest.declarative_drop_rules": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Existing proven-component model (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "quest.declarative_deliver_gather": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d7",
+      "justification": "Deliver/gather state machine (takes/consume_all/rewards/beginner once flags/receipt var/cond advance); full transition + idempotence invariants."
+    },
+    "quest.declarative_exchange_convert": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d7",
+      "justification": "Exchange/convert state machine (takes check, consume_all, factor range roll, cond advance); full transition spec with abstract bounded roll; RNG stream out of scope."
+    },
+    "quest.declarative_cashout_bonus": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Existing proven-component model (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+    },
+    "quest.declarative_reward_choice": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Existing proven-component model (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+    },
+    "quest.authored_reward_data": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Per-quest authored integer reward data (EXP/SP/items, first-profession batch); Lean reward record schema + dataEvidence; issue 218."
+    },
+    "quest.definition_integrity": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d7",
+      "justification": "Declarative definition validator predicates (stages/choices/events/indices/drops/objectives); full validator spec + known-invalid cases; vectors."
+    },
+    "quest.forest_watch_chain": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "B",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Five-chapter chain state machine (level/chapter gating, kills variable, advance/abandon); model chain invariants; full runtime chain open (issue 327)."
+    },
+    "quest.recipe_field_contract": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Q1007-Q1013 recipe-field contracts (start NPC, level, hunts, deduped recipe pools, prior contract); Lean contract schema/integrity predicates + dataEvidence; issue 327."
+    },
+    "quest.third_profession_routes": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "31 third-class routes (parent->third bijection, assignment stages); Lean route table integrity predicate + bijection theorems + dataEvidence; issue 327."
+    },
+    "npc.template_precedence": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "NPC template first-match-wins load precedence over source order; Lean precedence/integrity predicates + dataEvidence; issue 351."
+    },
+    "npc.raid_entity_balance": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Raid boss/minion 0.75 stat scaling rule and untouched fields; Lean data-invariant predicate + dataEvidence; issue 335."
+    },
+    "npc.strong_type_max_hp_mul": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Strong Type maxHpMul product from NPC skill bindings (skill 4303=2 ... 4311=0.5) resolved from data; Lean binding/product predicate + dataEvidence."
+    },
+    "npc.skill_binding_integrity": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "NPC skill bindings resolve to templates/skills with dedupe/override precedence; Lean binding integrity predicate + dataEvidence; issue 351."
+    },
+    "npc.skill_catalogue_composition": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "NPC skill catalogue composition order across sources; Lean source-composition predicate + dataEvidence; issue 351."
+    },
+    "npc.ai_type_assignment": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "ai.json mapping of 5863 NPC ids to AI types; Lean mapping schema/integrity predicate + dataEvidence; issue 351."
+    },
+    "npc.quest_npc_availability": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Active quest NPC references resolve to loaded templates and static spawns (dynamic quest spawns exempt); Lean reference-closure predicate + dataEvidence; issue 327."
+    },
+    "npc.spawn_catalogue_integrity": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Static spawn catalogue integrity (3337 areas/10320 definitions/22348 instances, template refs, day/night/period counts); Lean schema/integrity predicates + dataEvidence; issue 215."
+    },
+    "npc.quest_content_bindings": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Quest content files reference loaded templates/skills/items; Lean reference-closure predicates + dataEvidence; issue 318."
+    },
+    "npc.dynamic_service_npcs": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Dynamic service NPC templates/spawns appended by DataCache (late-town gatekeepers, ziggurats, Mammon, crystallization, giants); Lean record/id-disjointness predicates + dataEvidence; issue 351."
+    },
+    "content.cross_reference_integrity": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Cross-content reference closure (quest NPCs/items/NPC skills/spawns); Lean reference-closure predicates + dataEvidence; issue 288."
+    },
+    "content.hash_manifest": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "Content data provenance/SHA-256 anchors in citations/registry; Lean manifest record predicate + dataEvidence (hash anchors); gap closed."
+    },
+    "content.audit_coverage": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d7",
+      "justification": "D7 coverage metrics (audited vs structural-only vs unchecked) and divergence accounting; Lean coverage-record invariant predicate + dataEvidence; issue 288."
+    }
+  }
+}

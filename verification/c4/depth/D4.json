@@ -1,0 +1,308 @@
+{
+  "schemaVersion": 1,
+  "shard": "D4",
+  "notes": "World, movement, geodata, aggro, targeting, restart, spawn, zones (43 rules).",
+  "rules": {
+    "restart.town_destination": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Restart.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "restart.chaotic_point": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Restart.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "restart.revive_state": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d4d5",
+      "justification": "Respawn HP max(1,round(maxHp*7/10)), SocialAction 9 and town recovery reason; exact rational rounding model/known values; issue 323."
+    },
+    "movement.validate_position": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Movement.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "movement.fall_damage": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing Lean evidence (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Movement.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "movement.underground_snap": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Movement.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "geodata.cell_decode": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "geodata.cell_step_rule": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "geodata.region_cell_index": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "geodata.los": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "geodata.astar_heuristic": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "geodata.barrier_garden_of_eva": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Door segment-AABB intersection ratio and state gate; rational geometry model with bounds/symmetry/known crossing cases; issue 357."
+    },
+    "geodata.barrier_siege": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Siege footprint/plane/height/along barrier predicates; rational geometry model with bounds/known cases and closed-mask gate; issue 357."
+    },
+    "movement.player_destination": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d4d5",
+      "justification": "Destination Z truncation, 9900 distance gate, 64-height corrections and straight-walk admission; rational threshold model + invariants; abstract geodata; issue 357."
+    },
+    "movement.stop_move": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "B",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "512^2 distance tolerance accept/echo rule and protocol relay deviation; model accept/echo predicate and boundary cases."
+    },
+    "movement.heading": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "16-bit heading rounding from atan2 with zero fallback and wrap; abstract angle model with quadrant known values and range theorem."
+    },
+    "zone.town_peace_containment": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "zone.peace_attack_refusal": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "zone.siege_battlefield": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "zone.water_underwater": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "zone.arena_giran": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "aggro.detection": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "aggro.spawn_grace": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "aggro.social_assist": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d4d5",
+      "justification": "Boolean social-assist predicate (clan, radius, |z|<=600, combat, script, attacker-dest, identity, dead, LOS); full predicate spec + truth table; issue 296."
+    },
+    "aggro.town_guard": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "aggro.hate_table": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d4d5",
+      "justification": "Integer hate table transitions (add/retarget/reduce/remove/engage, fromDamage clamp, earliest-tie mostHated); full transition spec + invariants; issue 352."
+    },
+    "aggro.target_validity": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d4d5",
+      "justification": "Target validity matrix and canEngage predicates (alive/fakeDead/online/stale/siege/passive-boss/confusion/guard/summon); full predicate spec; issue 352."
+    },
+    "aggro.festival_swarm": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "targeting.player_select_attack": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "B",
+      "priority": "P1",
+      "owner": "spec-d4d5",
+      "justification": "Select/attack/pickup/store/merchant interaction matrix and AttackRequest decision order; model decision table and failure/queue outcomes; issue 332."
+    },
+    "spawn.territory_point": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (1 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target C where tractable or record an explicit component limit."
+    },
+    "spawn.respawn_delay": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "spawn.grand_boss_respawn": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "spawn.day_night_period": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "spawn.corpse_decay": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "spawn.managed_spawns": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (1 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "restart.location_flags": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "restart.arena_death": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "restart.escape_recall": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "npc.ai.combat_skill_choice": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "npc.ai.combat_loop": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "npc.ai.wander_return": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "npc.ai.control_suspend": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "prototype.geodata_model": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+    }
+  }
+}

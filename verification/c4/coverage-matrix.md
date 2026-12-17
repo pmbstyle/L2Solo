@@ -48,6 +48,8 @@ Scope: C4 reference model coverage across domains D1-D8 on the D2/D6/D7/D1/D8 co
 | --- | --- | --- |
 | leanStatus | `proven` | Lean definitions and proofs are build/audit clean in the named module. |
 | leanStatus | `proven-component` | A verified component is proven (for example level resolution/award capping) while the data table itself is reference-compared. |
+| leanStatus | `math-model` | f64/continuous/RNG rule formalized as a Lean exact-rational or abstract mathematical model with proven bounds, monotonicity, rounding, clamp and known-value properties; bit-exact double/RNG behaviour stays tested-only under oracle vectors and is never claimed as proven. |
+| leanStatus | `data-invariant` | Reference data/record/content rule formalized as Lean schema or integrity predicates with proven invariants plus data-audit evidence; individual data rows are not formalized in Lean. |
 | leanStatus | `modeled-invariant` | Clean-room Lean model/invariant exists with proven model properties but no Aeneas refinement or runtime consumer; runtime behaviour remains tested-only/open. |
 | leanStatus | `not-modeled` | No Lean model yet. |
 | leanStatus | `not-applicable` | Out-of-scope boundary or non-Lean process control; no Lean model applies. |

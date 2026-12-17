@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "shard": "D8",
+  "notes": "Data and cross-cutting rules: f64 rounding, RNG semantics, table schema (3 rules).",
+  "rules": {
+    "math.f64_rounding": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rounding.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "rng.roll_semantics": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (27 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rng.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "data.c4_table_schema": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Reference table schema invariants (experience length 80 + cap index, pet stats 12x81, skill tree 89 classes/510 ids, D2 baseline 195 files); Lean table-schema predicate + dataEvidence; issue 288."
+    }
+  }
+}
