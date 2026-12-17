@@ -6,14 +6,14 @@
 
 | Input | SHA-256 | Bytes |
 | --- | --- | --- |
-| mapping.json | `b3f7f8526ddc3799645852b42a637b426c12a935bb7bbd9e6f5b1de0831bbce3` | 631,339 |
+| mapping.json | `bc7ff9b909d6bdd734248eb5ab7a536f19d1bed4a28d13552e15089e22049bde` | 631,339 |
 | adapter-results.json | `df34ea759daa7ffff439d333db4fef6e66ccef0150ced17446829010262ab87f` | 370,776 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `a1b2f2d5b91e8449b3b91277d0d984669288384ec03155345dc67c95b5d40c6c` | 3,856 |
-| handoff-notes.md | `fa12e33237b775d1421c0f0b996ad69e42655d6a8ad52a9f8d7391433c89bf43` | 17,546 |
-| verification/c4/reference-divergences.json | `311c048ca577e636e2b34bbce1a1d1f540cdd3215559d7f92d3bd6b241d13b8f` | 346,414 |
+| handoff-notes.md | `7e177e9d13a529f8307abdf28cfb4dbfb5047bf578e20504de081dfa014a38a9` | 18,326 |
+| verification/c4/reference-divergences.json | `c706f10100725c3e9c9bf95f118689ca39741d9bf963f270e379d86ff687d44b` | 352,031 |
 | divergence-crosswalk.json | `c15c11e54a76d15fee8dc503de90cc46f52d22606fa79b550e443811af39515e` | 6,581 |
-| model-corrections.json | `16a2c3640bda916a532b003e62f3e9e215b7b7bba547106bb5930fb3984e9854` | 12,322 |
+| model-corrections.json | `b96fc84bc5913d22765f3631828f3c958df75e435fa805dad28e9691c1856025` | 12,894 |
 
 ## Overall summary
 
@@ -155,7 +155,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | D-08 | Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares) | pending model correction | exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares, party.reward_scope, party.group_scope | Party reward model is under correction: 9-member bonus table ending 1.72, range 1500 (3D strict), no marginal/sqLevel cutoff, members >=20 levels below top excluded from bonus count, level^2 shares; share truncation vs roundHalfUp remaining/rounding left as explicit open question. pending model correction - do not tre... |
 | D-09 | exp.overhit_bonus | verify model/vector consistency (rounding/order open) | exp.overhit_bonus | Formula family accepted (EXP-only multiplier 1 + min(0.25, overkill/maxHP), cap 1.25); rounding/order remains open/tracked. Check C4Spec/vector rounding consistency. |
 | D-10 | Strong Type | no change (publicly resolved; model retained) | exp.strong_type_reward, npc.strong_type_max_hp | Strong Type publicly resolved: lineage2wiki C4 skill pages document 4303 = 2x HP, 4304 = 3x HP and Feeble Type 4311 = 1/2 HP; l2hub covers the 4302-4311 family and the l2get 4303 page confirms 2x HP. The public/emulator-backed model already matches; the internal naming-scan limitation is closed. No C4Spec/vector chang... |
-| D-11 | Remaining explicitly open items (after public resolutions) | partially resolved (public); remaining items open | pet.death_loss, pet.owner_share, sa.weapon_procs, clan_hall.auction_and_rent, shop.castle_tax, drop.amount_roll, warehouse.deposit_fee | Resolved publicly (2026-12-17): Q215/Q216/Q402 second-class quest rewards, Strong Type, manor.sow_chance per-level -5%, clan-hall rent schedule and the 5-day clan-war C4 rule. Remaining explicitly open (no silent resolution): pet.death_loss, pet.owner_share, sa.weapon_procs (Magic Paralyze duration), clan_hall.auction... |
+| D-11 | Remaining explicitly open items (after public resolutions) | partially resolved (public); remaining items open | pet.death_loss, pet.owner_share, sa.weapon_procs, clan_hall.auction_and_rent, shop.castle_tax, drop.amount_roll, warehouse.deposit_fee | Resolved publicly (2026-12-17): Q215/Q216/Q402 second-class quest rewards, Strong Type, manor.sow_chance per-level -5%, clan-hall rent schedule and the 5-day clan-war C4 rule. P1/P2 data review: pet owner-share partially answered (internal reference review of C4 data: get_exp_type 0 Sin Eater, baby 70 L1-19 / 90 L20+;... |
 
 Snapshot refreshed after the Stage-0 public-resolution update (2026-12-17) on develop 279ae05ba: D-03/D-04/D-10/D-11 statuses updated and manor.sow_chance promoted to blocking (82 rules). A separate model-correction PR (v2.1) will update C4Spec/vectors/depth for D-01 and D-08; after it lands, rebase and regenerate mapping/report and reclassify affected rules.
 

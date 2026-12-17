@@ -219,7 +219,7 @@
     },
     {
       "id": "DEC-22",
-      "topic": "Pet owner-share and pet death-penalty model (open)",
+      "topic": "Pet owner-share and pet death-penalty model (partial; authority open)",
       "ruleIds": [
         "pet.owner_share",
         "pet.death_loss",
@@ -230,32 +230,33 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "owner": "lead",
-      "status": "explicitly open: public references disagree; Lisvus owner_exp_taken (0.1 general, babies 0.3 L1-19 then 0.1, Sin Eater 1.0), Mobius per-level get_exp_type, pre-cutover JS partial table plus damage-share third model; pet death penalty Mobius 30% factor and zone variant vs Lisvus linear TODO; no silent resolution"
+      "status": "partially answered; open: internal reference review: C4 reference data get_exp_type defines owner-retained % (Sin Eater 0, baby pets 70 L1-19 / 90 L20+, normal pets/hatchlings/striders/wyvern -1 sentinel); Mobius C4 and Lisvus agree on Sin Eater and baby bands (Mobius adds 95 L50+) but disagree on normal pets (Mobius Wolf owner 73%/pet 27% vs Lisvus pet 10%), and -1 semantics remain open; pet death: Mobius C4 30%-of-linear round(delta*(6.5-0.07L)*0.3/100) with !PVP||SIEGE vs Lisvus un-scaled TODO with !PVP&&!SIEGE (current vectors follow Lisvus un-scaled), internal reference review found no death/restore table, skill 2179 restores 100% (effect param 200); formula/zone/normal-pet share remain open; no silent resolution"
     },
     {
       "id": "DEC-23",
-      "topic": "Weight penalty Lv3-4 regen, combat mute and Lv4 wire run-speed",
+      "topic": "Weight penalty thresholds, Lv3-4 regen, combat mute and Lv4 wire run-speed",
       "ruleIds": [
         "inventory.weight_limit_and_penalty"
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/340",
       "owner": "lead",
-      "status": "public emulators give run speed 100/100/50/50/0 and regeneration 50% at all four grades with no combat mute in skill 4270 XML; pre-cutover JS/C4Spec uses 10% regen at Lv3-4 and physical/magic mute; decide parity vs policy; runtime gap remains"
+      "status": "partially answered; open: C4 client pages/emulator XML show skill 4270 has four passive levels with no effect body; C4 client descriptions and both emulators give cut-points 50% / 66.6% / 80% / 100% with Lv3 quest suspension and Lv4 move/quest suspension; emulators give regen 50% all grades, runSpd 100/100/50/50/0, no physical/magic mute in 4270 and overloaded >=100% action block; current JS/C4Spec 10% regen at Lv3-4 and Lv3 physical/magic mute are L2Solo-derived and uncorroborated; 82% attack/cast block is later-chronicle, not C4; exact regen/mute/quest behavior needs binary RE; runtime gap remains"
     },
     {
       "id": "DEC-24",
-      "topic": "Combat failure/minimum ordering and C4 dispel effect model",
+      "topic": "Combat failure/minimum ordering, C4 dispel effect model and Magic Paralyze data",
       "ruleIds": [
         "damage.magic_formula",
         "damage.rounding_and_minimum",
         "magic.resist_outcome",
         "magic.success_rate",
         "hit.shield_block",
-        "skill.cleanse_cancel_bane"
+        "skill.cleanse_cancel_bane",
+        "sa.weapon_procs"
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/330",
       "owner": "lead",
-      "status": "emulator consensus and public C4 l2hub effect data recorded: resisted magic = 1, min 1 physical/blow, magic crit only on full success, ignore levelDepend in magic failure roll, block-first shield order, Purify/Cancel/Bane public thresholds/rates; JS/native divergences remain under their runtime issues"
+      "status": "emulator consensus and public C4 l2hub effect data recorded: resisted magic = 1, min 1 physical/blow, magic crit only on full success, ignore levelDepend in magic failure roll, block-first shield order, Purify/Cancel/Bane public thresholds/rates; JS/native divergences remain under their runtime issues; internal reference review of C4 data for weapon SA 3075/3079 (Magic Paralyze): p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s (unit-calibrated; lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act); C4 item data + Mobius C4 item XML bind 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; 15 s remains the current L2Solo compatibility policy, Mobius C4 30 s is an outlier (other chronicle/emulator values vary); data/runtime adoption open under issue #329"
     },
     {
       "id": "DEC-25",
@@ -289,7 +290,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/361",
       "owner": "lead",
-      "status": "internal reference review adopts EXP-only multiplier 1 + min(0.25, overkill/maxHP) (cap 1.25); rounding/order differs (internal double then truncate vs pre-cutover JS Math.round/roundHalfUp) and remains explicitly open/tracked; check C4Spec/vector consistency in the model-correction work"
+      "status": "internal reference review (not a public citation) confirms the EXP-only double multiplier is stored 1 + min(0.25, overkill/maxHP) (cap 1.25, hit type 7, preserved on the killed creature) and apply it inside nested truncations (internal double-then-truncate); public C4 data has no rounding rule and public emulators round half-up (Lisvus truncates base then rounds bonus; Mobius rounds total/per member); pre-cutover JS/current vectors encode Math.round on the bonus; rounding/order remains explicitly open; current Math.round model stays provisional"
     },
     {
       "id": "DEC-28",
@@ -319,9 +320,9 @@
     "divergences": 403,
     "byClassification": {
       "f64_tested_only": 26,
-      "reference_divergence": 75,
+      "reference_divergence": 76,
       "implementation_bug": 16,
-      "unresolved_authority": 7,
+      "unresolved_authority": 6,
       "runtime_gap": 31,
       "documented_behavior": 10,
       "implementation_detail": 3,
@@ -509,7 +510,7 @@
       "domain": "D1",
       "classification": "unresolved_authority",
       "severity": "medium",
-      "summary": "Internal reference review (not a public citation) adopts the EXP-only overhit multiplier family 1 + min(0.25, overkill/maxHP) (cap 1.25); rounding/order differs (internal double then truncate vs pre-cutover JS Math.round/roundHalfUp) and remains open under DEC-27; current vectors encode Math.round.",
+      "summary": "Internal reference review adopts the EXP-only multiplier family 1 + min(0.25, overkill/maxHP) (cap 1.25); Internal reference review (not a public citation) confirms the double multiplier is stored on the killed creature (hit type 7, EXP only) and apply it inside nested truncations (internal double-then-truncate). Public C4 data has no rounding rule; public emulators round half-up (Lisvus truncates base then rounds bonus; Mobius rounds total/per member); pre-cutover JS/current vectors encode Math.round on the bonus. Rounding/order remains open (DEC-27); the current Math.round model stays provisional.",
       "citations": [
         "l2solo-js-overhit",
         "l2solo-js-npc-died",
@@ -4156,12 +4157,13 @@
       "domain": "D2",
       "classification": "reference_divergence",
       "severity": "low",
-      "summary": "Both pinned emulators give run speed 100/100/50/50/0 and regeneration 50% at all four grades with no combat mute in skill 4270 XML; pre-cutover JS/C4Spec keeps 0.5 wire run speed at Lv4 (immobile movement block) and uses 10% regen at Lv3-4 plus physical/magic mute. L2Solo-derived regen/mute values are new divergences (DEC-23); runtime gap #340.",
+      "summary": "Both pinned emulators give run speed 100/100/50/50/0 and regeneration 50% at all four grades with no combat mute in skill 4270 XML; pre-cutover JS/C4Spec keeps 0.5 wire run speed at Lv4 (immobile movement block) and uses 10% regen at Lv3-4 plus physical/magic mute. L2Solo-derived regen/mute values are new divergences (DEC-23); runtime gap #340. C4 client pages and emulator XML show skill 4270 has four passive levels with no effect body; C4 client descriptions + both emulators place cut-points at 50% / 66.6% / 80% / 100% (Lv1 regen reduced >50%; Lv2 regen+speed >66.6%; Lv3 regen+speed+quests suspended >80%; Lv4 regen, move and quests suspended). Emulators use regen 50% all grades, runSpd 100/100/50/50/0, no physical/magic mute in 4270, overloaded >=100% disables actions; the current JS 100/50/50/10/10 regen and Lv3+ physical/magic mute are L2Solo-derived and uncorroborated by C4 data/client/emulators; 82% attack/cast block is later-chronicle, not C4. Exact C4 binary regen/mute/quest behavior remains open (DEC-23, issue #331/#340).",
       "citations": [
         "l2solo-js-weight-penalty",
         "lisvus-weight-penalty-skill",
         "mobius-weight-penalty-skill",
-        "l2hub-c4-skill-4270-weight-penalty"
+        "l2hub-c4-skill-4270-weight-penalty",
+        "lineage2wiki-c4-skill-4270-weight-penalty"
       ],
       "canonicalOutcome": [
         "oracle-vectors/inventory-rules.json"
@@ -5265,12 +5267,13 @@
       "domain": "D1",
       "classification": "unresolved_authority",
       "severity": "low",
-      "summary": "Reference data pinned but emulator models differ and the adoption decision remains open (DEC-22): Lisvus pets_stats owner_exp_taken gives 0.1 general, baby pets 0.3 at L1-19 then 0.1 at L20+, Sin Eater 1.0; Mobius per-level get_exp_type; pre-cutover JS flat 0.1 babies + 1.0 Sin Eater plus damage share is a third model; issue #322.",
+      "summary": "Internal reference review (not a public citation) of C4 reference data defines get_exp_type as owner-retained EXP/SP share: Sin Eater 0 (pet 100%), baby pets 70 L1-19 / 90 L20+ (pet 30% -> 10%; Mobius adds 95 L50+), normal pets/hatchlings/striders/wyvern -1 sentinel. Mobius C4 and Lisvus agree on Sin Eater and baby L1-19/L20+ bands, but disagree on normal pets (Mobius Wolf owner 73%/pet 27%, Wind 77->84, Star 80->85, Twilight 95->97; Lisvus owner 90%/pet 10%); internal reference review observes Mobius values are identical across chronicles and not C4-specific; -1 semantics and normal-pet share remain open. Pre-cutover JS/current model uses flat 0.1 for babies (mismatch at L1-19), 1.0 Sin Eater and a damage-share model for normal pets. Sin Eater + baby level-bands are C4-data + two-emulator supported (retail-unconfirmed); adoption remains open (DEC-22, issue #322).",
       "citations": [
         "lisvus-pcstat",
         "l2solo-js-pet-rules",
         "lisvus-pets-stats-sql",
-        "mobius-pet-data"
+        "mobius-pet-data",
+        "l2solo-js-pet-stats-data"
       ],
       "canonicalOutcome": [
         "oracle-vectors/pet-rewards.json"
@@ -5394,11 +5397,12 @@
       "domain": "D1",
       "classification": "unresolved_authority",
       "severity": "medium",
-      "summary": "Zone exemption confirmed for Lisvus (pet death EXP loss only outside PvP and Siege zones); Mobius C4 uses (!PVP || SIEGE) and a 30% pet death penalty factor, while Lisvus marks its own linear pet penalty TODO. Formula authority remains explicitly open under DEC-4/DEC-22 and issue #322.",
+      "summary": "Internal reference review found no C4 pet death-loss or restore table; loss is native server behavior. Public C4 emulators disagree: Mobius C4 applies a 30%-of-linear formula round(delta(level) * (6.5 - 0.07*level) * 0.3 / 100) (comment: pets lose 70% less) when !PVP || SIEGE; Lisvus applies the un-scaled round(delta(level) * (6.5 - 0.07*level) / 100) (marked TODO Need Correct Penalty) only outside PvP and Siege and when delevel is enabled; pre-cutover JS/current vectors use the Lisvus un-scaled formula with PvP||Siege exemption. C4 skill 2179 restores EXP completely (C4 effect param 200, emulator power 100; both clamp to 100% effective). Formula/zone authority remains open (DEC-22/DEC-4, issue #322).",
       "citations": [
         "l2solo-js-pet-runtime",
         "lisvus-pet-instance",
-        "mobius-pet-data"
+        "mobius-pet-data",
+        "lineage2wiki-c4-skill-2179-pet-resurrect"
       ],
       "canonicalOutcome": [
         "oracle-vectors/pet-death-loss.json"
@@ -7943,7 +7947,8 @@
         "l2solo-js-inventory-limits",
         "l2solo-js-cold-combat-profile",
         "l2solo-rust-c4-rules-verified",
-        "l2solo-js-formulas"
+        "l2solo-js-formulas",
+        "lineage2wiki-c4-skill-4270-weight-penalty"
       ],
       "canonicalOutcome": [
         "oracle-vectors/weight-penalty.json"
@@ -7957,13 +7962,9 @@
       "domain": "D3",
       "classification": "reference_divergence",
       "severity": "low",
-      "summary": "R-D3b-2: JS C4WeightPenalty keeps runSpdMul 0.5 for Lv2-4; the proven run_spd_pct(4)=0 encodes the Lv4 immobility block (not the wire stat). Both must be pinned separately.",
+      "summary": "R-D3b-2: JS C4WeightPenalty keeps runSpdMul 0.5 for Lv2-4; the proven run_spd_pct(4)=0 encodes the Lv4 immobility block (not the wire stat). Both must be pinned separately. C4 client pages and emulator XML show skill 4270 has four passive levels with no effect body; C4 client descriptions + both emulators place cut-points at 50% / 66.6% / 80% / 100% (Lv1 regen reduced >50%; Lv2 regen+speed >66.6%; Lv3 regen+speed+quests suspended >80%; Lv4 regen, move and quests suspended). Emulators use regen 50% all grades, runSpd 100/100/50/50/0, no physical/magic mute in 4270, overloaded >=100% disables actions; the current JS 100/50/50/10/10 regen and Lv3+ physical/magic mute are L2Solo-derived and uncorroborated by C4 data/client/emulators; 82% attack/cast block is later-chronicle, not C4. Exact C4 binary regen/mute/quest behavior remains open (DEC-23, issue #331/#340).",
       "citations": [
-        "l2solo-js-weight-penalty",
-        "l2solo-js-inventory-limits",
-        "l2solo-js-cold-combat-profile",
-        "l2solo-rust-c4-rules-verified",
-        "l2solo-js-formulas"
+        "lineage2wiki-c4-skill-4270-weight-penalty"
       ],
       "canonicalOutcome": [
         "oracle-vectors/weight-penalty.json"
@@ -7983,7 +7984,8 @@
         "l2solo-js-inventory-limits",
         "l2solo-js-cold-combat-profile",
         "l2solo-rust-c4-rules-verified",
-        "l2solo-js-formulas"
+        "l2solo-js-formulas",
+        "lineage2wiki-c4-skill-4270-weight-penalty"
       ],
       "canonicalOutcome": [
         "oracle-vectors/weight-penalty.json"
@@ -8025,7 +8027,15 @@
         "l2solo-js-attack",
         "l2solo-js-received-hit",
         "l2solo-js-c4-skill-effects",
-        "l2solo-js-hit-rules"
+        "l2solo-js-hit-rules",
+        "lineage2wiki-c4-skill-3075-magic-paralyze",
+        "lineage2wiki-c4-skill-3079-magic-paralyze",
+        "lineage2wiki-c4-skill-1068-might",
+        "lineage2wiki-c4-skill-1257-decrease-weight",
+        "lineage2wiki-c4-skill-1201-dryad-root",
+        "mobius-c4-item-5639",
+        "mobius-c4-item-6315",
+        "mobius-c4-item-7718"
       ],
       "canonicalOutcome": [
         "oracle-vectors/sa-sets-enchant.json"
@@ -8037,14 +8047,22 @@
       "id": "sa.weapon_procs#2",
       "ruleId": "sa.weapon_procs",
       "domain": "D3",
-      "classification": "unresolved_authority",
-      "severity": "low",
-      "summary": "Public C4 l2hub has no duration for skills 3075/3079; Lisvus XML is auto-generated with no duration; Mobius declares 30s. 15s remains L2Solo compatibility policy; choose 30s, derive an implicit default, or retain 15s pending client/packet evidence; open under issue #329 and DEC-24.",
+      "classification": "reference_divergence",
+      "severity": "medium",
+      "summary": "Internal reference review of C4 skill data gives 3075/3079 p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s; the lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act, and public C4 Might/Decrease Weight (1200 = 20 min) vs Dryad Root (30 = 30 s) calibrate 120 = 120 s. Mobius C4 XML declares 30 s (outlier; other chronicle/emulator values vary); Lisvus XML has no duration/effect body; 15 s is the current L2Solo compatibility policy. internal reference review of C4 item data and public Mobius C4 item XML agree: 5639 -> 3075 L1 5%, 6315/7718 -> 3079 L3 5%; current catalog uses 5639 10% and 3079 L1. Data/runtime stay frozen pending clean-core follow-up; binary/retail confirmation of the data answer remains open (DEC-24, issue #329).",
       "citations": [
         "lisvus-skills-xml-3000-3099",
         "mobius-skills-xml-3000-3099",
         "l2hub-c4-skill-3075-magic-paralyze",
-        "l2hub-c4-skill-3079-magic-paralyze"
+        "l2hub-c4-skill-3079-magic-paralyze",
+        "lineage2wiki-c4-skill-3075-magic-paralyze",
+        "lineage2wiki-c4-skill-3079-magic-paralyze",
+        "lineage2wiki-c4-skill-1068-might",
+        "lineage2wiki-c4-skill-1257-decrease-weight",
+        "lineage2wiki-c4-skill-1201-dryad-root",
+        "mobius-c4-item-5639",
+        "mobius-c4-item-6315",
+        "mobius-c4-item-7718"
       ],
       "canonicalOutcome": [
         "oracle-vectors/sa-sets-enchant.json"
