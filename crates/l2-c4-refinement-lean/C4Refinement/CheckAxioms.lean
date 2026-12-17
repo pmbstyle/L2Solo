@@ -4,6 +4,9 @@ import C4Refinement.Geodata
 import C4Refinement.WeightPenalty
 import C4Refinement.Economy
 import C4Refinement.Warehouse
+import C4Refinement.Enchant
+import C4Refinement.ShopPrice
+import C4Refinement.Siege
 
 /-! Machine-checked axiom audit for every public refinement theorem. Each
     theorem must depend only on Lean standard axioms (`propext`,
@@ -63,3 +66,11 @@ import C4Refinement.Warehouse
 #print axioms C4Refinement.Warehouse.warehouse_deposit_refines
 #print axioms C4Refinement.Warehouse.warehouse_withdraw_wp
 #print axioms C4Refinement.Warehouse.warehouse_withdraw_refines
+#print axioms C4Refinement.Enchant.default_weapon_enchant_chance_refines
+#print axioms C4Refinement.Enchant.hardLimit_val
+#print axioms C4Refinement.Enchant.hardLimit_c4
+#print axioms C4Refinement.Enchant.apply_enchant_wp
+#print axioms C4Refinement.Enchant.apply_enchant_refines
+#print axioms C4Refinement.ShopPrice.npc_buy_price_wp
+#print axioms C4Refinement.ShopPrice.npc_buy_price_refines
+#print axioms C4Refinement.Siege.siege_mass_teleporter_delay_refines

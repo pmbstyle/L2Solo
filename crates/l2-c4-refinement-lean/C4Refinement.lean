@@ -9,6 +9,9 @@ import C4Refinement.Geodata
 import C4Refinement.WeightPenalty
 import C4Refinement.Economy
 import C4Refinement.Warehouse
+import C4Refinement.Enchant
+import C4Refinement.ShopPrice
+import C4Refinement.Siege
 
 /-! # C4 implementation/refinement bridge
 
@@ -27,7 +30,8 @@ models that back the runtime rules:
 * `C4Spec.BridgeKernels` supplies clean-room models for the discrete kernels
   that did not yet have a C4Spec definition; existing C4Spec definitions
   (`C4Spec.Inventory`, `C4Spec.WorldRules`, `C4Spec.Progression`,
-  `C4Spec.DeathPenalty`) are reused where they match.
+  `C4Spec.DeathPenalty`, `C4Spec.Siege`, `C4Spec.Enchant`) are reused where
+  they match.
 
 Proven refinement theorems (all audited in `C4Refinement/CheckAxioms.lean`):
 
@@ -45,7 +49,11 @@ Proven refinement theorems (all audited in `C4Refinement/CheckAxioms.lean`):
 * Economy: `transfer_adena_refines`, `split_stack_refines`,
   `merge_stacks_refines`;
 * Warehouse: `warehouse_deposit_fee_refines`, `warehouse_deposit_refines`,
-  `warehouse_withdraw_refines`.
+  `warehouse_withdraw_refines`;
+* Enchant: `default_weapon_enchant_chance_refines`,
+  `apply_enchant_refines`;
+* Shop price: `npc_buy_price_refines`;
+* Siege: `siege_mass_teleporter_delay_refines`.
 
 Remaining bridge scope: the reward/party/quest/resurrect specifications are
 floating-point or runtime-pipeline rules with no Aeneas-extracted Lean model in
@@ -53,5 +61,7 @@ these crates (`f64` `powf`/rounding and WIT base-stat lookup are outside the
 Aeneas subset), so they are characterized by the spec and exercised by oracle
 vectors rather than by an impl-vs-spec Lean theorem. `death.level_interval_rounding`
 stays partial: `death_exp_loss` is refined, but the interval selection in
-`l2-cold-world-core/src/death.rs` has no Aeneas extraction. No placeholder proofs
-and no non-standard axioms are used. -/
+`l2-cold-world-core/src/death.rs` has no Aeneas extraction. Enchant stat scaling
+bonuses, servitor exact table, stats hard caps, combat clamps/reflection and the
+requirements bitmask bridge remain follow-up work. No placeholder proofs and no
+non-standard axioms are used. -/
