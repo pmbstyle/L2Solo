@@ -288,8 +288,10 @@ structure GearRequirements where
   itemCount : Nat
   condition : Option GateCondition
 
-/-- Ordered requirement checks: weapon mask, shield, charges, item count,
-passive gear terms, conditions. -/
+/-- Ordered requirement checks in model order: weapon mask, shield, charges, item
+count, passive gear terms, conditions. Reference check orders differ (JS Attack.js:
+items -> charges -> weapon -> shield -> condition; native: charges -> weapon ->
+shield -> condition -> items); this list fixes one canonical model order. -/
 def gearChecks (req : GearRequirements) (sit : GatingSituation) : List (String Ã— Bool) :=
   [ ("weapon", weaponsAllowedPass req.weaponsAllowed (gearWeaponMask sit)),
     ("shield", !req.passive.shield || sit.hasShield),
@@ -301,8 +303,11 @@ def gearChecks (req : GearRequirements) (sit : GatingSituation) : List (String Ã
 def gearRequirementsPass (req : GearRequirements) (sit : GatingSituation) : Bool :=
   (gearChecks req sit).all (fun c => c.2)
 
-/-- First failing requirement in the reference order weapon, shield, charges,
-items, gear, condition; none exactly when every required term holds. -/
+/-- First failing requirement in the model order weapon, shield, charges, items,
+gear, condition; none exactly when every required term holds. The model order is
+canonical, not reference-identical: JS Attack.js checks items -> charges -> weapon ->
+shield -> condition, while native checks charges -> weapon -> shield -> condition ->
+items. -/
 def gearRequirementReason (req : GearRequirements) (sit : GatingSituation) : Option String :=
   if weaponsAllowedPass req.weaponsAllowed (gearWeaponMask sit) = false then some "weapon"
   else if (!req.passive.shield || sit.hasShield) = false then some "shield"

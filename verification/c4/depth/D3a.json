@@ -133,7 +133,7 @@
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Stats exact Boolean gating model: statGatingHolds = passiveGearHolds AND conditionMet. General truth tables: passiveGearHolds_iff (weaponKinds empty/membership, armorKind, armorSetKind, excluded sets, shield) and conditionMet_iff (HP%-at-most with maxHp>0, night, seated, moving, walking, standing/!seated); statGatingHolds_truth_iff composes both, and statGatingHolds_iff gives the conjunction decomposition. Clause failure lemmas (weapon/armor/set/excluded/shield), HP%-at-most pass/fail/zero-max lemmas and all 14 oracle gating vectors are proven.",
+      "justification": "C4Spec.Stats exact Boolean gating model: statGatingHolds = passiveGearHolds AND conditionMet. General truth tables: passiveGearHolds_iff (weaponKinds empty/membership, armorKind, armorSetKind, excluded sets, shield) and conditionMet_iff (HP%-at-most with maxHp>0, night, seated, moving, walking, standing/!seated); statGatingHolds_truth_iff composes both, and statGatingHolds_iff gives the conjunction decomposition. Clause failure lemmas (weapon/armor/set/excluded/shield), HP%-at-most pass/fail/zero-max lemmas and all 14 oracle gating vectors are proven. Scope: worn armor is abstracted to one sit.armorKind; the armorKinds/excludedArmorKinds list fields are unmodeled (native passive_requires_met matches the modeled fields: weaponKinds, armorKind, armorSetKind, excludedArmorSetKinds, shield); active/toggle weaponsAllowed mask is owned by req.gear_requirements/skillreq.weapon_mask_and_weapons_allowed, not passive gating.",
       "currentLevel": "A"
     },
     "stats.situational_stat_multipliers": {
@@ -258,8 +258,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Combat magic raw-damage model: shot multiplier (blessed 4 > spiritshot 2), boosted M.Atk max(0,mAtk)*shot, raw = 91*sqrtBoosted*max(0,power)/safeMDef*4^crit with abstract sqrt parameter. Proven: safeMDef guard/nonneg/pos (mDef<=0 ->1), magicRawDamage nonneg (sqrtBoosted>=0), monotone in sqrtBoosted (unconditional) and power (sqrtBoosted>=0), crit x4/monotone, zero-power identity, and 8 known values (182,364,728,1456,9100,0).",
-      "limit": "Bit-exact f64 sqrt/pow/rounding and RNG stream pinned by oracle vectors; Lean proves safeMDef guard/nonneg/pos, magicRawDamage nonneg (sqrt>=0), monotonicity in sqrtBoosted and in power (sqrt>=0), crit x4/monotone, zero-power identity and 8 known values; targetModifier/PvP and HALF/RESISTED composition are owned by damage.target_modifiers and magic.resist_outcome.",
+      "justification": "C4Spec.Combat magic raw-damage model: shot multiplier (blessed 4 > spiritshot 2), boosted M.Atk max(0,mAtk)*shot, raw = 91*sqrtBoosted*max(0,power)/safeMDef*4^crit with abstract sqrt parameter. Proven: safeMDef guard/nonneg/pos (mDef<=0 ->1), magicRawDamage nonneg (sqrtBoosted>=0), monotone in sqrtBoosted (unconditional) and power (sqrtBoosted>=0), crit x4/monotone, zero-power identity, and 8 exact-rational known values (182,364,728,1456,9100,0); the remaining magic vectors involve irrational sqrt or duplicate zeros. Non-finite inputs are outside the Lean rational domain and are handled by oracle vectors.",
+      "limit": "Bit-exact f64 sqrt/pow/rounding and RNG stream pinned by oracle vectors; Lean proves safeMDef guard/nonneg/pos, magicRawDamage nonneg (sqrt>=0), monotonicity in sqrtBoosted and in power (sqrt>=0), crit x4/monotone, zero-power identity and 8 exact-rational known values (remaining vectors involve irrational sqrt or duplicate zeros); non-finite inputs are outside the Lean rational domain and handled by oracle vectors (safeMDef is mDef<=0 ? 1 : mDef in Lean, matching the reference mDef<=0 or non-finite ? 1 : mDef guard on finite inputs); targetModifier/PvP and HALF/RESISTED composition are owned by damage.target_modifiers and magic.resist_outcome.",
       "currentLevel": "C"
     },
     "damage.reflection": {
@@ -302,16 +302,16 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Stats active gear-requirement model: gearChecks/gearRequirementsPass (all-of six checks: weapon mask, shield, charges, item count, passive gear, condition), gearRequirementReason (first failure in reference order weapon, shield, charges, items, gear, condition) and gearRequirementReason_none_iff are defined. Proven: gearRequirementsPass_iff (all six terms), gearRequirementReason_iff (first-failure order) and gearRequirementReason_none_iff (none iff pass); passive/condition term truth tables are owned by stats.conditional_stat_gating and the weapon-mask terms by skillreq.weapon_mask_and_weapons_allowed.",
+      "justification": "C4Spec.Stats active gear-requirement model: gearChecks/gearRequirementsPass (all-of six checks: weapon mask, shield, charges, item count, passive gear, condition), gearRequirementReason (first failure in model order weapon, shield, charges, items, gear, condition; reference check orders differ: JS Attack.js checks items -> charges -> weapon -> shield -> condition, while native checks charges -> weapon -> shield -> condition -> items, so the reason order is a canonical model order, not a reference-identical order) and gearRequirementReason_none_iff are defined. Proven: gearRequirementsPass_iff (all six terms), gearRequirementReason_iff (model first-failure order) and gearRequirementReason_none_iff (none iff pass); passive/condition term truth tables are owned by stats.conditional_stat_gating and the weapon-mask terms by skillreq.weapon_mask_and_weapons_allowed.",
       "currentLevel": "B",
-      "limit": "Pass/reason equivalence and first-failure ordering are proven for the six-term model (gearRequirementsPass_iff, gearRequirementReason_iff, gearRequirementReason_none_iff); target B because formula residuals are not modeled: itemKind==shield alternative, clan/siege/seeds active conditions (issue 293), and the 19-vector truth table is pinned by oracle vectors rather than enumerated in Lean."
+      "limit": "Pass/reason equivalence and model first-failure ordering are proven for the six-term model (model order weapon, shield, charges, items, gear, condition; reference JS/native check orders differ) (gearRequirementsPass_iff, gearRequirementReason_iff, gearRequirementReason_none_iff); target B because formula residuals are not modeled: itemKind==shield alternative, clan/siege/seeds active conditions (issue 293), and the 19-vector truth table is pinned by oracle vectors rather than enumerated in Lean."
     },
     "req.bitmask_evaluator": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Stats full functional spec of requirements_bitmask_holds: bitmaskHolds_iff_full proves that for any flags/gears bitmaskHolds = true iff flags=0 or every active flag term holds (weapon overlap, armor-all, armor-any, exclude-armor, set, exclude-set, shield), with checkFlag_true_iff and 11 oracle truth-table known values. Model definitions (ReqMask, GearMask, checkFlag, bitmaskHolds) remain in C4Spec/Requirements.lean; the full iff/known-value proofs are in C4Spec/Proofs/Stats.lean.",
+      "justification": "C4Spec.Stats full functional spec of requirements_bitmask_holds: bitmaskHolds_iff_full proves that for any flags/gears bitmaskHolds = true iff flags=0 or every active flag term holds (weapon overlap, armor-all, armor-any, exclude-armor, set, exclude-set, shield), with checkFlag_true_iff and 11 oracle truth-table known values. Model definitions (ReqMask, GearMask, checkFlag, bitmaskHolds) are in C4Spec/Requirements.lean; full iff/known-value proofs are in C4Spec/Proofs/Stats.lean. There is no separate Stats model module for these definitions.",
       "currentLevel": "A"
     },
     "req.condition_flags": {
@@ -319,7 +319,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Stats full functional spec of the condition-flag truth table: conditionFlagsHold_iff_full proves flags=0 or every active condition term holds (always-false, seated true/false, night true/false, moving true/false, walking true/false, HP%-at-most with maxHp>0); 17 oracle truth-table known values. Model definitions (Situation, checkCond, conditionFlagsHold) remain in C4Spec/Requirements.lean; full iff/known-value proofs are in C4Spec/Proofs/Stats.lean.",
+      "justification": "C4Spec.Stats full functional spec of the condition-flag truth table: conditionFlagsHold_iff_full proves flags=0 or every active condition term holds (always-false, seated true/false, night true/false, moving true/false, walking true/false, HP%-at-most with maxHp>0); 17 oracle truth-table known values. Model definitions (Situation, checkCond, conditionFlagsHold) are in C4Spec/Requirements.lean; full iff/known-value proofs are in C4Spec/Proofs/Stats.lean. There is no separate Stats model module for these definitions.",
       "currentLevel": "A"
     },
     "weight.penalty_grade_and_effects": {
@@ -335,7 +335,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Stats full weapon-mask/active-gating spec: all 11 weapon-kind masks, general weaponType_iff for the two-handed Blunt slot-14 -> BigBlunt mapping (plus known cases), shield bit, 44 mask vectors, weaponsAllowedPass iff (0 unrestricted or overlap), weaponGateFailure iff (the Incorrect weapon. failure: non-zero allowed with no overlap), weaponsAllowedPass_not_failure, toggleRequirementsPass iff (weapon-mask + shield), and oracle allowed/denied known values; definitions live in C4Spec/Requirements.lean, proofs in C4Spec/Proofs/Stats.lean.",
+      "justification": "C4Spec.Stats full weapon-mask/active-gating spec: all 11 weapon-kind masks, general weaponType_iff for the two-handed Blunt slot-14 -> BigBlunt mapping (plus known cases), shield bit, 44 mask vectors, weaponsAllowedPass iff (0 unrestricted or overlap), weaponGateFailure iff (the Incorrect weapon. failure: non-zero allowed with no overlap), weaponsAllowedPass_not_failure, toggleRequirementsPass iff (weapon-mask + shield), and oracle allowed/denied known values; definitions live in C4Spec/Requirements.lean, proofs in C4Spec/Proofs/Stats.lean. Scope: shield presence is abstracted to the Boolean sit.hasShield (modelled as the 1<<20 shield mask bit); JS ToggleSkills decides shield presence from totalShieldPDef > 0, and runtime compute_weapon_mask is unrefined (no Aeneas bridge; bv_decide/refinement candidate).",
       "currentLevel": "A"
     }
   }

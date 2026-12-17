@@ -47970,7 +47970,7 @@
           "C4Spec.Proofs.Stats.statGating_known_values"
         ],
         "status": "proven",
-        "notes": "C4Spec.Stats full gating truth tables: passiveGearHolds_iff, conditionMet_iff and statGatingHolds_truth_iff, plus clause failure and HP%-at-most lemmas and 14 gating vectors; formulas scoped so active/toggle weaponsAllowed is owned by req.gear_requirements/skillreq and passive armorKinds/excludedArmorKinds remain unmodeled per current data."
+        "notes": "C4Spec.Stats full gating truth tables: passiveGearHolds_iff, conditionMet_iff and statGatingHolds_truth_iff, plus clause failure and HP%-at-most lemmas and 14 gating vectors; scope: worn armor is abstracted to one sit.armorKind, armorKinds/excludedArmorKinds lists are unmodeled (native passive_requires_met matches modeled fields), and active/toggle weaponsAllowed is owned by req.gear_requirements/skillreq."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -47984,7 +47984,7 @@
       "inScope": true,
       "semanticOwner": "l2-server stat_sources passive/conditional requirement evaluation + l2-skills-core ConditionDef/RequiresDef",
       "c4Authority": "pre-cutover L2Solo JS SkillRequirements.requirementsMet/conditionMet/passiveStats and C4 skill data > Lisvus worn-mask/requirement handling",
-      "model": "C4Spec.Stats exact Boolean gating model: statGatingHolds = passiveGearHolds AND conditionMet. General truth tables: passiveGearHolds_iff (weaponKinds empty/membership, armorKind, armorSetKind, excluded sets, shield) and conditionMet_iff (HP%-at-most with maxHp>0, night, seated, moving, walking, standing/!seated); statGatingHolds_truth_iff composes both, and statGatingHolds_iff gives the conjunction decomposition. Clause failure lemmas (weapon/armor/set/excluded/shield), HP%-at-most pass/fail/zero-max lemmas and all 14 oracle gating vectors are proven.",
+      "model": "C4Spec.Stats exact Boolean gating model: statGatingHolds = passiveGearHolds AND conditionMet. General truth tables: passiveGearHolds_iff (weaponKinds empty/membership, armorKind, armorSetKind, excluded sets, shield) and conditionMet_iff (HP%-at-most with maxHp>0, night, seated, moving, walking, standing/!seated); statGatingHolds_truth_iff composes both, and statGatingHolds_iff gives the conjunction decomposition. Clause failure lemmas (weapon/armor/set/excluded/shield), HP%-at-most pass/fail/zero-max lemmas and all 14 oracle gating vectors are proven. Scope: worn armor is abstracted to one sit.armorKind; the armorKinds/excludedArmorKinds list fields are unmodeled (native passive_requires_met matches the modeled fields: weaponKinds, armorKind, armorSetKind, excludedArmorSetKinds, shield); active/toggle weaponsAllowed mask is owned by req.gear_requirements/skillreq.weapon_mask_and_weapons_allowed, not passive gating.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/skill_rules.rs::resolve_rule"
@@ -48025,7 +48025,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hot evaluates the fields used by current data (weapon kinds, armor kind/set, excluded sets, shield, HP%, night, moving/walking/seated). Passive data has no weapons_allowed/item_kind uses; hot passive_condition_met does not evaluate actorStanding/clanLeader/siegeAttacker/elementalSeeds; active-cast conditions live in skillreq.conditions_and_reagents (issue 293 item 8). The l2-stat-core RuleGuard/bitmask model is unwired (issue 346). Model scope: reference passive path supports armorKinds/excludedArmorKinds list fields (not modeled here; current passive data does not use them); active/toggle weaponsAllowed mask is owned by req.gear_requirements/skillreq.weapon_mask_and_weapons_allowed, not passive gating.",
+      "gapNotes": "Hot evaluates the fields used by current data (weapon kinds, armor kind/set, excluded sets, shield, HP%, night, moving/walking/seated). Passive data has no weapons_allowed/item_kind uses; hot passive_condition_met does not evaluate actorStanding/clanLeader/siegeAttacker/elementalSeeds; active-cast conditions live in skillreq.conditions_and_reagents (issue 293 item 8). The l2-stat-core RuleGuard/bitmask model is unwired (issue 346). Model scope: worn armor is abstracted to one sit.armorKind; the reference passive path supports armorKinds/excludedArmorKinds list fields (unmodeled here; current passive data does not use them; native passive_requires_met matches the modeled fields: weaponKinds, armorKind, armorSetKind, excludedArmorSetKinds, shield); active/toggle weaponsAllowed mask is owned by req.gear_requirements/skillreq.weapon_mask_and_weapons_allowed, not passive gating.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Extend condition coverage only when data needs it; align active/toggle gating with skillreq.*; decide wire-vs-retire for the RuleGuard bitmask model (issue 346)."
@@ -50449,7 +50449,7 @@
       "id": "damage.magic_formula",
       "title": "Magic damage formula with spiritshot/blessed M.Atk multipliers, mcrit x4 and resist scaling",
       "description": "calcMagicDamage(mAtk, power, mDef, {spiritshot, blessedSpiritshot, magicCritical}): boosted M.Atk = mAtk * (blessed?4 : spiritshot?2 : 1); damage = 91 * sqrt(boosted) * max(0,power) / max(1,mDef); if magicCritical damage *= 4. Native/hot guards mDef <= 0/non-finite to 1; pre-cutover JS Formulas.calcMagicDamage divides by raw mDef (no guard; Infinity/NaN for mDef<=0/non-finite), so the mDef-edge vectors pin the native guard (recorded as a JS-vs-native divergence). JS multiplies the result by elementVulnerability * pvpMultiplier; Lisvus multiplies by calcElementalVulnerability and PVP_MAGICAL_DMG/MAGICAL_DMG. Native hot applies target/PvP modifiers, loaded shot flags and mCritRateMul/Add through the stacked crit/modifier/shot slices and scales full/half/resisted outcome; half-resist = max(1, round(damage*0.5)), resisted = 0 (JS/native) vs 1 (Lisvus).",
-      "formula": "boosted = mAtk * (blessedSpiritshot ? 4 : (spiritshot ? 2 : 1)); raw = 91 * sqrt(boosted) * max(0,power) / max(1,mDef); if magicCritical raw *= 4; modified = round(raw * targetModifier * pvpMultiplier); outcome FULL -> modified; HALF -> max(1, round(modified*0.5)); RESISTED -> 0 (JS/native) / 1 (Lisvus)",
+      "formula": "boosted = mAtk * (blessedSpiritshot ? 4 : (spiritshot ? 2 : 1)); raw = 91 * sqrt(boosted) * max(0,power) / safeMDef(mDef), where safeMDef(mDef) = (mDef <= 0 or non-finite) ? 1 : mDef (Lean model over finite rationals: mDef <= 0 ? 1 : mDef); if magicCritical raw *= 4; modified = round(raw * targetModifier * pvpMultiplier); outcome FULL -> modified; HALF -> max(1, round(modified*0.5)); RESISTED -> 0 (JS/native) / 1 (Lisvus)",
       "authority": "Lisvus Formulas.calcMagicDam (91/sqrt/mDef, x2/x4 shots, x4 mcrit, elemental vuln, PvP magic) > pre-cutover L2Solo JS Formulas.calcMagicDamage/HitRules.magicSkill/Attack.prepareSkillDamage parity reference",
       "referenceSources": [
         {
@@ -50570,7 +50570,7 @@
           "C4Spec.Proofs.Combat.magicRawDamage_known_values"
         ],
         "status": "math-model",
-        "notes": "C4Spec.Combat magic raw-damage model with safeMDef guard, nonneg, monotonicity in sqrtBoosted and power, crit x4/monotone, zero-power identity and 8 known values; sqrtBoosted is an abstract parameter and f64 is pinned by vectors."
+        "notes": "C4Spec.Combat magic raw-damage model with safeMDef guard, nonneg, monotonicity in sqrtBoosted and power, crit x4/monotone, zero-power identity and 8 exact-rational known values (remaining vectors involve irrational sqrt or duplicate zeros); safeMDef is mDef<=0 ? 1 : mDef over finite rationals; non-finite inputs and exact f64 are pinned by vectors."
       },
       "knownDivergences": [
         {
@@ -50596,7 +50596,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core calc_magic_damage/resolve_magic_skill_hit + cold calc_magic_damage/magic_skill + hot skill/bot magic callers",
       "c4Authority": "Lisvus Formulas.calcMagicDam > pre-cutover L2Solo JS Formulas.calcMagicDamage, HitRules.magicSkill and Attack.prepareSkillDamage",
-      "model": "C4Spec.Combat magic raw-damage model: shot multiplier (blessed 4 > spiritshot 2), boosted M.Atk max(0,mAtk)*shot, raw = 91*sqrtBoosted*max(0,power)/safeMDef*4^crit with abstract sqrt parameter. Proven: safeMDef guard/nonneg/pos (mDef<=0 ->1), magicRawDamage nonneg (sqrtBoosted>=0), monotone in sqrtBoosted (unconditional) and power (sqrtBoosted>=0), crit x4/monotone, zero-power identity, and 8 known values (182,364,728,1456,9100,0).",
+      "model": "C4Spec.Combat magic raw-damage model: shot multiplier (blessed 4 > spiritshot 2), boosted M.Atk max(0,mAtk)*shot, raw = 91*sqrtBoosted*max(0,power)/safeMDef*4^crit with abstract sqrt parameter. Proven: safeMDef guard/nonneg/pos (mDef<=0 ->1), magicRawDamage nonneg (sqrtBoosted>=0), monotone in sqrtBoosted (unconditional) and power (sqrtBoosted>=0), crit x4/monotone, zero-power identity, and 8 exact-rational known values (182,364,728,1456,9100,0); the remaining magic vectors involve irrational sqrt or duplicate zeros. Non-finite inputs are outside the Lean rational domain and are handled by oracle vectors.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::calc_magic_damage",
@@ -51440,7 +51440,7 @@
           "C4Spec.Proofs.Stats.gearRequirementReason_none_iff"
         ],
         "status": "proven-component",
-        "notes": "C4Spec.Stats active gear-requirement model: gearRequirementsPass_iff (six terms), gearRequirementReason_iff (first-failure order) and gearRequirementReason_none_iff; passive/condition truth tables owned by stats.conditional_stat_gating and weapon-mask terms by skillreq; target B for formula residuals (itemKind shield alternative, clan/siege/seeds conditions, 19-vector truth table)."
+        "notes": "C4Spec.Stats active gear-requirement model: gearRequirementsPass_iff (six terms), gearRequirementReason_iff (model first-failure order; reference JS/native check orders differ) and gearRequirementReason_none_iff; passive/condition truth tables owned by stats.conditional_stat_gating and weapon-mask terms by skillreq; target B for formula residuals (itemKind shield alternative, clan/siege/seeds conditions, 19-vector truth table)."
       },
       "knownDivergences": [
         {
@@ -51461,7 +51461,7 @@
       "inScope": true,
       "semanticOwner": "l2-skills-core weapon_mask + l2-server skill_requirements/stat_sources gear gating",
       "c4Authority": "pre-cutover L2Solo JS SkillRequirements.requirementsMet, WeaponMask and Attack/ToggleSkills gating > C4 skill/gear requirement data; Lisvus secondary",
-      "model": "C4Spec.Stats active gear-requirement model: gearChecks/gearRequirementsPass (all-of six checks: weapon mask, shield, charges, item count, passive gear, condition), gearRequirementReason (first failure in reference order weapon, shield, charges, items, gear, condition) and gearRequirementReason_none_iff are defined. Proven: gearRequirementsPass_iff (all six terms), gearRequirementReason_iff (first-failure order) and gearRequirementReason_none_iff (none iff pass); passive/condition term truth tables are owned by stats.conditional_stat_gating and the weapon-mask terms by skillreq.weapon_mask_and_weapons_allowed.",
+      "model": "C4Spec.Stats active gear-requirement model: gearChecks/gearRequirementsPass (all-of six checks: weapon mask, shield, charges, item count, passive gear, condition), gearRequirementReason (first failure in model order weapon, shield, charges, items, gear, condition; reference check orders differ: JS Attack.js checks items -> charges -> weapon -> shield -> condition, while native checks charges -> weapon -> shield -> condition -> items, so the reason order is a canonical model order, not a reference-identical order) and gearRequirementReason_none_iff are defined. Proven: gearRequirementsPass_iff (all six terms), gearRequirementReason_iff (model first-failure order) and gearRequirementReason_none_iff (none iff pass); passive/condition term truth tables are owned by stats.conditional_stat_gating and the weapon-mask terms by skillreq.weapon_mask_and_weapons_allowed.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/weapon_mask.rs::mask_for_kind",
@@ -51502,7 +51502,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Weapon-mask computation, active/toggle mask gating, shield/charge/item checks and passive gear requirements are implemented and tested; vectors pin the mask mapping and gating matrix. Residuals: formula shield term allows itemKind == shield as an alternative to an equipped shield, while the model uses sit.hasShield; hot passive_requires_met ignores weapons_allowed/item_kind (current passive data has no such fields; audit fragile); active condition gating is missing clanLeader/siegeAttacker/elementalSeeds (issue 293 item 8); RequiresDef.condition/condition_value is unconsumed except blow land; toggle shield semantics for shield==false not enforced; the full bitmask evaluator is unwired (req.bitmask_evaluator, issue 346). Depth round: pass/reason iff and first-failure order are proven for the six-term model; the 19-vector truth table is pinned by vectors, and the residuals above keep target B (audit A->B).",
+      "gapNotes": "Weapon-mask computation, active/toggle mask gating, shield/charge/item checks and passive gear requirements are implemented and tested; vectors pin the mask mapping and gating matrix. Residuals: formula shield term allows itemKind == shield as an alternative to an equipped shield, while the model uses sit.hasShield; hot passive_requires_met ignores weapons_allowed/item_kind (current passive data has no such fields; audit fragile); active condition gating is missing clanLeader/siegeAttacker/elementalSeeds (issue 293 item 8); RequiresDef.condition/condition_value is unconsumed except blow land; toggle shield semantics for shield==false not enforced; the full bitmask evaluator is unwired (req.bitmask_evaluator, issue 346). Depth round: pass/reason iff and model first-failure order are proven for the six-term model (reference check orders differ: JS Attack.js is items -> charges -> weapon -> shield -> condition; native is charges -> weapon -> shield -> condition -> items; the Lean order weapon, shield, charges, items, gear, condition is a canonical model order); the 19-vector truth table is pinned by vectors, and the residuals above keep target B (audit A->B).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Add truth-table vectors/tests for every weapons_allowed bit vs gear kind (incl. BigBlunt/shield), audit passive entries for weapons_allowed/item_kind reliance, and wire/clarify the missing active condition gates under issue 293 item 8."
@@ -51587,7 +51587,7 @@
           "C4Spec.Proofs.Stats.bitmask_known_values"
         ],
         "status": "proven",
-        "notes": "Model definitions (ReqMask, GearMask, checkFlag, bitmaskHolds) remain in C4Spec/Requirements.lean; full truth-table proofs (bitmaskHolds_iff_full, checkFlag_true_iff, bitmask_known_values) are in C4Spec/Proofs/Stats.lean; module C4Spec/Stats.lean is the proof-evidence module. The original 26 C4Spec/Requirements.lean theorems remain audited and retained."
+        "notes": "Definitions are in C4Spec/Requirements.lean; full truth-table proofs are in C4Spec/Proofs/Stats.lean; there is no separate Stats model module for these definitions. The original 26 C4Spec/Requirements.lean theorems remain audited and retained."
       },
       "knownDivergences": [
         {
@@ -51606,7 +51606,7 @@
       "inScope": true,
       "semanticOwner": "l2-stat-verified requirements_bitmask_holds + l2-stat-core RuleGuard (currently unwired); hot gating uses RequiresDef in stat_sources",
       "c4Authority": "C4 skill requirement bitmask semantics and pre-cutover JS SkillRequirements gear-mask model > l2-stat-core RuleGuard; C4Spec/Requirements clean-room spec",
-      "model": "C4Spec.Stats full functional spec of requirements_bitmask_holds: bitmaskHolds_iff_full proves that for any flags/gears bitmaskHolds = true iff flags=0 or every active flag term holds (weapon overlap, armor-all, armor-any, exclude-armor, set, exclude-set, shield), with checkFlag_true_iff and 11 oracle truth-table known values. Model definitions (ReqMask, GearMask, checkFlag, bitmaskHolds) remain in C4Spec/Requirements.lean; the full iff/known-value proofs are in C4Spec/Proofs/Stats.lean.",
+      "model": "C4Spec.Stats full functional spec of requirements_bitmask_holds: bitmaskHolds_iff_full proves that for any flags/gears bitmaskHolds = true iff flags=0 or every active flag term holds (weapon overlap, armor-all, armor-any, exclude-armor, set, exclude-set, shield), with checkFlag_true_iff and 11 oracle truth-table known values. Model definitions (ReqMask, GearMask, checkFlag, bitmaskHolds) are in C4Spec/Requirements.lean; full iff/known-value proofs are in C4Spec/Proofs/Stats.lean. There is no separate Stats model module for these definitions.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-stat-verified/src/lib.rs::requirements_bitmask_holds"
@@ -51732,7 +51732,7 @@
           "C4Spec.Proofs.Stats.conditionFlags_known_values"
         ],
         "status": "proven",
-        "notes": "Model definitions (Situation, checkCond, conditionFlagsHold) remain in C4Spec/Requirements.lean; full truth-table proofs (conditionFlagsHold_iff_full, checkCond_true_iff, conditionFlags_known_values) are in C4Spec/Proofs/Stats.lean; module C4Spec/Stats.lean is the proof-evidence module. Watched-mask reporting is not modeled (issue 346); original 26 Requirements.lean theorems remain audited."
+        "notes": "Definitions are in C4Spec/Requirements.lean; full truth-table proofs are in C4Spec/Proofs/Stats.lean; there is no separate Stats model module for these definitions. Watched-mask reporting is not modeled (issue 346); the original 26 C4Spec/Requirements.lean theorems remain audited."
       },
       "knownDivergences": [
         {
@@ -51751,7 +51751,7 @@
       "inScope": true,
       "semanticOwner": "l2-server stat_sources condition evaluation (ConditionDef/CondStatConditionDef) + l2-stat-core RuleGuard (unwired)",
       "c4Authority": "pre-cutover L2Solo JS SkillRequirements.conditionMet and C4 skill condition data > hot ConditionDef semantics; l2-stat-core RuleGuard (unwired)",
-      "model": "C4Spec.Stats full functional spec of the condition-flag truth table: conditionFlagsHold_iff_full proves flags=0 or every active condition term holds (always-false, seated true/false, night true/false, moving true/false, walking true/false, HP%-at-most with maxHp>0); 17 oracle truth-table known values. Model definitions (Situation, checkCond, conditionFlagsHold) remain in C4Spec/Requirements.lean; full iff/known-value proofs are in C4Spec/Proofs/Stats.lean.",
+      "model": "C4Spec.Stats full functional spec of the condition-flag truth table: conditionFlagsHold_iff_full proves flags=0 or every active condition term holds (always-false, seated true/false, night true/false, moving true/false, walking true/false, HP%-at-most with maxHp>0); 17 oracle truth-table known values. Model definitions (Situation, checkCond, conditionFlagsHold) are in C4Spec/Requirements.lean; full iff/known-value proofs are in C4Spec/Proofs/Stats.lean. There is no separate Stats model module for these definitions.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -56560,7 +56560,7 @@
           "C4Spec.Proofs.Stats.weaponsAllowedPass_known_values"
         ],
         "status": "proven",
-        "notes": "C4Spec.Stats full weapon-mask/active-gating evidence (11 masks, general weaponType_iff, mask vectors, weaponsAllowed pass/failure iff, toggle iff, allowed/denied known values); definitions remain in C4Spec/Requirements.lean; runtime mask extraction/refinement remains open."
+        "notes": "C4Spec.Stats full weapon-mask/active-gating evidence (11 masks, general weaponType_iff, mask vectors, weaponsAllowed pass/failure iff, toggle iff, allowed/denied known values); definitions are in C4Spec/Requirements.lean; hasShield is a Boolean abstraction of JS ToggleSkills totalShieldPDef > 0 and runtime compute_weapon_mask remains unrefined."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -56574,7 +56574,7 @@
       "inScope": true,
       "semanticOwner": "l2-skills-core weapon_mask + l2-server skill_requirements active/toggle mask gating and GearRequirementContext",
       "c4Authority": "C4 L2WeaponType/weapon masks and skill weaponsAllowed > pre-cutover L2Solo JS WeaponMask/ToggleSkills/Attack gating",
-      "model": "C4Spec.Stats full weapon-mask/active-gating spec: all 11 weapon-kind masks, general weaponType_iff for the two-handed Blunt slot-14 -> BigBlunt mapping (plus known cases), shield bit, 44 mask vectors, weaponsAllowedPass iff (0 unrestricted or overlap), weaponGateFailure iff (the Incorrect weapon. failure: non-zero allowed with no overlap), weaponsAllowedPass_not_failure, toggleRequirementsPass iff (weapon-mask + shield), and oracle allowed/denied known values; definitions live in C4Spec/Requirements.lean, proofs in C4Spec/Proofs/Stats.lean.",
+      "model": "C4Spec.Stats full weapon-mask/active-gating spec: all 11 weapon-kind masks, general weaponType_iff for the two-handed Blunt slot-14 -> BigBlunt mapping (plus known cases), shield bit, 44 mask vectors, weaponsAllowedPass iff (0 unrestricted or overlap), weaponGateFailure iff (the Incorrect weapon. failure: non-zero allowed with no overlap), weaponsAllowedPass_not_failure, toggleRequirementsPass iff (weapon-mask + shield), and oracle allowed/denied known values; definitions live in C4Spec/Requirements.lean, proofs in C4Spec/Proofs/Stats.lean. Scope: shield presence is abstracted to the Boolean sit.hasShield (modelled as the 1<<20 shield mask bit); JS ToggleSkills decides shield presence from totalShieldPDef > 0, and runtime compute_weapon_mask is unrefined (no Aeneas bridge; bv_decide/refinement candidate).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/weapon_mask.rs::mask_for_kind",
@@ -56613,7 +56613,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Mask computation and active/toggle weaponsAllowed gating are implemented and tested; vectors pin the full mask matrix and gating pairs, and C4Spec.Stats proves the mask mapping (weaponMask_full_known_values, general weaponType_iff), compute/gear mask specs, active weaponsAllowed pass/failure iff and toggle gating (proven, target A). Residuals: runtime compute_weapon_mask is not extracted/refined to the model (bv_decide/refinement candidate); BigBlunt/shield edge cases are tested only for selected items; RequiresDef.condition/condition_value is not evaluated in active gating (used by blow land); passive gating uses a distinct field set and the bitmask evaluator is unwired (req.bitmask_evaluator, issue 346); shield == false semantics need confirmation.",
+      "gapNotes": "Mask computation and active/toggle weaponsAllowed gating are implemented and tested; vectors pin the full mask matrix and gating pairs, and C4Spec.Stats proves the mask mapping (weaponMask_full_known_values, general weaponType_iff), compute/gear mask specs, active weaponsAllowed pass/failure iff and toggle gating (proven, target A). Scope: hasShield is a Boolean abstraction of JS ToggleSkills totalShieldPDef > 0 (modelled as the shield mask bit); runtime compute_weapon_mask is not extracted/refined to the model (no Aeneas bridge; bv_decide/refinement candidate); BigBlunt/shield edge cases are tested only for selected items; RequiresDef.condition/condition_value is not evaluated in active gating (used by blow land); passive gating uses a distinct field set and the bitmask evaluator is unwired (req.bitmask_evaluator, issue 346); shield == false semantics and the hasShield boolean vs ToggleSkills totalShieldPDef > 0 mapping need confirmation.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/287",
       "plan": "Add full compute_weapon_mask and weaponsAllowed bv_decide/truth-table proofs; audit every weapon-kind requirement and passive weapons_allowed use; add tests for all mask kinds including 2H blunt and shield; cross-link D3a req.*."
