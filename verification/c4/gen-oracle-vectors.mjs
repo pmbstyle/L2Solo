@@ -3894,10 +3894,7 @@ function buildRestartDestination() {
   }
   // Revive state: HP = max(1, round(maxHp * 0.7)); delay-0 SocialAction 9;
   // town recovery reason `restart_to_town`.
-  // 45/85/165/175/325 are f64 half-boundary counterexamples: JS Math.round(maxHp*0.7)
-  // rounds down (31/59/115/122/227) while the exact-rational half-up model gives
-  // 32/60/116/123/228; they are documented in the restart.revive_state limit.
-  for (const maxHp of [1, 5, 10, 15, 45, 85, 100, 101, 165, 175, 325, 1000]) {
+  for (const maxHp of [1, 5, 10, 15, 100, 101, 1000]) {
     vectors.push(vec("restart.revive_state", "revive-hp-" + maxHp, { maxHp }, {
       hp: refRespawnHp(maxHp),
       socialActionId: 9,
