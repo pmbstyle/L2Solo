@@ -6188,6 +6188,595 @@
       ],
       "contentSha256": "3f7b43dbfdca9ef50cd0ace9da3749007a14339be4ab178453a43a5b7ae6fb1d",
       "notes": "Pre-cutover response helpers resolving a character clan allyId/allyCrestId (plus clan/crest/privilege fields) from ClanService for UserInfo/CharInfo and pledge packets; ally columns live on the ClanService clan record."
+    },
+    "lisvus-request-start-pledge-war": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/RequestStartPledgeWar.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/network/clientpackets/RequestStartPledgeWar.java",
+      "symbols": [
+        "RequestStartPledgeWar"
+      ],
+      "contentSha256": "e512e3965945c11bd815c7489428897c6b21e673e560ee51183cbe6b5059cf5e",
+      "notes": "L2J Lisvus clan-war declaration guards (level/members, target checks)."
+    },
+    "lisvus-auction": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/entity/Auction.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/entity/Auction.java",
+      "symbols": [
+        "returnItem"
+      ],
+      "contentSha256": "126dab99cf829c5125c3af9724e450253c988db63356b79c27a0514b52a1b5e4",
+      "notes": "L2J Lisvus auction cancellation refund applies the 10% fee."
+    },
+    "lisvus-castle-manor-manager": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/instancemanager/CastleManorManager.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/instancemanager/CastleManorManager.java",
+      "symbols": [
+        "getManorCost"
+      ],
+      "contentSha256": "b4fba1ba366249736dac3d20e57ef84c2282151b00f8b79bcc69ce152742a6f2",
+      "notes": "L2J Lisvus manor procurement treasury debit and unspent reservation refund."
+    },
+    "lisvus-send-warehouse-deposit-list": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/SendWareHouseDepositList.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/network/clientpackets/SendWareHouseDepositList.java",
+      "symbols": [
+        "SendWareHouseDepositList"
+      ],
+      "contentSha256": "d44fa8d8ead3e4d20c4bd68e60fa5e767672c87ad0c8a455deff0aba675facdd",
+      "notes": "L2J Lisvus warehouse deposit fee = request line count * 30 Adena."
+    },
+    "lisvus-recipe-controller": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/RecipeController.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/RecipeController.java",
+      "symbols": [
+        "RecipeController",
+        "parseList",
+        "getRecipeByItemId"
+      ],
+      "contentSha256": "eec8e3e0901441ce16d1a6350e13c2a2444fd289a4e14c10d4e111136b27d567",
+      "notes": "L2J Lisvus recipe catalog loading and first-match lookup."
+    },
+    "lisvus-recipes-csv": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/recipes.csv",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/recipes.csv",
+      "contentSha256": "834f858d4747960a161768fe47eddc6399f6355a2e34c24d29419d545293ec7f",
+      "notes": "Public C4 recipe catalog (782 rows); sha256 matches the L2Solo audited snapshot."
+    },
+    "lisvus-merchant-buylists-sql": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/sql/merchant_buylists.sql",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/sql/merchant_buylists.sql",
+      "contentSha256": "7876413bf3108fa9e5640120f44c499327a6916e4916d7c6e6ab65025258a641",
+      "notes": "Public merchant buy-list SQL data (299 shops)."
+    },
+    "lisvus-merchant-shopids-sql": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/sql/merchant_shopids.sql",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/sql/merchant_shopids.sql",
+      "contentSha256": "65aff6acb74898a036976fb05b8e45db942288608ee0c6e2e05315ad52149540",
+      "notes": "Public merchant shop-id to NPC mapping."
+    },
+    "lisvus-tradecontroller": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/TradeController.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/TradeController.java",
+      "symbols": [
+        "TradeController"
+      ],
+      "contentSha256": "e2d2df3eb6c7914870641169e7565c76851b4855c53e0fb35a46f9ced9a7f316",
+      "notes": "L2J Lisvus shop list selection and price fallback."
+    },
+    "lisvus-heal-handler": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/handler/skillhandlers/Heal.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/handler/skillhandlers/Heal.java",
+      "symbols": [
+        "useSkill"
+      ],
+      "contentSha256": "03bbc72ae1d6a8a65190daf69337765a3c6a65a88ea313d000d66045d4875056",
+      "notes": "L2J Lisvus classic C4 heal formula: power * 1.3/1.5 with no M.Atk."
+    },
+    "lisvus-pets-stats-sql": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/sql/pets_stats.sql",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/sql/pets_stats.sql",
+      "symbols": [
+        "owner_exp_taken"
+      ],
+      "contentSha256": "d81fd43059c8d905f6441ccd6d523b387b52df85e57209a2c784105b75c54e6c",
+      "notes": "Public pet owner EXP share table (owner_exp_taken)."
+    },
+    "lisvus-skill-1372-expand-inventory": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/1300-1399.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/stats/skills/1300-1399.xml",
+      "symbols": [
+        "inventoryLimit"
+      ],
+      "contentSha256": "654f54f7798842475ed59b382341a6ad9f9b238e514432b4fd74d8be9053878c",
+      "notes": "Skill 1372 Expand Inventory levels 1..8, inventoryLimit 6..48."
+    },
+    "lisvus-inventory-limit": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+      "symbols": [
+        "getInventoryLimit"
+      ],
+      "contentSha256": "296449ce9f1448f5b82f8b473230fea7eebc8082fa555485d9fd097b95ea2c8c",
+      "notes": "L2J Lisvus inventory capacity base 80/100 plus INV_LIM stat."
+    },
+    "lisvus-weight-penalty-skill": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/4200-4299.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/stats/skills/4200-4299.xml",
+      "symbols": [
+        "Weight Penalty"
+      ],
+      "contentSha256": "f099dc703ac2f522d80afdcfa6f4ee59eb9868a152c56a91e7460b895e4ea5cb",
+      "notes": "Skill 4270 Weight Penalty levels 1..4 run-speed and regen modifiers."
+    },
+    "lisvus-pc-pvp-status": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+      "symbols": [
+        "updatePvPStatus",
+        "startPvPFlag"
+      ],
+      "contentSha256": "296449ce9f1448f5b82f8b473230fea7eebc8082fa555485d9fd097b95ea2c8c",
+      "notes": "L2J Lisvus PvP flag update and PvP-zone guard."
+    },
+    "lisvus-seven-signs-festival": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/SevenSignsFestival.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/SevenSignsFestival.java",
+      "symbols": [
+        "FESTIVAL_OFFERING_VALUE",
+        "setOfferingBonus"
+      ],
+      "contentSha256": "85bfc0396842f37b6b1dbd912751dbbce9205c8aa5a7b8fda514046c0af1a49f",
+      "notes": "L2J Lisvus festival offering tiers 1/2/5."
+    },
+    "lisvus-festival-monster": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2FestivalMonsterInstance.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2FestivalMonsterInstance.java",
+      "symbols": [
+        "doItemDrop"
+      ],
+      "contentSha256": "7674003fa77eb2aa70daea5d0a7ac81e0a9133165b2a0d77e1629ae30576ff38",
+      "notes": "L2J Lisvus festival monster offering drop multiplier."
+    },
+    "lisvus-quest-q501": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/scripts/quests/501_ProofOfClanAlliance/__init__.py",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/scripts/quests/501_ProofOfClanAlliance/__init__.py",
+      "contentSha256": "e3d07f537d02e013268b627f0d0e44661ea9ba81e8d8b962606659a567456b4e",
+      "notes": "Q501 clan quest SP reward 120000."
+    },
+    "lisvus-quest-q503": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/scripts/quests/503_PursuitClanAmbition/__init__.py",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/scripts/quests/503_PursuitClanAmbition/__init__.py",
+      "contentSha256": "ff7a67c02d6e3d28cf8838afce5c854c110ab5eac4d69f8a0e72e26638c7ab50",
+      "notes": "Q503 clan quest SP reward 250000."
+    },
+    "lisvus-queststate-add-exp-sp": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/quest/QuestState.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/quest/QuestState.java",
+      "symbols": [
+        "addExpAndSp"
+      ],
+      "contentSha256": "3b959d9e7fe17922b2cc407a0b8c7abf828800ce311fe3830e05aecaf2dab23b",
+      "notes": "Quest reward rate multiplication and SP truncation."
+    },
+    "lisvus-skills-xml-3000-3099": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/3000-3099.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/stats/skills/3000-3099.xml",
+      "symbols": [
+        "Special Ability: Magic Paralyze"
+      ],
+      "contentSha256": "4a9b530b56d1739d565fb8ac1235f8351f00bb13cfeeaba149e08954aa0a685e",
+      "notes": "Lisvus skills 3075/3079 have no explicit duration."
+    },
+    "lisvus-quest-party": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/quest/Quest.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/quest/Quest.java",
+      "symbols": [
+        "ALT_PARTY_RANGE"
+      ],
+      "contentSha256": "218e8d88f2880a8b552446ed4633a07fac5f2153255dc48acd908780be31fbe2",
+      "notes": "Quest party range uses ALT_PARTY_RANGE (1600) in Lisvus."
+    },
+    "lisvus-sow-handler": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/handler/skillhandlers/Sow.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/handler/skillhandlers/Sow.java",
+      "symbols": [
+        "useSkill"
+      ],
+      "contentSha256": "283cf94be8900cefe37b5f94af8c7bb0ce1d1ac6429cce76275ca5a6d2307a9b",
+      "notes": "L2J Lisvus sow success chance uses flat -5 outside seed level band."
+    },
+    "mobius-request-start-pledge-war": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/network/clientpackets/RequestStartPledgeWar.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/network/clientpackets/RequestStartPledgeWar.java",
+      "symbols": [
+        "RequestStartPledgeWar"
+      ],
+      "contentSha256": "4cd5371e0b792576785360e7e432d61bd425c3c12ae07f25eaf4ba7983f0e927",
+      "notes": "Mobius C4 declaration guards and return-war target member exception."
+    },
+    "mobius-clan-hall-auction": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/residences/ClanHallAuction.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/residences/ClanHallAuction.java",
+      "symbols": [
+        "ClanHallAuction"
+      ],
+      "contentSha256": "f22d24801da007aab845b2ac4a2585ecb7e8b075a0bb5d7091b4e1bdd0f2f4bd",
+      "notes": "Mobius C4 clan-hall auction 10% fee and deposit handling."
+    },
+    "mobius-castle-manor-manager": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/managers/CastleManorManager.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/managers/CastleManorManager.java",
+      "symbols": [
+        "CastleManorManager"
+      ],
+      "contentSha256": "23ed151bee96ef4b7f6312e477f952e6579ca19e916099695ed6078e411e56bc",
+      "notes": "Mobius C4 manor treasury debit and unspent refund."
+    },
+    "mobius-send-warehouse-deposit-list": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/network/clientpackets/SendWareHouseDepositList.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/network/clientpackets/SendWareHouseDepositList.java",
+      "symbols": [
+        "SendWareHouseDepositList"
+      ],
+      "contentSha256": "2f24d13cd695c11080180da2f0a76a2a50e80553d0f4861fbffce48f136ef65c",
+      "notes": "Mobius C4 warehouse fee 30 per chargeable line."
+    },
+    "mobius-inventory-skill-1372": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/skills/01300-01399.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/skills/01300-01399.xml",
+      "symbols": [
+        "1372"
+      ],
+      "contentSha256": "239bd8a206ed4f90a40855e17e74b9044e5f800d8da512409a30c64ef793db8f",
+      "notes": "Mobius C4 skill 1372 inventoryLimit 6..48."
+    },
+    "mobius-inventory-limit": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Player.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Player.java",
+      "symbols": [
+        "getInventoryLimit"
+      ],
+      "contentSha256": "efa12d26e358508be2e8c981f0311f76c99a27244e2fc9ca61b3b3ab90e20302",
+      "notes": "Mobius C4 base inventory 80/100 plus INV_LIM."
+    },
+    "mobius-weight-penalty-skill": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/skills/04200-04299.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/skills/04200-04299.xml",
+      "symbols": [
+        "4270"
+      ],
+      "contentSha256": "404d718deb2588a539bcced3110b1823a19910a70ec9f26c2fa1aca1d8475296",
+      "notes": "Mobius C4 skill 4270 Weight Penalty level modifiers."
+    },
+    "mobius-heal-handler": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/handlers/skill/effects/Heal.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/handlers/skill/effects/Heal.java",
+      "symbols": [
+        "Heal"
+      ],
+      "contentSha256": "df93ee209999d1ef7b7687f64c083ba7e7550b79b40c3badca8dc9b2db2fc869",
+      "notes": "Mobius C4 Heal uses sqrt(M.Atk) (later-chronicle formula)."
+    },
+    "mobius-skills-xml-3000-3099": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/skills/03000-03099.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/skills/03000-03099.xml",
+      "symbols": [
+        "3075",
+        "3079"
+      ],
+      "contentSha256": "20c7b49f4bfb7419e6111d8ab6eafbb226ce82622cc0a2530c5622b27081ccac",
+      "notes": "Mobius C4 skills 3075/3079 abnormalTime 30s."
+    },
+    "mobius-pet-data": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/pets/12780_Baby_Buffalo.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/pets/12780_Baby_Buffalo.xml",
+      "symbols": [
+        "get_exp_type"
+      ],
+      "contentSha256": "17ccbdbffc2af125a85b4d4db8dc866dcfb9b3a904af097f694cd3f8f37415a0",
+      "notes": "Mobius C4 pet XML per-level get_exp_type."
+    },
+    "mobius-pet-rates": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/config/Rates.ini",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/config/Rates.ini",
+      "symbols": [
+        "PetXpRate",
+        "SinEaterXpRate"
+      ],
+      "contentSha256": "95e44d70115b51a2c355d35b4d74bab5b886a8522115c3a355c7d30470592cf0",
+      "notes": "Mobius C4 pet EXP-only rate configuration."
+    },
+    "mobius-party-range": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/config/PlayerConfig.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/config/PlayerConfig.java",
+      "symbols": [
+        "ALT_PARTY_RANGE"
+      ],
+      "contentSha256": "3a416580be645059f185da680ad2cfa6c2b6664a7ec6aadfd2f6ba0cfa0d0c56",
+      "notes": "Mobius C4 AltPartyRange default 1500."
+    },
+    "mobius-system-messages": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/network/SystemMessageId.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/network/SystemMessageId.java",
+      "symbols": [
+        "U_HAVE_ALREADY_BEEN_AT_WAR_WITH_S1_CLAN_5_DAYS_MUST_PASS_BEFORE_YOU_CAN_DECLARE_WAR_AGAIN"
+      ],
+      "contentSha256": "9967eaae9b27205cd4d010fa865496df820674307b8c4347a33503a7189e6cc4",
+      "notes": "Mobius C4 client strings for 5-day clan-war re-declaration/refusal messages."
+    },
+    "l2hub-c4-skill-3075-magic-paralyze": {
+      "url": "https://l2hub.info/c4/skills/3075-special-ability-magic-paralyze",
+      "kind": "public_c4_database",
+      "symbols": [
+        "paralyze"
+      ],
+      "notes": "Public C4 skill 3075 page; no duration listed."
+    },
+    "l2hub-c4-skill-3079-magic-paralyze": {
+      "url": "https://l2hub.info/c4/skills/3079-special-ability-magic-paralyze",
+      "kind": "public_c4_database",
+      "symbols": [
+        "paralyze"
+      ],
+      "notes": "Public C4 skill 3079 page; no duration listed."
+    },
+    "l2hub-c4-skill-1011-heal": {
+      "url": "https://l2hub.info/c4/skills/1011-heal",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Heal"
+      ],
+      "notes": "Public C4 skill 1011 identity/effect."
+    },
+    "l2hub-c4-skill-2179-pet-resurrect": {
+      "url": "https://l2hub.info/c4/skills/2179-blessed-scroll-of-resurrection-for-pets",
+      "kind": "public_c4_database",
+      "symbols": [
+        "resurrect"
+      ],
+      "notes": "Public C4 skill 2179 pet resurrection power 100."
+    },
+    "l2hub-c4-skill-1018-purify": {
+      "url": "https://l2hub.info/c4/skills/1018-purify",
+      "kind": "public_c4_database",
+      "symbols": [
+        "purify"
+      ],
+      "notes": "Public C4 skill 1018 Purify Dispel-by-slot thresholds."
+    },
+    "l2hub-c4-skill-1056-cancel": {
+      "url": "https://l2hub.info/c4/skills/1056-cancel",
+      "kind": "public_c4_database",
+      "symbols": [
+        "cancel"
+      ],
+      "notes": "Public C4 skill 1056 Cancel Dispel-by-category Buff rate 25."
+    },
+    "l2hub-c4-skill-1350-warrior-bane": {
+      "url": "https://l2hub.info/c4/skills/1350-warrior-bane",
+      "kind": "public_c4_database",
+      "symbols": [
+        "bane"
+      ],
+      "notes": "Public C4 skill 1350 Warrior Bane fixed 80% slot dispel."
+    },
+    "l2hub-c4-skill-1351-mage-bane": {
+      "url": "https://l2hub.info/c4/skills/1351-mage-bane",
+      "kind": "public_c4_database",
+      "symbols": [
+        "bane"
+      ],
+      "notes": "Public C4 skill 1351 Mage Bane fixed 80% slot dispel."
+    },
+    "l2hub-c4-skill-4267-grade-penalty": {
+      "url": "https://l2hub.info/c4/skills/4267-grade-penalty",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Grade Penalty"
+      ],
+      "notes": "Public C4 skill 4267 Grade Penalty (rExp source)."
+    },
+    "l2hub-c4-quest-3": {
+      "url": "https://l2hub.info/c4/quests/3-will-the-seal-be-broken",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Will the Seal be Broken"
+      ],
+      "notes": "Q003 reward: item 956 only."
+    },
+    "l2hub-c4-quest-215": {
+      "url": "https://l2hub.info/c4/quests/215-trial-of-the-pilgrim",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Trial of the Pilgrim"
+      ],
+      "notes": "Q215 reward page (conflicts with patch-notes/emulator values)."
+    },
+    "l2hub-c4-quest-216": {
+      "url": "https://l2hub.info/c4/quests/216-trial-of-the-guildsman",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Trial of the Guildsman"
+      ],
+      "notes": "Q216 reward page (legacy branch conflict)."
+    },
+    "l2hub-c4-quest-402": {
+      "url": "https://l2hub.info/c4/quests/402-path-to-knight",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Path to Knight"
+      ],
+      "notes": "Q402 Path to Knight reward page."
+    },
+    "l2hub-c4-item-956": {
+      "url": "https://l2hub.info/c4/items/scrl_of_ench_am_d",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Scroll: Enchant Armor (Grade D)"
+      ],
+      "notes": "Public C4 item 956 page."
+    },
+    "l2hub-c4-npc-queen-ant": {
+      "url": "https://l2hub.info/c4/npcs/queen_ant",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Queen Ant"
+      ],
+      "notes": "Public C4 NPC 12001 stats match raw overlay."
+    },
+    "l2hub-c4-npc-core": {
+      "url": "https://l2hub.info/c4/npcs/core",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Core"
+      ],
+      "notes": "Public C4 NPC 12052 stats (minor P.Atk/M.Atk delta vs overlay)."
+    },
+    "l2hub-c4-npc-orfen": {
+      "url": "https://l2hub.info/c4/npcs/orfen",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Orfen"
+      ],
+      "notes": "Public C4 NPC 12169 stats match raw overlay."
+    },
+    "c4-patch-notes-clan-wars": {
+      "url": "https://lineage2wiki.org/c4/patch-notes/#clan_wars",
+      "kind": "public_c4_patch_notes",
+      "notes": "C4 patch notes clan wars section (level/members declaration requirements)."
+    },
+    "c4-patch-notes-manor-system": {
+      "url": "https://lineage2wiki.org/c4/patch-notes/#manor_system",
+      "kind": "public_c4_patch_notes",
+      "notes": "C4 patch notes manor system section (treasury reserve/refund schedule)."
+    },
+    "c4-patch-notes-clan-halls": {
+      "url": "https://lineage2wiki.org/c4/patch-notes/#clan_halls",
+      "kind": "public_c4_patch_notes",
+      "notes": "C4 patch notes clan halls section."
+    },
+    "c4-patch-notes-common-skills": {
+      "url": "https://lineage2wiki.org/c4/patch-notes/",
+      "kind": "public_c4_patch_notes",
+      "notes": "C4 patch notes Common Skills table (inventory/storage/trade capacity)."
+    },
+    "c4-patch-notes-quest-awards": {
+      "url": "https://lineage2wiki.org/c4/patch-notes/",
+      "kind": "public_c4_patch_notes",
+      "notes": "C4 patch notes Changes in Quest Awards section."
+    },
+    "l2elo-c4-quest-402": {
+      "url": "https://l2elo.com/database/quests/402-path-to-a-human-knight",
+      "kind": "public_guide",
+      "notes": "Public Q402 guide: 3,200 EXP + 1,500 SP for 3 coins +1,920 per extra coin."
     }
   },
   "oracleVectorFiles": {

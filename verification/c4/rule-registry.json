@@ -9,7 +9,7 @@
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
     "generated": "2026-12-17",
-    "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4866 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 9 modules (21 bridged rules: 18 proven, 3 partial; 12 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,207 vectors, 434 citations, 401 reference divergences across 220 rules and 17 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.",
+    "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4866 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 9 modules (21 bridged rules: 18 proven, 3 partial; 12 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,207 vectors, 493 citations, 401 reference divergences across 220 rules and 24 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
@@ -34,7 +34,7 @@
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: C4Spec 4866 theorem audits (clean-room, no Aeneas/Mathlib; proof-module decomposition in COVERAGE.md section 8.5); C4Refinement 62 theorem audits across 9 modules (DeathPenalty, Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty) bridging 21 rules (18 proven, 3 partial; 12 rules classified refined); kernel theorem counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0); D-rule data inventory 28 rules target D (D2 3, D5 1, D6 5, D7 18, D8 1), 28 with dataEvidence and 28 with dataAudit. P2 closure: jsRef 2536/2536, 102 files / 7,207 vectors, 434 citations, 401 divergences across 220 rules and 17 decisions, 14 tables / 5 audits, catalog 298/298, 377 rows / 316 rules. All declared/claimed theorems are audited in CheckAxioms with standard axioms only and no sorry/admit; 4,526 rule theorem claims across 6 projects are bound to their claimed module crate; no runtime, data or live-save change."
+      "notes": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: C4Spec 4866 theorem audits (clean-room, no Aeneas/Mathlib; proof-module decomposition in COVERAGE.md section 8.5); C4Refinement 62 theorem audits across 9 modules (DeathPenalty, Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty) bridging 21 rules (18 proven, 3 partial; 12 rules classified refined); kernel theorem counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0); D-rule data inventory 28 rules target D (D2 3, D5 1, D6 5, D7 18, D8 1), 28 with dataEvidence and 28 with dataAudit. P2 closure: jsRef 2536/2536, 102 files / 7,207 vectors, 493 citations, 401 divergences across 220 rules and 24 decisions, 14 tables / 5 audits, catalog 298/298, 377 rows / 316 rules. All declared/claimed theorems are audited in CheckAxioms with standard axioms only and no sorry/admit; 4,526 rule theorem claims across 6 projects are bound to their claimed module crate; no runtime, data or live-save change."
     }
   },
   "authorityOrder": [
@@ -1148,7 +1148,7 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "L2J Mobius C4 getValidMembers AUTO branch uses sqLevel >= sqLevelSum / (listSize * listSize) rather than the marginal-bonus cutoff used by L2J Lisvus AUTO and l2_solo PartyRewardMath. Mobius default config uses PartyXpCutoffMethod=level with PartyXpCutoffLevel=20; Lisvus default config uses PartyXpCutoffMethod=percentage (3.0). l2_solo uses the Lisvus AUTO formula; oracle vectors follow that formula.",
+          "summary": "Mobius C4 getValidMembers AUTO branch uses sqLevel >= sqLevelSum/(listSize*listSize), while Lisvus/JS marginal-bonus AUTO and Mobius own Player.ini comment support the marginal model; neither emulator default uses AUTO (Lisvus percentage 3.0, Mobius level 20). Internal review has no square-level cutoff and excludes members >= 20 levels below the highest from the bonus count.",
           "citations": [
             "mobius-party",
             "mobius-player-ini",
@@ -1446,14 +1446,15 @@
       },
       "knownDivergences": [
         {
-          "classification": "reference_divergence",
+          "classification": "unresolved_authority",
           "severity": "medium",
-          "summary": "L2J Lisvus deathPenalty uses a linear level taper percentLost = -0.07 * level + 6.5 (and a karma rate) rather than the canonical 10/7/4 brackets. L2J Mobius C4 uses a per-level ExperienceLossData gradient (10.0% at level 1 tapering to 1.5% at level 78) with a 10% interval cap. Neither matches the canonical bracket rule; oracle vectors follow the canonical 10/7/4 rule.",
+          "summary": "10/7/4 brackets are an unverified L2Solo approximation: no public C4 numeric citation exists; pinned public emulators disagree (Lisvus linear taper -0.07*level+6.5; Mobius per-level gradient 10% at level 1 falling 0.125%/level to 4%, levels 76-78 2.5/2/1.5). Internal review supports a linear taper; oracle vectors remain provisional pending a retail tie-break (DEC-18).",
           "citations": [
             "lisvus-pc-death",
             "mobius-player",
             "mobius-experience-loss-data",
-            "mobius-experience-loss-xml"
+            "mobius-experience-loss-xml",
+            "mobius-death-penalty"
           ]
         },
         {
@@ -1934,10 +1935,11 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "L2J Mobius C4 Player.isLucky checks level <= 9 while the pre-cutover JS and current Rust use level <= 4; L2J Lisvus deathPenalty as inspected has no Lucky check in that method. The oracle vectors follow the pre-cutover JS/C4 rule (level <= 4).",
+          "summary": "Lucky protection is level <= 4: public C4 skill 194 states Level 4 and under (later CT1 states level 9 or lower); Mobius C4 level <= 9 matches the later chronicle, while Lisvus implements the guard in L2PcInstance.onDie rather than inside deathPenalty.",
           "citations": [
             "mobius-player",
-            "lisvus-pc-death"
+            "lisvus-pc-death",
+            "l2hub-c4-skill-194-lucky"
           ]
         }
       ],
@@ -3076,10 +3078,11 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "L2J Mobius C4 has the base floor but a different upper branch (it adds 20 to the already-scaled value when the difference exceeds 20 instead of setting base+20) and hard-caps at 90; Lisvus and the oracle vectors use cap min(base+20, 100).",
+          "summary": "L2J Mobius C4 has the base floor but a different upper branch (adds 20 to the already-scaled value instead of Lisvus base+20 capped at 100). Lisvus formula remains canonical; pre-cutover JS floor bug is already fixed. Runtime gaps 1254/2179 remain #295.",
           "citations": [
             "mobius-formulas",
-            "lisvus-formulas-resurrect"
+            "lisvus-formulas-resurrect",
+            "lisvus-experience"
           ]
         },
         {
@@ -3746,9 +3749,14 @@
       },
       "knownDivergences": [
         {
-          "classification": "reference_divergence",
+          "classification": "documented_behavior",
           "severity": "low",
-          "summary": "Lisvus L2PetInstance.restoreExp restores from _expBeforeDeath minus current EXP and uses a linear pet death penalty; pre-cutover JS records lostExp at pet death and revives round(lostExp * recovery / 100). Vectors follow the pre-cutover JS lostExp formula (the parity reference); the pet death-loss formula itself is outside this rule."
+          "summary": "Skill 2179 pet resurrection has power 100; Lisvus restore from _expBeforeDeath minus current EXP coincides with pre-cutover JS lostExp revive, and pet death-loss formulas match. Non-C4 power != 100 is unreachable; runtime gap #295; tie to DEC-4.",
+          "citations": [
+            "lisvus-pet-instance",
+            "lisvus-skills-xml-2100-2199",
+            "l2hub-c4-skill-2179-pet-resurrect"
+          ]
         },
         {
           "classification": "runtime_gap",
@@ -5109,11 +5117,12 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Intentional L2Solo extension: kill/party/quest awards preserve an over-cap character level and EXP, whereas pre-cutover JS ExperienceReward clamps EXP and lowers an over-cap character to the effective cap and JS Database.applyQuestStep preserves level but clamps EXP. Only non-extension configs (contentCap or maxLevel below stored level) are affected.",
+          "summary": "Intentional L2Solo extension (DEC-1): kill/party/quest awards preserve an over-cap character level and EXP; C4 has no contentCap concept. DEC-1 is expanded to cover all award paths and the resurrection level-resolution inconsistency; runtime gap remains #295.",
           "citations": [
             "l2solo-js-progression-cap",
             "l2solo-js-experience-reward",
-            "l2solo-js-database"
+            "l2solo-js-database",
+            "l2solo-js-experience-data"
           ]
         },
         {
@@ -5378,18 +5387,18 @@
           "summary": "f64 products and JS numberOr/nullish-coalescing fallbacks for missing, blank, negative or non-finite configured values are pinned by oracle vectors; native INI parsing rejects negative/non-numeric quest rates instead."
         },
         {
-          "classification": "reference_divergence",
+          "classification": "documented_exception",
           "severity": "low",
-          "summary": "G-07: pre-cutover normalizePreset accepts only x1/x10/x50 and falls back to x1; native progression_preset_multiplier accepts any positive finite xN for QA tooling. Standard presets produce identical profiles; see rates.preset_normalization.",
+          "summary": "Duplicate of rates.preset_normalization#1 (same G-07 DEC-2 divergence); merge/cross-reference rather than track twice. Standard presets identical; no C4 authority.",
           "citations": [
             "l2solo-js-progression-rates",
             "l2solo-rust-cold-world-core-rewards"
           ]
         },
         {
-          "classification": "reference_divergence",
+          "classification": "documented_exception",
           "severity": "low",
-          "summary": "L2NODE_PROGRESSION_RATE is a pre-cutover JS QA override read by ProgressionRates.profile(); native ServerConfig reads only [General] progressionPreset and launcher/main/controller.cjs strips L2NODE_PROGRESSION_RATE from the child environment. The env-overrides-preset vector therefore records the JS x50 reference profile with currentL2SoloBehavior preset x10 (configured progressionPreset); normal server configs do not set this variable.",
+          "summary": "L2NODE_PROGRESSION_RATE is a pre-cutover JS QA override stripped by the launcher; native reads only progressionPreset. No C4 authority; documented QA-only exception (DEC-2).",
           "citations": [
             "l2solo-js-progression-rates"
           ]
@@ -5550,9 +5559,9 @@
       },
       "knownDivergences": [
         {
-          "classification": "reference_divergence",
+          "classification": "documented_exception",
           "severity": "low",
-          "summary": "G-07 (intentional): native progression_preset_multiplier accepts any positive finite xN (for example x2 = 2, x5 = 5, x1e1 = 10) while pre-cutover normalizePreset accepts only x1/x10/x50 and falls back to x1. Normal presets are identical; parser change was intentionally deferred pending a product decision.",
+          "summary": "Intentional documented L2Solo QA extension (DEC-2): native accepts any positive finite xN preset while pre-cutover JS accepts x1/x10/x50 only; no C4/Lisvus/Mobius preset concept exists. Standard presets identical.",
           "citations": [
             "l2solo-js-progression-rates",
             "l2solo-rust-cold-world-core-rewards"
@@ -6555,11 +6564,13 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Lisvus solo path applies the servitor penalty to EXP only, while L2Party.distributeXpAndSp applies (1 - penalty) to both EXP and SP. Pre-cutover JS and this rule follow the EXP-only behaviour; vectors pin the percentage table only.",
+          "summary": "Both Lisvus and Mobius apply the servitor EXP penalty to EXP only in solo paths and to both EXP and SP in party paths; pre-cutover JS and this rule keep EXP-only canonical pending a tie-break (DEC-7). Runtime gap #322.",
           "citations": [
             "lisvus-attackable",
             "lisvus-party",
-            "l2solo-js-npc-died"
+            "l2solo-js-npc-died",
+            "lisvus-pet-instance",
+            "mobius-pet-data"
           ]
         },
         {
@@ -8518,9 +8529,13 @@
       },
       "knownDivergences": [
         {
-          "classification": "reference_gap",
+          "classification": "documented_behavior",
           "severity": "low",
-          "summary": "The canonical C4/L2J Lisvus per-line dialog fee is not yet pinned by a content-verified public citation in this batch (GitLab access rate-limited); the 30-Adena value is carried by the pre-cutover JS EconomyNative/DatabasePlayerWarehouse and the verified economy core. Marked partial pending a Lisvus RequestDepositItem/dialog citation."
+          "summary": "Authority pinned: 30 Adena per deposited item line (Lisvus SendWareHouseDepositList counts protocol lines; Mobius counts chargeable lines; C4 warehouse dialog states 30 Adena per item). Canonical rule matches Lisvus per-line; emulator edge recorded; remaining runtime gap #340.",
+          "citations": [
+            "lisvus-send-warehouse-deposit-list",
+            "mobius-send-warehouse-deposit-list"
+          ]
         },
         {
           "classification": "implementation_gap",
@@ -9266,9 +9281,17 @@
       },
       "knownDivergences": [
         {
-          "classification": "reference_gap",
+          "classification": "documented_behavior",
           "severity": "low",
-          "summary": "Bounded authority: no content-verified public patch-notes URL for the C4 capacity table is pinned in citations.json for this batch, and this rule does not claim a patch-notes citation. The public C4 skill 1372 (Expand Inventory) reference is the bounded authority for +6 slots per level, and Lisvus skill 1372 symbol verification remains pending; the verified basis for this pass is the pre-cutover JS InventoryLimits formula plus oracle vectors."
+          "summary": "Resolved from C4 patch-notes Common Skills table (Inventory 80->128, Dwarf 100->148, +6 per level) and both pinned emulators skill 1372 inventoryLimit 6..48 plus base 80/100; l2hub confirms skill identity/effect only, not the +6 table. gapStatus remains closed.",
+          "citations": [
+            "c4-patch-notes-common-skills",
+            "lisvus-skill-1372-expand-inventory",
+            "lisvus-inventory-limit",
+            "mobius-inventory-skill-1372",
+            "mobius-inventory-limit",
+            "l2hub-c4-skill-1372-expand-inventory"
+          ]
         },
         {
           "classification": "reference_divergence",
@@ -10614,9 +10637,14 @@
           "summary": "Embedded shop buy list 71 is declared in the data table but not referenced by any NPC shop or fallback key (lists 80 and 83 are fallback-only). This is not a reference failure; noted for provenance and data cleanup."
         },
         {
-          "classification": "reference_gap",
+          "classification": "data_process",
           "severity": "low",
-          "summary": "The embedded buy-list data module has no tracked provenance generator in this tree; its generation source remains a follow-up under issue 318. The audit parses the data table only and never executes Rust code."
+          "summary": "Public provenance identified: Lisvus merchant_buylists.sql/merchant_shopids.sql and TradeController (36/87 L2Solo buy lists match a single shop exactly, several match long prefixes, 7 remain unmatched). Generator/exact merge rule remains implementation follow-up under issue #318; no byte-equality claim.",
+          "citations": [
+            "lisvus-merchant-buylists-sql",
+            "lisvus-merchant-shopids-sql",
+            "lisvus-tradecontroller"
+          ]
         },
         {
           "classification": "implementation_gap",
@@ -10873,9 +10901,13 @@
           "summary": "Duplicate recipeItemId 5008 maps recipe 138 and recipe 436 to the same scroll; the rows are identical except recipeId. C4RecipeItems.loadRecipeItems and native load_recipes keep the first row per scroll (138), so recipe 436 cannot be selected by scroll use; resolve or document under issue 318."
         },
         {
-          "classification": "reference_gap",
+          "classification": "implementation_detail",
           "severity": "low",
-          "summary": "The native parser parses numeric columns through f64 and truncates to i32 while the current CSV has only integer text (0 bad numeric fields); no fractional value exists to compare. Malformed tokens are silently ignored, so the audit asserts zero malformed rows and lists on the current data."
+          "summary": "Reference gap closed: public Lisvus recipes.csv (782 rows, sha256 834f858d4747960a161768fe47eddc6399f6355a2e34c24d29419d545293ec7f) is byte-identical to the L2Solo audited snapshot and RecipeController parses it with first-match lookup. Remaining work is parser strictness/data closure under issue #318.",
+          "citations": [
+            "lisvus-recipes-csv",
+            "lisvus-recipe-controller"
+          ]
         },
         {
           "classification": "implementation_gap",
@@ -14147,11 +14179,15 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "RaidBossBalance 0.75 parity policy (issue 335) is not applied: pre-cutover weakenTemplates would scale all 12 overlay rows (the 3 grand bosses through template.raidBoss and the 9 minions through GrandBossRules.data.minions) by Math.max(1, Math.round(value * 0.75)) on pAtk/mAtk/pDef/mDef/maxHp/revHp (e.g., Queen Ant 229,898 HP -> 172,424, 329 pAtk -> 247). Native keeps the raw C4/Lisvus overlay values; overlay-raid-balance-pre-cutover-residual records both sets and is cross-checked against the real pre-cutover JS modules. The policy decision remains open under issue 335.",
+          "summary": "Raw C4/Lisvus Grand Boss overlay values are canonical (l2hub confirms Queen Ant 12001 and Orfen 12169 exactly; Core 12052 has a minor P.Atk/M.Atk page delta). RaidBossBalance 0.75 is an L2Solo simulation-balance policy, not C4; runtime overlay gaps remain #328/#335.",
           "citations": [
             "l2solo-js-raid-boss-balance",
             "l2solo-js-grand-boss-rules",
-            "l2solo-data-grand-bosses"
+            "l2solo-data-grand-bosses",
+            "lisvus-npc-sql",
+            "l2hub-c4-npc-queen-ant",
+            "l2hub-c4-npc-orfen",
+            "l2hub-c4-npc-core"
           ]
         },
         {
@@ -16022,9 +16058,12 @@
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "C4WeightPenalty.effect keeps runSpdMul 0.5 for Lv2-4 while the proven C4 run-speed table gives 0% at Lv4; the runtime treats Lv4 as an immobile movement block and keeps the wire multiplier 0.5.",
+          "summary": "Both pinned emulators give run speed 100/100/50/50/0 and regeneration 50% at all four grades with no combat mute in skill 4270 XML; pre-cutover JS/C4Spec keeps 0.5 wire run speed at Lv4 (immobile movement block) and uses 10% regen at Lv3-4 plus physical/magic mute. L2Solo-derived regen/mute values are new divergences (DEC-23); runtime gap #340.",
           "citations": [
-            "l2solo-js-weight-penalty"
+            "l2solo-js-weight-penalty",
+            "lisvus-weight-penalty-skill",
+            "mobius-weight-penalty-skill",
+            "l2hub-c4-skill-4270-weight-penalty"
           ]
         },
         {
@@ -22309,11 +22348,14 @@
       },
       "knownDivergences": [
         {
-          "classification": "unresolved_authority",
+          "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Public C4-era guides require 15 members for manual declarations while L2Solo manual declarations exempt the member minimum; pinned emulator authority is needed (R-D6-2).",
+          "summary": "Public C4 patch notes, client string 1564 and both pinned emulators require clan level >= 3 and >= 15 members for manual and normal declarations; the target member minimum is waived only for a return declaration in Mobius C4 (Lisvus requires target thresholds); outgoing cap 30. The L2Solo manual member exemption is non-C4 (DEC-14).",
           "citations": [
-            "l2solo-js-clan-wars-doc"
+            "l2solo-js-clan-wars-doc",
+            "lisvus-request-start-pledge-war",
+            "mobius-request-start-pledge-war",
+            "c4-patch-notes-clan-wars"
           ]
         }
       ],
@@ -22965,10 +23007,13 @@
         {
           "classification": "unresolved_authority",
           "severity": "low",
-          "summary": "Automatic clan-war duration and re-declaration cooldown are not pinned; pre-cutover JS never expires declarations and bot timers are simulation policy (R-D6-3).",
+          "summary": "Public emulators do not implement automatic war expiry; C4 client strings 245/247/628 state a 5-day re-declaration cooldown after war/refusal, but neither pinned emulator enforces it. The enforcement mechanism (client vs server/DB layer) and duration semantics remain open; bot timers are simulation policy (DEC-15).",
           "citations": [
             "l2solo-js-clan-war-config",
-            "l2solo-js-clan-wars-doc"
+            "l2solo-js-clan-wars-doc",
+            "mobius-request-start-pledge-war",
+            "mobius-system-messages",
+            "c4-patch-notes-clan-wars"
           ]
         }
       ],
@@ -24736,11 +24781,14 @@
       },
       "knownDivergences": [
         {
-          "classification": "unresolved_authority",
+          "classification": "policy_decision",
           "severity": "medium",
-          "summary": "The pre-cutover 10% bid-cancel fee and autonomous protected-reserve policy need C4/Lisvus confirmation versus L2Solo simulation policy (issue 349).",
+          "summary": "C4/public emulator evidence confirms the 10% transaction tax on bid cancel/refund/seller proceeds, listing deposit, 7-day NPC auction round, 1/3/7-day seller listings, 7-day cancel block, and weekly rent with overdue repossession. The pre-cutover 1-day auction round and autonomous protected-reserve policy are L2Solo simulation policy (DEC-20); runtime gap #349.",
           "citations": [
-            "l2solo-js-clan-hall-policy"
+            "l2solo-js-clan-hall-policy",
+            "lisvus-auction",
+            "mobius-clan-hall-auction",
+            "c4-patch-notes-clan-halls"
           ]
         }
       ],
@@ -25105,10 +25153,12 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Seven Signs weekly boundary uses server local time in pre-cutover JS and UTC in native; player guide says local time (R-D6-5, issue 333).",
+          "summary": "C4 client data and both pinned emulators use server local time for the Monday 18:00 weekly boundary with 15-minute prepare/results pauses and a two-week cycle; pre-cutover JS matches local time while native Rust uses UTC. Record local time as canonical and decide/fix native parity; runtime gap #333.",
           "citations": [
             "l2solo-js-seven-signs-rules",
-            "l2solo-js-game-time"
+            "l2solo-js-game-time",
+            "lisvus-config",
+            "mobius-formulas"
           ]
         }
       ],
@@ -27526,9 +27576,10 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Pre-cutover ManorData.sowSuccessChance uses a flat -5 outside the +/-5 band while canonical Rust/C4 applies -5 per level; vectors encode the Rust/C4 result and annotate the stale JS output (R-D6-1, issue 211).",
+          "summary": "Pre-cutover JS and Lisvus use a flat -5 outside the +/-5 seed level band, while Mobius C4 and current Rust apply -5 per level. No public C4 formula was found; keep per-level as provisional canonical and record Lisvus as a second divergent authority (DEC-21); runtime gap #348.",
           "citations": [
-            "l2solo-js-manor-data"
+            "l2solo-js-manor-data",
+            "lisvus-sow-handler"
           ]
         }
       ],
@@ -27849,11 +27900,14 @@
       },
       "knownDivergences": [
         {
-          "classification": "unresolved_authority",
+          "classification": "documented_behavior",
           "severity": "low",
-          "summary": "Pre-cutover CastleManor uses treasury(data, -cost) for crop procurement; the treasury debit/credit direction needs C4/Lisvus confirmation before implementation (issue 348).",
+          "summary": "Treasury direction confirmed: seed sales credit the castle treasury, crop procurement debits it, and unspent reserved amounts are credited back; pre-cutover JS treasury(data, -cost) is the correct debit (correction of initial concern). C4 additionally reserves projected cost at 06:00, refunds unspent at 20:00, charges a 5% cross-territory commission and transfers 90% mature crops; JS per-sale/no-fee/100%-harvest is policy (DEC-21); runtime gap #348.",
           "citations": [
-            "l2solo-js-castle-manor"
+            "l2solo-js-castle-manor",
+            "lisvus-castle-manor-manager",
+            "mobius-castle-manor-manager",
+            "c4-patch-notes-manor-system"
           ]
         }
       ],
@@ -31705,7 +31759,7 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Q003 (Lisvus 4900 Adena + 5000 EXP vs Mobius/current item 956), Q215 (77832 vs 77382), Q216 (80933 vs 80993) and Q402 (no EXP/SP vs 3200+SP) diverge between Lisvus and Mobius; current values follow Mobius for three and Lisvus for one and tests overstate C4 certainty (R-D7-1..4, issue 335).",
+          "summary": "Q003 rewards item 956 only (l2hub/Mobius; Lisvus 4900 Adena + 5000 EXP is legacy). Q215/Q216 amounts conflict between l2hub pages and patch-notes/emulator final rewards and remain open. Q402 rewards 3+ coins, 3,200 EXP, SP 1,500 + 1,920 per extra coin (l2hub lower bound 2,260 open) and Sword of Ritual; current zero EXP/SP is wrong. Runtime gap #218/#335.",
           "citations": [
             "lisvus-quest-q003",
             "mobius-quest-q003",
@@ -31714,7 +31768,14 @@
             "lisvus-quest-q216",
             "mobius-quest-q216",
             "lisvus-quest-q402",
-            "mobius-quest-q402"
+            "mobius-quest-q402",
+            "l2hub-c4-quest-3",
+            "l2hub-c4-quest-215",
+            "l2hub-c4-quest-216",
+            "l2hub-c4-quest-402",
+            "l2hub-c4-item-956",
+            "l2elo-c4-quest-402",
+            "c4-patch-notes-quest-awards"
           ]
         }
       ],
@@ -34950,11 +35011,16 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "L2J Lisvus Stats.EXPSP_RATE applies the multiplier to both EXP and SP in L2Attackable/L2Party; pre-cutover L2Solo and native apply expMul to EXP only and SP takes spRate only. Vectors follow the L2Solo EXP-only choice.",
+          "summary": "Lisvus (L2Attackable/L2Party/QuestState), Mobius (Attackable/Party) and NodeL2 apply the rate/EXPSP_RATE multiplier to both EXP and SP; C4 Grade Penalty skill 4267 is the rExp source. Pre-cutover L2Solo and native apply expMul to EXP only, so SP is not scaled (DEC-19).",
           "citations": [
             "l2solo-js-experience-reward",
             "l2solo-js-quest-step",
-            "lisvus-attackable"
+            "lisvus-attackable",
+            "lisvus-party",
+            "mobius-attackable",
+            "mobius-party",
+            "nodel2-formulas",
+            "l2hub-c4-skill-4267-grade-penalty"
           ]
         },
         {
@@ -35480,10 +35546,11 @@
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "C4 non-droppable item list is larger than pre-cutover JS/native fixed exclusions; the plan models candidate eligibility as an input flag and leaves item taxonomy (shadow/hero/newbie/pet-locked) as a D2 cross-link.",
+          "summary": "Reference lists pinned: Lisvus PVP.properties non-droppable/pet item lists, L2PcInstance.onDieDropItem guards and item XML is_dropable=false (2,785 ids). Current fixed exclusions narrower; item taxonomy cross-link remains D2/DEC-10 and runtime gap #342.",
           "citations": [
             "lisvus-rates-properties",
-            "lisvus-pvp-properties"
+            "lisvus-pvp-properties",
+            "lisvus-pc-death"
           ]
         }
       ],
@@ -36417,12 +36484,18 @@
           ]
         },
         {
-          "classification": "reference_divergence",
+          "classification": "implementation_detail",
           "severity": "low",
-          "summary": "Q501 applies floor(120000*questSpRate) additively through ClanAllianceRepository, Q503 applies round(250000*questSpRate) additively through the service; vectors model each separately rather than a single shared formula.",
+          "summary": "Both Lisvus and Mobius use addExpAndSp(0, 120000/250000) with shared rate multiplication and integer truncation; pre-cutover JS Q503 round is a JS-only inconsistency. Reference authority resolved; runtime handlers remain #292.",
           "citations": [
             "l2solo-js-clan-alliance-repository",
-            "l2solo-js-clan-ambition-service"
+            "l2solo-js-clan-ambition-service",
+            "lisvus-quest-q501",
+            "lisvus-quest-q503",
+            "lisvus-queststate-add-exp-sp",
+            "mobius-quest-q501",
+            "mobius-quest-q503",
+            "mobius-quest-add-exp-sp"
           ]
         }
       ],
@@ -36601,12 +36674,14 @@
           ]
         },
         {
-          "classification": "reference_divergence",
+          "classification": "unresolved_authority",
           "severity": "low",
-          "summary": "Lisvus PcStat.addExpAndSp gives the pet addToExp * ownerExpTaken and addToSp * ownerExpTaken and reduces the owner by min(ratio, 1); L2Solo pre-cutover share table (0.1/1) is an emulator-level pet policy not independently established as retail C4.",
+          "summary": "Reference data pinned but emulator models differ: Lisvus pets_stats owner_exp_taken gives 0.1 general, baby pets 0.3 at L1-19 then 0.1 at L20+, Sin Eater 1.0; Mobius per-level get_exp_type; pre-cutover JS flat 0.1 babies + 1.0 Sin Eater plus damage share is a third model. Adoption decision open under #322/DEC-22.",
           "citations": [
             "lisvus-pcstat",
-            "l2solo-js-pet-rules"
+            "l2solo-js-pet-rules",
+            "lisvus-pets-stats-sql",
+            "mobius-pet-data"
           ]
         }
       ],
@@ -36784,10 +36859,13 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Pre-cutover L2Solo uses per-pet damage/npcMaxHp shares multiplied into party base; Lisvus distributes rewards over total damage/HP without this pet share stage. Vectors follow the L2Solo reference policy.",
+          "summary": "Pre-cutover L2Solo uses per-pet damage/npcMaxHp shares multiplied into the party base; Lisvus/Mobius distribute rewards over total damage/HP and attribute owner-share pet damage to the owner without this additional per-pet share stage. Keep as L2Solo policy (DEC-7); runtime gap #322.",
           "citations": [
             "l2solo-js-pet-runtime",
-            "lisvus-pet-instance"
+            "lisvus-pet-instance",
+            "lisvus-attackable",
+            "lisvus-party",
+            "lisvus-pcstat"
           ]
         }
       ],
@@ -36937,10 +37015,12 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "The diff>5/diff>8 pet level-penalty table is an L2Solo approximation; Lisvus/C4 applies a level-gap factor to attacker level and EXP in calculateExpAndSp, not this pet table. Vectors follow L2Solo.",
+          "summary": "The diff>5/diff>8 pet level-penalty table is an L2Solo approximation; both Lisvus and Mobius use the generic (5/6)^(diff-5) level-gap factor for gap > 5. Keep as L2Solo policy (DEC-7); runtime gap #322.",
           "citations": [
             "l2solo-js-pet-rules",
-            "lisvus-pet-instance"
+            "lisvus-pet-instance",
+            "lisvus-attackable",
+            "mobius-attackable"
           ]
         },
         {
@@ -37124,10 +37204,14 @@
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "Lisvus PetXpRate/SinEaterXpRate and pet max level come from Rates/PlayableStat; L2Solo applies profile exp/sp rates to pet awards and caps SP at 2,147,483,647.",
+          "summary": "Lisvus/Mobius PetXpRate/SinEaterXpRate (default 1) apply to EXP only; PET_MAX_LEVEL=81 sentinel yields reachable level 80 (matches L2Solo max level 80); L2Solo profile exp+sp rates and SP cap 2^31-1 are policy. Mobius pet data extends to level 87 (lower authority); runtime gap #322.",
           "citations": [
             "l2solo-js-pet-runtime",
-            "lisvus-rates-properties"
+            "lisvus-rates-properties",
+            "lisvus-pet-instance",
+            "lisvus-playablestat",
+            "mobius-pet-rates",
+            "mobius-pet-data"
           ]
         }
       ],
@@ -37295,10 +37379,11 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "R9: pre-cutover JS PetRuntime.die applies pet death EXP loss unconditionally; C4/Lisvus L2PetInstance.doDie applies it only outside PvP and Siege zones (and with ALT_GAME_DELEVEL). Canonical vectors encode the C4 zone exemption and annotate the JS divergence.",
+          "summary": "Zone exemption confirmed for Lisvus (pet death EXP loss only outside PvP and Siege zones); Mobius C4 uses (!PVP || SIEGE) and a 30% pet death penalty factor, while Lisvus marks its own linear pet penalty TODO. Formula authority remains open (DEC-4/DEC-22); runtime gap #322.",
           "citations": [
             "l2solo-js-pet-runtime",
-            "lisvus-pet-instance"
+            "lisvus-pet-instance",
+            "mobius-pet-data"
           ]
         },
         {
@@ -37510,11 +37595,12 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "L2Solo applies the servitor EXP penalty to EXP only (SP unaffected) and uses per-pet damage shares; Lisvus L2Party applies the servitor penalty to both EXP and SP and distributes over total damage/HP. Vectors follow pre-cutover L2Solo.",
+          "summary": "L2Solo applies the servitor EXP penalty to EXP only and uses per-pet damage shares; both Lisvus and Mobius apply the penalty to EXP only in solo paths but to both EXP and SP in party paths. Keep as L2Solo policy (DEC-7); runtime gap #322.",
           "citations": [
             "l2solo-js-npc-died",
             "lisvus-party",
-            "lisvus-pet-instance"
+            "lisvus-pet-instance",
+            "mobius-party"
           ]
         }
       ],
@@ -37696,12 +37782,14 @@
           ]
         },
         {
-          "classification": "reference_divergence",
+          "classification": "documented_exception",
           "severity": "low",
-          "summary": "Festival offerings/room gating are L2Solo Seven Signs event data (Primary 1, Secondary 2, Chest 5; distance 1300); tagged ineligible kills still consume the tag (counted + respawn) before eligibility checks, matching pre-cutover Festival.kill.",
+          "summary": "Offering tiers 1/2/5 match Lisvus setOfferingBonus/default; festival room gating, distance 1300 and tag-consumption order are L2Solo event design. Runtime festival gap remains #333.",
           "citations": [
             "l2solo-js-festival",
-            "l2solo-js-seven-signs"
+            "l2solo-js-seven-signs",
+            "lisvus-seven-signs-festival",
+            "lisvus-festival-monster"
           ]
         }
       ],
@@ -40330,9 +40418,9 @@
       },
       "knownDivergences": [
         {
-          "classification": "reference_gap",
+          "classification": "documented_behavior",
           "severity": "low",
-          "summary": "Town-zone data cites Lisvus commit 9b63d685 (townZones.xml) while other C4 zone data is pinned to fdc7e33a; revision difference not resolved in this coverage pass.",
+          "summary": "Revision mismatch resolved: Lisvus townZones.xml is byte-identical (same sha256) at 9b63d685 and fdc7e33a, so the data citation labels the same content; remaining #215 town/peace coverage items stay open.",
           "citations": [
             "l2solo-data-town-zones"
           ]
@@ -41017,9 +41105,9 @@
       },
       "knownDivergences": [
         {
-          "classification": "reference_gap",
+          "classification": "feature_scope",
           "severity": "medium",
-          "summary": "Pinned C4/Lisvus has no formal duel manager/protocol; Giran Arena is an L2Solo custom extension. Native implements neither the zone loader nor the arena runtime.",
+          "summary": "Geometry resolved by Lisvus arenaZones.xml 11010 (bounds/restart/manager); pinned C4/Lisvus/Mobius have no formal duel manager/protocol, so Giran Arena duel behavior is an L2Solo custom extension and runtime port scope under #332. Duplicate geometry/extension pair with arena.giran_zone#1 should be merged/cross-linked.",
           "citations": [
             "lisvus-arena-zones",
             "l2solo-js-arena-duel-service"
@@ -45663,12 +45751,13 @@
           ]
         },
         {
-          "classification": "reference_gap",
+          "classification": "reference_divergence",
           "severity": "low",
-          "summary": "C4/Lisvus flags non-offensive casts on flagged/karma playables or attackables; pre-cutover JS (and this model) only flags melee swings and offensive skill landings.",
+          "summary": "Reference resolved: Lisvus flags non-offensive casts on flagged/karma playables or attackables via updatePvPStatus (PvP-zone guard); pre-cutover JS/native only flag melee swings and offensive skill landing. Runtime gap remains #332.",
           "citations": [
             "l2solo-js-pvp-flag",
-            "lisvus-character-pvp"
+            "lisvus-character-pvp",
+            "lisvus-pc-pvp-status"
           ]
         }
       ],
@@ -47578,12 +47667,13 @@
       },
       "knownDivergences": [
         {
-          "classification": "reference_gap",
+          "classification": "feature_scope",
           "severity": "medium",
-          "summary": "Pinned C4/Lisvus has no formal duel manager/protocol; Giran Arena is a custom L2Solo extension and native implements neither zone loader nor runtime.",
+          "summary": "Geometry reference resolved by Lisvus arenaZones.xml 11010; runtime arena/duel behavior is an L2Solo extension and native gap under #332. Duplicate pair with zone.arena_giran#1: merge or cross-reference to keep one geometry owner.",
           "citations": [
             "lisvus-arena-zones",
-            "l2solo-js-arena-duel-service"
+            "l2solo-js-arena-duel-service",
+            "l2solo-js-giran-arena"
           ]
         }
       ],
@@ -47745,9 +47835,9 @@
       },
       "knownDivergences": [
         {
-          "classification": "reference_gap",
+          "classification": "feature_scope",
           "severity": "medium",
-          "summary": "No C4 formal duel exists; the Giran Arena ladder/state machine is a custom L2Solo extension and is unimplemented natively.",
+          "summary": "L2Solo extension: no C4 formal duel exists in pinned emulators; Giran Arena ladder/state machine is a custom L2Solo extension and is unimplemented natively. Scope/port decision remains #332.",
           "citations": [
             "l2solo-js-arena-duel-service",
             "lisvus-arena-zones",
@@ -47959,12 +48049,13 @@
       },
       "knownDivergences": [
         {
-          "classification": "reference_gap",
+          "classification": "documented_exception",
           "severity": "medium",
-          "summary": "Arena interaction/isolation is an L2Solo extension with no native implementation or C4 formal duel counterpart.",
+          "summary": "L2Solo extension: no C4 formal duel manager/protocol exists in pinned emulators; arena interaction/isolation predicates are defined by pre-cutover JS and have no native implementation. Scope/port decision remains #332.",
           "citations": [
             "l2solo-js-arena-combat-rules",
-            "l2solo-js-attack"
+            "l2solo-js-attack",
+            "lisvus-arena-zones"
           ]
         }
       ],
@@ -48134,9 +48225,9 @@
       },
       "knownDivergences": [
         {
-          "classification": "reference_gap",
+          "classification": "documented_exception",
           "severity": "low",
-          "summary": "Automatic arena buff policy is an L2Solo extension; pinned C4/Lisvus has no equivalent arena duel or buff profile.",
+          "summary": "L2Solo extension: pinned C4/Lisvus/Mobius have arenaZones geometry only and no formal duel or automatic arena buff profile; vectors pin L2Solo behavior. Scope/port decision remains #332; consolidated issue comment.",
           "citations": [
             "l2solo-js-arena-buff-eligibility",
             "lisvus-arena-zones"
@@ -48756,13 +48847,17 @@
       },
       "knownDivergences": [
         {
-          "classification": "reference_gap",
+          "classification": "policy_decision",
           "severity": "medium",
-          "summary": "L2Solo/pre-cutover JS uses a 2500 2-D party reward radius; Lisvus uses AltPartyRange 1600 for attackable rewards and AltPartyRange2 1400 for loot/quest range (3-D). D1 owns the canonical decision.",
+          "summary": "Reference values pinned: Lisvus AltPartyRange 1600 for attackable rewards, 1400 for loot, 1600 for quest party range (3-D with collision radii); Mobius default 1500 3-D. L2Solo 2500 2-D + 400 height is an extension; DEC-13 open product decision (issues #291/#363).",
           "citations": [
             "l2solo-js-party-math",
             "lisvus-alt-settings",
-            "lisvus-attackable"
+            "lisvus-attackable",
+            "lisvus-party",
+            "lisvus-quest-party",
+            "mobius-party-range",
+            "mobius-party"
           ]
         }
       ],
@@ -51399,7 +51494,11 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "R-D3a-1: pre-cutover JS rolls a 5% unconditional perfect block before the block roll (shieldChances = {perfect: .05, succeed: .95*rate/100}); Lisvus rolls block first then a 4% conditional perfect block. Existing JS/QA vectors encode JS; canonical decision required."
+          "summary": "Lisvus rolls block first then a 4% conditional perfect block; pre-cutover JS rolls a 5% unconditional perfect block first; Mobius uses 4% unconditional perfect first. DEC-24; runtime gap #330.",
+          "citations": [
+            "lisvus-formulas-combat",
+            "mobius-formulas"
+          ]
         },
         {
           "classification": "implementation_gap",
@@ -51595,7 +51694,12 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "R-D3a-6: pre-cutover JS ignores skill blowChance and uses condition bits with 70/60/50 by position and DEX/blowRateMul; Lisvus calcBlow uses BLOW_RATE * chance * (1 + (DEX-20)/100) with a handler chance. Canonical decision required."
+          "summary": "Resolved toward Lisvus/JS: position 70/60/50 with COND_BEHIND/COND_CRIT, BLOW_RATE and (1+(DEX-20)/100); Mobius blowChance/DEX model is the outlier and C4 Lisvus data has no blowChance attribute.",
+          "citations": [
+            "lisvus-formulas-combat",
+            "mobius-formulas",
+            "lisvus-skills-xml-1100-1199"
+          ]
         }
       ],
       "citationIds": [
@@ -51784,7 +51888,11 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "R-D3a-5: Lisvus calcMagicSuccess ignores levelDepend; JS/native calc_magic_success_rate includes it. Equal when levelDepend is absent/0 (most magic damage skills) but differs for skills with explicit LevelDepend."
+          "summary": "Lisvus/Mobius magic-success failure rolls ignore levelDepend; levelDepend belongs to effect-land (144 skills declare it, including magic NPC skills). JS/native include levelDepend in magic-success failure chance (DEC-24); runtime gap #330.",
+          "citations": [
+            "lisvus-formulas-combat",
+            "mobius-formulas"
+          ]
         }
       ],
       "citationIds": [
@@ -51962,7 +52070,11 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "R-D3a-2: Lisvus sets full-failure magic damage to 1 and applies x4 magic crit only on success; pre-cutover JS and native hot deal 0 on resisted and may roll magic crit before halving."
+          "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers. JS/native deal 0 on resistance and may roll crit before halving (DEC-24); runtime gap #330.",
+          "citations": [
+            "lisvus-formulas-combat",
+            "mobius-formulas"
+          ]
         }
       ],
       "citationIds": [
@@ -52684,7 +52796,12 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "R-D3a-3: JS/native use weapon pAtkRnd as a symmetric percent spread (1 +/- variation/100); Lisvus adds 0..10% of post-P.Def damage and Mobius uses a random-damage multiplier. Existing QA vectors encode JS."
+          "summary": "Lisvus physical damage applies 70 + 0..10% post-P.Def spread with minimum 1; JS/native use a symmetric percent pAtkRnd spread and floor 0; Mobius/NodeL2 formulas differ. DEC-24; runtime gap #330.",
+          "citations": [
+            "lisvus-formulas-combat",
+            "mobius-formulas",
+            "nodel2-formulas"
+          ]
         },
         {
           "classification": "reference_divergence",
@@ -53078,7 +53195,11 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "R-D3a-3: Mobius C4 blow constants (77/6.1 and soulshot 1.458) are H5-derived and non-canonical; pre-cutover JS and Lisvus use 70/6.5."
+          "summary": "Mobius C4 blow constants (77/6.1 and soulshot 1.458) are later-chronicle and non-canonical; Lisvus and pre-cutover JS use 70/6.5 with minimum 1. Vectors should add the minimum-1 case.",
+          "citations": [
+            "lisvus-formulas-combat",
+            "mobius-formulas"
+          ]
         },
         {
           "classification": "reference_divergence",
@@ -53268,7 +53389,11 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "R-D3a-2: Lisvus full-failure magic damage = 1 and mcrit only in the success branch; JS/native deal 0 on resisted and may apply mcrit before halving."
+          "summary": "Lisvus/Mobius magic damage = 91*sqrt(mAtk)*power/mDef; magic critical x4 only on full success; full-failure damage = 1. JS/native crit-before-half and resisted 0 diverge (DEC-24); runtime gap #330.",
+          "citations": [
+            "lisvus-formulas-combat",
+            "mobius-formulas"
+          ]
         },
         {
           "classification": "reference_divergence",
@@ -53959,7 +54084,11 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "R-D3a-4: Lisvus returns at least 1 for positive physical/blow damage and sets full magic failure to 1; pre-cutover JS/native round and floor at 0. Low practical impact at C4 stat ranges but changes edge vectors."
+          "summary": "Lisvus and Mobius return minimum 1 for positive physical/blow damage and 1 for full magic failure; pre-cutover JS/native round and floor at 0. DEC-24; runtime gap #330.",
+          "citations": [
+            "lisvus-formulas-combat",
+            "mobius-formulas"
+          ]
         }
       ],
       "citationIds": [
@@ -54989,14 +55118,22 @@
       },
       "knownDivergences": [
         {
-          "classification": "reference_divergence",
+          "classification": "documented_behavior",
           "severity": "low",
-          "summary": "R-D3b-3: C4/Lisvus calcHealAmount is power*1.3/1.5 with no M.Atk; Mobius C4 uses sqrt(M.Atk) from a later chronicle and is not canonical."
+          "summary": "Canonical C4/Lisvus heal is power * 1.3/1.5 with no M.Atk (Lisvus Heal.useSkill; pre-cutover JS matches); Mobius uses MP-consume + sqrt(M.Atk) from a later chronicle. Citation symbol fixed to lisvus-heal-handler Heal.useSkill; runtime hot heal gap remains #331.",
+          "citations": [
+            "lisvus-heal-handler",
+            "mobius-heal-handler",
+            "l2hub-c4-skill-1011-heal"
+          ]
         },
         {
-          "classification": "reference_divergence",
+          "classification": "scope_note",
           "severity": "low",
-          "summary": "R-D3b-6: healHot is included in is_effect_skill_type for forward compatibility but no current rule entry uses it; JS HEAL_HOT would apply an immediate heal plus the periodic effect."
+          "summary": "healHot is a forward-compatibility placeholder only: no C4/Lisvus/Mobius skill data uses healHot, and no current rule data reaches it. No observable C4 divergence; keep code support or clean up later without issue.",
+          "citations": [
+            "lisvus-skills-xml-0100-0199"
+          ]
         }
       ],
       "citationIds": [
@@ -55804,7 +55941,13 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "C4/Lisvus effect-removal semantics vs pre-cutover JS/native: JS removeByCategory/removeBySkillId and native apply_skill_cleanse have NO dispellable check (non-dispellable matching effects are removed), while C4/Lisvus handlers can gate removal by a dispellable flag; JS cancel is split into applyNegate (negateStats present: type match + negatePower gate, no maxCancelled) and applyCancel (buff-only per-effect rate clamp(150/(1+level),25,75) with maxCancelled), which may differ from C4/Lisvus cancel rules. Vectors pin pre-cutover JS/native behavior; canonical decision belongs with the cancel/bane implementation slice."
+          "summary": "Public C4 skill effect data resolves most semantics: Purify 1018 Dispel-by-slot thresholds Poison/Bleed 3/7/9, Paralyze 1, Turn stone 1 at L2+; Cancel 1056 Dispel-by-category Buff rate 25 at all levels; Banes 1350/1351 fixed 80% on abnormal slots. JS/native mapping is unsupported; split rule and DEC-24; runtime gap #331.",
+          "citations": [
+            "l2hub-c4-skill-1018-purify",
+            "l2hub-c4-skill-1056-cancel",
+            "l2hub-c4-skill-1350-warrior-bane",
+            "l2hub-c4-skill-1351-mage-bane"
+          ]
         }
       ],
       "citationIds": [
@@ -59425,9 +59568,15 @@
           "summary": "D3b-3: all 36 procs, 49 oncrit and 55 oncast weapon-SA active effects are dead data in native hot; WEAPON_SA.md combat behavior is not implemented."
         },
         {
-          "classification": "reference_divergence",
+          "classification": "unresolved_authority",
           "severity": "low",
-          "summary": "R-D3b-5: skills 3075/3079 (weapon-SA magic paralyze) use a 15s compatibility duration because public C4 sources lack an effect body/duration; treat as policy, not verified retail C4."
+          "summary": "Public C4 l2hub has no duration for skills 3075/3079; Lisvus XML is auto-generated with no duration; Mobius declares 30s. 15s remains L2Solo compatibility policy; choose 30s, derive implicit default, or retain 15s pending client/packet evidence (issue #329).",
+          "citations": [
+            "lisvus-skills-xml-3000-3099",
+            "mobius-skills-xml-3000-3099",
+            "l2hub-c4-skill-3075-magic-paralyze",
+            "l2hub-c4-skill-3079-magic-paralyze"
+          ]
         }
       ],
       "citationIds": [

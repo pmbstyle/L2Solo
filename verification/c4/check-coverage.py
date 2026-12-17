@@ -98,7 +98,7 @@ D7_ALIAS_SUFFIXES = [
 DIVERGENCES_PATH = HERE / 'reference-divergences.json'
 PROVEN_SCOPES = ['full', 'component', 'bounds']
 KNOWN_RELATED_ISSUES = {191, 192, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311}
-EXPECTED_DECISION_IDS = ['DEC-%d' % index for index in range(1, 18)]
+EXPECTED_DECISION_IDS = ['DEC-%d' % index for index in range(1, 25)]
 
 def load_json(path, errors):
     try:
@@ -1008,7 +1008,7 @@ def validate_decision_register(divergences, registry_by_id, errors):
                 errors.append(f'{dwhere}: ruleId {rule_id!r} does not exist in rule-registry.json')
     expected_ids = EXPECTED_DECISION_IDS
     if len(decisions) != len(expected_ids):
-        errors.append(f'{where}: decisionRegister must contain {len(expected_ids)} entries (DEC-1..DEC-17), got {len(decisions)}')
+        errors.append(f'{where}: decisionRegister must contain {len(expected_ids)} entries (DEC-1..DEC-24), got {len(decisions)}')
     missing_decisions = [dec_id for dec_id in expected_ids if dec_id not in seen_ids]
     unexpected_decisions = sorted(dec_id for dec_id in seen_ids if dec_id not in expected_ids)
     if missing_decisions:
