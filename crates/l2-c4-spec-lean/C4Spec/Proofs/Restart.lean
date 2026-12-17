@@ -12,7 +12,7 @@ open C4Spec.Restart
 /-! Clean-room proofs for the `TownRespawn` restart-destination selection
     invariants. Every theorem is audited in `C4Spec/CheckAxioms.lean`. -/
 
-private theorem rat_floor_eq_of_bounds {a : Rat} {k : Int}
+theorem rat_floor_eq_of_bounds {a : Rat} {k : Int}
     (hlo : (k : Rat) ≤ a) (hhi : a < ((k + 1 : Int) : Rat)) : Rat.floor a = k := by
   have h1 : k ≤ Rat.floor a := (Rat.le_floor_iff).mpr (by simpa using hlo)
   have h2 : Rat.floor a < k + 1 := (Rat.floor_lt_iff).mpr (by simpa using hhi)
@@ -62,7 +62,7 @@ theorem chaoticIndex_lt_count (count : Nat) (roll : Rat) (hc : 0 < count) :
       Nat.min_le_left _ _
     omega
 
-private theorem chaoticIndex_eq_of_floor_nat {count : Nat} {roll : Rat} {k : Nat}
+theorem chaoticIndex_eq_of_floor_nat {count : Nat} {roll : Rat} {k : Nat}
     (hc : 0 < count) (hkcount : k < count)
     (hfloor : Rat.floor (roll * (count : Rat)) = (k : Int)) :
     chaoticIndex count roll = k := by

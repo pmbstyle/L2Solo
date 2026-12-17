@@ -88,6 +88,9 @@ jobs:
       - name: Lean formalization depth taxonomy and closure check
         run: python3 verification/c4/check-depth.py --check
 
+      - name: Cross-crate theorem-audit closure check
+        run: python3 verification/c4/check-theorem-audits.py --check
+
       - name: D2 item/recipe/reward/shop data-invariant baseline check
         run: node verification/c4/data-audit/check_item_inventory_integrity.mjs --check
 

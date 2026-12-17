@@ -14,7 +14,7 @@
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
       "specAudit": "C4Spec/CheckAxioms.lean",
-      "specTheoremAudits": 1554,
+      "specTheoremAudits": 1560,
       "refinementCrate": "crates/l2-c4-refinement-lean",
       "refinementAudit": "C4Refinement/CheckAxioms.lean",
       "refinementTheoremAudits": 9,
@@ -27,7 +27,7 @@
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (1510 theorem audits on this stack: 557 base + 122 D2 modules + 362 D6/D7 + 238 D1/D8 = 1279 on the D1+D8 stack, plus 109 C4Spec/WorldRules and 122 C4Spec/PvpParty from the D4/D5 coverage pass) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp, Drops, Npc, Trade, Economy, Shots, Movement, Restart, Warehouse, Inventory, Items, Enchant, Craft, Store, LevelUp, Eligibility, ExpMul, Sp, Rounding, Rng, QuestState, Pet, Clan, SevenSigns, Siege, Manor, QuestRuntime, WorldRules and PvpParty have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only. The D3 coverage pass adds C4Spec/Requirements (26 theorem audits) and 18 C4Spec/Enchant stat-scaling audits on top of the 1510 stack audits (44 new; 1554 total); Requirements and the D3 Enchant scaling proofs have no Aeneas/Rust consumer yet."
+      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (1510 theorem audits on this stack: 557 base + 122 D2 modules + 362 D6/D7 + 238 D1/D8 = 1279 on the D1+D8 stack, plus 109 C4Spec/WorldRules and 122 C4Spec/PvpParty from the D4/D5 coverage pass) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp, Drops, Npc, Trade, Economy, Shots, Movement, Restart, Warehouse, Inventory, Items, Enchant, Craft, Store, LevelUp, Eligibility, ExpMul, Sp, Rounding, Rng, QuestState, Pet, Clan, SevenSigns, Siege, Manor, QuestRuntime, WorldRules and PvpParty have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only. The D3 coverage pass adds C4Spec/Requirements (26 theorem audits) and 18 C4Spec/Enchant stat-scaling audits on top of the 1510 stack audits (44 new; 1554 total at the D3 pass). The theorem-audit governance pass additionally audits the 5 formerly private helper lemmas (Manor/Movement/Restart) and the C4Spec/Rounding model theorem -> 1,560 C4Spec audits, plus C4Lean.i32_saturating_add_eq (20/20) and 3 ProgressionLean theorems (13/13); Requirements and the D3 Enchant scaling proofs have no Aeneas/Rust consumer yet."
     }
   },
   "authorityOrder": [

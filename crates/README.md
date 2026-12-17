@@ -45,8 +45,8 @@ desktop launcher IPC messages (`launcher:listening`, `launcher:initialized`,
 | 3 | `crates/l2-stat-verified` | `crates/l2-stat-lean` (7 theorems) | `crates/l2-stat-core` | promoted: `verify.sh` default, `check-proofs.sh all-promoted`, CI `promoted-lean-proofs` matrix |
 | 4 | `crates/l2-planner-verified` | `crates/l2-planner-lean` (9 theorems) | `crates/l2-planner-core` | promoted: `verify.sh` default, `check-proofs.sh all-promoted`, CI `promoted-lean-proofs` matrix |
 | 5 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` (9 theorems) | `crates/l2-geodata-core` | promoted: `verify.sh` default, `check-proofs.sh all-promoted`, CI `promoted-lean-proofs` matrix |
-| 6 | `crates/l2-progression-verified` | `crates/l2-progression-lean` (10 theorems) | kill/party/death/quest-commit/persistence/living-world EXP paths (`crates/l2-server`); admin set-level remains a follow-up | canonical: `verify.sh`, `check-proofs.sh all`, CI `lean-proofs` |
-| 7 | `crates/l2-c4-rules-verified` | `crates/l2-c4-rules-lean` (19 theorems) | `crates/l2-c4-rules-core` (stat caps, base-stat index, enchant scaling/chances, NPC sell floor, weight-penalty/henna/servitor/raid-curse rules) | canonical: `verify.sh`, `check-proofs.sh all`, CI `lean-proofs` |
+| 6 | `crates/l2-progression-verified` | `crates/l2-progression-lean` (13 theorems) | kill/party/death/quest-commit/persistence/living-world EXP paths (`crates/l2-server`); admin set-level remains a follow-up | canonical: `verify.sh`, `check-proofs.sh all`, CI `lean-proofs` |
+| 7 | `crates/l2-c4-rules-verified` | `crates/l2-c4-rules-lean` (20 theorems) | `crates/l2-c4-rules-core` (stat caps, base-stat index, enchant scaling/chances, NPC sell floor, weight-penalty/henna/servitor/raid-curse rules) | canonical: `verify.sh`, `check-proofs.sh all`, CI `lean-proofs` |
 | 8 | `crates/l2-economy-verified` | `crates/l2-economy-lean` (8 function theorems + 1 composition) | `crates/l2-persist-core` (Adena/stack/warehouse) and `crates/l2-server` (enchant, persistence) | canonical: `verify.sh`, `check-proofs.sh all`, CI `lean-proofs` |
 
 All eight pairs have a checked-in root module, an Aeneas-generated Lean model checked for

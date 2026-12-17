@@ -2142,3 +2142,10 @@ import C4Spec.Proofs.Pet
 -- D7 review fixes round 3
 #print axioms C4Spec.Proofs.QuestFlow.effectiveExchangeTakes_consumeAll
 #print axioms C4Spec.Proofs.QuestFlow.effectiveExchangeTakes_hasField
+
+#print axioms C4Spec.Rounding.jsRound_eq_roundHalfUp
+#print axioms C4Spec.Proofs.Manor.strongMultiplier_foldl_ge_one
+#print axioms C4Spec.Proofs.Movement.rat_floor_eq_of_bounds
+#print axioms C4Spec.Proofs.Movement.rat_floor_zero
+#print axioms C4Spec.Proofs.Restart.rat_floor_eq_of_bounds
+#print axioms C4Spec.Proofs.Restart.chaoticIndex_eq_of_floor_nat
