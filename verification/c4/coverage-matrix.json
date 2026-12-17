@@ -4,7 +4,7 @@
   "generated": "2026-12-17",
   "registry": "rule-registry.json",
   "citations": "citations.json",
-  "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4866 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 9 modules (21 bridged rules: 18 proven, 3 partial; 12 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,207 vectors, 434 citations, 401 reference divergences across 220 rules and 17 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.",
+  "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4866 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 9 modules (21 bridged rules: 18 proven, 3 partial; 12 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,207 vectors, 500 citations, 403 reference divergences across 220 rules and 27 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.",
   "matrixCommitBase": "ec1b426e348d698a262b8e57b9d325269859eb8d",
   "baseline": {
     "worktreeCommit": "ec1b426e348d698a262b8e57b9d325269859eb8d",
@@ -535,7 +535,7 @@
       },
       "dataAudit": "No rule-owned data table; formula-only.",
       "gapStatus": "partial",
-      "gapNotes": "G-06 low-severity overhit context consumption edge when no party participant qualifies; no active numeric mismatch.",
+      "gapNotes": "G-06 low-severity overhit context consumption edge when no party participant qualifies; no active numeric mismatch. Pending rounding/order check (DEC-27): internal reference review adopts EXP-only multiplier 1 + min(0.25, overkill/maxHP) (cap 1.25); internal double-then-truncate vs JS Math.round remains open.",
       "owner": "lead",
       "issue": "https://github.com/TON14/L2Solo/issues/361",
       "crossDomains": [
@@ -663,7 +663,7 @@
       "area": "Party, raid and command-channel rewards",
       "title": "Party EXP/SP bonus table for 1..9 members",
       "inScope": true,
-      "formula": "partyBonus(memberCount) = table[clamp(memberCount, 1, 9) - 1]",
+      "formula": "pending model correction (DEC-25): partyBonus(memberCount) = table[clamp(memberCount, 1, 9) - 1] with table = [1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72]; current model/vectors still encode 1.71",
       "model": "C4Spec.Party.partyBonus 9-entry rational table and clampPartyCount model.",
       "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
       "semanticOwner": "l2-party-core (shares)",
@@ -716,8 +716,8 @@
         ]
       },
       "dataAudit": "No data table; 9-entry bonus table transcribed from Lisvus and pre-cutover JS.",
-      "gapStatus": "closed",
-      "gapNotes": "9-entry table matches Lisvus/JS; Mobius 8-entry divergence recorded in gap-report section 3.",
+      "gapStatus": "partial",
+      "gapNotes": "Pending model correction (DEC-25): internal reference review adopts 9th bonus 1.72; public emulators/JS disagree (Lisvus/JS 1.71, Mobius 8 entries 1.67); current model/vectors encode 1.71 until model PR.",
       "owner": "lead",
       "issue": null,
       "crossDomains": [
@@ -749,7 +749,8 @@
         ],
         "status": "proven",
         "notes": "M5 evidence fix: claimed set now includes the full 0..9 party bonus table entries (partyBonus_zero..nine), >9 clamp and monotonicity/bounds; full functional table spec."
-      }
+      },
+      "plan": "Model correction PR (v2.1): update C4Spec.Party bonus table to 1.72, party oracle vectors/registry/depth; keep share rounding/remainder open per DEC-25."
     },
     {
       "rowId": "exp.party_valid_cutoff",
@@ -758,7 +759,7 @@
       "area": "Party, raid and command-channel rewards",
       "title": "Party level-cutoff eligibility via marginal bonus",
       "inScope": true,
-      "formula": "cutoff = sum(normalizedLevel(level)^2) * (1 - 1/(1 + partyBonus(n) - partyBonus(n-1))); valid iff normalizedLevel^2 >= cutoff",
+      "formula": "pending model correction (DEC-25): eligible members are within strict 3-D range 1500; no marginal/sqLevel cutoff; bonus count excludes members >= 20 levels below the highest member; shares proportional to level^2; current model/vectors still encode marginal cutoff",
       "model": "C4Spec.Party.cutoffFactor/validCutoff/validMemberIndexes model; runtime f64 marginal-bonus cutoff.",
       "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
       "semanticOwner": "l2-party-core (shares)",
@@ -801,9 +802,9 @@
           "validMemberIndexes"
         ]
       },
-      "dataAudit": "Config defaults audited: Lisvus percentage cutoff 3.0 versus Mobius level cutoff 20; formula-only.",
-      "gapStatus": "closed",
-      "gapNotes": "Lisvus AUTO marginal-bonus formula matches; Mobius/config divergences recorded in gap-report section 3.",
+      "dataAudit": "Config defaults audited: pinned Lisvus Other.properties ships PartyXpCutoffMethod=auto (Config.java code fallback percentage 3.0); Mobius default is level 20; formula-only. Pending model correction (DEC-25): internal reference review adopts range 1500 3-D with no marginal/sqLevel cutoff and >=20-level exclusion from bonus count.",
+      "gapStatus": "partial",
+      "gapNotes": "Pending model correction (DEC-25): internal reference review adopts range 1500 3-D, >=20-level exclusion from bonus count and no marginal/sqLevel cutoff; Lisvus/JS marginal and Mobius sqLevel models are non-canonical; current model/vectors still encode marginal cutoff.",
       "owner": "lead",
       "issue": null,
       "crossDomains": [
@@ -825,7 +826,8 @@
         ],
         "status": "math-model",
         "notes": "M5 evidence fix: validMemberIndexes_mem_iff fully characterizes membership (index < length and either party size <2 or level^2 >= cutoff) and validCutoff_eq exposes cutoff = totalWeight * cutoffFactor; runtime f64 marginal-bonus cutoff remains oracle-vector pinned."
-      }
+      },
+      "plan": "Model correction PR (v2.1): replace marginal cutoff in C4Spec.Rewards/Party, party oracle vectors/registry/depth; keep range/table/rounding changes together under DEC-25."
     },
     {
       "rowId": "exp.party_shares",
@@ -834,7 +836,7 @@
       "area": "Party, raid and command-channel rewards",
       "title": "Party shares by squared level with Math.round",
       "inScope": true,
-      "formula": "weight = level^2 / sum(valid level^2); share = max(0, Math.round(base * partyBonus(validCount) * weight))",
+      "formula": "pending model correction/decision (DEC-25): weight = level^2 / sum(level^2); rounding/remainder open (internal reference review: truncate per member + distribute remainder randomly; JS: Math.round); current model/vectors encode max(0, Math.round(base * partyBonus(validCount) * weight))",
       "model": "C4Spec.Party.shareWeight/rawShare/roundedShare rational model; runtime f64 weights and Math.round.",
       "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
       "semanticOwner": "l2-party-core (shares)",
@@ -879,8 +881,8 @@
         ]
       },
       "dataAudit": "No rule-owned data table; formula-only.",
-      "gapStatus": "closed",
-      "gapNotes": "Squared-level shares and rounding match references; non-finite input edge documented in knownDivergences.",
+      "gapStatus": "partial",
+      "gapNotes": "Pending model correction (DEC-25): share rounding/remainder left open; internal reference review observed truncation + random remainder vs JS Math.round/roundHalfUp; model/vector decision pending.",
       "owner": "lead",
       "issue": null,
       "crossDomains": [
@@ -901,7 +903,8 @@
         ],
         "status": "math-model",
         "notes": "C4Spec/Party.lean share weights/rounding proofs build/audit clean; Rust f64 weights and Math.round remain tested-only (no generated Aeneas implementation for Party)."
-      }
+      },
+      "plan": "Model correction PR (v2.1): decide share rounding/remainder policy (truncation + random remainder vs roundHalfUp) and update C4Spec.Party/Party vectors/depth."
     },
     {
       "rowId": "death.exp_loss_brackets",
@@ -910,9 +913,9 @@
       "area": "Death, karma and PK loss",
       "title": "Death EXP loss brackets 10% / 7% / 4%",
       "inScope": true,
-      "formula": "bps = level <= 19 ? 1000 : level <= 39 ? 700 : 400",
+      "formula": "pending model correction (DEC-18/DEC-26): percent = max(4, 10 - 0.125 * (level - 1)); baseLoss = span(currentLevel) * percent / 100; sameClanNonPeace = baseLoss * 0.25; sameClanPeace = 0; specialZoneMultiplier applies; the event death-EXP penalty setting disables; Lucky suppresses for level <= 4; 10/7/4 brackets retired as unsupported",
       "model": "C4Lean.Proofs death_exp_loss_bps integer basis-point bracket model (exact 1000/700/400 and quartered 250/175/100 values at the 19/39 boundaries), also in C4Spec.DeathPenalty and refined by C4Refinement.DeathPenalty; provenScope full covers the pure bracket/quarter model.",
-      "c4Authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference (the canonical bracket rule is delegated to the verified integer helper)",
+      "c4Authority": "Internal reference review (not public proof) decision pending model correction (DEC-18/DEC-26) > public C4 client/emulator references; the retired 10/7/4 bracket approximation is replaced by the internal linear taper in the model-correction PR",
       "semanticOwner": "l2-c4-rules-verified (death)",
       "publicCitations": [
         "l2solo-js-death-experience",
@@ -957,15 +960,16 @@
           "deathExpLossBps"
         ]
       },
-      "dataAudit": "Bracket values derived from canonical C4 rule (10/7/4%); Lisvus/Mobius per-level death tables audited as reference divergences.",
-      "gapStatus": "closed",
-      "gapNotes": "Canonical 10/7/4 brackets and quartering proven exactly (provenScope full); reference divergences recorded; runtime context wiring gap is on quarter/no-penalty rows (issue 295).",
+      "dataAudit": "Pending model correction (DEC-18/DEC-26): current 10/7/4 bracket values (1000/700/400 bps) are retained only in the current model/audit until the separate model PR replaces them with the internal linear taper max(4%, 10% - 0.125%*(level-1)) of the current-level EXP span; Lisvus/Mobius per-level death tables remain public reference divergences.",
+      "gapStatus": "partial",
+      "gapNotes": "Pending model correction: internal reference review (not a public citation) adopts the linear taper; 10/7/4 brackets are retired as unsupported; public evidence gap remains; current Lean/vector model still encodes 10/7/4 until the model-correction PR (DEC-18/DEC-26).",
       "owner": "lead",
       "issue": null,
       "crossDomains": [
         "D5"
       ],
-      "provenScope": "full"
+      "provenScope": "full",
+      "plan": "Model correction PR (v2.1) after this evidence PR: replace 10/7/4 bps model with linear taper in C4Spec.DeathPenalty/Proofs, death oracle vectors, registry/depth/refinement; re-audit counts; runtime clean-core follows later."
     },
     {
       "rowId": "death.quarter_penalty",
@@ -974,7 +978,7 @@
       "area": "Death, karma and PK loss",
       "title": "Clan war / festival death EXP loss quartering",
       "inScope": true,
-      "formula": "bps = floor(deathExpLossBps(level, false) / 4) when clanWar || festival",
+      "formula": "pending model correction (DEC-18/DEC-26): bps = floor(deathExpLossBps(level, false) / 4) when clanWar || festival (current bracket-based 250/175/100 bps values retained only until the model-correction PR)",
       "model": "Integer basis-point model with quarter Bool: C4Lean.Proofs death_exp_loss_bps_spec, C4Spec.Proofs.DeathPenalty.deathExpLossBps_quarter and C4Refinement.DeathPenalty.death_exp_loss_bps_refines; the theorem proves the exact bracketed quarter values (250/175/100), not just membership (provenScope full).",
       "c4Authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference",
       "semanticOwner": "l2-c4-rules-verified (death)",
@@ -1018,14 +1022,15 @@
       },
       "dataAudit": "No data table; quartering factor applied to bracket basis points.",
       "gapStatus": "partial",
-      "gapNotes": "provenScope full: the quartering formula floor(base/4) and its exact bracket values are proved. G-03 partial: clan_war is wired from outgoing SimClan war declarations (outgoing-only; runtime tests) and quarters death EXP loss; SimClan holds only bot-led clans and player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so live quartering is reachable only from autonomous/bot SimClan declarations (plus synthetic tests) until player clan wars exist; festival has no participant model and remains unwired (issue 295).",
+      "gapNotes": "provenScope full: the quartering formula floor(base/4) and its exact bracket values are proved. G-03 partial: clan_war is wired from outgoing SimClan war declarations (outgoing-only; runtime tests) and quarters death EXP loss; SimClan holds only bot-led clans and player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so live quartering is reachable only from autonomous/bot SimClan declarations (plus synthetic tests) until player clan wars exist; festival has no participant model and remains unwired (issue 295). Pending model correction (DEC-18/DEC-26): current quartered bracket values are retained only until the model-correction PR replaces the 10/7/4 model with the internal linear taper.",
       "owner": "lead",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "crossDomains": [
         "D5",
         "D6"
       ],
-      "provenScope": "full"
+      "provenScope": "full",
+      "plan": "Model correction PR (v2.1): replace bracket-based quartering floor(250/175/100 bps) with 25% of the internal linear-taper loss under DEC-18/DEC-26; update C4Spec/DeathPenalty, refinement, oracle vectors and depth."
     },
     {
       "rowId": "death.level_interval_rounding",
@@ -11026,7 +11031,7 @@
       "area": "Party and raid state invariants",
       "title": "Party reward scope: attacker party only, command channel adds nothing, radius/height eligibility",
       "inScope": true,
-      "formula": "participants = living && inWorld && distance2d<=2500 party members; valid = squared-level cutoff (D1); bonus from party count only; CC members excluded; raid boss same pipeline; quest recipients also |dz|<=400 and != killer",
+      "formula": "pending model correction (DEC-13/DEC-25): participants = living && inWorld && strict 3-D distance <= 1500 party members; L2Solo 2500 2-D + quest height 400 is an extension; current model/vectors still encode 2500 2-D",
       "model": "Reward scope: member/participant filtering membership and none-case proofs, 400-unit quest-recipient height eligibility iff/boundary, reward eligibility iff and command-channel reward exclusion; runtime party-share wiring is the boundary.",
       "c4Authority": "C4/Lisvus L2Attackable.calculateRewards/L2Party.distributeXpAndSp + L2CommandChannel no-reward > pre-cutover NpcDied/PartyRewardMath; D1 owns reward math/cutoff",
       "semanticOwner": "l2-party-core shares.rs + l2-server party_rewards.rs + D1 exp.party_* math",
@@ -11092,7 +11097,7 @@
       },
       "dataAudit": "party-state.json: party-3+CC-5 ignored, party-9+CC-10 ignored, dead/offline/out-of-range excluded, raid-boss same pipeline, quest height 400/401 and radius constants (2500/400 vs Lisvus 1600/1400); D1 exp-party/exp-kill-pipeline vectors cover the math; existing party_rewards tests.",
       "gapStatus": "partial",
-      "gapNotes": "Partial: command-channel negative vectors added here; radius 2500 2-D vs Lisvus 1600/1400 is a D1-owned reference divergence (decision owner: lead via issue 363/DEC-13; D1 owns the formula decision, D5 owns this row); D1 proposed party.group_scope overlaps this rule (D5 row kept, D1 cross-linked); bot companion party rewards (#291) absent and tracked in the primary issue; related decision issue 363.",
+      "gapNotes": "Pending model correction (DEC-13/DEC-25): internal reference review adopts range 1500 3-D; Lisvus 1600/1400 and L2Solo 2500 2-D recorded; runtime/model row ownership open under issue #291/#363.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/291",
       "crossDomains": [
@@ -11100,7 +11105,7 @@
         "D2",
         "D6"
       ],
-      "plan": "Resolve R4 (2500 2-D party radius and 400 quest height vs Lisvus 1600/1400) and D1/D5 ownership through issue 363/DEC-13; then align l2-party-core/party_rewards constants, add bot companion party rewards under issue 291 (relatedIssues) and update party-state/exp-kill-eligibility vectors; keep the D5 row and D1 cross-link.",
+      "plan": "Model correction PR (v2.1): update range in party/reward model and vectors; resolve D1/D5 ownership; keep extension decision documented.",
       "relatedIssues": [
         363
       ]
@@ -11908,7 +11913,7 @@
       "area": "Authority order and reference divergences",
       "title": "Authority order and reference divergences catalog",
       "inScope": true,
-      "formula": "Not a numeric formula: structured catalog of per-rule canonical choices, emulator disagreements and the 17-entry open/decided cross-cutting decision register generated from rule-registry.json.",
+      "formula": "Not a numeric formula: structured catalog of per-rule canonical choices, emulator disagreements and the 27-entry open/decided cross-cutting decision register generated from rule-registry.json.",
       "model": "Structured reference-divergence catalog + decision register; authority order from README/registry; each entry links its rule, canonical oracle vectors and citations.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "lead (C4 reference authority review)",
@@ -11932,12 +11937,12 @@
       "vectorRationale": "Not applicable: divergence catalog over registry metadata and public references, not numeric oracle vectors.",
       "rustImpl": "Not applicable: reference-divergence catalog over public sources and registry metadata.",
       "jsRef": "Not applicable: reference-divergence catalog over public sources; JS paths are recorded per rule row.",
-      "dataAudit": "reference-divergences.json is generated/checked by gen-crosscutting-catalog.mjs from rule-registry knownDivergences plus the 17-entry decision register (397 entries across 218 rules); gap-report.md records emulator disagreements and public citations.",
+      "dataAudit": "reference-divergences.json is generated/checked by gen-crosscutting-catalog.mjs from rule-registry knownDivergences plus the 27-entry decision register (403 entries across 220 rules); gap-report.md records emulator disagreements and public citations.",
       "gapStatus": "partial",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/335",
       "plan": "Keep reference-divergences.json in sync when rule knownDivergences or the decision register change; resolve open decisions in the linked issues and update canonical choices here.",
-      "gapNotes": "Catalog covers all rule knownDivergences and the 17-entry decision register (DEC-1..DEC-17, including the DEC-13 R4 party-radius/ownership decision, DEC-14/DEC-15/DEC-16 clan-war/alliance authority decisions and DEC-17 D4 prototype-boundary scoping). Open decisions are tracked in their owning issues: issue 335 (quest reward/RaidBossBalance canonical decisions), 342 (NPC-killer drop), 322/295 (pet/restart/mass-pet), 332 (PvP/flag), 287 (f64 model), 292 (clan SP), 363 (R4) and 364 (R-D6-2/3/4).",
+      "gapNotes": "Catalog covers all rule knownDivergences and the 27-entry decision register (DEC-1..DEC-27, including the DEC-13 R4 party-radius/ownership decision, DEC-14/DEC-15/DEC-16 clan-war/alliance authority decisions and DEC-17 D4 prototype-boundary scoping). Open decisions are tracked in their owning issues: issue 335 (quest reward/RaidBossBalance canonical decisions), 342 (NPC-killer drop), 322/295 (pet/restart/mass-pet), 332 (PvP/flag), 287 (f64 model), 292 (clan SP), 363 (R4) and 364 (R-D6-2/3/4).",
       "dataEvidence": [
         "verification/c4/reference-divergences.json",
         "verification/c4/gen-crosscutting-catalog.mjs",
@@ -12094,7 +12099,7 @@
       "vectorRationale": "Not applicable: checker/process evidence, no oracle vectors.",
       "rustImpl": "Not applicable: verification tooling (Python checkers).",
       "jsRef": "Not applicable: verification tooling.",
-      "dataAudit": "Verified by verification/c4/check-citations.py --check (citation closure, public https URLs, hash metadata, 434 citations, 2,536 jsRef claims, forbidden-token scan across verification/c4 including reference-divergences.json, table-schema-inventory.json, coverage-requirements.json and gen-crosscutting-catalog.mjs) and verification/c4/check-coverage.py --check (forbidden-token scan of the matrix, coverage-requirements catalog and coverage-requirements doc).",
+      "dataAudit": "Verified by verification/c4/check-citations.py --check (citation closure, public https URLs, hash metadata, 500 citations, 2,536 jsRef claims, forbidden-token scan across verification/c4 including reference-divergences.json, table-schema-inventory.json, coverage-requirements.json and gen-crosscutting-catalog.mjs) and verification/c4/check-coverage.py --check (forbidden-token scan of the matrix, coverage-requirements catalog and coverage-requirements doc).",
       "dataEvidence": [
         "verification/c4/check-citations.py",
         "verification/c4/check-coverage.py",
@@ -12129,7 +12134,7 @@
       "vectorRationale": "Not applicable: checker/process evidence, no oracle vectors.",
       "rustImpl": "Not applicable: verification tooling (Python checkers).",
       "jsRef": "Not applicable: verification tooling.",
-      "dataAudit": "Verified by verification/c4/check-coverage.py --check: 377 rows (316 registry rules, 99 open-gap rows, 27 data-verified rows, 12 out-of-scope boundaries, 32 modeled-invariant rows), 8 domains, 0 unmapped, 313 rows and 266 rules cite 62 open primary issues (all open; 16 rules/19 rows carry relatedIssues; 0 closed primary issue links), registry/citation/vector/Lean closure, requirements catalog closure (298/298 proposed IDs: 284 exact + 12 alias + 2 out-of-scope; merge headings 2/2; extras 20; D8 requirements 8/8; out-of-scope boundaries 12/12; rules 316/316 accounted), hardening-convention validation (`provenScope` 14 rules/rows, `nativeRef` 27 rules/45 entries: 42 rust + 3 conceptual, `relatedIssues` 16 rules/19 rows, `relatedRules` 6 rules, `dataEvidence` 38 rules/43 rows, 17 decision entries), 102 vector files / 7,184 vectors, 434 citations, 2,536 jsRef claims, status consistency and MD sync; current counts are rendered in coverage-matrix.md and README.md.",
+      "dataAudit": "Verified by verification/c4/check-coverage.py --check: 377 rows (316 registry rules, 91 open-gap rows, 28 data-verified rows, 12 out-of-scope boundaries, 32 modeled-invariant rows), 8 domains, 0 unmapped, 313 rows and 266 rules cite 62 open primary issues (all open; 16 rules/19 rows carry relatedIssues; 0 closed primary issue links), registry/citation/vector/Lean closure, requirements catalog closure (298/298 proposed IDs: 284 exact + 12 alias + 2 out-of-scope; merge headings 2/2; extras 20; D8 requirements 8/8; out-of-scope boundaries 12/12; rules 316/316 accounted), hardening-convention validation (`provenScope` 14 rules/rows, `nativeRef` 27 rules/45 entries: 42 rust + 3 conceptual, `relatedIssues` 16 rules/19 rows, `relatedRules` 6 rules, `dataEvidence` 38 rules/43 rows, 27 decision entries), 102 vector files / 7,207 vectors, 500 citations, 2,536 jsRef claims, status consistency and MD sync; current counts are rendered in coverage-matrix.md and README.md.",
       "dataEvidence": [
         "verification/c4/check-coverage.py",
         "verification/c4/coverage-matrix.json",
@@ -26768,7 +26773,7 @@
       "inScope": true,
       "formula": "if shieldRate<=0 or !facing -> 0; rate = shieldRate * DEX_mod(clamp(DEX,0,99)) * (bow ? 1.3 : 1); facingAngle = target.shieldDefAngle > 0 ? target.shieldDefAngle : 120; JS outcomes: if rate<=0 failed; else perfect if (100-5) < rng*100; else succeed if rate > rng*100; else failed; perfect block deals 1; succeed adds shieldPDef to P.Def",
       "model": "C4Spec.Combat shield model: rate=0 when shieldRate<=0 or not facing, else shieldRate*DEX_mod*(bow?1.3:1); perfect = roll > 0.95 (checked first), else succeed iff rate > roll*100; perfect block damage 1 and no crit; succeed adds shield P.Def to effective P.Def; chance bounds perfect+succeed<=1; monotone succeed->perfect/succeed with rate; 7 chance known values (20/40 rate, bow x1.3, 5% perfect) and 6 outcome vectors.",
-      "c4Authority": "Lisvus Formulas.calcShldUse and calcPhysDam/calcBlowDamage shield blocks > pre-cutover L2Solo JS Formulas shield helpers and Attack defender view",
+      "c4Authority": "L2J Lisvus Formulas.calcShldUse and calcPhysDam/calcBlowDamage shield blocks > pre-cutover L2Solo JS Formulas shield helpers and Attack defender view",
       "semanticOwner": "l2-hot-combat-core shield_block_rate/roll_shield_use and resolve_melee_hit + l2-server melee/blow/skill defense callers",
       "publicCitations": [
         "l2solo-js-formulas",
@@ -26860,7 +26865,7 @@
       "inScope": true,
       "formula": "cond = skill.requires.condition; if (cond & 0x8) != 0 and !behind -> 0; if (cond & 0x10) == 0 -> 100; base = behind?70 : front?50 : 60; chance = max(0, base * (1 + (DEX-20)/100) * blowRateMul); land = (cond & 0x10)==0 or chance >= rng*100",
       "model": "C4Spec.Combat blow-land model: behind-only condition (0x8) fails outside behind; non-crit-flag (0x10 clear) lands unconditionally (100); crit-flag base 70/60/50 scaled by (1+(DEX-20)/100)*blowRateMul with max 0; non-negativity, monotonicity in rateMul, inclusive roll iff decomposition, all 20 land-chance and roll known values.",
-      "c4Authority": "pre-cutover L2Solo JS HitRules.blowLandChance/blowLands and Attack position table > Lisvus Formulas.calcBlow (open decision R-D3a-6)",
+      "c4Authority": "L2J Lisvus handler/skillhandlers/Blow.java isCriticalHit (position FRONT/SIDE/BEHIND 50/60/70, COND_BEHIND/COND_CRIT) and Formulas.calcBlow > pre-cutover L2Solo JS HitRules.blowLandChance/blowLands and Attack position table; open decision R-D3a-6",
       "semanticOwner": "l2-hot-combat-core blow_land_chance/blow_lands + l2-server blow_skills apply_blow_damage",
       "publicCitations": [
         "l2solo-js-hit-rules",
@@ -28300,7 +28305,7 @@
       "inScope": true,
       "formula": "healAmount = round(healPower * (blessed?3/2 : spiritshot?13/10 : 1) * gainHpMul) when magic and shotBoostsHeal(type), else round(healPower * gainHpMul); healPercent = round(maxHp * healPower / 100); healStatic = round(healPower * shotMul) ignoring gainHpMul; newHp = min(maxHp, hp + amount); healCleanse = heal + cleanse; healHot = heal + HoT effect",
       "model": "C4Spec/Skills.lean exact-rational heal model: shot multipliers 3/2 and 13/10, max(0,power*shot)*gainHpMul round-half-up, healPercent/healStatic/healCleanse, max-HP clamp; 18 heal vectors matched.",
-      "c4Authority": "C4/Lisvus Formulas.calcHealAmount and Heal/HealPercent handlers > pre-cutover L2Solo JS C4SkillEffects heal branches; Mobius sqrt(M.Atk) is non-canonical",
+      "c4Authority": "L2J Lisvus Heal handler (Heal.java Heal.useSkill) and HealPercent handler > pre-cutover L2Solo JS C4SkillEffects heal branches; Mobius sqrt(M.Atk) is non-canonical",
       "semanticOwner": "l2-cold-world-core hit_rules::calc_heal_amount (cold only) + planned hot skill/effect heal dispatch; l2-skills-core shot_boosts_heal (unused)",
       "publicCitations": [
         "l2solo-js-c4-skill-effects",
@@ -28308,7 +28313,7 @@
         "l2solo-js-active-skills-data",
         "l2solo-js-skill-rules-data",
         "l2solo-js-backpack",
-        "lisvus-formulas-combat"
+        "lisvus-heal-handler"
       ],
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Skills.lean",
       "leanTheorems": [

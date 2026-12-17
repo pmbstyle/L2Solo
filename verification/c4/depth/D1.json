@@ -32,7 +32,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Rewards.overhitRatio/overhitBonus/adjustedExp/roundHalfUp exact rational model; runtime f64 ratio divide and Math.round. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Gap: issue 361.",
+      "justification": "Target C (math-model) reached: C4Spec.Rewards.overhitRatio/overhitBonus/adjustedExp/roundHalfUp exact rational model; runtime f64 ratio divide and Math.round. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Gap: issue 361. DEC-27: formula family 1 + min(0.25, overkill/maxHP) EXP-only is confirmed; rounding/order (internal double then truncate vs JS Math.round/roundHalfUp) remains open.",
       "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "exp.kill_pipeline_rounding": {
@@ -48,7 +48,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Full 0..9 table and >9 clamp proven via claimed partyBonus_zero..nine/clamp lemmas plus monotonicity/bounds.",
+      "justification": "Full 0..9 table and >9 clamp proven via claimed partyBonus_zero..nine/clamp lemmas plus monotonicity/bounds. Pending model correction (DEC-25): internal reference review adopts 9th bonus 1.72; current 1.71 model/vectors retained only until the separate model PR.",
       "currentLevel": "A",
       "limit": "Table values 0..9 are exact; runtime party roster/skill reads tested-only."
     },
@@ -57,7 +57,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Party.cutoffFactor/validCutoff/validMemberIndexes model; runtime f64 marginal-bonus cutoff. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Runtime f64 marginal-bonus cutoff remains oracle-vector pinned; C4Spec model fully characterizes valid-member membership and cutoff=totalWeight*factor.",
+      "justification": "Target C (math-model) reached: C4Spec.Party.cutoffFactor/validCutoff/validMemberIndexes model; runtime f64 marginal-bonus cutoff. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Runtime f64 marginal-bonus cutoff remains oracle-vector pinned; C4Spec model fully characterizes valid-member membership and cutoff=totalWeight*factor. Pending model correction (DEC-25): internal reference review adopts range 1500 strict 3-D, no marginal/sqLevel cutoff and >=20-level exclusion from bonus count; current marginal cutoff model/vectors retained only until the model PR.",
       "limit": "Runtime f64 marginal-bonus cutoff remains oracle-vector pinned; C4Spec model fully characterizes valid-member membership and cutoff=totalWeight*factor."
     },
     "exp.party_shares": {
@@ -65,7 +65,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Party.shareWeight/rawShare/roundedShare rational model; runtime f64 weights and Math.round. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "Target C (math-model) reached: C4Spec.Party.shareWeight/rawShare/roundedShare rational model; runtime f64 weights and Math.round. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Pending model correction (DEC-25): share rounding/remainder remains open (internal reference review truncation+random remainder vs JS roundHalfUp); current Math.round model/vectors retained until the model PR decides.",
       "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "death.exp_loss_brackets": {
@@ -73,7 +73,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target A: canonical 1000/700/400 basis-point EXP-loss bracket model and quartering proved exactly (C4Spec.Proofs.DeathPenalty.deathExpLossBps_low/mid/high/quarter + C4Lean.Proofs.death_exp_loss_bps_spec), bridged to the extracted Rust function by C4Refinement death_exp_loss_bps_refines; the runtime context-wiring gap lives on quarter/no-penalty rows (issue 295), not on the bracket model.",
+      "justification": "Target A: canonical 1000/700/400 basis-point EXP-loss bracket model is retained only until the separate model-correction PR replaces it with the internal linear taper (pending model correction DEC-18/DEC-26); current proofs cover the old bracket model (C4Spec.Proofs.DeathPenalty.deathExpLossBps_low/mid/high/quarter + C4Lean.Proofs.death_exp_loss_bps_spec), bridged to the extracted Rust function by C4Refinement death_exp_loss_bps_refines; the runtime context-wiring gap lives on quarter/no-penalty rows (issue 295), not on the bracket model. Pending model correction (DEC-18/DEC-26): current 10/7/4 bracket model is retained only until the separate model PR replaces it with the internal linear taper max(4%, 10% - 0.125%*(level-1)); 10/7/4 is retired as unsupported.",
       "currentLevel": "A"
     },
     "death.quarter_penalty": {
@@ -81,7 +81,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target A: quartered floor(base/4) basis-point model and exact 250/175/100 bracket values proved (deathExpLossBps_quarter + C4Lean death_exp_loss_bps_spec; C4Refinement death_exp_loss_bps_refines covers the quarter Bool); G-03 partial runtime clan-war/quarter context wiring remains tracked in issue 295.",
+      "justification": "Target A: quartered floor(base/4) basis-point model and exact 250/175/100 bracket values proved (deathExpLossBps_quarter + C4Lean death_exp_loss_bps_spec; C4Refinement death_exp_loss_bps_refines covers the quarter Bool); G-03 partial runtime clan-war/quarter context wiring remains tracked in issue 295. Pending model correction (DEC-18/DEC-26): current quartered bracket values are retained only until the model PR replaces the 10/7/4 model with the internal linear taper.",
       "currentLevel": "A"
     },
     "death.level_interval_rounding": {

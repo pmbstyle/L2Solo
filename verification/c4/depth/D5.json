@@ -143,7 +143,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: reward participant filtering, height eligibility and channel exclusion.",
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: reward participant filtering, height eligibility and channel exclusion. Pending model correction (DEC-13/DEC-25): internal reference review adopts strict 3-D range 1500; current 2500 2-D/400 height model/vectors retained only until the separate model PR.",
       "currentLevel": "B",
       "limit": "Filter/scope theorems are proved; command-channel list membership, reward radius/height table values and shared-session state are covered by audit/vectors; runtime party-share wiring stays reference-backed."
     },
