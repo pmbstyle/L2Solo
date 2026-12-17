@@ -1,0 +1,2037 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "aggro.detection",
+    "aggro.spawn_grace",
+    "aggro.town_guard",
+    "aggro.festival_swarm"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-data-aggro-ranges",
+      "l2solo-js-npc-aggro",
+      "l2solo-js-npc-aggro-range",
+      "l2solo-js-seven-signs-festival",
+      "l2solo-js-town-guard",
+      "l2solo-rust-hot-world",
+      "l2solo-rust-server-combat",
+      "l2solo-rust-server-npc-world",
+      "lisvus-attackable-ai",
+      "lisvus-guard-instance"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "in-range",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 0,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "range-minus-1",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 499,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "range-exact",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 500,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "range-plus-1",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 501,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "z-plus-400",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 0,
+        "dz": 400,
+        "los": true
+      },
+      "expected": {
+        "engages": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "z-plus-401",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 0,
+        "dz": 401,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "z-minus-400",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 0,
+        "dz": -400,
+        "los": true
+      },
+      "expected": {
+        "engages": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "z-minus-401",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 0,
+        "dz": -401,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "silent-normal-mob-skipped",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": true,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 0,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "silent-raid-boss-sees",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": true,
+        "raidBoss": true,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 0,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "siege-guard-3d-range",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": true,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 1000,
+        "attackRange": 1000,
+        "horizontal": 999,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "siege-guard-3d-z",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": true,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 1000,
+        "attackRange": 1000,
+        "horizontal": 0,
+        "dz": 1000,
+        "los": true
+      },
+      "expected": {
+        "engages": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "siege-guard-3d-z-over",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": true,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 1000,
+        "attackRange": 1000,
+        "horizontal": 0,
+        "dz": 1001,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "silent-siege-guard-outside-250-skipped",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": true,
+        "raidBoss": false,
+        "siegeGuard": true,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 1000,
+        "attackRange": 1000,
+        "horizontal": 251,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "silent-siege-guard-inside-250-seen",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": true,
+        "raidBoss": false,
+        "siegeGuard": true,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 1000,
+        "attackRange": 1000,
+        "horizontal": 250,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "town-guard-excluded-from-sweep",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": true,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 0,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "dead",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": true,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 0,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "in-combat",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": true,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 0,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "ineligible-grace",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": false,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 0,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "no-los",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": false,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 0,
+        "dz": 0,
+        "los": false
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "festival-nonmember",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": true,
+        "festivalMember": false,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 0,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "festival-member-before-swarm-out-of-range",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": true,
+        "festivalMember": true,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 600,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "festival-member-swarm-range-1200",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": true,
+        "festivalMember": true,
+        "festivalSwarm": true,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 1200,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "festival-member-swarm-range-1201",
+      "ruleId": "aggro.detection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": true,
+        "festivalMember": true,
+        "festivalSwarm": true,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 1201,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot sweep only resolves player sessions (hot bots/summons skipped), treats geodata LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state."
+    },
+    {
+      "id": "aggro-range-table-audit",
+      "ruleId": "aggro.detection",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "data/Npcs/aggro-ranges.json"
+      },
+      "expected": {
+        "entries": 1140,
+        "fallback": 500,
+        "maxRange": 1050,
+        "zTolerance": 400,
+        "scanRadius": 1200,
+        "spawnGraceMs": 10000,
+        "silentGuardRadius": 250,
+        "townGuardRadius": 1000
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "grace-9999",
+      "ruleId": "aggro.spawn_grace",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "spawnAt": 0,
+        "now": 9999
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "native SPAWN_AGGRO_DELAY_MS=10000, aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0 so 10 s from boot."
+    },
+    {
+      "id": "grace-10000",
+      "ruleId": "aggro.spawn_grace",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "spawnAt": 0,
+        "now": 10000
+      },
+      "expected": {
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "native SPAWN_AGGRO_DELAY_MS=10000, aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0 so 10 s from boot."
+    },
+    {
+      "id": "respawn-9s",
+      "ruleId": "aggro.spawn_grace",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "spawnAt": 5000,
+        "now": 14999
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "native SPAWN_AGGRO_DELAY_MS=10000, aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0 so 10 s from boot."
+    },
+    {
+      "id": "respawn-10s",
+      "ruleId": "aggro.spawn_grace",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "spawnAt": 5000,
+        "now": 15000
+      },
+      "expected": {
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "native SPAWN_AGGRO_DELAY_MS=10000, aggro_spawn_at_ms re-armed at respawn; boot uses spawn_at=0 so 10 s from boot."
+    },
+    {
+      "id": "classify-kind-guard",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "Guard",
+        "name": "Some NPC"
+      },
+      "expected": {
+        "isTownGuard": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "classify-exact-name-guard",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Guard"
+      },
+      "expected": {
+        "isTownGuard": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "classify-giran-guard",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard"
+      },
+      "expected": {
+        "isTownGuard": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "classify-giran-knight",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Knight"
+      },
+      "expected": {
+        "isTownGuard": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "classify-gludio-wizard",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Gludio Wizard"
+      },
+      "expected": {
+        "isTownGuard": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "classify-aden-cleric",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Aden Cleric"
+      },
+      "expected": {
+        "isTownGuard": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "classify-giran-guard-captain",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard Captain"
+      },
+      "expected": {
+        "isTownGuard": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "classify-guardian-not-guard",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Guardian"
+      },
+      "expected": {
+        "isTownGuard": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "classify-giran-merchant",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Merchant"
+      },
+      "expected": {
+        "isTownGuard": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "classify-siege-guard-excluded",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "Guard",
+        "name": "Giran Guard",
+        "siegeType": "guard"
+      },
+      "expected": {
+        "isTownGuard": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "engage-karma-0",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 0,
+        "dist": 999,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and treats LOS as clear; no siegeType guard exclusion because NpcTemplate has no siege type yet."
+    },
+    {
+      "id": "engage-karma-1",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 1,
+        "dist": 999,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and treats LOS as clear; no siegeType guard exclusion because NpcTemplate has no siege type yet."
+    },
+    {
+      "id": "engage-karma-240",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 999,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and treats LOS as clear; no siegeType guard exclusion because NpcTemplate has no siege type yet."
+    },
+    {
+      "id": "engage-dist-999",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 999,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and treats LOS as clear; no siegeType guard exclusion because NpcTemplate has no siege type yet."
+    },
+    {
+      "id": "engage-dist-1000",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 1000,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and treats LOS as clear; no siegeType guard exclusion because NpcTemplate has no siege type yet."
+    },
+    {
+      "id": "engage-dist-1001",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 1001,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and treats LOS as clear; no siegeType guard exclusion because NpcTemplate has no siege type yet."
+    },
+    {
+      "id": "engage-no-z-gate",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 100,
+        "dz": 5000,
+        "dead": false,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and treats LOS as clear; no siegeType guard exclusion because NpcTemplate has no siege type yet."
+    },
+    {
+      "id": "engage-dead",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 999,
+        "dz": 0,
+        "dead": true,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and treats LOS as clear; no siegeType guard exclusion because NpcTemplate has no siege type yet."
+    },
+    {
+      "id": "engage-in-combat",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 999,
+        "dz": 0,
+        "dead": false,
+        "inCombat": true,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and treats LOS as clear; no siegeType guard exclusion because NpcTemplate has no siege type yet."
+    },
+    {
+      "id": "engage-no-los",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 999,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": false
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and treats LOS as clear; no siegeType guard exclusion because NpcTemplate has no siege type yet."
+    },
+    {
+      "id": "engage-siege-guard-excluded",
+      "ruleId": "aggro.town_guard",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Guard",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 999,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": true,
+        "siegeType": "guard"
+      },
+      "expected": {
+        "isTownGuard": false,
+        "canEngage": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and treats LOS as clear; no siegeType guard exclusion because NpcTemplate has no siege type yet."
+    },
+    {
+      "id": "member-before-swarm",
+      "ruleId": "aggro.festival_swarm",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": true,
+        "festivalMember": true,
+        "festivalSwarm": false,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 500,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "no festivalRun/swarmAt state in native aggro; Seven Signs festival membership and swarm range are absent."
+    },
+    {
+      "id": "nonmember-after-swarm",
+      "ruleId": "aggro.festival_swarm",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": true,
+        "festivalMember": false,
+        "festivalSwarm": true,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 100,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "no festivalRun/swarmAt state in native aggro; Seven Signs festival membership and swarm range are absent."
+    },
+    {
+      "id": "member-at-swarm-1200",
+      "ruleId": "aggro.festival_swarm",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": true,
+        "festivalMember": true,
+        "festivalSwarm": true,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 1200,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "no festivalRun/swarmAt state in native aggro; Seven Signs festival membership and swarm range are absent."
+    },
+    {
+      "id": "member-at-swarm-1201",
+      "ruleId": "aggro.festival_swarm",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12,
+        "hostile": true,
+        "townGuard": false,
+        "dead": false,
+        "inCombat": false,
+        "eligible": true,
+        "silent": false,
+        "raidBoss": false,
+        "siegeGuard": false,
+        "festivalActive": true,
+        "festivalMember": true,
+        "festivalSwarm": true,
+        "baseRange": 500,
+        "attackRange": null,
+        "horizontal": 1201,
+        "dz": 0,
+        "los": true
+      },
+      "expected": {
+        "engages": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-aggro",
+          "l2solo-js-npc-aggro-range",
+          "l2solo-js-town-guard",
+          "l2solo-js-seven-signs-festival",
+          "l2solo-data-aggro-ranges",
+          "lisvus-attackable-ai",
+          "lisvus-guard-instance",
+          "l2solo-rust-hot-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "no festivalRun/swarmAt state in native aggro; Seven Signs festival membership and swarm range are absent."
+    }
+  ]
+}

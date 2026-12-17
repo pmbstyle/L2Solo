@@ -1,0 +1,1533 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "karma.pk_state",
+    "karma.guard_engagement",
+    "karma.access_restrictions",
+    "karma.town_travel_bot"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-karma",
+      "l2solo-js-pvp-rules",
+      "l2solo-js-received-hit",
+      "l2solo-js-teleporter-karma-refusal",
+      "l2solo-js-town-guard",
+      "l2solo-rust-bot-travel",
+      "l2solo-rust-c4-rules-pvp",
+      "l2solo-rust-cold-world",
+      "l2solo-rust-server-pvp",
+      "l2solo-rust-server-teleport",
+      "lisvus-alt-settings",
+      "lisvus-pc-death",
+      "lisvus-pvp-properties"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "award-pk0",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pk": 0,
+        "killerLevel": 10,
+        "victimLevel": 10
+      },
+      "expected": {
+        "award": 240,
+        "minKarma": 240,
+        "maxKarma": 10000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "award-pk1",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pk": 1,
+        "killerLevel": 10,
+        "victimLevel": 10
+      },
+      "expected": {
+        "award": 240,
+        "minKarma": 240,
+        "maxKarma": 10000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "award-pk2",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pk": 2,
+        "killerLevel": 10,
+        "victimLevel": 10
+      },
+      "expected": {
+        "award": 240,
+        "minKarma": 240,
+        "maxKarma": 10000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "award-pk4",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pk": 4,
+        "killerLevel": 10,
+        "victimLevel": 10
+      },
+      "expected": {
+        "award": 480,
+        "minKarma": 240,
+        "maxKarma": 10000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "award-level-ratio",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pk": 0,
+        "killerLevel": 50,
+        "victimLevel": 10
+      },
+      "expected": {
+        "award": 1200,
+        "minKarma": 240,
+        "maxKarma": 10000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "award-victim-higher",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pk": 0,
+        "killerLevel": 10,
+        "victimLevel": 60
+      },
+      "expected": {
+        "award": 240,
+        "minKarma": 240,
+        "maxKarma": 10000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "award-cap",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pk": 100,
+        "killerLevel": 78,
+        "victimLevel": 1
+      },
+      "expected": {
+        "award": 10000,
+        "minKarma": 240,
+        "maxKarma": 10000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "award-negative-pk",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pk": -3,
+        "killerLevel": 10,
+        "victimLevel": 10
+      },
+      "expected": {
+        "award": 240,
+        "minKarma": 240,
+        "maxKarma": 10000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "pred-threshold-karma-0",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 0,
+        "pk": 5
+      },
+      "expected": {
+        "chaotic": false,
+        "pkDropEnabled": false,
+        "targetFreeToAttack": true,
+        "minimumPkRequiredToDrop": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "pred-threshold-karma-1",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 1,
+        "pk": 0
+      },
+      "expected": {
+        "chaotic": true,
+        "pkDropEnabled": false,
+        "targetFreeToAttack": false,
+        "minimumPkRequiredToDrop": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "pred-threshold-karma-240",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 240,
+        "pk": 4
+      },
+      "expected": {
+        "chaotic": true,
+        "pkDropEnabled": false,
+        "targetFreeToAttack": false,
+        "minimumPkRequiredToDrop": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "pred-threshold-pk-4",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 240,
+        "pk": 4
+      },
+      "expected": {
+        "chaotic": true,
+        "pkDropEnabled": false,
+        "targetFreeToAttack": false,
+        "minimumPkRequiredToDrop": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "pred-threshold-pk-5",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 240,
+        "pk": 5
+      },
+      "expected": {
+        "chaotic": true,
+        "pkDropEnabled": true,
+        "targetFreeToAttack": false,
+        "minimumPkRequiredToDrop": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "pred-threshold-pk-6",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 240,
+        "pk": 6
+      },
+      "expected": {
+        "chaotic": true,
+        "pkDropEnabled": true,
+        "targetFreeToAttack": false,
+        "minimumPkRequiredToDrop": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "pred-threshold-karma-10000",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 10000,
+        "pk": 5
+      },
+      "expected": {
+        "chaotic": true,
+        "pkDropEnabled": true,
+        "targetFreeToAttack": false,
+        "minimumPkRequiredToDrop": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "pred-threshold-karma-10001",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 10001,
+        "pk": 5
+      },
+      "expected": {
+        "chaotic": true,
+        "pkDropEnabled": true,
+        "targetFreeToAttack": false,
+        "minimumPkRequiredToDrop": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "total-exceeds-per-award-cap",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "karma": 10000,
+        "award": 10000
+      },
+      "expected": {
+        "after": 20000,
+        "perAwardCap": 10000,
+        "deathKeeps": 10000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "note": "MAX_KARMA caps one award, not the character total; Lisvus overflow guard limits the award to i32::MAX-currentKarma, matching i32-saturating addition in normal C4 ranges."
+    },
+    {
+      "id": "overflow-saturates",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "karma": 2147483646,
+        "award": 240
+      },
+      "expected": {
+        "after": 2147483647,
+        "perAwardCap": 10000,
+        "deathKeeps": 2147483646
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "note": "MAX_KARMA caps one award, not the character total; Lisvus overflow guard limits the award to i32::MAX-currentKarma, matching i32-saturating addition in normal C4 ranges."
+    },
+    {
+      "id": "normal-add",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "karma": 240,
+        "award": 240
+      },
+      "expected": {
+        "after": 480,
+        "perAwardCap": 10000,
+        "deathKeeps": 240
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "note": "MAX_KARMA caps one award, not the character total; Lisvus overflow guard limits the award to i32::MAX-currentKarma, matching i32-saturating addition in normal C4 ranges."
+    },
+    {
+      "id": "no-decay-on-death",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "karma": 500,
+        "award": 0
+      },
+      "expected": {
+        "after": 500,
+        "perAwardCap": 10000,
+        "deathKeeps": 500
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "note": "MAX_KARMA caps one award, not the character total; Lisvus overflow guard limits the award to i32::MAX-currentKarma, matching i32-saturating addition in normal C4 ranges."
+    },
+    {
+      "id": "persistence-audit",
+      "ruleId": "karma.pk_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "characters pvp/pk/karma + session actor"
+      },
+      "expected": {
+        "persistedColumns": [
+          "pvp",
+          "pk",
+          "karma"
+        ],
+        "survivesReloginRestart": true,
+        "passiveDecay": false,
+        "counterSet": [
+          "pvp",
+          "pk",
+          "karma"
+        ],
+        "nativeBehavior": "only bot-victim kills update tallies; player-victim tallies (issue 295 item 5) absent; session actor mirrors karma only."
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "giran-guard-karma240-dist999",
+      "ruleId": "karma.guard_engagement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 999,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and no LOS; siegeType guard exclusion absent (NpcTemplate has no siege type)."
+    },
+    {
+      "id": "giran-guard-karma240-dist1000",
+      "ruleId": "karma.guard_engagement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 1000,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and no LOS; siegeType guard exclusion absent (NpcTemplate has no siege type)."
+    },
+    {
+      "id": "giran-guard-karma240-dist1001",
+      "ruleId": "karma.guard_engagement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 1001,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and no LOS; siegeType guard exclusion absent (NpcTemplate has no siege type)."
+    },
+    {
+      "id": "giran-guard-karma0",
+      "ruleId": "karma.guard_engagement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 0,
+        "dist": 100,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and no LOS; siegeType guard exclusion absent (NpcTemplate has no siege type)."
+    },
+    {
+      "id": "giran-guard-dead",
+      "ruleId": "karma.guard_engagement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 100,
+        "dz": 0,
+        "dead": true,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and no LOS; siegeType guard exclusion absent (NpcTemplate has no siege type)."
+    },
+    {
+      "id": "giran-guard-in-combat",
+      "ruleId": "karma.guard_engagement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 100,
+        "dz": 0,
+        "dead": false,
+        "inCombat": true,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and no LOS; siegeType guard exclusion absent (NpcTemplate has no siege type)."
+    },
+    {
+      "id": "giran-guard-no-los",
+      "ruleId": "karma.guard_engagement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Giran Guard",
+        "karma": 240,
+        "dist": 100,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": false
+      },
+      "expected": {
+        "isTownGuard": true,
+        "canEngage": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and no LOS; siegeType guard exclusion absent (NpcTemplate has no siege type)."
+    },
+    {
+      "id": "siege-guard-excluded",
+      "ruleId": "karma.guard_engagement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Guard",
+        "name": "Giran Guard",
+        "siegeType": "guard",
+        "karma": 240,
+        "dist": 100,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": false,
+        "canEngage": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and no LOS; siegeType guard exclusion absent (NpcTemplate has no siege type)."
+    },
+    {
+      "id": "guardian-name-not-guard",
+      "ruleId": "karma.guard_engagement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Citizen",
+        "name": "Guardian",
+        "karma": 240,
+        "dist": 100,
+        "dz": 0,
+        "dead": false,
+        "inCombat": false,
+        "los": true
+      },
+      "expected": {
+        "isTownGuard": false,
+        "canEngage": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "currentL2SoloBehavior": "native guard loop uses 2-D <=1000 and no LOS; siegeType guard exclusion absent (NpcTemplate has no siege type)."
+    },
+    {
+      "id": "gatekeeper-gatekeeper-karma-0",
+      "ruleId": "karma.access_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 0,
+        "adena": 1000,
+        "destinationChosen": true
+      },
+      "expected": {
+        "refused": false,
+        "text": null,
+        "actionFailed": false,
+        "adenaUnchanged": false,
+        "order": "speak then ActionFailed before Adena"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "note": "allowed",
+      "currentL2SoloBehavior": "native teleport.rs refuse_karma_teleport implements the same speak + ActionFailed before Adena and has a unit test."
+    },
+    {
+      "id": "gatekeeper-gatekeeper-karma-1",
+      "ruleId": "karma.access_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 1,
+        "adena": 1000,
+        "destinationChosen": true
+      },
+      "expected": {
+        "refused": true,
+        "text": "Go away, you're not welcome here.",
+        "actionFailed": true,
+        "adenaUnchanged": true,
+        "order": "speak then ActionFailed before Adena"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "note": "refused",
+      "currentL2SoloBehavior": "native teleport.rs refuse_karma_teleport implements the same speak + ActionFailed before Adena and has a unit test."
+    },
+    {
+      "id": "gatekeeper-gatekeeper-karma-240",
+      "ruleId": "karma.access_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 240,
+        "adena": 1000,
+        "destinationChosen": true
+      },
+      "expected": {
+        "refused": true,
+        "text": "Go away, you're not welcome here.",
+        "actionFailed": true,
+        "adenaUnchanged": true,
+        "order": "speak then ActionFailed before Adena"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "note": "refused",
+      "currentL2SoloBehavior": "native teleport.rs refuse_karma_teleport implements the same speak + ActionFailed before Adena and has a unit test."
+    },
+    {
+      "id": "gatekeeper-gatekeeper-karma-negative",
+      "ruleId": "karma.access_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": -5,
+        "adena": 1000,
+        "destinationChosen": true
+      },
+      "expected": {
+        "refused": false,
+        "text": null,
+        "actionFailed": false,
+        "adenaUnchanged": false,
+        "order": "speak then ActionFailed before Adena"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "note": "allowed",
+      "currentL2SoloBehavior": "native teleport.rs refuse_karma_teleport implements the same speak + ActionFailed before Adena and has a unit test."
+    },
+    {
+      "id": "alt-karma-defaults",
+      "ruleId": "karma.access_restrictions",
+      "arithmetic": "boolean",
+      "inputs": {
+        "source": "core/java/config/AltSettings.properties"
+      },
+      "expected": {
+        "AltKarmaPlayerCanUseGK": false,
+        "AltKarmaPlayerCanBeKilledInPeaceZone": false,
+        "AltKarmaPlayerCanShop": true,
+        "AltKarmaPlayerCanTeleport": true,
+        "AltKarmaPlayerCanTrade": true,
+        "AltKarmaPlayerCanUseWareHouse": true,
+        "nativeBehavior": "only gatekeeper refusal is implemented; other flags are hard-coded per C4 defaults (shop/trade/warehouse allowed, reds protected in peace zones by refusal)."
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "peace-zone-red-targetability",
+      "ruleId": "karma.access_restrictions",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerKarma": 240,
+        "targetKarma": 240,
+        "bothInTownPeaceZone": true
+      },
+      "expected": {
+        "attackRefused": true,
+        "c4DefaultKillInPeaceZone": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      }
+    },
+    {
+      "id": "bot-karma-0-giran-walk",
+      "ruleId": "karma.town_travel_bot",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 0,
+        "town": "Giran",
+        "route": {
+          "fee": 0,
+          "scroll": false,
+          "method": "walk"
+        }
+      },
+      "expected": {
+        "closesTowns": false,
+        "townFor": "Giran",
+        "routeAllowed": true,
+        "townTripAllowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "note": "L2Solo bot/sim extension, not C4 player rule; C4 player rule is karma.access_restrictions. Wired in l2-bot-travel-core cold_trip_safety.",
+      "currentL2SoloBehavior": "implementation extension (bot travel policy); no C4 authority claimed."
+    },
+    {
+      "id": "bot-karma-1-giran-walk",
+      "ruleId": "karma.town_travel_bot",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 1,
+        "town": "Giran",
+        "route": {
+          "fee": 0,
+          "scroll": false,
+          "method": "walk"
+        }
+      },
+      "expected": {
+        "closesTowns": true,
+        "townFor": "Floran Village",
+        "routeAllowed": false,
+        "townTripAllowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "note": "L2Solo bot/sim extension, not C4 player rule; C4 player rule is karma.access_restrictions. Wired in l2-bot-travel-core cold_trip_safety.",
+      "currentL2SoloBehavior": "implementation extension (bot travel policy); no C4 authority claimed."
+    },
+    {
+      "id": "bot-karma-1-giran-meeting",
+      "ruleId": "karma.town_travel_bot",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 1,
+        "town": "Giran",
+        "route": {
+          "fee": 0,
+          "scroll": false,
+          "method": "meeting:3"
+        }
+      },
+      "expected": {
+        "closesTowns": true,
+        "townFor": "Floran Village",
+        "routeAllowed": false,
+        "townTripAllowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "note": "L2Solo bot/sim extension, not C4 player rule; C4 player rule is karma.access_restrictions. Wired in l2-bot-travel-core cold_trip_safety.",
+      "currentL2SoloBehavior": "implementation extension (bot travel policy); no C4 authority claimed."
+    },
+    {
+      "id": "bot-karma-240-floran-walk",
+      "ruleId": "karma.town_travel_bot",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 240,
+        "town": "Floran Village",
+        "route": {
+          "fee": 0,
+          "scroll": false,
+          "method": "walk"
+        }
+      },
+      "expected": {
+        "closesTowns": true,
+        "townFor": "Floran Village",
+        "routeAllowed": true,
+        "townTripAllowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "note": "L2Solo bot/sim extension, not C4 player rule; C4 player rule is karma.access_restrictions. Wired in l2-bot-travel-core cold_trip_safety.",
+      "currentL2SoloBehavior": "implementation extension (bot travel policy); no C4 authority claimed."
+    },
+    {
+      "id": "bot-karma-240-floran-meeting",
+      "ruleId": "karma.town_travel_bot",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 240,
+        "town": "Floran Village",
+        "route": {
+          "fee": 0,
+          "scroll": false,
+          "method": "meeting:3"
+        }
+      },
+      "expected": {
+        "closesTowns": true,
+        "townFor": "Floran Village",
+        "routeAllowed": true,
+        "townTripAllowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "note": "L2Solo bot/sim extension, not C4 player rule; C4 player rule is karma.access_restrictions. Wired in l2-bot-travel-core cold_trip_safety.",
+      "currentL2SoloBehavior": "implementation extension (bot travel policy); no C4 authority claimed."
+    },
+    {
+      "id": "bot-karma-240-floran-scroll",
+      "ruleId": "karma.town_travel_bot",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 240,
+        "town": "Floran Village",
+        "route": {
+          "fee": 0,
+          "scroll": true,
+          "method": "walk"
+        }
+      },
+      "expected": {
+        "closesTowns": true,
+        "townFor": "Floran Village",
+        "routeAllowed": false,
+        "townTripAllowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-town-guard",
+          "l2solo-js-teleporter-karma-refusal",
+          "lisvus-pvp-properties",
+          "lisvus-alt-settings",
+          "lisvus-pc-death",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-server-teleport",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-bot-travel",
+          "l2solo-rust-c4-rules-pvp"
+        ]
+      },
+      "note": "L2Solo bot/sim extension, not C4 player rule; C4 player rule is karma.access_restrictions. Wired in l2-bot-travel-core cold_trip_safety.",
+      "currentL2SoloBehavior": "implementation extension (bot travel policy); no C4 authority claimed."
+    }
+  ]
+}

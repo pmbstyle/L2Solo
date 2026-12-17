@@ -1,0 +1,1068 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "restart.location_flags",
+    "restart.arena_death",
+    "restart.escape_recall"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-castle-services",
+      "l2solo-js-clanhall-runtime",
+      "l2solo-js-die",
+      "l2solo-js-giran-arena",
+      "l2solo-js-karma",
+      "l2solo-js-restart-point",
+      "l2solo-js-revive",
+      "l2solo-js-siege-runtime",
+      "l2solo-js-town-respawn",
+      "l2solo-rust-server-interaction",
+      "l2solo-rust-world-data-rules",
+      "lisvus-request-restart-point"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "location-0-town",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 0,
+        "siege": false,
+        "hall": false,
+        "castle": false,
+        "hq": false,
+        "arenaDeath": false,
+        "duel": false,
+        "siegeTown": false
+      },
+      "expected": {
+        "accepted": true,
+        "destination": "town_chaotic_restart",
+        "reason": "restart_to_town",
+        "followCompanions": true,
+        "dieFlags": {
+          "clanHall": false,
+          "castle": false,
+          "headquarters": false
+        },
+        "releaseArena": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "location-0-ignores-hall-castle",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 0,
+        "siege": false,
+        "hall": true,
+        "castle": true,
+        "hq": true,
+        "arenaDeath": false,
+        "duel": false,
+        "siegeTown": false
+      },
+      "expected": {
+        "accepted": true,
+        "destination": "town_chaotic_restart",
+        "reason": "restart_to_town",
+        "followCompanions": true,
+        "dieFlags": {
+          "clanHall": true,
+          "castle": true,
+          "headquarters": true
+        },
+        "releaseArena": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "location-1-clan-hall",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 1,
+        "siege": false,
+        "hall": true,
+        "castle": false,
+        "hq": false,
+        "arenaDeath": false,
+        "duel": false,
+        "siegeTown": false
+      },
+      "expected": {
+        "accepted": true,
+        "destination": "clan_hall_restart",
+        "reason": "restart_to_clan_hall",
+        "followCompanions": true,
+        "dieFlags": {
+          "clanHall": true,
+          "castle": false,
+          "headquarters": false
+        },
+        "releaseArena": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "location-1-during-siege-rejected",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 1,
+        "siege": true,
+        "hall": true,
+        "castle": false,
+        "hq": false,
+        "arenaDeath": false,
+        "duel": false,
+        "siegeTown": false
+      },
+      "expected": {
+        "accepted": false,
+        "action": "ActionFailed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "location-1-no-hall-rejected",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 1,
+        "siege": false,
+        "hall": false,
+        "castle": false,
+        "hq": false,
+        "arenaDeath": false,
+        "duel": false,
+        "siegeTown": false
+      },
+      "expected": {
+        "accepted": false,
+        "action": "ActionFailed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "location-2-castle",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 2,
+        "siege": false,
+        "hall": false,
+        "castle": true,
+        "hq": false,
+        "arenaDeath": false,
+        "duel": false,
+        "siegeTown": false
+      },
+      "expected": {
+        "accepted": true,
+        "destination": "castle_restart",
+        "reason": "restart_to_town",
+        "followCompanions": false,
+        "dieFlags": {
+          "clanHall": false,
+          "castle": true,
+          "headquarters": false
+        },
+        "releaseArena": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "location-2-no-castle-rejected",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 2,
+        "siege": false,
+        "hall": false,
+        "castle": false,
+        "hq": false,
+        "arenaDeath": false,
+        "duel": false,
+        "siegeTown": false
+      },
+      "expected": {
+        "accepted": false,
+        "action": "ActionFailed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "location-3-hq",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 3,
+        "siege": false,
+        "hall": false,
+        "castle": false,
+        "hq": true,
+        "arenaDeath": false,
+        "duel": false,
+        "siegeTown": false
+      },
+      "expected": {
+        "accepted": true,
+        "destination": "siege_hq_restart",
+        "reason": "restart_to_town",
+        "followCompanions": false,
+        "dieFlags": {
+          "clanHall": false,
+          "castle": false,
+          "headquarters": true
+        },
+        "releaseArena": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "location-3-no-hq-rejected",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 3,
+        "siege": false,
+        "hall": false,
+        "castle": false,
+        "hq": false,
+        "arenaDeath": false,
+        "duel": false,
+        "siegeTown": false
+      },
+      "expected": {
+        "accepted": false,
+        "action": "ActionFailed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "priority-clan-hall-over-castle",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 1,
+        "siege": false,
+        "hall": true,
+        "castle": true,
+        "hq": false,
+        "arenaDeath": false,
+        "duel": false,
+        "siegeTown": false
+      },
+      "expected": {
+        "accepted": true,
+        "destination": "clan_hall_restart",
+        "reason": "restart_to_clan_hall",
+        "followCompanions": true,
+        "dieFlags": {
+          "clanHall": true,
+          "castle": true,
+          "headquarters": false
+        },
+        "releaseArena": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "arena-death-overrides-town",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 0,
+        "siege": false,
+        "hall": false,
+        "castle": false,
+        "hq": false,
+        "arenaDeath": true,
+        "duel": true,
+        "siegeTown": false
+      },
+      "expected": {
+        "accepted": true,
+        "destination": "giran_arena_restart",
+        "reason": "restart_to_town",
+        "followCompanions": true,
+        "dieFlags": {
+          "clanHall": false,
+          "castle": false,
+          "headquarters": false
+        },
+        "releaseArena": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "arena-death-overrides-hall",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 1,
+        "siege": false,
+        "hall": true,
+        "castle": false,
+        "hq": false,
+        "arenaDeath": true,
+        "duel": true,
+        "siegeTown": false
+      },
+      "expected": {
+        "accepted": true,
+        "destination": "giran_arena_restart",
+        "reason": "restart_to_town",
+        "followCompanions": true,
+        "dieFlags": {
+          "clanHall": true,
+          "castle": false,
+          "headquarters": false
+        },
+        "releaseArena": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "arena-flag-without-duel-ignored",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 0,
+        "siege": false,
+        "hall": false,
+        "castle": false,
+        "hq": false,
+        "arenaDeath": true,
+        "duel": false,
+        "siegeTown": false
+      },
+      "expected": {
+        "accepted": true,
+        "destination": "town_chaotic_restart",
+        "reason": "restart_to_town",
+        "followCompanions": true,
+        "dieFlags": {
+          "clanHall": false,
+          "castle": false,
+          "headquarters": false
+        },
+        "releaseArena": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "siege-town-fallback",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 0,
+        "siege": false,
+        "hall": false,
+        "castle": false,
+        "hq": false,
+        "arenaDeath": false,
+        "duel": false,
+        "siegeTown": true
+      },
+      "expected": {
+        "accepted": true,
+        "destination": "siege_town_restart",
+        "reason": "restart_to_town",
+        "followCompanions": true,
+        "dieFlags": {
+          "clanHall": false,
+          "castle": false,
+          "headquarters": false
+        },
+        "releaseArena": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "castle-restart-no-companions",
+      "ruleId": "restart.location_flags",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "location": 2,
+        "siege": false,
+        "hall": true,
+        "castle": true,
+        "hq": false,
+        "arenaDeath": false,
+        "duel": false,
+        "siegeTown": false
+      },
+      "expected": {
+        "accepted": true,
+        "destination": "castle_restart",
+        "reason": "restart_to_town",
+        "followCompanions": false,
+        "dieFlags": {
+          "clanHall": true,
+          "castle": true,
+          "headquarters": false
+        },
+        "releaseArena": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_restart_point accepts only location 0 and rejects 1/2/3 with ActionFailed; Die flags are always encoded false; town restart now emits SocialAction 9, but locations 1/2/3 and recovery EXP remain absent."
+    },
+    {
+      "id": "arena-restart-point",
+      "ruleId": "restart.arena_death",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "GiranArena.RESTART"
+      },
+      "expected": {
+        "destination": {
+          "locX": 73890,
+          "locY": 142656,
+          "locZ": -3778
+        },
+        "deathContextArena": true,
+        "pkDropSkipped": true,
+        "expRestorePercent": null,
+        "reason": "restart_to_town",
+        "release": "player_death",
+        "pvpFlagAndTallySuppressed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "currentL2SoloBehavior": "no native arena/duel runtime; death.rs never sets arena/duel context and no arena restart data is loaded."
+    },
+    {
+      "id": "arena-death-suppresses-pk-drop",
+      "ruleId": "restart.arena_death",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "arenaDuel": true,
+        "activeSiege": false
+      },
+      "expected": {
+        "pkDropSkipped": true,
+        "deathPenaltyContext": "arena"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      }
+    },
+    {
+      "id": "arena-death-suppresses-exp-penalty",
+      "ruleId": "restart.arena_death",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "arenaDuel": true,
+        "activeSiege": false
+      },
+      "expected": {
+        "expLoss": 0,
+        "reason": "arena"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      }
+    },
+    {
+      "id": "arena-death-no-exp-restore",
+      "ruleId": "restart.arena_death",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "arenaDuel": true
+      },
+      "expected": {
+        "restoreExpPercent": null,
+        "reason": "restart_to_town"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      }
+    },
+    {
+      "id": "karma-0-giran-walk",
+      "ruleId": "restart.escape_recall",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 0,
+        "town": "Giran",
+        "route": {
+          "fee": 0,
+          "scroll": false,
+          "method": "walk"
+        }
+      },
+      "expected": {
+        "closesTowns": false,
+        "townFor": "Giran",
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "note": "recall/escape dispatch itself is D3b; this rule owns destination/route policy (Karma.townFor/meetingRouteAllowed).",
+      "currentL2SoloBehavior": "native has no Scroll of Escape/recall/escape skill/item dispatch; only gatekeeper refusal and bot-travel policy exist."
+    },
+    {
+      "id": "karma-1-giran-walk",
+      "ruleId": "restart.escape_recall",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 1,
+        "town": "Giran",
+        "route": {
+          "fee": 0,
+          "scroll": false,
+          "method": "walk"
+        }
+      },
+      "expected": {
+        "closesTowns": true,
+        "townFor": "Floran Village",
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "note": "recall/escape dispatch itself is D3b; this rule owns destination/route policy (Karma.townFor/meetingRouteAllowed).",
+      "currentL2SoloBehavior": "native has no Scroll of Escape/recall/escape skill/item dispatch; only gatekeeper refusal and bot-travel policy exist."
+    },
+    {
+      "id": "karma-240-floran-walk",
+      "ruleId": "restart.escape_recall",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 240,
+        "town": "Floran Village",
+        "route": {
+          "fee": 0,
+          "scroll": false,
+          "method": "walk"
+        }
+      },
+      "expected": {
+        "closesTowns": true,
+        "townFor": "Floran Village",
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "note": "recall/escape dispatch itself is D3b; this rule owns destination/route policy (Karma.townFor/meetingRouteAllowed).",
+      "currentL2SoloBehavior": "native has no Scroll of Escape/recall/escape skill/item dispatch; only gatekeeper refusal and bot-travel policy exist."
+    },
+    {
+      "id": "karma-240-floran-meeting-route",
+      "ruleId": "restart.escape_recall",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 240,
+        "town": "Floran Village",
+        "route": {
+          "fee": 0,
+          "scroll": false,
+          "method": "meeting:12"
+        }
+      },
+      "expected": {
+        "closesTowns": true,
+        "townFor": "Floran Village",
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "note": "recall/escape dispatch itself is D3b; this rule owns destination/route policy (Karma.townFor/meetingRouteAllowed).",
+      "currentL2SoloBehavior": "native has no Scroll of Escape/recall/escape skill/item dispatch; only gatekeeper refusal and bot-travel policy exist."
+    },
+    {
+      "id": "karma-240-floran-paid-fee",
+      "ruleId": "restart.escape_recall",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 240,
+        "town": "Floran Village",
+        "route": {
+          "fee": 100,
+          "scroll": false,
+          "method": "walk"
+        }
+      },
+      "expected": {
+        "closesTowns": true,
+        "townFor": "Floran Village",
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "note": "recall/escape dispatch itself is D3b; this rule owns destination/route policy (Karma.townFor/meetingRouteAllowed).",
+      "currentL2SoloBehavior": "native has no Scroll of Escape/recall/escape skill/item dispatch; only gatekeeper refusal and bot-travel policy exist."
+    },
+    {
+      "id": "karma-240-floran-scroll",
+      "ruleId": "restart.escape_recall",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 240,
+        "town": "Floran Village",
+        "route": {
+          "fee": 0,
+          "scroll": true,
+          "method": "walk"
+        }
+      },
+      "expected": {
+        "closesTowns": true,
+        "townFor": "Floran Village",
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "note": "recall/escape dispatch itself is D3b; this rule owns destination/route policy (Karma.townFor/meetingRouteAllowed).",
+      "currentL2SoloBehavior": "native has no Scroll of Escape/recall/escape skill/item dispatch; only gatekeeper refusal and bot-travel policy exist."
+    },
+    {
+      "id": "karma-240-floran-gatekeeper",
+      "ruleId": "restart.escape_recall",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "karma": 240,
+        "town": "Floran Village",
+        "route": {
+          "fee": 0,
+          "scroll": false,
+          "method": "gatekeeper"
+        }
+      },
+      "expected": {
+        "closesTowns": true,
+        "townFor": "Floran Village",
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-die",
+          "l2solo-js-revive",
+          "l2solo-js-clanhall-runtime",
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-giran-arena",
+          "l2solo-js-karma",
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point",
+          "l2solo-rust-server-interaction",
+          "l2solo-rust-world-data-rules"
+        ]
+      },
+      "note": "recall/escape dispatch itself is D3b; this rule owns destination/route policy (Karma.townFor/meetingRouteAllowed).",
+      "currentL2SoloBehavior": "native has no Scroll of Escape/recall/escape skill/item dispatch; only gatekeeper refusal and bot-travel policy exist."
+    }
+  ]
+}

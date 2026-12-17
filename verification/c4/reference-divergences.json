@@ -121,9 +121,9 @@
     }
   ],
   "counts": {
-    "rules": 199,
-    "rulesWithDivergences": 117,
-    "divergences": 264,
+    "rules": 256,
+    "rulesWithDivergences": 170,
+    "divergences": 323,
     "byClassification": {
       "f64_tested_only": 26,
       "reference_divergence": 62,
@@ -131,11 +131,11 @@
       "runtime_gap": 31,
       "implementation_detail": 1,
       "tested_only": 8,
-      "documented_exception": 13,
+      "documented_exception": 24,
       "simplification": 11,
-      "implementation_gap": 34,
-      "implementation_edge": 22,
-      "reference_gap": 4,
+      "implementation_gap": 70,
+      "implementation_edge": 26,
+      "reference_gap": 12,
       "policy": 1,
       "intentional_divergence": 1,
       "modeling_edge": 1,
@@ -4324,6 +4324,1034 @@
       ],
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/288"
+    },
+    {
+      "id": "geodata.cell_decode#1",
+      "ruleId": "geodata.cell_decode",
+      "domain": "D4",
+      "classification": "implementation_edge",
+      "severity": "low",
+      "summary": "l2-server build_offset_index stops on an unknown block type while JS advances one byte and continues; shipped .l2j data uses types 0/1/2.",
+      "citations": [
+        "l2solo-js-geodata-engine",
+        "l2solo-rust-server-geodata"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/geodata-codec-step.json"
+      ],
+      "gapStatus": "partial",
+      "issue": null
+    },
+    {
+      "id": "geodata.cell_decode#2",
+      "ruleId": "geodata.cell_decode",
+      "domain": "D4",
+      "classification": "documented_exception",
+      "severity": "low",
+      "summary": "data/Geodata is gitignored and bootstrapped from the public release manifest; the audit records the manifest rather than individual region bytes.",
+      "citations": [
+        "l2solo-data-geodata-release"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/geodata-codec-step.json"
+      ],
+      "gapStatus": "partial",
+      "issue": null
+    },
+    {
+      "id": "geodata.cell_step_rule#1",
+      "ruleId": "geodata.cell_step_rule",
+      "domain": "D4",
+      "classification": "documented_exception",
+      "severity": "low",
+      "summary": "Pre-cutover JS walkStraight/hasLineOfSight/findPath delegate to the same native geodata core, so JS is a bridge rather than an independent oracle for this rule.",
+      "citations": [
+        "l2solo-js-geodata-native",
+        "l2solo-js-geodata-engine"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/geodata-codec-step.json"
+      ],
+      "gapStatus": "closed",
+      "issue": null
+    },
+    {
+      "id": "geodata.los#1",
+      "ruleId": "geodata.los",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "Hot aggro/social/guard engagement ignores geodata LOS entirely; JS checks hasLineOfSight whenever geodata is loaded.",
+      "citations": [
+        "l2solo-js-npc-aggro",
+        "l2solo-js-social-aggro",
+        "l2solo-js-town-guard",
+        "l2solo-rust-server-combat"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/geodata-codec-step.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/296"
+    },
+    {
+      "id": "geodata.barrier_garden_of_eva#1",
+      "ruleId": "geodata.barrier_garden_of_eva",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Garden barriers are not loaded or enforced in the hot server; geodata.rs hard-codes garden_closed=false.",
+      "citations": [
+        "l2solo-rust-server-geodata"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/geodata-barriers.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/357"
+    },
+    {
+      "id": "geodata.barrier_siege#1",
+      "ruleId": "geodata.barrier_siege",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Hot siege pathing runs with empty door masks; no castle door closed/open state feeds geodata barriers.",
+      "citations": [
+        "l2solo-rust-server-geodata",
+        "l2solo-js-siege-runtime"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/geodata-barriers.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/357"
+    },
+    {
+      "id": "movement.player_destination#1",
+      "ruleId": "movement.player_destination",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Hot MoveToLocation broadcasts raw client Z with no size offset or geodata end-cell snap; JS corrects Z at the client boundary.",
+      "citations": [
+        "l2solo-js-move-to-location",
+        "l2solo-js-player-move-destination",
+        "l2solo-rust-server-movement"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/movement-destination.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/357"
+    },
+    {
+      "id": "movement.stop_move#1",
+      "ruleId": "movement.stop_move",
+      "domain": "D4",
+      "classification": "documented_exception",
+      "severity": "low",
+      "summary": "Native StopMove is server-authoritative within a 3-D 512 tolerance and persists the reported position; JS relays StopMove and commits position only via ValidatePosition. PlayerTransitionRecovery is absent.",
+      "citations": [
+        "l2solo-js-stop-move",
+        "l2solo-js-player-transition-recovery",
+        "l2solo-rust-server-movement"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/movement-destination.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/357"
+    },
+    {
+      "id": "movement.heading#1",
+      "ruleId": "movement.heading",
+      "domain": "D4",
+      "classification": "implementation_edge",
+      "severity": "low",
+      "summary": "Coincident NPC/target heading fallback uses tmpl.level instead of the current NPC head (combat.rs:2073); low-probability edge only.",
+      "citations": [
+        "l2solo-rust-server-combat"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/movement-destination.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/357"
+    },
+    {
+      "id": "zone.town_peace_containment#1",
+      "ruleId": "zone.town_peace_containment",
+      "domain": "D4",
+      "classification": "reference_gap",
+      "severity": "low",
+      "summary": "Town-zone data cites Lisvus commit 9b63d685 (townZones.xml) while other C4 zone data is pinned to fdc7e33a; revision difference not resolved in this coverage pass.",
+      "citations": [
+        "l2solo-data-town-zones"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/zones-water.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/215"
+    },
+    {
+      "id": "zone.peace_attack_refusal#1",
+      "ruleId": "zone.peace_attack_refusal",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Native checks peace-zone refusal before range/approach while JS checks after approach; player-vs-player attack refusal is absent (#332). Ordering is semantic only (#296 item 4).",
+      "citations": [
+        "l2solo-js-attack-exec",
+        "l2solo-js-skill-exec",
+        "l2solo-rust-server-pvp"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/zones-water.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/296"
+    },
+    {
+      "id": "zone.siege_battlefield#1",
+      "ruleId": "zone.siege_battlefield",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Siege battlefield/side helpers are pure/test-only for player runtime; player clan wars and siege registration/capture are unwired (#334) and death contexts never set siege flags (#295).",
+      "citations": [
+        "l2solo-rust-server-siege",
+        "l2solo-js-siege-rules",
+        "l2solo-js-siege-runtime"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/zones-water.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/334"
+    },
+    {
+      "id": "zone.water_underwater#1",
+      "ruleId": "zone.water_underwater",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Water zones and drowning are entirely absent in native; 189 zones are unread and no underwater state/timer exists.",
+      "citations": [
+        "l2solo-js-underwater-check",
+        "l2solo-data-water-zones"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/zones-water.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/356"
+    },
+    {
+      "id": "zone.arena_giran#1",
+      "ruleId": "zone.arena_giran",
+      "domain": "D4",
+      "classification": "reference_gap",
+      "severity": "medium",
+      "summary": "Pinned C4/Lisvus has no formal duel manager/protocol; Giran Arena is an L2Solo custom extension. Native implements neither the zone loader nor the arena runtime.",
+      "citations": [
+        "lisvus-arena-zones",
+        "l2solo-js-arena-duel-service"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/zones-water.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "aggro.detection#1",
+      "ruleId": "aggro.detection",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "Aggro sweep skips hot bots/summons, treats LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state; town guards are 2-D with no LOS/siege exclusion.",
+      "citations": [
+        "l2solo-js-npc-aggro",
+        "l2solo-rust-server-combat",
+        "l2solo-rust-hot-world"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/aggro-detection.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/296"
+    },
+    {
+      "id": "aggro.social_assist#1",
+      "ruleId": "aggro.social_assist",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Social assist ignores geodata LOS, allows duplicate engagement of a helper already targeting the attacker, and lacks GrandBossRuntime.factionCall and hot-bot/summon attackers.",
+      "citations": [
+        "l2solo-js-social-aggro",
+        "l2solo-rust-server-combat"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/aggro-hate.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/296"
+    },
+    {
+      "id": "aggro.town_guard#1",
+      "ruleId": "aggro.town_guard",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Town guards engage through geodata walls (LOS treated clear) and would treat Guard-kind castle/siege guards as town guards because NpcTemplate has no siege type.",
+      "citations": [
+        "l2solo-js-town-guard",
+        "l2solo-rust-server-combat",
+        "l2solo-rust-server-npc-world"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/aggro-detection.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/296"
+    },
+    {
+      "id": "aggro.hate_table#1",
+      "ruleId": "aggro.hate_table",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "Hot NPCs cannot track multiple attackers, switch to the highest-hate target, reduce/remove hate, or honour enterCombatState(skipAggro); first target sticks until invalid/timeout.",
+      "citations": [
+        "l2solo-js-npc-hate",
+        "l2solo-js-npc",
+        "l2solo-rust-server-combat"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/aggro-hate.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/352"
+    },
+    {
+      "id": "aggro.target_validity#1",
+      "ruleId": "aggro.target_validity",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Hot combat targets only player sessions; summon/hot-bot targets, passive 12002 exclusion, confusion target and siege-guard/flag rules are absent.",
+      "citations": [
+        "l2solo-js-npc",
+        "l2solo-rust-server-combat"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/aggro-hate.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/352"
+    },
+    {
+      "id": "aggro.festival_swarm#1",
+      "ruleId": "aggro.festival_swarm",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Native has no Seven Signs festival run state, so festival membership and 1200-unit swarm aggro never apply.",
+      "citations": [
+        "l2solo-js-npc-aggro",
+        "l2solo-rust-server-combat"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/aggro-detection.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/333"
+    },
+    {
+      "id": "targeting.player_select_attack#1",
+      "ruleId": "targeting.player_select_attack",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Player-vs-player selection/attack/enemy-skill targeting is absent in native; only bot/NPC targets are exercised.",
+      "citations": [
+        "l2solo-js-select",
+        "l2solo-js-attack-request",
+        "l2solo-rust-server-combat"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/aggro-hate.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "spawn.territory_point#1",
+      "ruleId": "spawn.territory_point",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Territory spawn Z ignores geodata getHeight and uses bounds[0].max_z; sampling is bbox rejection rather than uniform polygon sampling; JS applies geodata height and can reject ledges/cliffs (#197).",
+      "citations": [
+        "l2solo-js-spawn-npcs",
+        "l2solo-rust-server-npc-world"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/spawn-respawn.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/197"
+    },
+    {
+      "id": "spawn.territory_point#2",
+      "ruleId": "spawn.territory_point",
+      "domain": "D4",
+      "classification": "documented_exception",
+      "severity": "low",
+      "summary": "Explicit-coordinate nesting order differs (JS outer total, native outer coords): same multiset, different spawn-id order; bot/spot catalogue ordinal sensitivity is tracked in #215.",
+      "citations": [
+        "l2solo-js-spawn-npcs",
+        "l2solo-rust-server-npc-world"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/spawn-respawn.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/197"
+    },
+    {
+      "id": "spawn.grand_boss_respawn#1",
+      "ruleId": "spawn.grand_boss_respawn",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "Grand Boss respawn uses the ordinary continuous-second formula and is not persisted: wrong hour buckets and immediate respawn after restart.",
+      "citations": [
+        "l2solo-js-grand-boss-rules",
+        "l2solo-js-raid-boss-state",
+        "l2solo-rust-server-npc-world"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/spawn-respawn.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/354"
+    },
+    {
+      "id": "spawn.day_night_period#1",
+      "ruleId": "spawn.day_night_period",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "Night spawn definitions are never spawned and there is no day/night mode change or periodRevision guard; booting at night still spawns day-only NPCs.",
+      "citations": [
+        "l2solo-js-day-night-spawn",
+        "l2solo-js-spawn-npcs",
+        "l2solo-rust-server-npc-world"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/spawn-respawn.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/353"
+    },
+    {
+      "id": "spawn.corpse_decay#1",
+      "ruleId": "spawn.corpse_decay",
+      "domain": "D4",
+      "classification": "implementation_edge",
+      "severity": "low",
+      "summary": "Native removes corpses with a single scheduled decay; NpcDecay's 1 s retry up to 3 failures then discard is not ported.",
+      "citations": [
+        "l2solo-js-npc-decay",
+        "l2solo-rust-server-npc-world"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/spawn-respawn.json"
+      ],
+      "gapStatus": "partial",
+      "issue": null
+    },
+    {
+      "id": "spawn.managed_spawns#1",
+      "ruleId": "spawn.managed_spawns",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Minion/ambient/group-leader spawns and quest-exclusive/siege-managed/seal live gating are absent; only selfId 12053 is special-cased at initial spawn.",
+      "citations": [
+        "l2solo-js-spawn-npcs",
+        "l2solo-rust-server-npc-world"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/spawn-respawn.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/355"
+    },
+    {
+      "id": "restart.location_flags#1",
+      "ruleId": "restart.location_flags",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Only RestartPoint(0) is implemented; locations 1/2/3, Die restart flags, recovery EXP and restart_to_clan_hall are absent.",
+      "citations": [
+        "l2solo-js-restart-point",
+        "l2solo-js-die",
+        "l2solo-rust-server-interaction"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/restart-locations.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/295"
+    },
+    {
+      "id": "restart.arena_death#1",
+      "ruleId": "restart.arena_death",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Arena/duel death contexts and restart destinations are unreachable because no native arena/duel runtime exists.",
+      "citations": [
+        "l2solo-js-arena-duel-service",
+        "l2solo-js-die",
+        "l2solo-rust-server-interaction"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/restart-locations.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/295"
+    },
+    {
+      "id": "restart.escape_recall#1",
+      "ruleId": "restart.escape_recall",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Escape/recall item/skill dispatch is absent; only gatekeeper karma refusal and the bot-travel extension exist.",
+      "citations": [
+        "l2solo-js-karma",
+        "l2solo-js-town-respawn",
+        "l2solo-rust-server-teleport"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/restart-locations.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "npc.ai.combat_skill_choice#1",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Hot NPCs never cast combat skills; only the cold fight/background path uses NpcCombatChoice.",
+      "citations": [
+        "l2solo-js-npc-combat-choice",
+        "l2solo-rust-cold-world",
+        "l2solo-rust-server-combat"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/npc-ai.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/352"
+    },
+    {
+      "id": "npc.ai.combat_loop#1",
+      "ruleId": "npc.ai.combat_loop",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "Hot loop lacks LOS/A* chase, hate-based retargeting, combat skills and siege-guard special cases; timeout/out-of-reach end the fight rather than forgetting one hated target.",
+      "citations": [
+        "l2solo-js-npc",
+        "l2solo-rust-server-combat"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/npc-ai.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/352"
+    },
+    {
+      "id": "npc.ai.wander_return#1",
+      "ruleId": "npc.ai.wander_return",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "No hot wander/return-home loop or exclusion loading; idle NPCs are static and never return home.",
+      "citations": [
+        "l2solo-js-npc-wander",
+        "l2solo-rust-server-npc-world"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/npc-ai.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/352"
+    },
+    {
+      "id": "npc.ai.control_suspend#1",
+      "ruleId": "npc.ai.control_suspend",
+      "domain": "D4",
+      "classification": "implementation_gap",
+      "severity": "low",
+      "summary": "Control suspension itself matches, but control-end target preservation/retarget and path cancellation cannot be completed without the hate table and path loop.",
+      "citations": [
+        "l2solo-js-npc",
+        "l2solo-rust-server-combat"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/npc-ai.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/352"
+    },
+    {
+      "id": "prototype.geodata_model#1",
+      "ruleId": "prototype.geodata_model",
+      "domain": "D4",
+      "classification": "documented_exception",
+      "severity": "low",
+      "summary": "Pre-cutover JS delegates walk/LOS/path to the native geodata core, so JS cannot serve as an independent oracle for those chains; C4/Lisvus formulas and synthetic fixtures are used instead.",
+      "citations": [
+        "l2solo-js-geodata-native",
+        "l2solo-js-geodata-engine"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/d4-prototype-boundary.json"
+      ],
+      "gapStatus": "partial",
+      "issue": null
+    },
+    {
+      "id": "pvp.flag_state#1",
+      "ruleId": "pvp.flag_state",
+      "domain": "D5",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Victim PvP flag is cleared on any lethal player damage (including NPC kills); JS clears only in credited playable kills and Lisvus only by timer expiry.",
+      "citations": [
+        "l2solo-js-received-hit",
+        "l2solo-js-pvp-flag",
+        "l2solo-rust-server-pvp"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/pvp-flags.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "pvp.flag_state#2",
+      "ruleId": "pvp.flag_state",
+      "domain": "D5",
+      "classification": "documented_exception",
+      "severity": "low",
+      "summary": "L2Solo parity flag is 15000 ms and 0/1; Lisvus C4 defaults are 40000/20000 ms with a 0/1/2 blink in the last 5 s. No cold-bot restore and no re-mark packets on an already-flagged actor.",
+      "citations": [
+        "lisvus-pvp-properties",
+        "l2solo-js-pvp-rules",
+        "l2solo-rust-server-pvp"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/pvp-flags.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "pvp.flag_trigger#1",
+      "ruleId": "pvp.flag_trigger",
+      "domain": "D5",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "PvP flags are only applied for player->bot attacks; player-vs-player flagging, summon owner resolution and arena/siege-enemy/PvP-zone suppression are absent.",
+      "citations": [
+        "l2solo-js-pvp-flag",
+        "l2solo-js-attack",
+        "l2solo-rust-server-pvp"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/pvp-flags.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "pvp.flag_trigger#2",
+      "ruleId": "pvp.flag_trigger",
+      "domain": "D5",
+      "classification": "reference_gap",
+      "severity": "low",
+      "summary": "C4/Lisvus flags non-offensive casts on flagged/karma playables or attackables; pre-cutover JS (and this model) only flags melee swings and offensive skill landings.",
+      "citations": [
+        "l2solo-js-pvp-flag",
+        "lisvus-character-pvp"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/pvp-flags.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "pvp.kill_credit#1",
+      "ruleId": "pvp.kill_credit",
+      "domain": "D5",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "Kill credit exists only for direct player->bot kills, with victim_flagged=false, one-way war, no suppression and no player-victim/summon-owner branches; any-death flag clear differs from JS.",
+      "citations": [
+        "l2solo-js-received-hit",
+        "l2solo-rust-server-pvp",
+        "l2solo-rust-server-bot-visibility"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/pvp-flags.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "pvp.relation_state#1",
+      "ruleId": "pvp.relation_state",
+      "domain": "D5",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Player RelationChanged lacks clan-war and party index bits; bot relation sets both mutual and one-sided bits and marks a one-way war auto-attackable; JS omits war from autoAttackable.",
+      "citations": [
+        "lisvus-relation-changed",
+        "l2solo-js-response-index",
+        "l2solo-rust-server-clan",
+        "l2solo-rust-server-bot-visibility"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/pvp-flags.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/297"
+    },
+    {
+      "id": "pvp.relation_state#2",
+      "ruleId": "pvp.relation_state",
+      "domain": "D5",
+      "classification": "documented_exception",
+      "severity": "low",
+      "summary": "Lisvus uses relation bits 0x2/0x4 for pvp flag/karma while party bits 0x1..0x8 occupy the same mask; L2Solo sends pvpFlag/karma as separate fields, so the canonical model records the bit table and uses the separate fields.",
+      "citations": [
+        "lisvus-relation-changed",
+        "l2solo-js-response-index"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/pvp-flags.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/297"
+    },
+    {
+      "id": "pvp.zone_suppression#1",
+      "ruleId": "pvp.zone_suppression",
+      "domain": "D5",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "PvP-zone suppression is split across D1/D5 pure helpers and unreachable at runtime; native has no PvP-zone data or suppression inputs.",
+      "citations": [
+        "lisvus-pc-death",
+        "l2solo-js-death-experience",
+        "l2solo-rust-server-death"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/pvp-flags.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/295"
+    },
+    {
+      "id": "karma.pk_state#1",
+      "ruleId": "karma.pk_state",
+      "domain": "D5",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Player-vs-player and summon/karma-victim PK tallies are unreachable; only bot-victim kills update pvp/pk/karma.",
+      "citations": [
+        "l2solo-js-received-hit",
+        "l2solo-rust-server-pvp"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/karma-pk.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "karma.guard_engagement#1",
+      "ruleId": "karma.guard_engagement",
+      "domain": "D5",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Guards can engage through geodata walls and would misclassify future siege guards as town guards; bot red names are not engaged.",
+      "citations": [
+        "l2solo-js-town-guard",
+        "l2solo-rust-server-combat"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/karma-pk.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/296"
+    },
+    {
+      "id": "karma.access_restrictions#1",
+      "ruleId": "karma.access_restrictions",
+      "domain": "D5",
+      "classification": "documented_exception",
+      "severity": "low",
+      "summary": "Only AltKarmaPlayerCanUseGK behaviour is explicit; other AltKarma* defaults are hard-coded and not configurable/tunable like Lisvus properties.",
+      "citations": [
+        "lisvus-alt-settings",
+        "l2solo-rust-server-teleport"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/karma-pk.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/284"
+    },
+    {
+      "id": "pvp.config_defaults#1",
+      "ruleId": "pvp.config_defaults",
+      "domain": "D5",
+      "classification": "documented_exception",
+      "severity": "low",
+      "summary": "Native exposes only pkDeathDropChance; flag duration, karma caps/threshold, party ranges, invite timeout and channel activation are hard-coded. L2Solo uses 15 s flag and 2500 party radius vs Lisvus 40/20 s and 1600/1400.",
+      "citations": [
+        "lisvus-pvp-properties",
+        "lisvus-alt-settings",
+        "l2solo-js-default-config"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/pvp-flags.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "karma.town_travel_bot#1",
+      "ruleId": "karma.town_travel_bot",
+      "domain": "D5",
+      "classification": "documented_exception",
+      "severity": "low",
+      "summary": "Chaotic town closure/Floran travel is an L2Solo bot/simulation extension, not a C4 player rule; C4 player behaviour is the AltKarma defaults and gatekeeper refusal.",
+      "citations": [
+        "l2solo-js-karma",
+        "l2solo-rust-bot-travel"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/karma-pk.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/289"
+    },
+    {
+      "id": "arena.giran_zone#1",
+      "ruleId": "arena.giran_zone",
+      "domain": "D5",
+      "classification": "reference_gap",
+      "severity": "medium",
+      "summary": "Pinned C4/Lisvus has no formal duel manager/protocol; Giran Arena is a custom L2Solo extension and native implements neither zone loader nor runtime.",
+      "citations": [
+        "lisvus-arena-zones",
+        "l2solo-js-arena-duel-service"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/arena-duel.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "arena.duel_state_machine#1",
+      "ruleId": "arena.duel_state_machine",
+      "domain": "D5",
+      "classification": "reference_gap",
+      "severity": "medium",
+      "summary": "No C4 formal duel exists; the Giran Arena ladder/state machine is a custom L2Solo extension and is unimplemented natively.",
+      "citations": [
+        "l2solo-js-arena-duel-service",
+        "lisvus-arena-zones",
+        "l2solo-rust-server-interaction"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/arena-duel.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "arena.combat_isolation#1",
+      "ruleId": "arena.combat_isolation",
+      "domain": "D5",
+      "classification": "reference_gap",
+      "severity": "medium",
+      "summary": "Arena interaction/isolation is an L2Solo extension with no native implementation or C4 formal duel counterpart.",
+      "citations": [
+        "l2solo-js-arena-combat-rules",
+        "l2solo-js-attack"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/arena-duel.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "arena.buff_eligibility#1",
+      "ruleId": "arena.buff_eligibility",
+      "domain": "D5",
+      "classification": "reference_gap",
+      "severity": "low",
+      "summary": "Automatic arena buff policy is an L2Solo extension; pinned C4/Lisvus has no equivalent arena duel or buff profile.",
+      "citations": [
+        "l2solo-js-arena-buff-eligibility",
+        "lisvus-arena-zones"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/arena-duel.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "party.membership_invariants#1",
+      "ruleId": "party.membership_invariants",
+      "domain": "D5",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "0xEE ChangePartyLeader is not decoded/handled and PartyRoster has no change_leader; only leader-leave promotion exists.",
+      "citations": [
+        "lisvus-req-change-leader",
+        "lisvus-relation-party-handler",
+        "l2solo-rust-server-party"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/party-state.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/358"
+    },
+    {
+      "id": "party.membership_invariants#2",
+      "ruleId": "party.membership_invariants",
+      "domain": "D5",
+      "classification": "documented_exception",
+      "severity": "low",
+      "summary": "Native implements 0x2d as leader whole-party disband; Lisvus treats 0x2d as a no-op and pre-cutover JS has no handler.",
+      "citations": [
+        "lisvus-relation-party-handler",
+        "l2solo-rust-server-party"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/party-state.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/358"
+    },
+    {
+      "id": "party.non_hostility#1",
+      "ruleId": "party.non_hostility",
+      "domain": "D5",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Same-party/CC non-hostility is not enforced because player-vs-player targeting does not exist; relation auto-attackable omits party/CC/clan/ally exclusions.",
+      "citations": [
+        "lisvus-pc-death",
+        "l2solo-rust-server-clan",
+        "l2solo-rust-server-pvp"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/party-state.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "party.reward_scope#1",
+      "ruleId": "party.reward_scope",
+      "domain": "D5",
+      "classification": "reference_gap",
+      "severity": "medium",
+      "summary": "L2Solo/pre-cutover JS uses a 2500 2-D party reward radius; Lisvus uses AltPartyRange 1600 for attackable rewards and AltPartyRange2 1400 for loot/quest range (3-D). D1 owns the canonical decision.",
+      "citations": [
+        "l2solo-js-party-math",
+        "lisvus-alt-settings",
+        "lisvus-attackable"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/party-state.json"
+      ],
+      "gapStatus": "partial",
+      "issue": null
+    },
+    {
+      "id": "party.distribution_mode#1",
+      "ruleId": "party.distribution_mode",
+      "domain": "D5",
+      "classification": "implementation_edge",
+      "severity": "low",
+      "summary": "Neither Lisvus nor native rejects distribution values above the C4 0..4 modes; the field is state-only until loot allocation exists.",
+      "citations": [
+        "lisvus-req-join-party",
+        "l2solo-rust-server-party"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/party-state.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/298"
+    },
+    {
+      "id": "party.loot_allocation#1",
+      "ruleId": "party.loot_allocation",
+      "domain": "D5",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "C4/Lisvus party loot distribution modes 0..4, eligibility/capacity checks, Adena split and round-robin state are absent in native.",
+      "citations": [
+        "lisvus-party",
+        "l2solo-rust-server-party"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/party-state.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/298"
+    },
+    {
+      "id": "command_channel.membership_invariants#1",
+      "ruleId": "command_channel.membership_invariants",
+      "domain": "D5",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Command channel is absent end-to-end in native (and in pre-cutover JS); D0:0D/0E/0F, 50-party/activation rules, leader/oust/disband, same-CC non-hostility and no-reward invariant have no runtime.",
+      "citations": [
+        "lisvus-command-channel",
+        "lisvus-req-mpcc",
+        "l2solo-rust-server-party"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/party-state.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/332"
     }
   ]
 }

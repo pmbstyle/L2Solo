@@ -1,0 +1,3546 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "npc.ai.combat_skill_choice",
+    "npc.ai.combat_loop",
+    "npc.ai.wander_return",
+    "npc.ai.control_suspend"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-data-wander-exclusions",
+      "l2solo-js-attack-request",
+      "l2solo-js-npc",
+      "l2solo-js-npc-combat-choice",
+      "l2solo-js-npc-wander",
+      "l2solo-rust-cold-world",
+      "l2solo-rust-server-combat",
+      "l2solo-rust-server-npc-world",
+      "lisvus-attackable-ai"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "chance-hard-close",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "hard_control",
+        "close": true,
+        "aiType": "fighter",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-hard-far",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "hard_control",
+        "close": false,
+        "aiType": "fighter",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 7
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-sleep",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "sleep",
+        "close": true,
+        "aiType": "fighter",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-root",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "root",
+        "close": true,
+        "aiType": "fighter",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-mute-mage-target",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "mute",
+        "close": true,
+        "aiType": "fighter",
+        "targetAiType": "mage"
+      },
+      "expected": {
+        "chancePct": 8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-mute-balanced-target",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "mute",
+        "close": true,
+        "aiType": "fighter",
+        "targetAiType": "balanced"
+      },
+      "expected": {
+        "chancePct": 8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-mute-fighter-target",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "mute",
+        "close": true,
+        "aiType": "fighter",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-debuff-fighter-mage-close",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "debuff",
+        "close": true,
+        "aiType": "fighter",
+        "targetAiType": "mage"
+      },
+      "expected": {
+        "chancePct": 6
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-debuff-fighter-mage-far",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "debuff",
+        "close": false,
+        "aiType": "fighter",
+        "targetAiType": "mage"
+      },
+      "expected": {
+        "chancePct": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-debuff-fighter-archer-far",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "debuff",
+        "close": false,
+        "aiType": "fighter",
+        "targetAiType": "archer"
+      },
+      "expected": {
+        "chancePct": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-debuff-fighter-fighter-close",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "debuff",
+        "close": true,
+        "aiType": "fighter",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-debuff-mage-fighter-close",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "debuff",
+        "close": true,
+        "aiType": "mage",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 7
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-debuff-mage-fighter-far",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "debuff",
+        "close": false,
+        "aiType": "mage",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-debuff-mage-mage-close",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "debuff",
+        "close": true,
+        "aiType": "mage",
+        "targetAiType": "mage"
+      },
+      "expected": {
+        "chancePct": 8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-damage-mage-close",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "damage",
+        "close": true,
+        "aiType": "mage",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 35
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-damage-mage-far",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "damage",
+        "close": false,
+        "aiType": "mage",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 25
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-damage-balanced-close",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "damage",
+        "close": true,
+        "aiType": "balanced",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 12
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-damage-balanced-far-mage",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "damage",
+        "close": false,
+        "aiType": "balanced",
+        "targetAiType": "mage"
+      },
+      "expected": {
+        "chancePct": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-damage-balanced-far",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "damage",
+        "close": false,
+        "aiType": "balanced",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-damage-archer-close",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "damage",
+        "close": true,
+        "aiType": "archer",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 12
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-damage-archer-far",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "damage",
+        "close": false,
+        "aiType": "archer",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-damage-fighter-close",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "damage",
+        "close": true,
+        "aiType": "fighter",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 12
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-damage-fighter-far-mage",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "damage",
+        "close": false,
+        "aiType": "fighter",
+        "targetAiType": "mage"
+      },
+      "expected": {
+        "chancePct": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chance-damage-fighter-far",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "damage",
+        "close": false,
+        "aiType": "fighter",
+        "targetAiType": "fighter"
+      },
+      "expected": {
+        "chancePct": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "ai-type-explicit-archer",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "explicit": "archer",
+        "skills": [],
+        "attackRadius": 50
+      },
+      "expected": {
+        "aiType": "archer"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "ai-type-caster-mage",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "explicit": null,
+        "skills": [
+          {
+            "target": "enemy",
+            "spell": true,
+            "distance": 300,
+            "effect": ""
+          }
+        ],
+        "attackRadius": 50
+      },
+      "expected": {
+        "aiType": "mage"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "ai-type-archer-radius",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "explicit": null,
+        "skills": [],
+        "attackRadius": 200
+      },
+      "expected": {
+        "aiType": "archer"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "ai-type-fighter-radius",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "explicit": null,
+        "skills": [],
+        "attackRadius": 199
+      },
+      "expected": {
+        "aiType": "fighter"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "ai-type-explicit-overrides",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "explicit": "fighter",
+        "skills": [
+          {
+            "target": "enemy",
+            "spell": true,
+            "distance": 300,
+            "effect": ""
+          }
+        ],
+        "attackRadius": 300
+      },
+      "expected": {
+        "aiType": "fighter"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "reuse-0",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "reuse": 0
+      },
+      "expected": {
+        "reuseMs": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "reuse-500",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "reuse": 500
+      },
+      "expected": {
+        "reuseMs": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "reuse-1000",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "reuse": 1000
+      },
+      "expected": {
+        "reuseMs": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "reuse-5000",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "reuse": 5000
+      },
+      "expected": {
+        "reuseMs": 5000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "self-buff-first",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skills": [
+          {
+            "id": "b1",
+            "target": "self",
+            "effect": "pAtk",
+            "effectType": "buff",
+            "distance": 0,
+            "spell": false
+          },
+          {
+            "id": "d1",
+            "target": "enemy",
+            "effect": "",
+            "effectType": "damage",
+            "distance": 300,
+            "spell": false
+          }
+        ],
+        "usable": [
+          "b1",
+          "d1"
+        ],
+        "buffNeeded": [
+          "b1"
+        ],
+        "hasTarget": true,
+        "aiType": "fighter",
+        "targetAiType": "fighter",
+        "rng": []
+      },
+      "expected": {
+        "selected": {
+          "skill": "b1",
+          "category": "buff"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "self-buff-not-needed-falls-through",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skills": [
+          {
+            "id": "b1",
+            "target": "self",
+            "effect": "pAtk",
+            "effectType": "buff",
+            "distance": 0,
+            "spell": false
+          },
+          {
+            "id": "d1",
+            "target": "enemy",
+            "effect": "",
+            "effectType": "damage",
+            "distance": 300,
+            "spell": false
+          }
+        ],
+        "usable": [
+          "b1",
+          "d1"
+        ],
+        "buffNeeded": [],
+        "hasTarget": true,
+        "aiType": "fighter",
+        "targetAiType": "fighter",
+        "rng": [
+          0.9,
+          0
+        ]
+      },
+      "expected": {
+        "selected": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "hard-control-pass",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skills": [
+          {
+            "id": "h1",
+            "target": "enemy",
+            "effect": "stun",
+            "effectType": "damage",
+            "distance": 50,
+            "spell": false
+          },
+          {
+            "id": "d1",
+            "target": "enemy",
+            "effect": "",
+            "effectType": "damage",
+            "distance": 300,
+            "spell": false
+          }
+        ],
+        "usable": [
+          "h1",
+          "d1"
+        ],
+        "buffNeeded": [],
+        "hasTarget": true,
+        "aiType": "fighter",
+        "targetAiType": "fighter",
+        "rng": [
+          0.09
+        ]
+      },
+      "expected": {
+        "selected": {
+          "skill": "h1",
+          "category": "hard_control"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "hard-control-fail-damage-pass",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skills": [
+          {
+            "id": "h1",
+            "target": "enemy",
+            "effect": "stun",
+            "effectType": "damage",
+            "distance": 50,
+            "spell": false
+          },
+          {
+            "id": "d1",
+            "target": "enemy",
+            "effect": "",
+            "effectType": "damage",
+            "distance": 300,
+            "spell": false
+          }
+        ],
+        "usable": [
+          "h1",
+          "d1"
+        ],
+        "buffNeeded": [],
+        "hasTarget": true,
+        "aiType": "fighter",
+        "targetAiType": "fighter",
+        "rng": [
+          0.11,
+          0
+        ]
+      },
+      "expected": {
+        "selected": {
+          "skill": "d1",
+          "category": "damage"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "disabled-skips-control-takes-root",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skills": [
+          {
+            "id": "h1",
+            "target": "enemy",
+            "effect": "stun",
+            "effectType": "damage",
+            "distance": 50,
+            "spell": false
+          },
+          {
+            "id": "r1",
+            "target": "enemy",
+            "effect": "root",
+            "effectType": "damage",
+            "distance": 300,
+            "spell": false
+          }
+        ],
+        "usable": [
+          "h1",
+          "r1"
+        ],
+        "buffNeeded": [],
+        "hasTarget": true,
+        "impairments": {
+          "disabled": true
+        },
+        "aiType": "fighter",
+        "targetAiType": "fighter",
+        "rng": [
+          0
+        ]
+      },
+      "expected": {
+        "selected": {
+          "skill": "r1",
+          "category": "root"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "rooted-skips-root",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skills": [
+          {
+            "id": "r1",
+            "target": "enemy",
+            "effect": "root",
+            "effectType": "damage",
+            "distance": 300,
+            "spell": false
+          },
+          {
+            "id": "d1",
+            "target": "enemy",
+            "effect": "",
+            "effectType": "damage",
+            "distance": 300,
+            "spell": false
+          }
+        ],
+        "usable": [
+          "r1",
+          "d1"
+        ],
+        "buffNeeded": [],
+        "hasTarget": true,
+        "impairments": {
+          "rooted": true
+        },
+        "aiType": "fighter",
+        "targetAiType": "fighter",
+        "rng": [
+          0.9,
+          0
+        ]
+      },
+      "expected": {
+        "selected": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "silenced-skips-mute",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skills": [
+          {
+            "id": "m1",
+            "target": "enemy",
+            "effect": "silence",
+            "effectType": "damage",
+            "distance": 300,
+            "spell": false
+          },
+          {
+            "id": "d1",
+            "target": "enemy",
+            "effect": "",
+            "effectType": "damage",
+            "distance": 300,
+            "spell": false
+          }
+        ],
+        "usable": [
+          "m1",
+          "d1"
+        ],
+        "buffNeeded": [],
+        "hasTarget": true,
+        "impairments": {
+          "silenced": true
+        },
+        "aiType": "fighter",
+        "targetAiType": "mage",
+        "rng": [
+          0.9,
+          0
+        ]
+      },
+      "expected": {
+        "selected": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "debuff-gap-blocks-debuff",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skills": [
+          {
+            "id": "db1",
+            "target": "enemy",
+            "effect": "",
+            "effectType": "debuff",
+            "distance": 300,
+            "spell": false
+          },
+          {
+            "id": "d1",
+            "target": "enemy",
+            "effect": "",
+            "effectType": "damage",
+            "distance": 300,
+            "spell": false
+          }
+        ],
+        "usable": [
+          "db1",
+          "d1"
+        ],
+        "buffNeeded": [],
+        "hasTarget": true,
+        "debuffReady": false,
+        "aiType": "fighter",
+        "targetAiType": "fighter",
+        "rng": [
+          0.9,
+          0
+        ]
+      },
+      "expected": {
+        "selected": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "no-target-no-enemy-action",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skills": [
+          {
+            "id": "d1",
+            "target": "enemy",
+            "effect": "",
+            "effectType": "damage",
+            "distance": 300,
+            "spell": false
+          }
+        ],
+        "usable": [
+          "d1"
+        ],
+        "buffNeeded": [],
+        "hasTarget": false,
+        "aiType": "fighter",
+        "targetAiType": "fighter",
+        "rng": [
+          0
+        ]
+      },
+      "expected": {
+        "selected": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "nothing-usable-melee",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skills": [
+          {
+            "id": "d1",
+            "target": "enemy",
+            "effect": "",
+            "effectType": "damage",
+            "distance": 300,
+            "spell": false
+          }
+        ],
+        "usable": [],
+        "buffNeeded": [],
+        "hasTarget": true,
+        "aiType": "fighter",
+        "targetAiType": "fighter",
+        "rng": []
+      },
+      "expected": {
+        "selected": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "debuff-gap-ms",
+      "ruleId": "npc.ai.combat_skill_choice",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "NpcCombatChoice.DEBUFF_GAP_MS"
+      },
+      "expected": {
+        "debuffGapMs": 6000,
+        "reuseFloorMs": 1000
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "cold l2-cold-world-core npc_choice is an exact port and is used by cold mob_action/fight_loop; hot NPC loop only melee-swings and never selects combat skills (#191)."
+    },
+    {
+      "id": "out-of-reach-1499",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "distance2d": 1499
+      },
+      "expected": {
+        "forgetTarget": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "out-of-reach-1500",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "distance2d": 1500
+      },
+      "expected": {
+        "forgetTarget": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "out-of-reach-1501",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "distance2d": 1501
+      },
+      "expected": {
+        "forgetTarget": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "timeout-119999",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "elapsedMs": 119999
+      },
+      "expected": {
+        "timeout": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "timeout-120000",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "elapsedMs": 120000
+      },
+      "expected": {
+        "timeout": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "timeout-120001",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "elapsedMs": 120001
+      },
+      "expected": {
+        "timeout": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "range-exact-plus-1",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "dist3d": 101,
+        "atkRange": 100
+      },
+      "expected": {
+        "inAttackRange": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "range-plus-2",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "dist3d": 102,
+        "atkRange": 100
+      },
+      "expected": {
+        "inAttackRange": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "loop-timing-constants",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "Npc.js combat loop + native tick"
+      },
+      "expected": {
+        "combatStartDelayMs": 1000,
+        "jsTickMs": 100,
+        "nativeTickHz": 32,
+        "chaseGiveUpRange": 1500,
+        "attackTimeoutMs": 120000,
+        "targetValidity": "confusion > mostHated > current valid target; end fight when target dead/fake-dead/invalid",
+        "chase": "JS has LOS/A* pathing with repath on target drift; native chases straight line with no LOS/A*"
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "native timeout/out-of-reach end the fight instead of removing one hated target and retargeting; melee only, no siege-guard spell, straight-line chase."
+    },
+    {
+      "id": "action-target-invalid-ends",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "targetValid": false
+      },
+      "expected": {
+        "action": "end_fight"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot loop keeps one target, melee-only, no LOS/A* pathing; timeout/out-of-reach ends fight."
+    },
+    {
+      "id": "action-target-dead-ends",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "targetDead": true
+      },
+      "expected": {
+        "action": "end_fight"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot loop keeps one target, melee-only, no LOS/A* pathing; timeout/out-of-reach ends fight."
+    },
+    {
+      "id": "action-target-fake-dead-ends",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "targetFakeDead": true
+      },
+      "expected": {
+        "action": "end_fight"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot loop keeps one target, melee-only, no LOS/A* pathing; timeout/out-of-reach ends fight."
+    },
+    {
+      "id": "action-distance-1500-forgets-one-target",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "distance2d": 1500,
+        "hatedCount": 2
+      },
+      "expected": {
+        "action": "forget_target_retarget",
+        "nativeAction": "end_fight"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot loop keeps one target, melee-only, no LOS/A* pathing; timeout/out-of-reach ends fight."
+    },
+    {
+      "id": "action-timeout-forgets-one-target",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "elapsedMs": 120000,
+        "hatedCount": 2
+      },
+      "expected": {
+        "action": "forget_target_retarget",
+        "nativeAction": "end_fight"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot loop keeps one target, melee-only, no LOS/A* pathing; timeout/out-of-reach ends fight."
+    },
+    {
+      "id": "action-no-los-no-straight-walk-path",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "sees": false,
+        "straightWalk": false
+      },
+      "expected": {
+        "action": "request_astar_path"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot loop keeps one target, melee-only, no LOS/A* pathing; timeout/out-of-reach ends fight."
+    },
+    {
+      "id": "action-no-los-straight-walk",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "sees": false,
+        "straightWalk": true
+      },
+      "expected": {
+        "action": "move_straight"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot loop keeps one target, melee-only, no LOS/A* pathing; timeout/out-of-reach ends fight."
+    },
+    {
+      "id": "action-in-range-attacks",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "sees": true,
+        "inRange": true
+      },
+      "expected": {
+        "action": "attack_or_skill"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot loop keeps one target, melee-only, no LOS/A* pathing; timeout/out-of-reach ends fight."
+    },
+    {
+      "id": "action-control-suspends",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "impaired": true
+      },
+      "expected": {
+        "action": "wait_preserve_target"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot loop keeps one target, melee-only, no LOS/A* pathing; timeout/out-of-reach ends fight."
+    },
+    {
+      "id": "eligible-eligible-monster",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 20001,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "eligible-town-guard",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 20001,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": true,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "eligible-raid-boss",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 20001,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": true,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "eligible-minion",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 20001,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": true,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "eligible-quest-monster",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 20001,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": true,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "eligible-dead",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 20001,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": false,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "eligible-in-combat",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 20001,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": true,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "eligible-in-motion",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 20001,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": true,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "eligible-blocked",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 20001,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": true,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "eligible-invisible",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 20001,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": true,
+        "walkSpd": 40
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "eligible-zero-walk-speed",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 20001,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 0
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "eligible-siege-guard-without-spawn",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 20001,
+        "kind": "Monster",
+        "hasSpawnDef": false,
+        "siegeGuard": true,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "excluded-l2minion",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 118,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "excluded": true,
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "excluded-l2chest",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 1671,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "excluded": true,
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "excluded-questmonster",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 5003,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "excluded": true,
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "excluded-l2guard",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 7039,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "excluded": true,
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "excluded-l2raidboss",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 10001,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "excluded": true,
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "excluded-l2grandboss",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 10333,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "excluded": true,
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "excluded-l2sepulchermonster",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 10339,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "excluded": true,
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "excluded-l2festivalmonster",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "selfId": 12622,
+        "kind": "Monster",
+        "hasSpawnDef": true,
+        "siegeGuard": false,
+        "raidBoss": false,
+        "summon": false,
+        "pet": false,
+        "minion": false,
+        "questMonster": false,
+        "townGuard": false,
+        "alive": true,
+        "inCombat": false,
+        "inMotion": false,
+        "blocked": false,
+        "invisible": false,
+        "walkSpd": 40
+      },
+      "expected": {
+        "excluded": true,
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "away-fixed-400",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "distance2d": 400
+      },
+      "expected": {
+        "awayFromHome": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "away-fixed-401",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "distance2d": 401
+      },
+      "expected": {
+        "awayFromHome": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "away-territory-300",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "distance2d": 300,
+        "insideFrom": true,
+        "homeInside": true
+      },
+      "expected": {
+        "awayFromHome": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "away-territory-301",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "distance2d": 301,
+        "insideFrom": true,
+        "homeInside": true
+      },
+      "expected": {
+        "awayFromHome": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "outside-polygon",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "distance2d": 0,
+        "insideFrom": false,
+        "homeInside": true
+      },
+      "expected": {
+        "awayFromHome": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "home-outside-no-return",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "distance2d": 500,
+        "insideFrom": true,
+        "homeInside": false
+      },
+      "expected": {
+        "awayFromHome": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "drift-at-home-low",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "from": {
+          "locX": 1000,
+          "locY": 1000,
+          "locZ": 0
+        },
+        "home": {
+          "locX": 1000,
+          "locY": 1000
+        },
+        "random": 0,
+        "maxStep": 400
+      },
+      "expected": {
+        "away": false,
+        "destination": {
+          "locX": 800,
+          "locY": 800,
+          "locZ": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "L2Solo caps DRIFT_RANGE*2=400 step, 32 geo checks and 128 active walks; C4/Lisvus values are WALK_RATE=30, MaxDriftRange=200 and territory/home rules.",
+      "currentL2SoloBehavior": "no wander/return-home state or tick in hot server; NPCs stand at spawn until aggro and stay at the last chase point after a fight."
+    },
+    {
+      "id": "drift-at-home-mid",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "from": {
+          "locX": 1000,
+          "locY": 1000,
+          "locZ": 0
+        },
+        "home": {
+          "locX": 1000,
+          "locY": 1000
+        },
+        "random": 0.5,
+        "maxStep": 400
+      },
+      "expected": {
+        "away": false,
+        "destination": {
+          "locX": 1000,
+          "locY": 1000,
+          "locZ": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "L2Solo caps DRIFT_RANGE*2=400 step, 32 geo checks and 128 active walks; C4/Lisvus values are WALK_RATE=30, MaxDriftRange=200 and territory/home rules.",
+      "currentL2SoloBehavior": "no wander/return-home state or tick in hot server; NPCs stand at spawn until aggro and stay at the last chase point after a fight."
+    },
+    {
+      "id": "return-home-step-limited",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "from": {
+          "locX": 1600,
+          "locY": 1000,
+          "locZ": 0
+        },
+        "home": {
+          "locX": 1000,
+          "locY": 1000
+        },
+        "random": 0.5,
+        "maxStep": 400
+      },
+      "expected": {
+        "away": true,
+        "destination": {
+          "locX": 1200,
+          "locY": 1000,
+          "locZ": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      },
+      "note": "L2Solo caps DRIFT_RANGE*2=400 step, 32 geo checks and 128 active walks; C4/Lisvus values are WALK_RATE=30, MaxDriftRange=200 and territory/home rules.",
+      "currentL2SoloBehavior": "no wander/return-home state or tick in hot server; NPCs stand at spawn until aggro and stay at the last chase point after a fight."
+    },
+    {
+      "id": "walk-roll-0-triggers",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "random": 0,
+        "walkRate": 30
+      },
+      "expected": {
+        "wanderThisTick": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "walk-roll-0-03-triggers",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "random": 0.03,
+        "walkRate": 30
+      },
+      "expected": {
+        "wanderThisTick": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "walk-roll-0-04-skipped",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "random": 0.04,
+        "walkRate": 30
+      },
+      "expected": {
+        "wanderThisTick": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "wander-exclusions-audit",
+      "ruleId": "npc.ai.wander_return",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "data/Npcs/wander-exclusions.json"
+      },
+      "expected": {
+        "totalExcluded": 1301,
+        "groups": {
+          "L2Minion": 384,
+          "L2Chest": 70,
+          "QuestMonster": 249,
+          "L2Guard": 150,
+          "L2RaidBoss": 184,
+          "L2GrandBoss": 13,
+          "L2SepulcherMonster": 141,
+          "L2FestivalMonster": 110
+        },
+        "walkRate": 30,
+        "driftRange": 200,
+        "territoryRadius": 300,
+        "awayThreshold": 400,
+        "maxGeoChecks": 32,
+        "maxActiveWalks": 128
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "none",
+      "ruleId": "npc.ai.control_suspend",
+      "arithmetic": "boolean",
+      "inputs": {},
+      "expected": {
+        "canMove": true,
+        "canAttack": true,
+        "loopSuspended": false,
+        "meleeAllowed": true,
+        "castBlocked": false,
+        "targetPreserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "stun",
+      "ruleId": "npc.ai.control_suspend",
+      "arithmetic": "boolean",
+      "inputs": {
+        "stun": true
+      },
+      "expected": {
+        "canMove": false,
+        "canAttack": false,
+        "loopSuspended": true,
+        "meleeAllowed": false,
+        "castBlocked": true,
+        "targetPreserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "sleep",
+      "ruleId": "npc.ai.control_suspend",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sleep": true
+      },
+      "expected": {
+        "canMove": false,
+        "canAttack": false,
+        "loopSuspended": true,
+        "meleeAllowed": false,
+        "castBlocked": true,
+        "targetPreserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "paralyze",
+      "ruleId": "npc.ai.control_suspend",
+      "arithmetic": "boolean",
+      "inputs": {
+        "paralyze": true
+      },
+      "expected": {
+        "canMove": false,
+        "canAttack": false,
+        "loopSuspended": true,
+        "meleeAllowed": false,
+        "castBlocked": true,
+        "targetPreserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "fear",
+      "ruleId": "npc.ai.control_suspend",
+      "arithmetic": "boolean",
+      "inputs": {
+        "fear": true
+      },
+      "expected": {
+        "canMove": false,
+        "canAttack": false,
+        "loopSuspended": true,
+        "meleeAllowed": false,
+        "castBlocked": true,
+        "targetPreserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "root",
+      "ruleId": "npc.ai.control_suspend",
+      "arithmetic": "boolean",
+      "inputs": {
+        "root": true
+      },
+      "expected": {
+        "canMove": false,
+        "canAttack": true,
+        "loopSuspended": false,
+        "meleeAllowed": true,
+        "castBlocked": false,
+        "targetPreserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "physical-mute",
+      "ruleId": "npc.ai.control_suspend",
+      "arithmetic": "boolean",
+      "inputs": {
+        "physicalMute": true
+      },
+      "expected": {
+        "canMove": true,
+        "canAttack": true,
+        "loopSuspended": false,
+        "meleeAllowed": true,
+        "castBlocked": true,
+        "targetPreserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "silence",
+      "ruleId": "npc.ai.control_suspend",
+      "arithmetic": "boolean",
+      "inputs": {
+        "silence": true
+      },
+      "expected": {
+        "canMove": true,
+        "canAttack": true,
+        "loopSuspended": false,
+        "meleeAllowed": true,
+        "castBlocked": true,
+        "targetPreserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "root-plus-stun",
+      "ruleId": "npc.ai.control_suspend",
+      "arithmetic": "boolean",
+      "inputs": {
+        "root": true,
+        "stun": true
+      },
+      "expected": {
+        "canMove": false,
+        "canAttack": false,
+        "loopSuspended": true,
+        "meleeAllowed": false,
+        "castBlocked": true,
+        "targetPreserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "fake-death-target-ends",
+      "ruleId": "npc.ai.control_suspend",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetFakeDead": true
+      },
+      "expected": {
+        "action": "end_fight_preserve_aggro"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "control-end-restarts-chase",
+      "ruleId": "npc.ai.control_suspend",
+      "arithmetic": "boolean",
+      "inputs": {
+        "controlExpired": true,
+        "pendingPath": true
+      },
+      "expected": {
+        "action": "restart_chase_reset_retries",
+        "preserveAggro": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "physical-mute-does-not-block-melee",
+      "ruleId": "npc.ai.control_suspend",
+      "arithmetic": "boolean",
+      "inputs": {
+        "physicalMute": true
+      },
+      "expected": {
+        "meleeAllowed": true,
+        "physicalSkillsBlocked": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    }
+  ]
+}

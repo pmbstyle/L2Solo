@@ -1,0 +1,2342 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "aggro.hate_table",
+    "aggro.target_validity",
+    "aggro.social_assist",
+    "targeting.player_select_attack"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-attack-exec",
+      "l2solo-js-attack-request",
+      "l2solo-js-npc",
+      "l2solo-js-npc-hate",
+      "l2solo-js-select",
+      "l2solo-js-social-aggro",
+      "l2solo-rust-cold-world",
+      "l2solo-rust-hot-world",
+      "l2solo-rust-server-combat",
+      "lisvus-attackable",
+      "lisvus-monster-instance"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "from-damage-0",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 0
+      },
+      "expected": {
+        "hate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "from-damage-negative",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": -50
+      },
+      "expected": {
+        "hate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "from-damage-nan",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": null
+      },
+      "expected": {
+        "hate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "from-damage-float",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 12.5
+      },
+      "expected": {
+        "hate": 12.5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "from-damage-positive",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 100
+      },
+      "expected": {
+        "hate": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "add-zero-engage-point",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "hate": 10,
+        "aggro": 0
+      },
+      "expected": {
+        "hate": 11
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "add-positive",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "hate": 10,
+        "aggro": 5
+      },
+      "expected": {
+        "hate": 15
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "add-negative",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "hate": 10,
+        "aggro": -3
+      },
+      "expected": {
+        "hate": 7
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "add-zero-to-zero",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "hate": 0,
+        "aggro": 0
+      },
+      "expected": {
+        "hate": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "most-hated-single",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 10
+          }
+        ]
+      },
+      "expected": {
+        "selected": "A",
+        "selectedHate": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "most-hated-higher",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 10
+          },
+          {
+            "id": "B",
+            "hate": 100
+          }
+        ]
+      },
+      "expected": {
+        "selected": "B",
+        "selectedHate": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "most-hated-tie-earliest",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 10
+          },
+          {
+            "id": "B",
+            "hate": 10
+          }
+        ]
+      },
+      "expected": {
+        "selected": "A",
+        "selectedHate": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "most-hated-zero-none",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 0
+          }
+        ]
+      },
+      "expected": {
+        "selected": null,
+        "selectedHate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "most-hated-negative-none",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": -5
+          }
+        ]
+      },
+      "expected": {
+        "selected": null,
+        "selectedHate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "switch-higher-hate",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 10
+          }
+        ],
+        "action": {
+          "type": "attack",
+          "target": "B",
+          "aggro": 100
+        }
+      },
+      "expected": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 10
+          },
+          {
+            "id": "B",
+            "hate": 100
+          }
+        ],
+        "selected": "B",
+        "selectedHate": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot NpcCombatState stores only target_id: no damage/hate accumulation, retarget, reduce/remove or getHating; first target sticks until invalid/timeout/out-of-range."
+    },
+    {
+      "id": "switch-tie-earlier",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 10
+          }
+        ],
+        "action": {
+          "type": "attack",
+          "target": "B",
+          "aggro": 10
+        }
+      },
+      "expected": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 10
+          },
+          {
+            "id": "B",
+            "hate": 10
+          }
+        ],
+        "selected": "A",
+        "selectedHate": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot NpcCombatState stores only target_id: no damage/hate accumulation, retarget, reduce/remove or getHating; first target sticks until invalid/timeout/out-of-range."
+    },
+    {
+      "id": "engage-zero-adds-one",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "entries": [],
+        "action": {
+          "type": "engage",
+          "target": "A",
+          "skipAggro": false
+        }
+      },
+      "expected": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 1
+          }
+        ],
+        "selected": "A",
+        "selectedHate": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot NpcCombatState stores only target_id: no damage/hate accumulation, retarget, reduce/remove or getHating; first target sticks until invalid/timeout/out-of-range."
+    },
+    {
+      "id": "engage-skip-aggro",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "entries": [],
+        "action": {
+          "type": "engage",
+          "target": "A",
+          "skipAggro": true
+        }
+      },
+      "expected": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 0
+          }
+        ],
+        "selected": null,
+        "selectedHate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot NpcCombatState stores only target_id: no damage/hate accumulation, retarget, reduce/remove or getHating; first target sticks until invalid/timeout/out-of-range."
+    },
+    {
+      "id": "reduce-single-to-zero",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 10
+          },
+          {
+            "id": "B",
+            "hate": 100
+          }
+        ],
+        "action": {
+          "type": "reduce",
+          "target": "B",
+          "amount": 100
+        }
+      },
+      "expected": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 10
+          },
+          {
+            "id": "B",
+            "hate": 0
+          }
+        ],
+        "selected": "A",
+        "selectedHate": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot NpcCombatState stores only target_id: no damage/hate accumulation, retarget, reduce/remove or getHating; first target sticks until invalid/timeout/out-of-range."
+    },
+    {
+      "id": "reduce-all-to-zero",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 10
+          },
+          {
+            "id": "B",
+            "hate": 10
+          }
+        ],
+        "action": {
+          "type": "reduce",
+          "amount": 10
+        }
+      },
+      "expected": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 0
+          },
+          {
+            "id": "B",
+            "hate": 0
+          }
+        ],
+        "selected": null,
+        "selectedHate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot NpcCombatState stores only target_id: no damage/hate accumulation, retarget, reduce/remove or getHating; first target sticks until invalid/timeout/out-of-range."
+    },
+    {
+      "id": "remove-retargets",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 10
+          },
+          {
+            "id": "B",
+            "hate": 100
+          }
+        ],
+        "action": {
+          "type": "remove",
+          "target": "B"
+        }
+      },
+      "expected": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 10
+          }
+        ],
+        "selected": "A",
+        "selectedHate": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot NpcCombatState stores only target_id: no damage/hate accumulation, retarget, reduce/remove or getHating; first target sticks until invalid/timeout/out-of-range."
+    },
+    {
+      "id": "remove-last-ends",
+      "ruleId": "aggro.hate_table",
+      "arithmetic": "integer",
+      "inputs": {
+        "entries": [
+          {
+            "id": "A",
+            "hate": 10
+          }
+        ],
+        "action": {
+          "type": "remove",
+          "target": "A"
+        }
+      },
+      "expected": {
+        "entries": [],
+        "selected": null,
+        "selectedHate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "currentL2SoloBehavior": "hot NpcCombatState stores only target_id: no damage/hate accumulation, retarget, reduce/remove or getHating; first target sticks until invalid/timeout/out-of-range."
+    },
+    {
+      "id": "player-valid",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "player",
+        "state": "alive",
+        "self": false,
+        "siegeGuard": false,
+        "canGuardAttack": false,
+        "passiveGrandBoss": false,
+        "nonGuardSiegeType": false
+      },
+      "expected": {
+        "valid": true,
+        "canEngage": true,
+        "reason": "valid_playable_target"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "hot-bot-valid",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "hot_bot",
+        "state": "alive",
+        "self": false,
+        "siegeGuard": false,
+        "canGuardAttack": false,
+        "passiveGrandBoss": false,
+        "nonGuardSiegeType": false
+      },
+      "expected": {
+        "valid": true,
+        "canEngage": true,
+        "reason": "valid_playable_target"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "summon-valid",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "summon",
+        "state": "alive",
+        "self": false,
+        "siegeGuard": false,
+        "canGuardAttack": false,
+        "passiveGrandBoss": false,
+        "nonGuardSiegeType": false
+      },
+      "expected": {
+        "valid": true,
+        "canEngage": true,
+        "reason": "valid_playable_target"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "npc-invalid",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "npc",
+        "state": "alive",
+        "self": false,
+        "siegeGuard": false,
+        "canGuardAttack": false,
+        "passiveGrandBoss": false,
+        "nonGuardSiegeType": false
+      },
+      "expected": {
+        "valid": false,
+        "canEngage": false,
+        "reason": "ordinary_npc_not_target"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "confusion-npc-hidden-path",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "confusion_npc",
+        "state": "alive",
+        "self": false,
+        "siegeGuard": false,
+        "canGuardAttack": false,
+        "passiveGrandBoss": false,
+        "nonGuardSiegeType": false
+      },
+      "expected": {
+        "valid": true,
+        "canEngage": false,
+        "reason": "confusion_target_uses_npc_damage_path"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "dead-invalid",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "player",
+        "state": "dead",
+        "self": false,
+        "siegeGuard": false,
+        "canGuardAttack": false,
+        "passiveGrandBoss": false,
+        "nonGuardSiegeType": false
+      },
+      "expected": {
+        "valid": false,
+        "canEngage": false,
+        "reason": "dead"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "fake-dead-invalid",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "player",
+        "state": "fake_dead",
+        "self": false,
+        "siegeGuard": false,
+        "canGuardAttack": false,
+        "passiveGrandBoss": false,
+        "nonGuardSiegeType": false
+      },
+      "expected": {
+        "valid": false,
+        "canEngage": false,
+        "reason": "fake_dead"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "offline-invalid",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "player",
+        "state": "offline",
+        "self": false,
+        "siegeGuard": false,
+        "canGuardAttack": false,
+        "passiveGrandBoss": false,
+        "nonGuardSiegeType": false
+      },
+      "expected": {
+        "valid": false,
+        "canEngage": false,
+        "reason": "offline"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "stale-session-invalid",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "player",
+        "state": "stale",
+        "self": false,
+        "siegeGuard": false,
+        "canGuardAttack": false,
+        "passiveGrandBoss": false,
+        "nonGuardSiegeType": false
+      },
+      "expected": {
+        "valid": false,
+        "canEngage": false,
+        "reason": "stale"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "self-invalid",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "player",
+        "state": "alive",
+        "self": true,
+        "siegeGuard": false,
+        "canGuardAttack": false,
+        "passiveGrandBoss": false,
+        "nonGuardSiegeType": false
+      },
+      "expected": {
+        "valid": false,
+        "canEngage": false,
+        "reason": "self"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "passive-grand-boss-12002",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "player",
+        "state": "alive",
+        "self": false,
+        "siegeGuard": false,
+        "canGuardAttack": false,
+        "passiveGrandBoss": true,
+        "nonGuardSiegeType": false
+      },
+      "expected": {
+        "valid": false,
+        "canEngage": false,
+        "reason": "passive_grand_boss_12002"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "non-guard-siege-type",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "player",
+        "state": "alive",
+        "self": false,
+        "siegeGuard": false,
+        "canGuardAttack": false,
+        "passiveGrandBoss": false,
+        "nonGuardSiegeType": true
+      },
+      "expected": {
+        "valid": false,
+        "canEngage": false,
+        "reason": "siege_type_cannot_engage"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "siege-guard-allowed",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "player",
+        "state": "alive",
+        "self": false,
+        "siegeGuard": true,
+        "canGuardAttack": true,
+        "passiveGrandBoss": false,
+        "nonGuardSiegeType": false
+      },
+      "expected": {
+        "valid": true,
+        "canEngage": true,
+        "reason": "siege_guard_allowed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "siege-guard-denied",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "player",
+        "state": "alive",
+        "self": false,
+        "siegeGuard": true,
+        "canGuardAttack": false,
+        "passiveGrandBoss": false,
+        "nonGuardSiegeType": false
+      },
+      "expected": {
+        "valid": false,
+        "canEngage": false,
+        "reason": "can_guard_attack_false"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "siege-guard-flag-allowed",
+      "ruleId": "aggro.target_validity",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetClass": "flag",
+        "state": "alive",
+        "self": false,
+        "siegeGuard": true,
+        "canGuardAttack": true,
+        "passiveGrandBoss": false,
+        "nonGuardSiegeType": false
+      },
+      "expected": {
+        "valid": true,
+        "canEngage": true,
+        "reason": "siege_guard_allowed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "same-clan-in-radius",
+      "ruleId": "aggro.social_assist",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "helperId": 2,
+        "attackedId": 1,
+        "helperIsAttacked": false,
+        "helperAttackable": true,
+        "helperDead": false,
+        "helperInCombat": false,
+        "scriptCall": false,
+        "helperClan": "orc",
+        "attackedClan": "orc",
+        "helperDestId": 0,
+        "attackerId": 10,
+        "helperX": 100,
+        "helperY": 0,
+        "helperZ": 0,
+        "attackedX": 0,
+        "attackedY": 0,
+        "attackedZ": 0,
+        "radius": 300,
+        "los": true
+      },
+      "expected": {
+        "assist": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "different-clan",
+      "ruleId": "aggro.social_assist",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "helperId": 2,
+        "attackedId": 1,
+        "helperIsAttacked": false,
+        "helperAttackable": true,
+        "helperDead": false,
+        "helperInCombat": false,
+        "scriptCall": false,
+        "helperClan": "elf",
+        "attackedClan": "orc",
+        "helperDestId": 0,
+        "attackerId": 10,
+        "helperX": 100,
+        "helperY": 0,
+        "helperZ": 0,
+        "attackedX": 0,
+        "attackedY": 0,
+        "attackedZ": 0,
+        "radius": 300,
+        "los": true
+      },
+      "expected": {
+        "assist": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "radius-exact",
+      "ruleId": "aggro.social_assist",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "helperId": 2,
+        "attackedId": 1,
+        "helperIsAttacked": false,
+        "helperAttackable": true,
+        "helperDead": false,
+        "helperInCombat": false,
+        "scriptCall": false,
+        "helperClan": "orc",
+        "attackedClan": "orc",
+        "helperDestId": 0,
+        "attackerId": 10,
+        "helperX": 300,
+        "helperY": 0,
+        "helperZ": 0,
+        "attackedX": 0,
+        "attackedY": 0,
+        "attackedZ": 0,
+        "radius": 300,
+        "los": true
+      },
+      "expected": {
+        "assist": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "radius-plus-1",
+      "ruleId": "aggro.social_assist",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "helperId": 2,
+        "attackedId": 1,
+        "helperIsAttacked": false,
+        "helperAttackable": true,
+        "helperDead": false,
+        "helperInCombat": false,
+        "scriptCall": false,
+        "helperClan": "orc",
+        "attackedClan": "orc",
+        "helperDestId": 0,
+        "attackerId": 10,
+        "helperX": 301,
+        "helperY": 0,
+        "helperZ": 0,
+        "attackedX": 0,
+        "attackedY": 0,
+        "attackedZ": 0,
+        "radius": 300,
+        "los": true
+      },
+      "expected": {
+        "assist": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "z-600",
+      "ruleId": "aggro.social_assist",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "helperId": 2,
+        "attackedId": 1,
+        "helperIsAttacked": false,
+        "helperAttackable": true,
+        "helperDead": false,
+        "helperInCombat": false,
+        "scriptCall": false,
+        "helperClan": "orc",
+        "attackedClan": "orc",
+        "helperDestId": 0,
+        "attackerId": 10,
+        "helperX": 100,
+        "helperY": 0,
+        "helperZ": 600,
+        "attackedX": 0,
+        "attackedY": 0,
+        "attackedZ": 0,
+        "radius": 300,
+        "los": true
+      },
+      "expected": {
+        "assist": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "z-601",
+      "ruleId": "aggro.social_assist",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "helperId": 2,
+        "attackedId": 1,
+        "helperIsAttacked": false,
+        "helperAttackable": true,
+        "helperDead": false,
+        "helperInCombat": false,
+        "scriptCall": false,
+        "helperClan": "orc",
+        "attackedClan": "orc",
+        "helperDestId": 0,
+        "attackerId": 10,
+        "helperX": 100,
+        "helperY": 0,
+        "helperZ": 601,
+        "attackedX": 0,
+        "attackedY": 0,
+        "attackedZ": 0,
+        "radius": 300,
+        "los": true
+      },
+      "expected": {
+        "assist": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "in-combat-skipped",
+      "ruleId": "aggro.social_assist",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "helperId": 2,
+        "attackedId": 1,
+        "helperIsAttacked": false,
+        "helperAttackable": true,
+        "helperDead": false,
+        "helperInCombat": true,
+        "scriptCall": false,
+        "helperClan": "orc",
+        "attackedClan": "orc",
+        "helperDestId": 0,
+        "attackerId": 10,
+        "helperX": 100,
+        "helperY": 0,
+        "helperZ": 0,
+        "attackedX": 0,
+        "attackedY": 0,
+        "attackedZ": 0,
+        "radius": 300,
+        "los": true
+      },
+      "expected": {
+        "assist": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "script-12173-in-combat-allowed",
+      "ruleId": "aggro.social_assist",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "helperId": 2,
+        "attackedId": 1,
+        "helperIsAttacked": false,
+        "helperAttackable": true,
+        "helperDead": false,
+        "helperInCombat": true,
+        "scriptCall": true,
+        "helperClan": "orc",
+        "attackedClan": "orc",
+        "helperDestId": 0,
+        "attackerId": 10,
+        "helperX": 100,
+        "helperY": 0,
+        "helperZ": 0,
+        "attackedX": 0,
+        "attackedY": 0,
+        "attackedZ": 0,
+        "radius": 300,
+        "los": true
+      },
+      "expected": {
+        "assist": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "already-targeting-attacker",
+      "ruleId": "aggro.social_assist",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "helperId": 2,
+        "attackedId": 1,
+        "helperIsAttacked": false,
+        "helperAttackable": true,
+        "helperDead": false,
+        "helperInCombat": false,
+        "scriptCall": false,
+        "helperClan": "orc",
+        "attackedClan": "orc",
+        "helperDestId": 10,
+        "attackerId": 10,
+        "helperX": 100,
+        "helperY": 0,
+        "helperZ": 0,
+        "attackedX": 0,
+        "attackedY": 0,
+        "attackedZ": 0,
+        "radius": 300,
+        "los": true
+      },
+      "expected": {
+        "assist": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "script-already-targeting-attacker-allowed",
+      "ruleId": "aggro.social_assist",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "helperId": 2,
+        "attackedId": 1,
+        "helperIsAttacked": false,
+        "helperAttackable": true,
+        "helperDead": false,
+        "helperInCombat": false,
+        "scriptCall": true,
+        "helperClan": "orc",
+        "attackedClan": "orc",
+        "helperDestId": 10,
+        "attackerId": 10,
+        "helperX": 100,
+        "helperY": 0,
+        "helperZ": 0,
+        "attackedX": 0,
+        "attackedY": 0,
+        "attackedZ": 0,
+        "radius": 300,
+        "los": true
+      },
+      "expected": {
+        "assist": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "helper-is-attacked",
+      "ruleId": "aggro.social_assist",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "helperId": 2,
+        "attackedId": 1,
+        "helperIsAttacked": true,
+        "helperAttackable": true,
+        "helperDead": false,
+        "helperInCombat": false,
+        "scriptCall": false,
+        "helperClan": "orc",
+        "attackedClan": "orc",
+        "helperDestId": 0,
+        "attackerId": 10,
+        "helperX": 100,
+        "helperY": 0,
+        "helperZ": 0,
+        "attackedX": 0,
+        "attackedY": 0,
+        "attackedZ": 0,
+        "radius": 300,
+        "los": true
+      },
+      "expected": {
+        "assist": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "helper-not-attackable",
+      "ruleId": "aggro.social_assist",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "helperId": 2,
+        "attackedId": 1,
+        "helperIsAttacked": false,
+        "helperAttackable": false,
+        "helperDead": false,
+        "helperInCombat": false,
+        "scriptCall": false,
+        "helperClan": "orc",
+        "attackedClan": "orc",
+        "helperDestId": 0,
+        "attackerId": 10,
+        "helperX": 100,
+        "helperY": 0,
+        "helperZ": 0,
+        "attackedX": 0,
+        "attackedY": 0,
+        "attackedZ": 0,
+        "radius": 300,
+        "los": true
+      },
+      "expected": {
+        "assist": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "helper-dead",
+      "ruleId": "aggro.social_assist",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "helperId": 2,
+        "attackedId": 1,
+        "helperIsAttacked": false,
+        "helperAttackable": true,
+        "helperDead": true,
+        "helperInCombat": false,
+        "scriptCall": false,
+        "helperClan": "orc",
+        "attackedClan": "orc",
+        "helperDestId": 0,
+        "attackerId": 10,
+        "helperX": 100,
+        "helperY": 0,
+        "helperZ": 0,
+        "attackedX": 0,
+        "attackedY": 0,
+        "attackedZ": 0,
+        "radius": 300,
+        "los": true
+      },
+      "expected": {
+        "assist": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "no-los",
+      "ruleId": "aggro.social_assist",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "helperId": 2,
+        "attackedId": 1,
+        "helperIsAttacked": false,
+        "helperAttackable": true,
+        "helperDead": false,
+        "helperInCombat": false,
+        "scriptCall": false,
+        "helperClan": "orc",
+        "attackedClan": "orc",
+        "helperDestId": 0,
+        "attackerId": 10,
+        "helperX": 100,
+        "helperY": 0,
+        "helperZ": 0,
+        "attackedX": 0,
+        "attackedY": 0,
+        "attackedZ": 0,
+        "radius": 300,
+        "los": false
+      },
+      "expected": {
+        "assist": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      }
+    },
+    {
+      "id": "first-click-npc-selects",
+      "ruleId": "targeting.player_select_attack",
+      "arithmetic": "integer",
+      "inputs": {
+        "clickCount": 1,
+        "targetClass": "npc"
+      },
+      "expected": {
+        "action": "select",
+        "packets": [
+          "DestSelected"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "note": "client interaction/protocol rule from Select.js/AttackRequest.js; not a C4 numeric formula."
+    },
+    {
+      "id": "second-click-same-npc-attacks",
+      "ruleId": "targeting.player_select_attack",
+      "arithmetic": "integer",
+      "inputs": {
+        "clickCount": 2,
+        "targetClass": "npc",
+        "sameTarget": true
+      },
+      "expected": {
+        "action": "attack_request",
+        "packets": [
+          "AttackRequest"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "note": "client interaction/protocol rule from Select.js/AttackRequest.js; not a C4 numeric formula."
+    },
+    {
+      "id": "second-click-same-player-attacks",
+      "ruleId": "targeting.player_select_attack",
+      "arithmetic": "integer",
+      "inputs": {
+        "clickCount": 2,
+        "targetClass": "player",
+        "sameTarget": true
+      },
+      "expected": {
+        "action": "attack_request"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "note": "client interaction/protocol rule from Select.js/AttackRequest.js; not a C4 numeric formula."
+    },
+    {
+      "id": "unknown-object",
+      "ruleId": "targeting.player_select_attack",
+      "arithmetic": "integer",
+      "inputs": {
+        "clickCount": 1,
+        "targetClass": "unknown"
+      },
+      "expected": {
+        "action": "action_failed_and_delete_object",
+        "packets": [
+          "ActionFailed",
+          "DeleteObject"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "note": "client interaction/protocol rule from Select.js/AttackRequest.js; not a C4 numeric formula."
+    },
+    {
+      "id": "peddler-private-store-second-click",
+      "ruleId": "targeting.player_select_attack",
+      "arithmetic": "integer",
+      "inputs": {
+        "clickCount": 2,
+        "targetClass": "peddler",
+        "sameTarget": true,
+        "distance": 150
+      },
+      "expected": {
+        "action": "open_store"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "note": "client interaction/protocol rule from Select.js/AttackRequest.js; not a C4 numeric formula."
+    },
+    {
+      "id": "peddler-out-of-range",
+      "ruleId": "targeting.player_select_attack",
+      "arithmetic": "integer",
+      "inputs": {
+        "clickCount": 2,
+        "targetClass": "peddler",
+        "sameTarget": true,
+        "distance": 151
+      },
+      "expected": {
+        "action": "approach_or_refuse"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "note": "client interaction/protocol rule from Select.js/AttackRequest.js; not a C4 numeric formula."
+    },
+    {
+      "id": "pickup-item-second-click",
+      "ruleId": "targeting.player_select_attack",
+      "arithmetic": "integer",
+      "inputs": {
+        "clickCount": 2,
+        "targetClass": "item",
+        "sameTarget": true
+      },
+      "expected": {
+        "action": "pickup"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "note": "client interaction/protocol rule from Select.js/AttackRequest.js; not a C4 numeric formula."
+    },
+    {
+      "id": "attack-request-dead-ignored",
+      "ruleId": "targeting.player_select_attack",
+      "arithmetic": "integer",
+      "inputs": {
+        "request": "attack",
+        "targetDead": true
+      },
+      "expected": {
+        "action": "ignore"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "note": "client interaction/protocol rule from Select.js/AttackRequest.js; not a C4 numeric formula."
+    },
+    {
+      "id": "attack-request-cannot-attack",
+      "ruleId": "targeting.player_select_attack",
+      "arithmetic": "integer",
+      "inputs": {
+        "request": "attack",
+        "canAttack": false
+      },
+      "expected": {
+        "action": "reject"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "note": "client interaction/protocol rule from Select.js/AttackRequest.js; not a C4 numeric formula."
+    },
+    {
+      "id": "attack-request-blocked-queues",
+      "ruleId": "targeting.player_select_attack",
+      "arithmetic": "integer",
+      "inputs": {
+        "request": "attack",
+        "blocked": true
+      },
+      "expected": {
+        "action": "queue_attack"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "note": "client interaction/protocol rule from Select.js/AttackRequest.js; not a C4 numeric formula."
+    },
+    {
+      "id": "attack-request-rooted-in-range",
+      "ruleId": "targeting.player_select_attack",
+      "arithmetic": "integer",
+      "inputs": {
+        "request": "attack",
+        "rooted": true,
+        "inRange": true
+      },
+      "expected": {
+        "action": "attack_from_authoritative_position"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "note": "client interaction/protocol rule from Select.js/AttackRequest.js; not a C4 numeric formula."
+    },
+    {
+      "id": "attack-request-same-melee-target",
+      "ruleId": "targeting.player_select_attack",
+      "arithmetic": "integer",
+      "inputs": {
+        "request": "attack",
+        "sameMeleeTarget": true
+      },
+      "expected": {
+        "action": "action_failed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-hate",
+          "l2solo-js-npc",
+          "l2solo-js-social-aggro",
+          "l2solo-js-select",
+          "l2solo-js-attack-request",
+          "l2solo-js-attack-exec",
+          "lisvus-attackable",
+          "lisvus-monster-instance",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-hot-world"
+        ]
+      },
+      "note": "client interaction/protocol rule from Select.js/AttackRequest.js; not a C4 numeric formula."
+    }
+  ]
+}

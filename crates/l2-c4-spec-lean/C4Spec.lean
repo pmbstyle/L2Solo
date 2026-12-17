@@ -66,3 +66,7 @@ import C4Spec.QuestState
 import C4Spec.Proofs.QuestState
 import C4Spec.Pet
 import C4Spec.Proofs.Pet
+import C4Spec.WorldRules
+import C4Spec.PvpParty
+import C4Spec.Proofs.WorldRules
+import C4Spec.Proofs.PvpParty

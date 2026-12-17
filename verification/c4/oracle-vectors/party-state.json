@@ -1,0 +1,3804 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "party.membership_invariants",
+    "party.non_hostility",
+    "party.reward_scope",
+    "party.distribution_mode",
+    "party.loot_allocation",
+    "command_channel.membership_invariants"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-npc-died",
+      "l2solo-js-party-math",
+      "l2solo-rust-party-core",
+      "l2solo-rust-server-combat",
+      "l2solo-rust-server-party",
+      "l2solo-rust-server-pvp",
+      "lisvus-alt-settings",
+      "lisvus-command-channel",
+      "lisvus-other-properties",
+      "lisvus-party",
+      "lisvus-pc-death",
+      "lisvus-relation-party-handler",
+      "lisvus-req-answer-party",
+      "lisvus-req-change-leader",
+      "lisvus-req-join-party",
+      "lisvus-req-mpcc",
+      "lisvus-req-oust-party",
+      "lisvus-req-withdraw-party",
+      "lisvus-request-timeout"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "invite-solo-requestor-creates-party",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "invite",
+        "partySize": 0,
+        "requesterInParty": false,
+        "requesterLeader": false,
+        "targetOnline": true,
+        "targetSelf": false,
+        "targetInParty": false,
+        "targetPending": false
+      },
+      "expected": {
+        "allowed": true,
+        "createsNewParty": true,
+        "partySizeAfter": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "invite-leader-adds-member",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "invite",
+        "partySize": 2,
+        "requesterInParty": true,
+        "requesterLeader": true,
+        "targetOnline": true,
+        "targetSelf": false,
+        "targetInParty": false,
+        "targetPending": false
+      },
+      "expected": {
+        "allowed": true,
+        "createsNewParty": false,
+        "partySizeAfter": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "invite-non-leader-rejected",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "invite",
+        "partySize": 2,
+        "requesterInParty": true,
+        "requesterLeader": false,
+        "targetOnline": true,
+        "targetSelf": false,
+        "targetInParty": false,
+        "targetPending": false
+      },
+      "expected": {
+        "allowed": false,
+        "createsNewParty": false,
+        "partySizeAfter": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "invite-full-rejected",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "invite",
+        "partySize": 9,
+        "requesterInParty": true,
+        "requesterLeader": true,
+        "targetOnline": true,
+        "targetSelf": false,
+        "targetInParty": false,
+        "targetPending": false
+      },
+      "expected": {
+        "allowed": false,
+        "createsNewParty": false,
+        "partySizeAfter": 9
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "invite-self-rejected",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "invite",
+        "partySize": 2,
+        "requesterInParty": true,
+        "requesterLeader": true,
+        "targetOnline": true,
+        "targetSelf": true,
+        "targetInParty": false,
+        "targetPending": false
+      },
+      "expected": {
+        "allowed": false,
+        "createsNewParty": false,
+        "partySizeAfter": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "invite-target-in-party-rejected",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "invite",
+        "partySize": 2,
+        "requesterInParty": true,
+        "requesterLeader": true,
+        "targetOnline": true,
+        "targetSelf": false,
+        "targetInParty": true,
+        "targetPending": false
+      },
+      "expected": {
+        "allowed": false,
+        "createsNewParty": false,
+        "partySizeAfter": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "invite-target-pending-rejected",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "invite",
+        "partySize": 2,
+        "requesterInParty": true,
+        "requesterLeader": true,
+        "targetOnline": true,
+        "targetSelf": false,
+        "targetInParty": false,
+        "targetPending": true
+      },
+      "expected": {
+        "allowed": false,
+        "createsNewParty": false,
+        "partySizeAfter": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "invite-target-offline-rejected",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "invite",
+        "partySize": 2,
+        "requesterInParty": true,
+        "requesterLeader": true,
+        "targetOnline": false,
+        "targetSelf": false,
+        "targetInParty": false,
+        "targetPending": false
+      },
+      "expected": {
+        "allowed": false,
+        "createsNewParty": false,
+        "partySizeAfter": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "accept-valid",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "accept",
+        "requesterOnline": true,
+        "requesterLeader": true,
+        "partySize": 2,
+        "targetInParty": false,
+        "pendingAgeMs": 100
+      },
+      "expected": {
+        "accepted": true,
+        "responseToRequester": 1,
+        "partySizeAfter": 3,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "accept-expired-15s",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "accept",
+        "requesterOnline": true,
+        "requesterLeader": true,
+        "partySize": 2,
+        "targetInParty": false,
+        "pendingAgeMs": 15000
+      },
+      "expected": {
+        "accepted": false,
+        "responseToRequester": 0,
+        "partySizeAfter": 2,
+        "reason": "timeout"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "accept-requester-left",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "accept",
+        "requesterOnline": false,
+        "requesterLeader": true,
+        "partySize": 2,
+        "targetInParty": false,
+        "pendingAgeMs": 100
+      },
+      "expected": {
+        "accepted": false,
+        "responseToRequester": 0,
+        "partySizeAfter": 2,
+        "reason": "revalidation_failed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "decline-no-roster-change",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "decline"
+      },
+      "expected": {
+        "rosterChanged": false,
+        "responseToRequester": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "leave-nonleader-2-member-disbands",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "leave",
+        "size": 2,
+        "isLeader": false,
+        "memberIndex": 1
+      },
+      "expected": {
+        "outcome": "disband",
+        "remainingSize": 0,
+        "newLeader": null,
+        "cleared": true,
+        "pendingInvitesCleared": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "leave-nonleader-3-member-remove",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "leave",
+        "size": 3,
+        "isLeader": false,
+        "memberIndex": 2,
+        "leaderId": 1
+      },
+      "expected": {
+        "outcome": "remove",
+        "remainingSize": 2,
+        "newLeader": 1,
+        "pendingInvitesCleared": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "leave-leader-2-member-disbands",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "leave",
+        "size": 2,
+        "isLeader": true,
+        "memberIndex": 0
+      },
+      "expected": {
+        "outcome": "disband",
+        "remainingSize": 0,
+        "newLeader": null,
+        "cleared": true,
+        "pendingInvitesCleared": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "leave-leader-3-member-promotes",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "leave",
+        "size": 3,
+        "isLeader": true,
+        "memberIndex": 0,
+        "nextMemberId": 2
+      },
+      "expected": {
+        "outcome": "promote",
+        "remainingSize": 2,
+        "newLeader": 2,
+        "pendingInvitesCleared": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "oust-nonleader-rejected",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "oust",
+        "size": 3,
+        "isLeader": false,
+        "targetSelf": false,
+        "targetKnown": true,
+        "leaderId": 1
+      },
+      "expected": {
+        "allowed": false,
+        "outcome": "rejected",
+        "remainingSize": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "oust-self-rejected",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "oust",
+        "size": 3,
+        "isLeader": true,
+        "targetSelf": true,
+        "targetKnown": true
+      },
+      "expected": {
+        "allowed": false,
+        "outcome": "rejected",
+        "remainingSize": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "oust-unknown-rejected",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "oust",
+        "size": 3,
+        "isLeader": true,
+        "targetSelf": false,
+        "targetKnown": false
+      },
+      "expected": {
+        "allowed": false,
+        "outcome": "rejected",
+        "remainingSize": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "oust-3-member-removes",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "oust",
+        "size": 3,
+        "isLeader": true,
+        "targetSelf": false,
+        "targetKnown": true,
+        "leaderId": 1
+      },
+      "expected": {
+        "allowed": true,
+        "outcome": "remove",
+        "remainingSize": 2,
+        "newLeader": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "oust-last-other-2-member-disbands",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "oust",
+        "size": 2,
+        "isLeader": true,
+        "targetSelf": false,
+        "targetKnown": true
+      },
+      "expected": {
+        "allowed": true,
+        "outcome": "disband",
+        "remainingSize": 0,
+        "newLeader": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "dismiss-leader-disbands",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "dismiss",
+        "size": 3,
+        "isLeader": true
+      },
+      "expected": {
+        "allowed": true,
+        "disbanded": true,
+        "remainingSize": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "dismiss-nonleader-rejected",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "dismiss",
+        "size": 3,
+        "isLeader": false
+      },
+      "expected": {
+        "allowed": false,
+        "disbanded": false,
+        "remainingSize": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "change-leader-leader-only",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "change_leader",
+        "isLeader": true,
+        "targetMember": true,
+        "targetMemberId": 2,
+        "leaderId": 1
+      },
+      "expected": {
+        "allowed": true,
+        "newLeader": 2,
+        "nativeMissing": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "change-leader-nonleader-rejected",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "change_leader",
+        "isLeader": false,
+        "targetMember": true,
+        "targetMemberId": 2,
+        "leaderId": 1
+      },
+      "expected": {
+        "allowed": false,
+        "newLeader": 1,
+        "nativeMissing": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "change-leader-nonmember-rejected",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "change_leader",
+        "isLeader": true,
+        "targetMember": false,
+        "targetMemberId": 9,
+        "leaderId": 1
+      },
+      "expected": {
+        "allowed": false,
+        "newLeader": 1,
+        "nativeMissing": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "dismiss-0x2d-native-extension",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "dismiss_0x2d",
+        "size": 3,
+        "isLeader": true
+      },
+      "expected": {
+        "nativeDisbands": true,
+        "lisvusNoOp": true,
+        "preCutoverJsHandler": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "invite-timeout-14999",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "timeout",
+        "pendingAgeMs": 14999
+      },
+      "expected": {
+        "expired": false,
+        "blocksNewTransaction": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "invite-timeout-15000",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "timeout",
+        "pendingAgeMs": 15000
+      },
+      "expected": {
+        "expired": true,
+        "blocksNewTransaction": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "logout-clears-member-and-invites",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "logout",
+        "size": 3,
+        "isLeader": false,
+        "memberIndex": 2,
+        "leaderId": 1
+      },
+      "expected": {
+        "outcome": "remove",
+        "remainingSize": 2,
+        "newLeader": 1,
+        "pendingInvitesCleared": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "party-chat-member",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "chat",
+        "isMember": true
+      },
+      "expected": {
+        "delivered": true,
+        "failure": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "party-chat-nonmember",
+      "ruleId": "party.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "chat",
+        "isMember": false
+      },
+      "expected": {
+        "delivered": false,
+        "failure": "ActionFailed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus party state; pre-cutover JS has no player-vs-player party state machine (bot-companion party is an extension, out of scope).",
+      "currentL2SoloBehavior": "native implements 0x29/0x2a/0x2b/0x2c/0x2d (0x2d extension); no 0xEE ChangePartyLeader; distribution >4 unvalidated; invite timeout 15 s; no live 9-member/logout tests."
+    },
+    {
+      "id": "same-party",
+      "ruleId": "party.non_hostility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sameParty": true,
+        "sameCommandChannel": false,
+        "sameEventTeam": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "sameSiegeSide": false
+      },
+      "expected": {
+        "nonHostile": true,
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4 isAutoAttackable blocks same party/CC/event team/clan/ally/siege side; player-vs-player is absent natively so this is vacuously unenforced; bot same-party is handled in JS SummonPvp/BotPvpRisk (extension)."
+    },
+    {
+      "id": "same-cc",
+      "ruleId": "party.non_hostility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sameParty": false,
+        "sameCommandChannel": true,
+        "sameEventTeam": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "sameSiegeSide": false
+      },
+      "expected": {
+        "nonHostile": true,
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4 isAutoAttackable blocks same party/CC/event team/clan/ally/siege side; player-vs-player is absent natively so this is vacuously unenforced; bot same-party is handled in JS SummonPvp/BotPvpRisk (extension)."
+    },
+    {
+      "id": "same-event-team",
+      "ruleId": "party.non_hostility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEventTeam": true,
+        "sameClan": false,
+        "sameAlly": false,
+        "sameSiegeSide": false
+      },
+      "expected": {
+        "nonHostile": true,
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4 isAutoAttackable blocks same party/CC/event team/clan/ally/siege side; player-vs-player is absent natively so this is vacuously unenforced; bot same-party is handled in JS SummonPvp/BotPvpRisk (extension)."
+    },
+    {
+      "id": "same-clan",
+      "ruleId": "party.non_hostility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEventTeam": false,
+        "sameClan": true,
+        "sameAlly": false,
+        "sameSiegeSide": false
+      },
+      "expected": {
+        "nonHostile": true,
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4 isAutoAttackable blocks same party/CC/event team/clan/ally/siege side; player-vs-player is absent natively so this is vacuously unenforced; bot same-party is handled in JS SummonPvp/BotPvpRisk (extension)."
+    },
+    {
+      "id": "same-ally",
+      "ruleId": "party.non_hostility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEventTeam": false,
+        "sameClan": false,
+        "sameAlly": true,
+        "sameSiegeSide": false
+      },
+      "expected": {
+        "nonHostile": true,
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4 isAutoAttackable blocks same party/CC/event team/clan/ally/siege side; player-vs-player is absent natively so this is vacuously unenforced; bot same-party is handled in JS SummonPvp/BotPvpRisk (extension)."
+    },
+    {
+      "id": "same-siege-side",
+      "ruleId": "party.non_hostility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEventTeam": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "sameSiegeSide": true
+      },
+      "expected": {
+        "nonHostile": true,
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4 isAutoAttackable blocks same party/CC/event team/clan/ally/siege side; player-vs-player is absent natively so this is vacuously unenforced; bot same-party is handled in JS SummonPvp/BotPvpRisk (extension)."
+    },
+    {
+      "id": "none",
+      "ruleId": "party.non_hostility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEventTeam": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "sameSiegeSide": false
+      },
+      "expected": {
+        "nonHostile": false,
+        "autoAttackable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4 isAutoAttackable blocks same party/CC/event team/clan/ally/siege side; player-vs-player is absent natively so this is vacuously unenforced; bot same-party is handled in JS SummonPvp/BotPvpRisk (extension)."
+    },
+    {
+      "id": "party-3-cc-5-ignored",
+      "ruleId": "party.reward_scope",
+      "arithmetic": "integer",
+      "inputs": {
+        "partyMembers": [
+          {
+            "id": 1,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 100
+          },
+          {
+            "id": 2,
+            "level": 38,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 200
+          },
+          {
+            "id": 3,
+            "level": 35,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 300
+          }
+        ],
+        "ccMembers": [
+          {
+            "id": 4,
+            "level": 40
+          },
+          {
+            "id": 5,
+            "level": 40
+          },
+          {
+            "id": 6,
+            "level": 40
+          },
+          {
+            "id": 7,
+            "level": 40
+          },
+          {
+            "id": 8,
+            "level": 40
+          }
+        ],
+        "killerId": 1,
+        "isRaidBoss": false
+      },
+      "expected": {
+        "participants": [
+          1,
+          2,
+          3
+        ],
+        "validIndexes": [
+          0,
+          1,
+          2
+        ],
+        "bonusPct": 139,
+        "ccMembersIncluded": false,
+        "raidBossSamePipeline": true,
+        "questRecipients": [
+          2,
+          3
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "Scope invariant only: only the attacker party shares; command-channel members do not change bonus/cutoff/shares; raid bosses use the same attackable pipeline; radius 2500 (2-D) and quest height 400 are L2Solo parity values (Lisvus AltPartyRange 1600 / AltPartyRange2 1400 divergence)."
+    },
+    {
+      "id": "party-9-cc-10-ignored",
+      "ruleId": "party.reward_scope",
+      "arithmetic": "integer",
+      "inputs": {
+        "partyMembers": [
+          {
+            "id": 1,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 100
+          },
+          {
+            "id": 2,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 100
+          },
+          {
+            "id": 3,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 100
+          },
+          {
+            "id": 4,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 100
+          },
+          {
+            "id": 5,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 100
+          },
+          {
+            "id": 6,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 100
+          },
+          {
+            "id": 7,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 100
+          },
+          {
+            "id": 8,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 100
+          },
+          {
+            "id": 9,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 100
+          }
+        ],
+        "ccMembers": [
+          {
+            "id": 100,
+            "level": 40
+          },
+          {
+            "id": 101,
+            "level": 40
+          },
+          {
+            "id": 102,
+            "level": 40
+          },
+          {
+            "id": 103,
+            "level": 40
+          },
+          {
+            "id": 104,
+            "level": 40
+          },
+          {
+            "id": 105,
+            "level": 40
+          },
+          {
+            "id": 106,
+            "level": 40
+          },
+          {
+            "id": 107,
+            "level": 40
+          },
+          {
+            "id": 108,
+            "level": 40
+          },
+          {
+            "id": 109,
+            "level": 40
+          }
+        ],
+        "killerId": 1,
+        "isRaidBoss": false
+      },
+      "expected": {
+        "participants": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "validIndexes": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "bonusPct": 171,
+        "ccMembersIncluded": false,
+        "raidBossSamePipeline": true,
+        "questRecipients": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "Scope invariant only: only the attacker party shares; command-channel members do not change bonus/cutoff/shares; raid bosses use the same attackable pipeline; radius 2500 (2-D) and quest height 400 are L2Solo parity values (Lisvus AltPartyRange 1600 / AltPartyRange2 1400 divergence)."
+    },
+    {
+      "id": "dead-offline-out-of-range-excluded",
+      "ruleId": "party.reward_scope",
+      "arithmetic": "integer",
+      "inputs": {
+        "partyMembers": [
+          {
+            "id": 1,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 100
+          },
+          {
+            "id": 2,
+            "level": 40,
+            "alive": false,
+            "inWorld": true,
+            "distance2d": 100
+          },
+          {
+            "id": 3,
+            "level": 40,
+            "alive": true,
+            "inWorld": false,
+            "distance2d": 100
+          },
+          {
+            "id": 4,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 2501
+          },
+          {
+            "id": 5,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 2500
+          }
+        ],
+        "ccMembers": [],
+        "killerId": 1,
+        "isRaidBoss": false
+      },
+      "expected": {
+        "participants": [
+          1,
+          5
+        ],
+        "validIndexes": [
+          0,
+          1
+        ],
+        "bonusPct": 130,
+        "ccMembersIncluded": false,
+        "raidBossSamePipeline": true,
+        "questRecipients": [
+          5
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "Scope invariant only: only the attacker party shares; command-channel members do not change bonus/cutoff/shares; raid bosses use the same attackable pipeline; radius 2500 (2-D) and quest height 400 are L2Solo parity values (Lisvus AltPartyRange 1600 / AltPartyRange2 1400 divergence)."
+    },
+    {
+      "id": "raid-boss-same-pipeline",
+      "ruleId": "party.reward_scope",
+      "arithmetic": "integer",
+      "inputs": {
+        "isRaidBoss": true,
+        "partyMembers": [
+          {
+            "id": 1,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 100
+          }
+        ],
+        "killerId": 1
+      },
+      "expected": {
+        "participants": [
+          1
+        ],
+        "bonusPct": 100,
+        "raidPipeline": "ordinary attackable"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      }
+    },
+    {
+      "id": "quest-height-400",
+      "ruleId": "party.reward_scope",
+      "arithmetic": "integer",
+      "inputs": {
+        "partyMembers": [
+          {
+            "id": 2,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 100,
+            "dz": 400
+          },
+          {
+            "id": 3,
+            "alive": true,
+            "inWorld": true,
+            "distance2d": 100,
+            "dz": 401
+          }
+        ],
+        "killerId": 1
+      },
+      "expected": {
+        "questRecipients": [
+          2
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      }
+    },
+    {
+      "id": "radius-constants",
+      "ruleId": "party.reward_scope",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "l2-party-core/shares.rs"
+      },
+      "expected": {
+        "partyRewardRadius": 2500,
+        "questMaxHeightDiff": 400,
+        "lisvusAltPartyRange": 1600,
+        "lisvusAltPartyRange2": 1400
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      }
+    },
+    {
+      "id": "new-party-mode-0",
+      "ruleId": "party.distribution_mode",
+      "arithmetic": "integer",
+      "inputs": {
+        "scenario": "new_party",
+        "raw": 0
+      },
+      "expected": {
+        "stored": 0,
+        "echoed": 0,
+        "validated": true,
+        "modes": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "distribution is set at new-party creation from inviter value (negative clamps 0), inherited on later invites, echoed in PartySmallWindowAll/Add; >4 not rejected by Lisvus/native."
+    },
+    {
+      "id": "new-party-mode-4",
+      "ruleId": "party.distribution_mode",
+      "arithmetic": "integer",
+      "inputs": {
+        "scenario": "new_party",
+        "raw": 4
+      },
+      "expected": {
+        "stored": 4,
+        "echoed": 4,
+        "validated": true,
+        "modes": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "distribution is set at new-party creation from inviter value (negative clamps 0), inherited on later invites, echoed in PartySmallWindowAll/Add; >4 not rejected by Lisvus/native."
+    },
+    {
+      "id": "new-party-negative-clamps-0",
+      "ruleId": "party.distribution_mode",
+      "arithmetic": "integer",
+      "inputs": {
+        "scenario": "negative",
+        "raw": -1
+      },
+      "expected": {
+        "stored": 0,
+        "echoed": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "distribution is set at new-party creation from inviter value (negative clamps 0), inherited on later invites, echoed in PartySmallWindowAll/Add; >4 not rejected by Lisvus/native."
+    },
+    {
+      "id": "new-party-over-4-unvalidated",
+      "ruleId": "party.distribution_mode",
+      "arithmetic": "integer",
+      "inputs": {
+        "scenario": "over",
+        "raw": 5
+      },
+      "expected": {
+        "stored": 5,
+        "echoed": 5,
+        "rejected": false,
+        "note": "Lisvus/native do not validate >4; client UI restricts"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "distribution is set at new-party creation from inviter value (negative clamps 0), inherited on later invites, echoed in PartySmallWindowAll/Add; >4 not rejected by Lisvus/native."
+    },
+    {
+      "id": "existing-party-keeps-value",
+      "ruleId": "party.distribution_mode",
+      "arithmetic": "integer",
+      "inputs": {
+        "scenario": "existing_party",
+        "raw": 5,
+        "existingDistribution": 1
+      },
+      "expected": {
+        "stored": 1,
+        "echoed": 1,
+        "ignoresInviteValue": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "distribution is set at new-party creation from inviter value (negative clamps 0), inherited on later invites, echoed in PartySmallWindowAll/Add; >4 not rejected by Lisvus/native."
+    },
+    {
+      "id": "looter-mode-keeps",
+      "ruleId": "party.loot_allocation",
+      "arithmetic": "integer",
+      "inputs": {
+        "mode": 0,
+        "isSpoil": false,
+        "eligible": [
+          10,
+          20,
+          30
+        ],
+        "cursor": 0,
+        "roll": 0,
+        "fallback": 99
+      },
+      "expected": {
+        "recipient": 99,
+        "cursorAfter": 0,
+        "eligible": [
+          10,
+          20,
+          30
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus L2Party loot modes 0..4; eligible = capacity-valid + AltPartyRange2 (default 1400, 3-D); fallback to killer when none. Unimplemented natively (issue 298 item 2); pre-cutover JS PartyLootAllocator is a bot extension, not this rule.",
+      "currentL2SoloBehavior": "native party drops remain killer-visible ground items; distribution field is state-only."
+    },
+    {
+      "id": "random-mode-non-spoil",
+      "ruleId": "party.loot_allocation",
+      "arithmetic": "integer",
+      "inputs": {
+        "mode": 1,
+        "isSpoil": false,
+        "eligible": [
+          10,
+          20,
+          30
+        ],
+        "cursor": 0,
+        "roll": 4,
+        "fallback": 99
+      },
+      "expected": {
+        "recipient": 20,
+        "cursorAfter": 0,
+        "eligible": [
+          10,
+          20,
+          30
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus L2Party loot modes 0..4; eligible = capacity-valid + AltPartyRange2 (default 1400, 3-D); fallback to killer when none. Unimplemented natively (issue 298 item 2); pre-cutover JS PartyLootAllocator is a bot extension, not this rule.",
+      "currentL2SoloBehavior": "native party drops remain killer-visible ground items; distribution field is state-only."
+    },
+    {
+      "id": "random-mode-spoil-keeps",
+      "ruleId": "party.loot_allocation",
+      "arithmetic": "integer",
+      "inputs": {
+        "mode": 1,
+        "isSpoil": true,
+        "eligible": [
+          10,
+          20,
+          30
+        ],
+        "cursor": 0,
+        "roll": 4,
+        "fallback": 99
+      },
+      "expected": {
+        "recipient": 99,
+        "cursorAfter": 0,
+        "eligible": [
+          10,
+          20,
+          30
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus L2Party loot modes 0..4; eligible = capacity-valid + AltPartyRange2 (default 1400, 3-D); fallback to killer when none. Unimplemented natively (issue 298 item 2); pre-cutover JS PartyLootAllocator is a bot extension, not this rule.",
+      "currentL2SoloBehavior": "native party drops remain killer-visible ground items; distribution field is state-only."
+    },
+    {
+      "id": "random-spoil-mode-non-spoil",
+      "ruleId": "party.loot_allocation",
+      "arithmetic": "integer",
+      "inputs": {
+        "mode": 2,
+        "isSpoil": false,
+        "eligible": [
+          10,
+          20,
+          30
+        ],
+        "cursor": 0,
+        "roll": 4,
+        "fallback": 99
+      },
+      "expected": {
+        "recipient": 20,
+        "cursorAfter": 0,
+        "eligible": [
+          10,
+          20,
+          30
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus L2Party loot modes 0..4; eligible = capacity-valid + AltPartyRange2 (default 1400, 3-D); fallback to killer when none. Unimplemented natively (issue 298 item 2); pre-cutover JS PartyLootAllocator is a bot extension, not this rule.",
+      "currentL2SoloBehavior": "native party drops remain killer-visible ground items; distribution field is state-only."
+    },
+    {
+      "id": "random-spoil-mode-spoil",
+      "ruleId": "party.loot_allocation",
+      "arithmetic": "integer",
+      "inputs": {
+        "mode": 2,
+        "isSpoil": true,
+        "eligible": [
+          10,
+          20,
+          30
+        ],
+        "cursor": 0,
+        "roll": 4,
+        "fallback": 99
+      },
+      "expected": {
+        "recipient": 20,
+        "cursorAfter": 0,
+        "eligible": [
+          10,
+          20,
+          30
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus L2Party loot modes 0..4; eligible = capacity-valid + AltPartyRange2 (default 1400, 3-D); fallback to killer when none. Unimplemented natively (issue 298 item 2); pre-cutover JS PartyLootAllocator is a bot extension, not this rule.",
+      "currentL2SoloBehavior": "native party drops remain killer-visible ground items; distribution field is state-only."
+    },
+    {
+      "id": "order-mode-round-robin-0",
+      "ruleId": "party.loot_allocation",
+      "arithmetic": "integer",
+      "inputs": {
+        "mode": 3,
+        "isSpoil": false,
+        "eligible": [
+          10,
+          20,
+          30
+        ],
+        "cursor": 0,
+        "roll": 0,
+        "fallback": 99
+      },
+      "expected": {
+        "recipient": 10,
+        "cursorAfter": 1,
+        "eligible": [
+          10,
+          20,
+          30
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus L2Party loot modes 0..4; eligible = capacity-valid + AltPartyRange2 (default 1400, 3-D); fallback to killer when none. Unimplemented natively (issue 298 item 2); pre-cutover JS PartyLootAllocator is a bot extension, not this rule.",
+      "currentL2SoloBehavior": "native party drops remain killer-visible ground items; distribution field is state-only."
+    },
+    {
+      "id": "order-mode-round-robin-3",
+      "ruleId": "party.loot_allocation",
+      "arithmetic": "integer",
+      "inputs": {
+        "mode": 3,
+        "isSpoil": false,
+        "eligible": [
+          10,
+          20,
+          30
+        ],
+        "cursor": 3,
+        "roll": 0,
+        "fallback": 99
+      },
+      "expected": {
+        "recipient": 10,
+        "cursorAfter": 4,
+        "eligible": [
+          10,
+          20,
+          30
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus L2Party loot modes 0..4; eligible = capacity-valid + AltPartyRange2 (default 1400, 3-D); fallback to killer when none. Unimplemented natively (issue 298 item 2); pre-cutover JS PartyLootAllocator is a bot extension, not this rule.",
+      "currentL2SoloBehavior": "native party drops remain killer-visible ground items; distribution field is state-only."
+    },
+    {
+      "id": "order-spoil-mode-round-robin",
+      "ruleId": "party.loot_allocation",
+      "arithmetic": "integer",
+      "inputs": {
+        "mode": 4,
+        "isSpoil": true,
+        "eligible": [
+          10,
+          20,
+          30
+        ],
+        "cursor": 4,
+        "roll": 0,
+        "fallback": 99
+      },
+      "expected": {
+        "recipient": 20,
+        "cursorAfter": 5,
+        "eligible": [
+          10,
+          20,
+          30
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus L2Party loot modes 0..4; eligible = capacity-valid + AltPartyRange2 (default 1400, 3-D); fallback to killer when none. Unimplemented natively (issue 298 item 2); pre-cutover JS PartyLootAllocator is a bot extension, not this rule.",
+      "currentL2SoloBehavior": "native party drops remain killer-visible ground items; distribution field is state-only."
+    },
+    {
+      "id": "empty-eligible-fallback",
+      "ruleId": "party.loot_allocation",
+      "arithmetic": "integer",
+      "inputs": {
+        "mode": 2,
+        "isSpoil": true,
+        "eligible": [],
+        "cursor": 0,
+        "roll": 4,
+        "fallback": 99
+      },
+      "expected": {
+        "recipient": 99,
+        "cursorAfter": 0,
+        "eligible": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus L2Party loot modes 0..4; eligible = capacity-valid + AltPartyRange2 (default 1400, 3-D); fallback to killer when none. Unimplemented natively (issue 298 item 2); pre-cutover JS PartyLootAllocator is a bot extension, not this rule.",
+      "currentL2SoloBehavior": "native party drops remain killer-visible ground items; distribution field is state-only."
+    },
+    {
+      "id": "create-clan-leader-level5",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "create",
+        "isClanLeader": true,
+        "clanLevel": 5,
+        "inChannel": false
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "create-clan-level4-rejected",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "create",
+        "isClanLeader": true,
+        "clanLevel": 4,
+        "inChannel": false
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "create-not-clan-leader-rejected",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "create",
+        "isClanLeader": false,
+        "clanLevel": 8,
+        "inChannel": false
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "create-already-in-channel-rejected",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "create",
+        "isClanLeader": true,
+        "clanLevel": 8,
+        "inChannel": true
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "add-party-valid",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "add",
+        "parties": 2,
+        "requesterLeader": true,
+        "targetIsLeader": true,
+        "targetInParty": true,
+        "targetInChannel": false,
+        "sameParty": false
+      },
+      "expected": {
+        "allowed": true,
+        "partiesAfter": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "add-same-party-rejected",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "add",
+        "parties": 2,
+        "requesterLeader": true,
+        "targetIsLeader": true,
+        "targetInParty": true,
+        "targetInChannel": false,
+        "sameParty": true
+      },
+      "expected": {
+        "allowed": false,
+        "partiesAfter": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "add-target-in-channel-rejected",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "add",
+        "parties": 2,
+        "requesterLeader": true,
+        "targetIsLeader": true,
+        "targetInParty": true,
+        "targetInChannel": true,
+        "sameParty": false
+      },
+      "expected": {
+        "allowed": false,
+        "partiesAfter": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "add-at-50-rejected",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "add",
+        "parties": 50,
+        "requesterLeader": true,
+        "targetIsLeader": true,
+        "targetInParty": true,
+        "targetInChannel": false,
+        "sameParty": false
+      },
+      "expected": {
+        "allowed": false,
+        "partiesAfter": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "activation-default-5",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "activation",
+        "configured": 5,
+        "parties": 5
+      },
+      "expected": {
+        "effectiveActivation": 5,
+        "active": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "activation-below-5",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "activation",
+        "configured": 5,
+        "parties": 4
+      },
+      "expected": {
+        "effectiveActivation": 5,
+        "active": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "activation-min-2",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "activation",
+        "configured": 1,
+        "parties": 2
+      },
+      "expected": {
+        "effectiveActivation": 2,
+        "active": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "activation-min-2-below",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "activation",
+        "configured": 1,
+        "parties": 1
+      },
+      "expected": {
+        "effectiveActivation": 2,
+        "active": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "remove-party-below-2-disbands",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "remove",
+        "parties": 2,
+        "removedPartyHeldLeader": false
+      },
+      "expected": {
+        "outcome": "disband_channel",
+        "partiesAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "remove-leader-party-disbands",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "remove",
+        "parties": 5,
+        "removedPartyHeldLeader": true
+      },
+      "expected": {
+        "outcome": "disband_channel",
+        "partiesAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "remove-ordinary-party",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "remove",
+        "parties": 5,
+        "removedPartyHeldLeader": false
+      },
+      "expected": {
+        "outcome": "remove_party",
+        "partiesAfter": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "leader-change-propagates",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "leader_change",
+        "partyHeldChannelLeader": true,
+        "partyLeaderChanged": true
+      },
+      "expected": {
+        "channelLeaderChanged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "leader-change-other-party-no-propagation",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "leader_change",
+        "partyHeldChannelLeader": false,
+        "partyLeaderChanged": true
+      },
+      "expected": {
+        "channelLeaderChanged": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "same-cc-non-hostility",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "non_hostility",
+        "sameCommandChannel": true
+      },
+      "expected": {
+        "nonHostile": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "no-reward-change",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "rewards",
+        "partyMembers": [
+          1,
+          2
+        ],
+        "ccMembers": [
+          3,
+          4,
+          5
+        ]
+      },
+      "expected": {
+        "rewardMembers": [
+          1,
+          2
+        ],
+        "ccMembersIncluded": false,
+        "bonusPctUnchanged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "oust-leader-only",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "oust",
+        "requesterIsChannelLeader": true,
+        "parties": 5
+      },
+      "expected": {
+        "allowed": true,
+        "partiesAfter": 4,
+        "disbanded": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "cc-oust-nonleader-rejected",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "oust",
+        "requesterIsChannelLeader": false,
+        "parties": 5
+      },
+      "expected": {
+        "allowed": false,
+        "partiesAfter": 5,
+        "disbanded": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    },
+    {
+      "id": "oust-below-2-disbands",
+      "ruleId": "command_channel.membership_invariants",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "scenario": "oust",
+        "requesterIsChannelLeader": true,
+        "parties": 2
+      },
+      "expected": {
+        "allowed": true,
+        "partiesAfter": 0,
+        "disbanded": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "C4/Lisvus command channel: parties <= 50, activation default 5 (Config min 2), leader/oust/disband, same-CC non-hostility, no EXP/SP/loot change. Entirely absent in native and pre-cutover JS.",
+      "currentL2SoloBehavior": "no protocol/state/config/model in native; D1 command-channel-rewards row remains open."
+    }
+  ]
+}

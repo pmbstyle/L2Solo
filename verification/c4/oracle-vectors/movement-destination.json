@@ -1,0 +1,1278 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "movement.player_destination",
+    "movement.heading",
+    "movement.stop_move"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-geodata-engine",
+      "l2solo-js-move-to-location",
+      "l2solo-js-player-move-destination",
+      "l2solo-js-player-transition-recovery",
+      "l2solo-js-stop-move",
+      "l2solo-rust-server-mod",
+      "l2solo-rust-server-movement",
+      "lisvus-request-move-backward"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "flat-same-z-unchanged",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3200,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "size-added-truncated",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 23,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3177,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3177
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "end-cell-z-snap",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3180,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3180
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "flying-bypass",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3200,
+        "canWalkStraight": true,
+        "flying": true,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "water-bypass",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3200,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": true,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "in-water-bypass",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3200,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": true,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "boat-bypass",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3200,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": true,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "boat-id-bypass",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3200,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": 42
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "distance-9900-exact",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 9900,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3100,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 9900,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "distance-9901-bypass",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 9901,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3100,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 9901,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "missing-start-geo",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": false,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3100,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "missing-end-geo",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": false,
+        "startCellZ": -3200,
+        "endCellZ": -3100,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "start-height-diff-64",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3136,
+        "endCellZ": -3100,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "start-height-diff-65",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3135,
+        "endCellZ": -3100,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "end-height-diff-64",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3136,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3136
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "end-height-diff-65",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3135,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "end-cell-equals-destination-z",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3200,
+        "canWalkStraight": true,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "not-straight-walkable",
+      "ruleId": "movement.player_destination",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "fromX": 0,
+        "fromY": 0,
+        "fromZ": -3200,
+        "toX": 100,
+        "toY": 0,
+        "dstZ": -3200,
+        "size": 0,
+        "hasGeoFrom": true,
+        "hasGeoTo": true,
+        "startCellZ": -3200,
+        "endCellZ": -3100,
+        "canWalkStraight": false,
+        "flying": false,
+        "stateWater": false,
+        "inWater": false,
+        "boat": false,
+        "boatId": false
+      },
+      "expected": {
+        "locX": 100,
+        "locY": 0,
+        "locZ": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      }
+    },
+    {
+      "id": "east",
+      "ruleId": "movement.heading",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "dx": 1,
+        "dy": 0,
+        "fallback": 0
+      },
+      "expected": {
+        "heading": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "note": "C4 client 16-bit heading convention; JS client sends head for players, so this is a protocol/implementation helper."
+    },
+    {
+      "id": "north",
+      "ruleId": "movement.heading",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "dx": 0,
+        "dy": 1,
+        "fallback": 0
+      },
+      "expected": {
+        "heading": 16384
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "note": "C4 client 16-bit heading convention; JS client sends head for players, so this is a protocol/implementation helper."
+    },
+    {
+      "id": "west",
+      "ruleId": "movement.heading",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "dx": -1,
+        "dy": 0,
+        "fallback": 0
+      },
+      "expected": {
+        "heading": 32768
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "note": "C4 client 16-bit heading convention; JS client sends head for players, so this is a protocol/implementation helper."
+    },
+    {
+      "id": "south",
+      "ruleId": "movement.heading",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "dx": 0,
+        "dy": -1,
+        "fallback": 0
+      },
+      "expected": {
+        "heading": 49152
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "note": "C4 client 16-bit heading convention; JS client sends head for players, so this is a protocol/implementation helper."
+    },
+    {
+      "id": "north-east",
+      "ruleId": "movement.heading",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "dx": 1,
+        "dy": 1,
+        "fallback": 0
+      },
+      "expected": {
+        "heading": 8192
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "note": "C4 client 16-bit heading convention; JS client sends head for players, so this is a protocol/implementation helper."
+    },
+    {
+      "id": "south-west",
+      "ruleId": "movement.heading",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "dx": -1,
+        "dy": -1,
+        "fallback": 0
+      },
+      "expected": {
+        "heading": 40960
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "note": "C4 client 16-bit heading convention; JS client sends head for players, so this is a protocol/implementation helper."
+    },
+    {
+      "id": "zero-keeps-fallback",
+      "ruleId": "movement.heading",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "dx": 0,
+        "dy": 0,
+        "fallback": 1234
+      },
+      "expected": {
+        "heading": 1234
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "note": "C4 client 16-bit heading convention; JS client sends head for players, so this is a protocol/implementation helper."
+    },
+    {
+      "id": "large-dx",
+      "ruleId": "movement.heading",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "dx": 1000,
+        "dy": 1,
+        "fallback": 0
+      },
+      "expected": {
+        "heading": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "note": "C4 client 16-bit heading convention; JS client sends head for players, so this is a protocol/implementation helper."
+    },
+    {
+      "id": "negative-dx",
+      "ruleId": "movement.heading",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "dx": -1000,
+        "dy": 1,
+        "fallback": 0
+      },
+      "expected": {
+        "heading": 32758
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "note": "C4 client 16-bit heading convention; JS client sends head for players, so this is a protocol/implementation helper."
+    },
+    {
+      "id": "within-100",
+      "ruleId": "movement.stop_move",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "reported": {
+          "x": 100,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "expected": {
+        "jsServerUpdatesPosition": false,
+        "nativeAcceptsWithin512": true,
+        "distSq": 10000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "currentL2SoloBehavior": "native StopMove updates/persists the reported position within a 3-D 512 tolerance; JS only relays StopMove and lets the next ValidatePosition commit, so this is a documented native deviation."
+    },
+    {
+      "id": "exact-512",
+      "ruleId": "movement.stop_move",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "reported": {
+          "x": 512,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "expected": {
+        "jsServerUpdatesPosition": false,
+        "nativeAcceptsWithin512": true,
+        "distSq": 262144
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "currentL2SoloBehavior": "native StopMove updates/persists the reported position within a 3-D 512 tolerance; JS only relays StopMove and lets the next ValidatePosition commit, so this is a documented native deviation."
+    },
+    {
+      "id": "over-513",
+      "ruleId": "movement.stop_move",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "reported": {
+          "x": 513,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "expected": {
+        "jsServerUpdatesPosition": false,
+        "nativeAcceptsWithin512": false,
+        "distSq": 263169
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "currentL2SoloBehavior": "native StopMove updates/persists the reported position within a 3-D 512 tolerance; JS only relays StopMove and lets the next ValidatePosition commit, so this is a documented native deviation."
+    },
+    {
+      "id": "z-only-512",
+      "ruleId": "movement.stop_move",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "reported": {
+          "x": 0,
+          "y": 0,
+          "z": 512
+        }
+      },
+      "expected": {
+        "jsServerUpdatesPosition": false,
+        "nativeAcceptsWithin512": true,
+        "distSq": 262144
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "currentL2SoloBehavior": "native StopMove updates/persists the reported position within a 3-D 512 tolerance; JS only relays StopMove and lets the next ValidatePosition commit, so this is a documented native deviation."
+    },
+    {
+      "id": "z-only-513",
+      "ruleId": "movement.stop_move",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "reported": {
+          "x": 0,
+          "y": 0,
+          "z": 513
+        }
+      },
+      "expected": {
+        "jsServerUpdatesPosition": false,
+        "nativeAcceptsWithin512": false,
+        "distSq": 263169
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "currentL2SoloBehavior": "native StopMove updates/persists the reported position within a 3-D 512 tolerance; JS only relays StopMove and lets the next ValidatePosition commit, so this is a documented native deviation."
+    },
+    {
+      "id": "diagonal-362",
+      "ruleId": "movement.stop_move",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "reported": {
+          "x": 362,
+          "y": 362,
+          "z": 0
+        }
+      },
+      "expected": {
+        "jsServerUpdatesPosition": false,
+        "nativeAcceptsWithin512": true,
+        "distSq": 262088
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "currentL2SoloBehavior": "native StopMove updates/persists the reported position within a 3-D 512 tolerance; JS only relays StopMove and lets the next ValidatePosition commit, so this is a documented native deviation."
+    },
+    {
+      "id": "diagonal-363",
+      "ruleId": "movement.stop_move",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "reported": {
+          "x": 363,
+          "y": 363,
+          "z": 0
+        }
+      },
+      "expected": {
+        "jsServerUpdatesPosition": false,
+        "nativeAcceptsWithin512": false,
+        "distSq": 263538
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-player-move-destination",
+          "l2solo-js-move-to-location",
+          "l2solo-js-stop-move",
+          "l2solo-js-player-transition-recovery",
+          "l2solo-js-geodata-engine",
+          "lisvus-request-move-backward",
+          "l2solo-rust-server-movement",
+          "l2solo-rust-server-mod"
+        ]
+      },
+      "currentL2SoloBehavior": "native StopMove updates/persists the reported position within a 3-D 512 tolerance; JS only relays StopMove and lets the next ValidatePosition commit, so this is a documented native deviation."
+    }
+  ]
+}

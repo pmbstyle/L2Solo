@@ -1,0 +1,4676 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "zone.town_peace_containment",
+    "zone.peace_attack_refusal",
+    "zone.siege_battlefield",
+    "zone.water_underwater",
+    "zone.arena_giran"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-data-castle-services",
+      "l2solo-data-town-zones",
+      "l2solo-data-water-zones",
+      "l2solo-js-attack-exec",
+      "l2solo-js-giran-arena",
+      "l2solo-js-underwater-check",
+      "l2solo-rust-server-siege",
+      "l2solo-rust-siege-catalog",
+      "l2solo-rust-world-data-rules",
+      "lisvus-arena-zone",
+      "lisvus-arena-zones",
+      "lisvus-peace-zone"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "town-9-giran-castle-town",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 77584,
+        "y": 147550,
+        "z": -2735
+      },
+      "expected": {
+        "town": "Giran Castle Town",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-1-de-village",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 7319,
+        "y": 14941,
+        "z": -5007
+      },
+      "expected": {
+        "town": "DE Village",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-2-talking-island",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -87443,
+        "y": 242550,
+        "z": -3628
+      },
+      "expected": {
+        "town": "Talking Island",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-3-elven-village",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 42554,
+        "y": 48524,
+        "z": -2761
+      },
+      "expected": {
+        "town": "Elven Village",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-4-orc-village",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -47224,
+        "y": -117013,
+        "z": 103
+      },
+      "expected": {
+        "town": "Orc Village",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-5-gludin-village",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -84634,
+        "y": 149597,
+        "z": -3018
+      },
+      "expected": {
+        "town": "Gludin Village",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-6-dwarven-village",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 113085,
+        "y": -179104,
+        "z": -1062
+      },
+      "expected": {
+        "town": "Dwarven Village",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-7-gludio-castle-town",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -16396,
+        "y": 123280,
+        "z": -2951
+      },
+      "expected": {
+        "town": "Gludio Castle Town",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-8-dion-castle-town",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 15456,
+        "y": 141764,
+        "z": -2702
+      },
+      "expected": {
+        "town": "Dion Castle Town",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-10-town-of-oren",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 79009,
+        "y": 52387,
+        "z": -1422
+      },
+      "expected": {
+        "town": "Town of Oren",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-11-hunters-village",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 114160,
+        "y": 75196,
+        "z": -1999
+      },
+      "expected": {
+        "town": "Hunters Village",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-12-town-of-aden",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 143454,
+        "y": 22872,
+        "z": -1567
+      },
+      "expected": {
+        "town": "Town of Aden",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-13-goddard-castle-town",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 143609,
+        "y": -56727,
+        "z": -1928
+      },
+      "expected": {
+        "town": "Goddard Castle Town",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-14-rune-castle-town",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 33255,
+        "y": -50669,
+        "z": -160
+      },
+      "expected": {
+        "town": "Rune Castle Town",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-15-innadril-castle-town",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 106741,
+        "y": 217229,
+        "z": -3787
+      },
+      "expected": {
+        "town": "Innadril Castle Town",
+        "peace": true,
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "town-16-floran-village",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 16595,
+        "y": 170327,
+        "z": -3662
+      },
+      "expected": {
+        "town": "Floran Village",
+        "peace": false,
+        "inTownZone": true,
+        "inPeaceZone": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-mage_start_peace_1",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -91285,
+        "y": 247969,
+        "z": -3199
+      },
+      "expected": {
+        "peaceZone": "mage_start_peace_1",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-mage_start_peace_2",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -91420,
+        "y": 249060,
+        "z": -3543
+      },
+      "expected": {
+        "peaceZone": "mage_start_peace_2",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-mage_start_peace_3",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -89960,
+        "y": 249901,
+        "z": -3159
+      },
+      "expected": {
+        "peaceZone": "mage_start_peace_3",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-mage_start_peace_4",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -89283,
+        "y": 249746,
+        "z": -3159
+      },
+      "expected": {
+        "peaceZone": "mage_start_peace_4",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-mage_start_peace_5",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -89057,
+        "y": 249327,
+        "z": -3159
+      },
+      "expected": {
+        "peaceZone": "mage_start_peace_5",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-fighter_start_peace_1",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -73327,
+        "y": 257640,
+        "z": -2784
+      },
+      "expected": {
+        "peaceZone": "fighter_start_peace_1",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-fighter_start_peace_2",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -73258,
+        "y": 257882,
+        "z": -2772
+      },
+      "expected": {
+        "peaceZone": "fighter_start_peace_2",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-fighter_start_peace_3",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -71604,
+        "y": 256421,
+        "z": -2772
+      },
+      "expected": {
+        "peaceZone": "fighter_start_peace_3",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-fighter_start_peace_4",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -72516,
+        "y": 259119,
+        "z": -2806
+      },
+      "expected": {
+        "peaceZone": "fighter_start_peace_4",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-darkelf_start_peace_1",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 26555,
+        "y": 10109,
+        "z": -3321
+      },
+      "expected": {
+        "peaceZone": "darkelf_start_peace_1",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-darkelf_start_peace_2",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 29489,
+        "y": 10283,
+        "z": -3338
+      },
+      "expected": {
+        "peaceZone": "darkelf_start_peace_2",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-elf_start_peace1",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 44290,
+        "y": 40023,
+        "z": -3321
+      },
+      "expected": {
+        "peaceZone": "elf_start_peace1",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-elf_start_peace2",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 42529,
+        "y": 40177,
+        "z": -3332
+      },
+      "expected": {
+        "peaceZone": "elf_start_peace2",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-elf_start_peace3",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 47943,
+        "y": 40032,
+        "z": -3332
+      },
+      "expected": {
+        "peaceZone": "elf_start_peace3",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-orc_start_peace",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -58758,
+        "y": -115434,
+        "z": -484
+      },
+      "expected": {
+        "peaceZone": "orc_start_peace",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-orc_town_peace2",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -53587,
+        "y": -114053,
+        "z": 40
+      },
+      "expected": {
+        "peaceZone": "orc_town_peace2",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-dwarf_start",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 105032,
+        "y": -174788,
+        "z": -152
+      },
+      "expected": {
+        "peaceZone": "dwarf_start",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-ivory_tower_peace1",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 84623,
+        "y": 15941,
+        "z": -2153
+      },
+      "expected": {
+        "peaceZone": "ivory_tower_peace1",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-hadin_peace1",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 104676,
+        "y": 113362,
+        "z": -3184
+      },
+      "expected": {
+        "peaceZone": "hadin_peace1",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-speaking_port_peace1",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -96632,
+        "y": 259001,
+        "z": -3584
+      },
+      "expected": {
+        "peaceZone": "speaking_port_peace1",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-speaking_port_peace2",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -97230,
+        "y": 258788,
+        "z": -3576
+      },
+      "expected": {
+        "peaceZone": "speaking_port_peace2",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-speaking_port_peace3",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -96959,
+        "y": 259110,
+        "z": -3572
+      },
+      "expected": {
+        "peaceZone": "speaking_port_peace3",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-speaking_port_peace4",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -97155,
+        "y": 259877,
+        "z": -3572
+      },
+      "expected": {
+        "peaceZone": "speaking_port_peace4",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-speaking_port_peace5",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -96737,
+        "y": 259702,
+        "z": -3579
+      },
+      "expected": {
+        "peaceZone": "speaking_port_peace5",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-speaking_port_peace6",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -97246,
+        "y": 261079,
+        "z": -3585
+      },
+      "expected": {
+        "peaceZone": "speaking_port_peace6",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-speaking_port_peace7",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -97466,
+        "y": 260784,
+        "z": -3581
+      },
+      "expected": {
+        "peaceZone": "speaking_port_peace7",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-speaking_port_peace8",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -97227,
+        "y": 259343,
+        "z": -3570
+      },
+      "expected": {
+        "peaceZone": "speaking_port_peace8",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-gludin_port1",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -93401,
+        "y": 149199,
+        "z": -3608
+      },
+      "expected": {
+        "peaceZone": "gludin_port1",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-glludin_port2",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -95352,
+        "y": 149809,
+        "z": -3594
+      },
+      "expected": {
+        "peaceZone": "glludin_port2",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-giran_port1",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 47363,
+        "y": 185849,
+        "z": -3661
+      },
+      "expected": {
+        "peaceZone": "giran_port1",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-giran_port2",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 45452,
+        "y": 186750,
+        "z": -3561
+      },
+      "expected": {
+        "peaceZone": "giran_port2",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-giran_port3",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 44006,
+        "y": 187868,
+        "z": -3356
+      },
+      "expected": {
+        "peaceZone": "giran_port3",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-giran_port4",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 41999,
+        "y": 188555,
+        "z": -3564
+      },
+      "expected": {
+        "peaceZone": "giran_port4",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-dion_monster_race1",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 11798,
+        "y": 181603,
+        "z": -3552
+      },
+      "expected": {
+        "peaceZone": "dion_monster_race1",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-dion_monster_race2",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 13333,
+        "y": 181333,
+        "z": -3510
+      },
+      "expected": {
+        "peaceZone": "dion_monster_race2",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-dion_monster_race3",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 13575,
+        "y": 182649,
+        "z": -3508
+      },
+      "expected": {
+        "peaceZone": "dion_monster_race3",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-dion_monster_race4",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 12204,
+        "y": 182665,
+        "z": -3512
+      },
+      "expected": {
+        "peaceZone": "dion_monster_race4",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-dion_monster_race5",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 11748,
+        "y": 182777,
+        "z": -3524
+      },
+      "expected": {
+        "peaceZone": "dion_monster_race5",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-dion_monster_race6",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 11748,
+        "y": 184019,
+        "z": -3516
+      },
+      "expected": {
+        "peaceZone": "dion_monster_race6",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-dion_monster_race7",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 11705,
+        "y": 183044,
+        "z": -3520
+      },
+      "expected": {
+        "peaceZone": "dion_monster_race7",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-dion_monster_race8",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 12953,
+        "y": 183039,
+        "z": -3524
+      },
+      "expected": {
+        "peaceZone": "dion_monster_race8",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-heiness_peace2",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 103884,
+        "y": 217976,
+        "z": -3628
+      },
+      "expected": {
+        "peaceZone": "heiness_peace2",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-heiness_peace3",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 116042,
+        "y": 219097,
+        "z": -3596
+      },
+      "expected": {
+        "peaceZone": "heiness_peace3",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-gludin_pvp_peace_1",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -88405,
+        "y": 141481,
+        "z": -3473
+      },
+      "expected": {
+        "peaceZone": "gludin_pvp_peace_1",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-gludin_pvp_peace_2",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -88658,
+        "y": 141513,
+        "z": -3495
+      },
+      "expected": {
+        "peaceZone": "gludin_pvp_peace_2",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-gludin_pvp_peace_3",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -88620,
+        "y": 142724,
+        "z": -3473
+      },
+      "expected": {
+        "peaceZone": "gludin_pvp_peace_3",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-gludin_pvp_peace_4",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -87410,
+        "y": 141714,
+        "z": -3482
+      },
+      "expected": {
+        "peaceZone": "gludin_pvp_peace_4",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-giran_pvp_peace1",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73498,
+        "y": 142265,
+        "z": -3601
+      },
+      "expected": {
+        "peaceZone": "giran_pvp_peace1",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-giran_pvp_peace2",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 72501,
+        "y": 142021,
+        "z": -3605
+      },
+      "expected": {
+        "peaceZone": "giran_pvp_peace2",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-giran_pvp_peace3",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 72250,
+        "y": 142052,
+        "z": -3603
+      },
+      "expected": {
+        "peaceZone": "giran_pvp_peace3",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-giran_pvp_peace4",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 72289,
+        "y": 143263,
+        "z": -3606
+      },
+      "expected": {
+        "peaceZone": "giran_pvp_peace4",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-colosseum_peace1",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 147108,
+        "y": 46229,
+        "z": -3368
+      },
+      "expected": {
+        "peaceZone": "colosseum_peace1",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-colosseum_peace2",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 150983,
+        "y": 46486,
+        "z": -3372
+      },
+      "expected": {
+        "peaceZone": "colosseum_peace2",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-gm_prison",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -116275,
+        "y": -251510,
+        "z": -2892
+      },
+      "expected": {
+        "peaceZone": "gm_prison",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-ssq_peace_1720_01",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -78084,
+        "y": 86346,
+        "z": -5108
+      },
+      "expected": {
+        "peaceZone": "ssq_peace_1720_01",
+        "inPeaceZone": true,
+        "underground": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-ssq_peace_1720_02",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -81091,
+        "y": 85742,
+        "z": -5100
+      },
+      "expected": {
+        "peaceZone": "ssq_peace_1720_02",
+        "inPeaceZone": true,
+        "underground": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-ssq_peace_1720_03",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -81532,
+        "y": 86371,
+        "z": -5100
+      },
+      "expected": {
+        "peaceZone": "ssq_peace_1720_03",
+        "inPeaceZone": true,
+        "underground": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-ssq_peace_1721_01",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -77033,
+        "y": 111192,
+        "z": -4852
+      },
+      "expected": {
+        "peaceZone": "ssq_peace_1721_01",
+        "inPeaceZone": true,
+        "underground": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-ssq_peace_1721_02",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -79995,
+        "y": 110582,
+        "z": -4856
+      },
+      "expected": {
+        "peaceZone": "ssq_peace_1721_02",
+        "inPeaceZone": true,
+        "underground": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-ssq_peace_1721_03",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -80519,
+        "y": 111202,
+        "z": -4844
+      },
+      "expected": {
+        "peaceZone": "ssq_peace_1721_03",
+        "inPeaceZone": true,
+        "underground": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "peace-space_of_dimension_peace1",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -115433,
+        "y": -182005,
+        "z": -6514
+      },
+      "expected": {
+        "peaceZone": "space_of_dimension_peace1",
+        "inPeaceZone": true,
+        "underground": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "underground-requires-known-z",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -78084,
+        "y": 86346,
+        "z": null
+      },
+      "expected": {
+        "inPeaceZone": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "underground-known-z",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -78084,
+        "y": 86346,
+        "z": -5108
+      },
+      "expected": {
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "z-outside-town-range",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 77584,
+        "y": 147550,
+        "z": -1597
+      },
+      "expected": {
+        "inTownZone": false,
+        "inPeaceZone": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "non-underground-missing-z-skips-range",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 77584,
+        "y": 147550,
+        "z": null
+      },
+      "expected": {
+        "town": "Giran Castle Town",
+        "inTownZone": true,
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "Global.js zoneContains skips the Z range when !underground && !zKnown."
+    },
+    {
+      "id": "non-underground-peace-missing-z-skips-range",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -91285,
+        "y": 247969,
+        "z": null
+      },
+      "expected": {
+        "peaceZone": "mage_start_peace_1",
+        "inPeaceZone": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "Global.js zoneContains skips the Z range when !underground && !zKnown."
+    },
+    {
+      "id": "z-null-underground-zone",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 400000,
+        "y": 400000,
+        "z": null
+      },
+      "expected": {
+        "inTownZone": false,
+        "inPeaceZone": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "floran-not-peace",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 16595,
+        "y": 170327,
+        "z": -3662
+      },
+      "expected": {
+        "town": "Floran Village",
+        "peace": false,
+        "inTownZone": true,
+        "inPeaceZone": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "zone-table-audit",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "data/World/c4_town_zones.json"
+      },
+      "expected": {
+        "towns": 16,
+        "peaceTowns": 15,
+        "nonPeaceTowns": 1,
+        "peaceZones": 61,
+        "undergroundPeaceZones": 7,
+        "source": "https://gitlab.com/TheDnR/l2j-lisvus/-/raw/9b63d6857fedc769373fdd397d939601206852a7/datapack/data/zones/townZones.xml",
+        "revision": "9b63d6857fedc769373fdd397d939601206852a7"
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "Town-zone data cites Lisvus commit 9b63d6857fedc769373fdd397d939601206852a7 (townZones.xml), while the reference pin for other zone data is fdc7e33a; recorded data-revision divergence R2."
+    },
+    {
+      "id": "attacker-in-giran-town",
+      "ruleId": "zone.peace_attack_refusal",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "attacker": {
+          "x": 77584,
+          "y": 147550,
+          "z": -2735
+        },
+        "target": {
+          "x": 400000,
+          "y": 400000,
+          "z": 0
+        }
+      },
+      "expected": {
+        "refused": true,
+        "text": "You cannot attack players in a peace zone."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "target-in-giran-town",
+      "ruleId": "zone.peace_attack_refusal",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "attacker": {
+          "x": 400000,
+          "y": 400000,
+          "z": 0
+        },
+        "target": {
+          "x": 77584,
+          "y": 147550,
+          "z": -2735
+        }
+      },
+      "expected": {
+        "refused": true,
+        "text": "You cannot attack players in a peace zone."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "both-outside",
+      "ruleId": "zone.peace_attack_refusal",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "attacker": {
+          "x": 400000,
+          "y": 400000,
+          "z": 0
+        },
+        "target": {
+          "x": 400000,
+          "y": 400000,
+          "z": 0
+        }
+      },
+      "expected": {
+        "refused": false,
+        "text": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "refusal-floran-not-peace",
+      "ruleId": "zone.peace_attack_refusal",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "attacker": {
+          "x": 16595,
+          "y": 170327,
+          "z": -3662
+        },
+        "target": {
+          "x": 400000,
+          "y": 400000,
+          "z": 0
+        }
+      },
+      "expected": {
+        "refused": false,
+        "text": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "non-town-peace-zone",
+      "ruleId": "zone.peace_attack_refusal",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "attacker": {
+          "x": -91285,
+          "y": 247969,
+          "z": -3199
+        },
+        "target": {
+          "x": 400000,
+          "y": 400000,
+          "z": 0
+        }
+      },
+      "expected": {
+        "refused": true,
+        "text": "You cannot attack players in a peace zone."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "dion-field-center",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "area": {
+          "bounds": [
+            17250,
+            152800,
+            -14642,
+            26598,
+            165240,
+            14000
+          ],
+          "points": [
+            [
+              26575,
+              165240
+            ],
+            [
+              17250,
+              165186
+            ],
+            [
+              17273,
+              152800
+            ],
+            [
+              26598,
+              152854
+            ]
+          ]
+        },
+        "point": {
+          "x": 22000,
+          "y": 158000,
+          "z": 0
+        }
+      },
+      "expected": {
+        "contains": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "Dion battlefield bounds/points from the C4 castle catalogue (l2-siege-core catalog_data.rs)."
+    },
+    {
+      "id": "dion-field-outside-x",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "area": {
+          "bounds": [
+            17250,
+            152800,
+            -14642,
+            26598,
+            165240,
+            14000
+          ],
+          "points": [
+            [
+              26575,
+              165240
+            ],
+            [
+              17250,
+              165186
+            ],
+            [
+              17273,
+              152800
+            ],
+            [
+              26598,
+              152854
+            ]
+          ]
+        },
+        "point": {
+          "x": 27000,
+          "y": 158000,
+          "z": 0
+        }
+      },
+      "expected": {
+        "contains": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "Dion battlefield bounds/points from the C4 castle catalogue (l2-siege-core catalog_data.rs)."
+    },
+    {
+      "id": "dion-field-outside-z",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "area": {
+          "bounds": [
+            17250,
+            152800,
+            -14642,
+            26598,
+            165240,
+            14000
+          ],
+          "points": [
+            [
+              26575,
+              165240
+            ],
+            [
+              17250,
+              165186
+            ],
+            [
+              17273,
+              152800
+            ],
+            [
+              26598,
+              152854
+            ]
+          ]
+        },
+        "point": {
+          "x": 22000,
+          "y": 158000,
+          "z": 15000
+        }
+      },
+      "expected": {
+        "contains": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "Dion battlefield bounds/points from the C4 castle catalogue (l2-siege-core catalog_data.rs)."
+    },
+    {
+      "id": "dion-field-polygon-edge",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "area": {
+          "bounds": [
+            17250,
+            152800,
+            -14642,
+            26598,
+            165240,
+            14000
+          ],
+          "points": [
+            [
+              26575,
+              165240
+            ],
+            [
+              17250,
+              165186
+            ],
+            [
+              17273,
+              152800
+            ],
+            [
+              26598,
+              152854
+            ]
+          ]
+        },
+        "point": {
+          "x": 17250,
+          "y": 152800,
+          "z": 0
+        }
+      },
+      "expected": {
+        "contains": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "Dion battlefield bounds/points from the C4 castle catalogue (l2-siege-core catalog_data.rs)."
+    },
+    {
+      "id": "dion-field-polygon-inside-near-corner",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "area": {
+          "bounds": [
+            17250,
+            152800,
+            -14642,
+            26598,
+            165240,
+            14000
+          ],
+          "points": [
+            [
+              26575,
+              165240
+            ],
+            [
+              17250,
+              165186
+            ],
+            [
+              17273,
+              152800
+            ],
+            [
+              26598,
+              152854
+            ]
+          ]
+        },
+        "point": {
+          "x": 17400,
+          "y": 153000,
+          "z": 0
+        }
+      },
+      "expected": {
+        "contains": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "Dion battlefield bounds/points from the C4 castle catalogue (l2-siege-core catalog_data.rs)."
+    },
+    {
+      "id": "side-owner-defender",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "owner": 1,
+        "clan": 1,
+        "originalOwner": 1,
+        "isAttackerReg": false,
+        "isDefenderReg": false,
+        "isFormerOwner": false,
+        "battleActive": true
+      },
+      "expected": {
+        "side": "defender"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "side-attacker-registration",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "owner": 1,
+        "clan": 2,
+        "originalOwner": 1,
+        "isAttackerReg": true,
+        "isDefenderReg": false,
+        "isFormerOwner": false,
+        "battleActive": true
+      },
+      "expected": {
+        "side": "attacker"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "side-former-owner-attacker",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "owner": 1,
+        "clan": 2,
+        "originalOwner": 1,
+        "isAttackerReg": false,
+        "isDefenderReg": false,
+        "isFormerOwner": true,
+        "battleActive": true
+      },
+      "expected": {
+        "side": "attacker"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "side-defender-registration-idle",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "owner": 1,
+        "clan": 2,
+        "originalOwner": 2,
+        "isAttackerReg": false,
+        "isDefenderReg": true,
+        "isFormerOwner": false,
+        "battleActive": false
+      },
+      "expected": {
+        "side": "defender"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "side-defender-registration-battle-original-owner-equal",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "owner": 1,
+        "clan": 2,
+        "originalOwner": 1,
+        "isAttackerReg": false,
+        "isDefenderReg": true,
+        "isFormerOwner": false,
+        "battleActive": true
+      },
+      "expected": {
+        "side": "defender"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "side-defender-registration-battle-other-owner",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "owner": 1,
+        "clan": 2,
+        "originalOwner": 2,
+        "isAttackerReg": false,
+        "isDefenderReg": true,
+        "isFormerOwner": false,
+        "battleActive": true
+      },
+      "expected": {
+        "side": "attacker"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "side-no-registration-none",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "owner": 1,
+        "clan": 2,
+        "originalOwner": 1,
+        "isAttackerReg": false,
+        "isDefenderReg": false,
+        "isFormerOwner": false,
+        "battleActive": true
+      },
+      "expected": {
+        "side": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "side-zero-clan-none",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "owner": 1,
+        "clan": 0,
+        "originalOwner": 1,
+        "isAttackerReg": false,
+        "isDefenderReg": false,
+        "isFormerOwner": false,
+        "battleActive": true
+      },
+      "expected": {
+        "side": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "participant-owner-defender-inside",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "activeSiege": true,
+        "owner": 1,
+        "clan": 1,
+        "side": "defender",
+        "inside": true,
+        "attackerOwnsOtherCastle": false
+      },
+      "expected": {
+        "activeParticipant": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "participant-attacker-inside",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "activeSiege": true,
+        "owner": 1,
+        "clan": 2,
+        "side": "attacker",
+        "inside": true,
+        "attackerOwnsOtherCastle": false
+      },
+      "expected": {
+        "activeParticipant": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "participant-attacker-owns-other-castle",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "activeSiege": true,
+        "owner": 1,
+        "clan": 2,
+        "side": "attacker",
+        "inside": true,
+        "attackerOwnsOtherCastle": true
+      },
+      "expected": {
+        "activeParticipant": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "participant-outside-field",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "activeSiege": true,
+        "owner": 1,
+        "clan": 1,
+        "side": "defender",
+        "inside": false,
+        "attackerOwnsOtherCastle": false
+      },
+      "expected": {
+        "activeParticipant": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "participant-inactive-siege",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "activeSiege": false,
+        "owner": 1,
+        "clan": 1,
+        "side": "defender",
+        "inside": true,
+        "attackerOwnsOtherCastle": false
+      },
+      "expected": {
+        "activeParticipant": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "participant-no-side",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "activeSiege": true,
+        "owner": 1,
+        "clan": 2,
+        "side": null,
+        "inside": true,
+        "attackerOwnsOtherCastle": false
+      },
+      "expected": {
+        "activeParticipant": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "castle-catalog-audit",
+      "ruleId": "zone.siege_battlefield",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "data/World/c4_castle_services.json + l2-siege-core catalog_data.rs"
+      },
+      "expected": {
+        "castles": 7,
+        "battlefieldFields": [
+          "battlefield",
+          "castle_grounds"
+        ],
+        "sideRules": [
+          "owner -> defender",
+          "attacker registration or former owner -> attacker",
+          "defender registration: defender when idle, attacker once battle active"
+        ],
+        "dataAuthority": "C4/Lisvus castle catalog (public Lisvus datapack fdc7e33a) + generated typed catalog"
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "npoly-inside",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "zone": {
+          "id": 15003,
+          "shape": "NPoly",
+          "minX": -131072,
+          "maxX": -98304,
+          "minY": 196608,
+          "maxY": 229376,
+          "minZ": -7810,
+          "maxZ": -3810
+        },
+        "x": -131071,
+        "y": 196609,
+        "z": -5810
+      },
+      "expected": {
+        "inWaterZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "npoly-upper-edge-excluded",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "zone": {
+          "id": 15003,
+          "shape": "NPoly",
+          "minX": -131072,
+          "maxX": -98304,
+          "minY": 196608,
+          "maxY": 229376,
+          "minZ": -7810,
+          "maxZ": -3810
+        },
+        "x": -98304,
+        "y": 196609,
+        "z": -5810
+      },
+      "expected": {
+        "inWaterZone": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "cuboid-upper-edge-included",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "zone": {
+          "id": 15023,
+          "shape": "Cuboid",
+          "minX": -55870,
+          "maxX": -54153,
+          "minY": 78850,
+          "maxY": 79360,
+          "minZ": -5438,
+          "maxZ": -4862
+        },
+        "x": -54153,
+        "y": 79360,
+        "z": -5150
+      },
+      "expected": {
+        "inWaterZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "cuboid-inside",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "zone": {
+          "id": 15023,
+          "shape": "Cuboid",
+          "minX": -55870,
+          "maxX": -54153,
+          "minY": 78850,
+          "maxY": 79360,
+          "minZ": -5438,
+          "maxZ": -4862
+        },
+        "x": -55869,
+        "y": 78851,
+        "z": -5150
+      },
+      "expected": {
+        "inWaterZone": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "below-all-water-z",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "zone": {
+          "id": 15023,
+          "shape": "Cuboid",
+          "minX": -55870,
+          "maxX": -54153,
+          "minY": 78850,
+          "maxY": 79360,
+          "minZ": -5438,
+          "maxZ": -4862
+        },
+        "x": -55869,
+        "y": 78851,
+        "z": -100000
+      },
+      "expected": {
+        "inWaterZone": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "above-all-water-z",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "zone": {
+          "id": 15023,
+          "shape": "Cuboid",
+          "minX": -55870,
+          "maxX": -54153,
+          "minY": 78850,
+          "maxY": 79360,
+          "minZ": -5438,
+          "maxZ": -4862
+        },
+        "x": -55869,
+        "y": 78851,
+        "z": 100000
+      },
+      "expected": {
+        "inWaterZone": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "water-zone-table-audit",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "data/World/c4_water_zones.json"
+      },
+      "expected": {
+        "zones": 189,
+        "nPoly": 161,
+        "cuboid": 28,
+        "source": "https://gitlab.com/TheDnR/l2j-lisvus/-/raw/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/zones/waterZones.xml",
+        "revision": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975"
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "drown-maxhp-100",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "maxHp": 100,
+        "breathMul": 1,
+        "breathAdd": 0
+      },
+      "expected": {
+        "durationMs": 60000,
+        "tickDamageRaw": 1,
+        "consoleDamage": 1,
+        "tickMs": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
+      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+    },
+    {
+      "id": "drown-maxhp-1",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "maxHp": 1,
+        "breathMul": 1,
+        "breathAdd": 0
+      },
+      "expected": {
+        "durationMs": 60000,
+        "tickDamageRaw": 1,
+        "consoleDamage": 1,
+        "tickMs": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
+      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+    },
+    {
+      "id": "drown-maxhp-50",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "maxHp": 50,
+        "breathMul": 1,
+        "breathAdd": 0
+      },
+      "expected": {
+        "durationMs": 60000,
+        "tickDamageRaw": 1,
+        "consoleDamage": 1,
+        "tickMs": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
+      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+    },
+    {
+      "id": "drown-maxhp-101",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "maxHp": 101,
+        "breathMul": 1,
+        "breathAdd": 0
+      },
+      "expected": {
+        "durationMs": 60000,
+        "tickDamageRaw": 1.01,
+        "consoleDamage": 1,
+        "tickMs": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
+      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+    },
+    {
+      "id": "drown-maxhp-1000",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "maxHp": 1000,
+        "breathMul": 1,
+        "breathAdd": 0
+      },
+      "expected": {
+        "durationMs": 60000,
+        "tickDamageRaw": 10,
+        "consoleDamage": 10,
+        "tickMs": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
+      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+    },
+    {
+      "id": "drown-breath-1-2",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "maxHp": 100,
+        "breathMul": 1.2,
+        "breathAdd": 0
+      },
+      "expected": {
+        "durationMs": 72000,
+        "tickDamageRaw": 1,
+        "consoleDamage": 1,
+        "tickMs": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
+      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+    },
+    {
+      "id": "drown-breath-add-5000",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "maxHp": 100,
+        "breathMul": 1,
+        "breathAdd": 5000
+      },
+      "expected": {
+        "durationMs": 65000,
+        "tickDamageRaw": 1,
+        "consoleDamage": 1,
+        "tickMs": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
+      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+    },
+    {
+      "id": "drown-breath-add-negative",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "maxHp": 100,
+        "breathMul": 1,
+        "breathAdd": -70000
+      },
+      "expected": {
+        "durationMs": 0,
+        "tickDamageRaw": 1,
+        "consoleDamage": 1,
+        "tickMs": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
+      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+    },
+    {
+      "id": "drown-breath-zero",
+      "ruleId": "zone.water_underwater",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "maxHp": 100,
+        "breathMul": 0,
+        "breathAdd": 0
+      },
+      "expected": {
+        "durationMs": 0,
+        "tickDamageRaw": 1,
+        "consoleDamage": 1,
+        "tickMs": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "drowning is absent in the native runtime; breathMul/breathAdd are D3 effect stats and receivedHit is the shared damage path.",
+      "currentL2SoloBehavior": "no water-zone loader/state/timer in l2-server; 189 water zones are unread."
+    },
+    {
+      "id": "arena-bounds-audit",
+      "ruleId": "zone.arena_giran",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "data/World/c4_castle_services.json + data/Npcs/Spawns/spawns.json"
+      },
+      "expected": {
+        "bounds": {
+          "minX": 72496,
+          "maxX": 73472,
+          "minY": 142272,
+          "maxY": 143248,
+          "minZ": -3800,
+          "maxZ": -3600
+        },
+        "restart": {
+          "locX": 73890,
+          "locY": 142656,
+          "locZ": -3778
+        },
+        "npc": {
+          "locX": 73579,
+          "locY": 142709,
+          "locZ": -3768
+        },
+        "managerNpc": 8225,
+        "managerSpawnGroup": "giran_arena_manager"
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "lower-corner",
+      "ruleId": "zone.arena_giran",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 72496,
+        "y": 142272,
+        "z": -3800
+      },
+      "expected": {
+        "inside": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "upper-corner",
+      "ruleId": "zone.arena_giran",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73472,
+        "y": 143248,
+        "z": -3600
+      },
+      "expected": {
+        "inside": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "center",
+      "ruleId": "zone.arena_giran",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73000,
+        "y": 142760,
+        "z": -3700
+      },
+      "expected": {
+        "inside": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "x-plus-one",
+      "ruleId": "zone.arena_giran",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73473,
+        "y": 142400,
+        "z": -3700
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "x-minus-one",
+      "ruleId": "zone.arena_giran",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 72495,
+        "y": 142400,
+        "z": -3700
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "z-above",
+      "ruleId": "zone.arena_giran",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73000,
+        "y": 142400,
+        "z": -3599
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "z-below",
+      "ruleId": "zone.arena_giran",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73000,
+        "y": 142400,
+        "z": -3801
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "restart-point-outside",
+      "ruleId": "zone.arena_giran",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73890,
+        "y": 142656,
+        "z": -3778
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    },
+    {
+      "id": "manager-outside",
+      "ruleId": "zone.arena_giran",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73579,
+        "y": 142709,
+        "z": -3768
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,1514 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "geodata.cell_decode",
+    "geodata.cell_step_rule",
+    "geodata.region_cell_index",
+    "geodata.los",
+    "geodata.astar_heuristic"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-data-geodata-release",
+      "l2solo-js-geodata-engine",
+      "l2solo-rust-geodata-lean",
+      "l2solo-rust-geodata-verified",
+      "lisvus-attackable-ai"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "complex-neg8",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "blockType": 1,
+        "raw": 65528,
+        "cellX": 0,
+        "cellY": 0
+      },
+      "expected": {
+        "z": -8,
+        "nswe": 8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "complex-min",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "blockType": 1,
+        "raw": 32768,
+        "cellX": 0,
+        "cellY": 0
+      },
+      "expected": {
+        "z": -16384,
+        "nswe": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "complex-max",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "blockType": 1,
+        "raw": 32752,
+        "cellX": 0,
+        "cellY": 0
+      },
+      "expected": {
+        "z": 16376,
+        "nswe": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "complex-zero",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "blockType": 1,
+        "raw": 0,
+        "cellX": 0,
+        "cellY": 0
+      },
+      "expected": {
+        "z": 0,
+        "nswe": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "complex-mask-f",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "blockType": 1,
+        "raw": 15,
+        "cellX": 0,
+        "cellY": 0
+      },
+      "expected": {
+        "z": 0,
+        "nswe": 15
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "complex-mask-5",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "blockType": 1,
+        "raw": 4661,
+        "cellX": 0,
+        "cellY": 0
+      },
+      "expected": {
+        "z": 2328,
+        "nswe": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "flat-block",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "blockType": 0,
+        "z": -1234
+      },
+      "expected": {
+        "z": -1234,
+        "nswe": 15
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "multilayer-nearest-low",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "blockType": 2,
+        "layers": [
+          -100,
+          100
+        ],
+        "queryZ": 0
+      },
+      "expected": {
+        "layer": 0,
+        "z": -100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "multilayer-nearest-high",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "blockType": 2,
+        "layers": [
+          -100,
+          100
+        ],
+        "queryZ": 40
+      },
+      "expected": {
+        "layer": 1,
+        "z": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "multilayer-tie-first",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "blockType": 2,
+        "layers": [
+          -100,
+          100
+        ],
+        "queryZ": 0
+      },
+      "expected": {
+        "layer": 0,
+        "z": -100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "multilayer-above",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "blockType": 2,
+        "layers": [
+          -100,
+          100
+        ],
+        "queryZ": 1000
+      },
+      "expected": {
+        "layer": 1,
+        "z": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "multilayer-below",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "blockType": 2,
+        "layers": [
+          -100,
+          100
+        ],
+        "queryZ": -1000
+      },
+      "expected": {
+        "layer": 0,
+        "z": -100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "missing-region-fallback",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "hasRegion": false,
+        "inputZ": -3200
+      },
+      "expected": {
+        "z": -3200,
+        "nswe": 15
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "unknown-block-fallback",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "blockType": 7,
+        "inputZ": -3200
+      },
+      "expected": {
+        "z": -3200,
+        "nswe": 15
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "blocked-cell-nswe-0-fallback",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "blocked": true,
+        "inputZ": -3200
+      },
+      "expected": {
+        "z": -3200,
+        "nswe": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "geodata-manifest-audit",
+      "ruleId": "geodata.cell_decode",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "scripts/geodata-release.json"
+      },
+      "expected": {
+        "regions": 141,
+        "excludedRegions": [
+          "15_21"
+        ],
+        "totalBytes": 714003094,
+        "profile": "c4-client-2026-10-27"
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "index-0-0",
+      "ruleId": "geodata.region_cell_index",
+      "arithmetic": "integer",
+      "inputs": {
+        "x": 0,
+        "y": 0
+      },
+      "expected": {
+        "regionX": 20,
+        "regionY": 18,
+        "localX": 0,
+        "localY": 0,
+        "blockIndex": 0,
+        "cellInBlock": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "index-32767-32767",
+      "ruleId": "geodata.region_cell_index",
+      "arithmetic": "integer",
+      "inputs": {
+        "x": 32767,
+        "y": 32767
+      },
+      "expected": {
+        "regionX": 20,
+        "regionY": 18,
+        "localX": 32767,
+        "localY": 32767,
+        "blockIndex": 65535,
+        "cellInBlock": 63
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "index-32768-32768",
+      "ruleId": "geodata.region_cell_index",
+      "arithmetic": "integer",
+      "inputs": {
+        "x": 32768,
+        "y": 32768
+      },
+      "expected": {
+        "regionX": 21,
+        "regionY": 19,
+        "localX": 0,
+        "localY": 0,
+        "blockIndex": 0,
+        "cellInBlock": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "index--1--1",
+      "ruleId": "geodata.region_cell_index",
+      "arithmetic": "integer",
+      "inputs": {
+        "x": -1,
+        "y": -1
+      },
+      "expected": {
+        "regionX": 19,
+        "regionY": 17,
+        "localX": 32767,
+        "localY": 32767,
+        "blockIndex": 65535,
+        "cellInBlock": 63
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "index--32768--32768",
+      "ruleId": "geodata.region_cell_index",
+      "arithmetic": "integer",
+      "inputs": {
+        "x": -32768,
+        "y": -32768
+      },
+      "expected": {
+        "regionX": 19,
+        "regionY": 17,
+        "localX": 0,
+        "localY": 0,
+        "blockIndex": 0,
+        "cellInBlock": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "index-100000--50000",
+      "ruleId": "geodata.region_cell_index",
+      "arithmetic": "integer",
+      "inputs": {
+        "x": 100000,
+        "y": -50000
+      },
+      "expected": {
+        "regionX": 23,
+        "regionY": 16,
+        "localX": 1696,
+        "localY": 15536,
+        "blockIndex": 3449,
+        "cellInBlock": 19
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "index-83396-147904",
+      "ruleId": "geodata.region_cell_index",
+      "arithmetic": "integer",
+      "inputs": {
+        "x": 83396,
+        "y": 147904
+      },
+      "expected": {
+        "regionX": 22,
+        "regionY": 22,
+        "localX": 17860,
+        "localY": 16832,
+        "blockIndex": 35715,
+        "cellInBlock": 36
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "index--84058-244604",
+      "ruleId": "geodata.region_cell_index",
+      "arithmetic": "integer",
+      "inputs": {
+        "x": -84058,
+        "y": 244604
+      },
+      "expected": {
+        "regionX": 17,
+        "regionY": 25,
+        "localX": 14246,
+        "localY": 15228,
+        "blockIndex": 28534,
+        "cellInBlock": 23
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "index--131072-131072",
+      "ruleId": "geodata.region_cell_index",
+      "arithmetic": "integer",
+      "inputs": {
+        "x": -131072,
+        "y": 131072
+      },
+      "expected": {
+        "regionX": 16,
+        "regionY": 22,
+        "localX": 0,
+        "localY": 0,
+        "blockIndex": 0,
+        "cellInBlock": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "east-open-flat",
+      "ruleId": "geodata.cell_step_rule",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "fromNswe": 15,
+        "toNswe": 15,
+        "exitBit": 1,
+        "fromZ": 0,
+        "toZ": 0
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "east-closed-source",
+      "ruleId": "geodata.cell_step_rule",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "fromNswe": 14,
+        "toNswe": 15,
+        "exitBit": 1,
+        "fromZ": 0,
+        "toZ": 0
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "destination-closed",
+      "ruleId": "geodata.cell_step_rule",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "fromNswe": 15,
+        "toNswe": 0,
+        "exitBit": 1,
+        "fromZ": 0,
+        "toZ": 0
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "climb-64",
+      "ruleId": "geodata.cell_step_rule",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "fromNswe": 15,
+        "toNswe": 15,
+        "exitBit": 8,
+        "fromZ": 0,
+        "toZ": 64
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "climb-65",
+      "ruleId": "geodata.cell_step_rule",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "fromNswe": 15,
+        "toNswe": 15,
+        "exitBit": 8,
+        "fromZ": 0,
+        "toZ": 65
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "free-fall",
+      "ruleId": "geodata.cell_step_rule",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "fromNswe": 15,
+        "toNswe": 15,
+        "exitBit": 4,
+        "fromZ": 100,
+        "toZ": 0
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "all-directions",
+      "ruleId": "geodata.cell_step_rule",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "fromNswe": 15,
+        "toNswe": 15,
+        "exitBit": 2,
+        "fromZ": 0,
+        "toZ": 0
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "north-open",
+      "ruleId": "geodata.cell_step_rule",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "fromNswe": 15,
+        "toNswe": 15,
+        "exitBit": 8,
+        "fromZ": 0,
+        "toZ": 0
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "zero-source",
+      "ruleId": "geodata.cell_step_rule",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "fromNswe": 0,
+        "toNswe": 15,
+        "exitBit": 1,
+        "fromZ": 0,
+        "toZ": 0
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "clear-64",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean",
+      "inputs": {
+        "branch": "see_over_clear",
+        "curZ": 64,
+        "refZ": 0
+      },
+      "expected": {
+        "clear": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "clear-65",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean",
+      "inputs": {
+        "branch": "see_over_clear",
+        "curZ": 65,
+        "refZ": 0
+      },
+      "expected": {
+        "clear": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "clear-neg",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean",
+      "inputs": {
+        "branch": "see_over_clear",
+        "curZ": -100,
+        "refZ": 0
+      },
+      "expected": {
+        "clear": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "clear-zero",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean",
+      "inputs": {
+        "branch": "see_over_clear",
+        "curZ": 0,
+        "refZ": 0
+      },
+      "expected": {
+        "clear": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "clear-dif-64",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean",
+      "inputs": {
+        "branch": "see_over_clear",
+        "curZ": 0,
+        "refZ": 64
+      },
+      "expected": {
+        "clear": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "clear-dif-65",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean",
+      "inputs": {
+        "branch": "see_over_clear",
+        "curZ": 0,
+        "refZ": 65
+      },
+      "expected": {
+        "clear": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "same-cell-no-data",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "branch": "same_cell",
+        "hasData": false,
+        "z": 10,
+        "tz": 99
+      },
+      "expected": {
+        "result": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "same-cell-equal-z",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "branch": "same_cell",
+        "hasData": true,
+        "z": 10,
+        "tz": 10
+      },
+      "expected": {
+        "result": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "same-cell-different-z",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "branch": "same_cell",
+        "hasData": true,
+        "z": 10,
+        "tz": 20
+      },
+      "expected": {
+        "result": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "closed-start-cell",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "branch": "closed_cell",
+        "closed": true,
+        "which": "start"
+      },
+      "expected": {
+        "result": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "closed-end-cell",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "branch": "closed_cell",
+        "closed": true,
+        "which": "end"
+      },
+      "expected": {
+        "result": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "near-2d-clear-distance-63",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "branch": "near_2d",
+        "horizontalDistance": 63,
+        "z": 0,
+        "tz": 64,
+        "bothHaveData": true
+      },
+      "expected": {
+        "result": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "near-2d-steep-distance-63",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "branch": "near_2d",
+        "horizontalDistance": 63,
+        "z": 0,
+        "tz": 65,
+        "bothHaveData": true
+      },
+      "expected": {
+        "result": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "near-boundary-distance-64-not-near-flat",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "branch": "near_2d_boundary",
+        "horizontalDistance": 64,
+        "z": 0,
+        "tz": 0,
+        "bothHaveData": true
+      },
+      "expected": {
+        "result": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      },
+      "note": "Structural boundary only: dx^2+dy^2 >= 4096 so the near shortcut is not taken; flat cells remain clear via the major-axis walk, so this does not pin a non-flat walk outcome."
+    },
+    {
+      "id": "near-boundary-distance-65-not-near-flat",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "branch": "near_2d_boundary",
+        "horizontalDistance": 65,
+        "z": 0,
+        "tz": 0,
+        "bothHaveData": true
+      },
+      "expected": {
+        "result": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      },
+      "note": "Structural boundary only: dx^2+dy^2 >= 4096 so the near shortcut is not taken; flat cells remain clear via the major-axis walk, so this does not pin a non-flat walk outcome."
+    },
+    {
+      "id": "garden-barrier-blocks",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "branch": "barrier",
+        "barrier": "garden"
+      },
+      "expected": {
+        "result": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "siege-barrier-blocks",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "branch": "barrier",
+        "barrier": "siege"
+      },
+      "expected": {
+        "result": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "missing-region-treated-clear",
+      "ruleId": "geodata.los",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "branch": "missing_region",
+        "loaded": false
+      },
+      "expected": {
+        "result": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      }
+    },
+    {
+      "id": "heuristic-0-0",
+      "ruleId": "geodata.astar_heuristic",
+      "arithmetic": "integer",
+      "inputs": {
+        "cz": 0,
+        "endZ": 0
+      },
+      "expected": {
+        "units": 0,
+        "symmetric": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      },
+      "note": "implementation invariant only (A* priority ordering); not C4 authority"
+    },
+    {
+      "id": "heuristic-0-1",
+      "ruleId": "geodata.astar_heuristic",
+      "arithmetic": "integer",
+      "inputs": {
+        "cz": 0,
+        "endZ": 1
+      },
+      "expected": {
+        "units": 16,
+        "symmetric": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      },
+      "note": "implementation invariant only (A* priority ordering); not C4 authority"
+    },
+    {
+      "id": "heuristic-0-64",
+      "ruleId": "geodata.astar_heuristic",
+      "arithmetic": "integer",
+      "inputs": {
+        "cz": 0,
+        "endZ": 64
+      },
+      "expected": {
+        "units": 16,
+        "symmetric": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      },
+      "note": "implementation invariant only (A* priority ordering); not C4 authority"
+    },
+    {
+      "id": "heuristic-0-65",
+      "ruleId": "geodata.astar_heuristic",
+      "arithmetic": "integer",
+      "inputs": {
+        "cz": 0,
+        "endZ": 65
+      },
+      "expected": {
+        "units": 32,
+        "symmetric": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      },
+      "note": "implementation invariant only (A* priority ordering); not C4 authority"
+    },
+    {
+      "id": "heuristic-0--65",
+      "ruleId": "geodata.astar_heuristic",
+      "arithmetic": "integer",
+      "inputs": {
+        "cz": 0,
+        "endZ": -65
+      },
+      "expected": {
+        "units": 32,
+        "symmetric": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      },
+      "note": "implementation invariant only (A* priority ordering); not C4 authority"
+    },
+    {
+      "id": "heuristic-100-100",
+      "ruleId": "geodata.astar_heuristic",
+      "arithmetic": "integer",
+      "inputs": {
+        "cz": 100,
+        "endZ": 100
+      },
+      "expected": {
+        "units": 0,
+        "symmetric": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      },
+      "note": "implementation invariant only (A* priority ordering); not C4 authority"
+    },
+    {
+      "id": "heuristic--100-100",
+      "ruleId": "geodata.astar_heuristic",
+      "arithmetic": "integer",
+      "inputs": {
+        "cz": -100,
+        "endZ": 100
+      },
+      "expected": {
+        "units": 64,
+        "symmetric": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      },
+      "note": "implementation invariant only (A* priority ordering); not C4 authority"
+    },
+    {
+      "id": "heuristic-1234--5678",
+      "ruleId": "geodata.astar_heuristic",
+      "arithmetic": "integer",
+      "inputs": {
+        "cz": 1234,
+        "endZ": -5678
+      },
+      "expected": {
+        "units": 1728,
+        "symmetric": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-geodata-engine",
+          "l2solo-data-geodata-release",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-geodata-lean",
+          "lisvus-attackable-ai"
+        ]
+      },
+      "note": "implementation invariant only (A* priority ordering); not C4 authority"
+    }
+  ]
+}
