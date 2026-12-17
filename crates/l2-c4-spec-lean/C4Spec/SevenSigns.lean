@@ -78,9 +78,9 @@ def joinSideAllowed (side castleClan castleRules rank : Nat) : Bool :=
   if castleRules = 1 && 2 ≤ rank then (if castleClan = 1 then side = DAWN else true) else true
 
 def joinAllowed (period existingSide side sealId rank castleClan castleRules : Nat) : Bool :=
-  period = COMPETE && existingSide = 0 && (side = DUSK || side = DAWN) &&
-  (sealId = AVARICE || sealId = GNOSIS || sealId = STRIFE) && 1 ≤ rank &&
-  joinSideAllowed side castleClan castleRules rank
+  decide (period = COMPETE ∧ existingSide = 0 ∧ (side = DUSK ∨ side = DAWN) ∧
+    (sealId = AVARICE ∨ sealId = GNOSIS ∨ sealId = STRIFE) ∧ 1 ≤ rank ∧
+    joinSideAllowed side castleClan castleRules rank = true)
 
 /-- Non-castle players pay the Dawn fee (certificate 6388 or Adena x dawnFee) only
 when the configured fee is positive. -/
@@ -102,11 +102,13 @@ def strifeTaxLimit (ownerSide : Nat) : Nat :=
   if ownerSide = DAWN then 25 else if ownerSide = DUSK then 5 else 15
 
 /-- Strife siege door damage `max(1, round(damage / 1.1))` for Dawn and
-`max(1, round(damage / 0.8))` for Dusk; `strife = 0` leaves damage unchanged. -/
+`max(1, round(damage / 0.8))` for Dusk; `strife = 0` leaves damage unchanged.
+For natural damage this is exactly the half-up integer quotient `floor((20d + 11) / 22)`
+(Dawn) and `floor((10d + 4) / 8)` (Dusk) of the rational formula. -/
 def strifeDoorDamage (damage strife : Nat) : Nat :=
-  if strife = DAWN then max 1 (roundHalfUpClamped ((damage : Rat) * 10 / 11))
-  else if strife = DUSK then max 1 (roundHalfUpClamped ((damage : Rat) * 5 / 4))
-  else max 1 (roundHalfUpClamped (damage : Rat))
+  if strife = DAWN then max 1 ((20 * damage + 11) / 22)
+  else if strife = DUSK then max 1 ((10 * damage + 4) / 8)
+  else max 1 damage
 
 def certificateAllowed (period castleRules siegeActive issued : Nat) : Bool :=
   period = COMPETE && castleRules = 1 && siegeActive = 0 && issued + 10 ≤ 300
@@ -130,5 +132,362 @@ def nextPeriod (period : Nat) : Nat :=
   else PREPARE
 
 def potShare (pot members : Nat) : Nat := if members = 0 then 0 else pot / members
+
+/-! ## Seven Signs player state, join, contribution, claim and cycle transitions -/
+
+/-- Registered player state for a cycle (side/seal lock and contribution/credit fields). -/
+structure SsPlayer where
+  side : Nat
+  sealId : Nat
+  credit : Nat
+  bonus : Nat
+  count : Nat
+  contribution : Nat
+  deriving DecidableEq, Repr
+
+def emptyPlayer : SsPlayer :=
+  { side := 0, sealId := 0, credit := 0, bonus := 0, count := 0, contribution := 0 }
+
+/-- Fresh joined player: side/seal set, credit/bonus/count/contribution initialised to 0. -/
+def joinedPlayer (side sealId : Nat) : SsPlayer :=
+  { side := side, sealId := sealId, credit := 0, bonus := 0, count := 0, contribution := 0 }
+
+/-- Ordered join rejection codes (`SevenSigns/Rules.join`). -/
+inductive JoinCode
+  | ok | wrongPeriod | alreadyJoined | invalidSide | invalidSeal | rankTooLow
+  | castleDawnRequired
+  deriving DecidableEq, Repr
+
+/-- Ordered join gate: COMPETE only, no existing side, valid side/seal, first class transfer
+rank >= 1, and a castle clan (with castleRules and rank >= 2) must join Dawn. -/
+def joinCheck (period existingSide side sealId rank castleClan castleRules : Nat) : JoinCode :=
+  if period ≠ COMPETE then .wrongPeriod
+  else if existingSide ≠ 0 then .alreadyJoined
+  else if side ≠ DUSK ∧ side ≠ DAWN then .invalidSide
+  else if sealId ≠ AVARICE ∧ sealId ≠ GNOSIS ∧ sealId ≠ STRIFE then .invalidSeal
+  else if rank < 1 then .rankTooLow
+  else if castleRules = 1 ∧ 2 ≤ rank ∧ castleClan = 1 ∧ side ≠ DAWN then .castleDawnRequired
+  else .ok
+
+/-- Dawn fee payment items: non-castle Dawn joiners pay one certificate 6388 when held,
+otherwise `57 x dawnFee` Adena; only when the configured fee is positive. -/
+def dawnFeeItems (castleClan : Bool) (certificate : Bool) (fee : Nat) : List (Nat × Nat) :=
+  if !castleClan && 0 < fee then (if certificate then [(6388, 1)] else [(57, fee)]) else []
+
+/-- `amount()` validation: a positive whole number <= 2,147,483,647. -/
+def amountValid (value : Nat) : Bool := decide (0 < value ∧ value ≤ 2147483647)
+
+/-- Contribute gate: COMPETE only, positive valid count and `contribution + reward <= limit`;
+the stone value is 3/5/10 for 6360/6361/6362. -/
+def contributeAllowed (period itemId count current limit : Nat) : Bool :=
+  decide (period = COMPETE ∧ 0 < count ∧ count ≤ 2147483647 ∧
+    contributionAllowed current (contributionReward itemId count) limit = true)
+
+/-- Contribute transition: count and both contribution and credit increase by the stone reward. -/
+def applyContribute (itemId count : Nat) (p : SsPlayer) : SsPlayer :=
+  { p with count := p.count + count,
+           contribution := p.contribution + contributionReward itemId count,
+           credit := p.credit + contributionReward itemId count }
+
+/-- Convert gate: VALIDATE only when the player's side is the winner; no contribution limit. -/
+def convertAllowed (period winner side : Nat) : Bool := claimAllowed period winner side
+
+/-- Convert reward in Ancient Adena: `value * count` (5575 x reward). -/
+def convertReward (itemId count : Nat) : Nat := contributionReward itemId count
+
+/-- Claim payout: `credit + bonus` must be a positive value <= i32 max. -/
+def claimPayout (credit bonus : Nat) : Option Nat :=
+  let award := credit + bonus
+  if 0 < award ∧ award ≤ 2147483647 then some award else none
+
+/-- Claim transition: on success credit/bonus/count reset to 0 and the reward is granted. -/
+def applyClaim (p : SsPlayer) : Option (SsPlayer × Nat) :=
+  match claimPayout p.credit p.bonus with
+  | none => none
+  | some award => some ({ p with credit := 0, bonus := 0, count := 0 }, award)
+
+/-- Mammon cash conversion (RESULTS/VALIDATE): take `n` AA 5575 and give `n` Adena 57. -/
+def cashTake (n : Nat) : List (Nat × Nat) := [(5575, n)]
+def cashGive (n : Nat) : List (Nat × Nat) := [(57, n)]
+
+/-- Cycle carry-over: a player is retained into the next cycle iff credit or bonus is positive;
+side/seal/contribution are reset, while credit, bonus and count are kept. -/
+def carryPlayer (p : SsPlayer) : Option SsPlayer :=
+  if 0 < p.credit ∨ 0 < p.bonus then
+    some { side := 0, sealId := 0, credit := p.credit, bonus := p.bonus, count := p.count,
+           contribution := 0 }
+  else none
+
+/-- VALIDATE -> PREPARE transition: increment cycle, clear winner and seal owners, carry
+eligible players and clear records/certificates. -/
+def advanceToPrepare (cycle winner : Nat) (owners : List Nat) (players : List SsPlayer) :
+    Nat × Nat × List Nat × List SsPlayer :=
+  (cycle + 1, NONE, owners.map (fun _ => 0), players.filterMap carryPlayer)
+
+/-- Minimal cycle state for the VALIDATE -> PREPARE reset. -/
+structure CycleState where
+  cycle : Nat
+  period : Nat
+  winner : Nat
+  owners : List Nat
+  players : List SsPlayer
+  records : List (Option Nat)
+  certificates : List Nat
+  deriving DecidableEq, Repr
+
+/-- VALIDATE -> PREPARE: increment cycle, reset winner/owners, carry players with credit or
+bonus (side/seal reset, count kept) and clear records/best/certificates; other periods are
+unchanged by this transition. -/
+def advanceValidate (st : CycleState) : CycleState :=
+  if st.period = VALIDATE then
+    { cycle := st.cycle + 1, period := PREPARE, winner := NONE,
+      owners := st.owners.map (fun _ => 0),
+      players := st.players.filterMap carryPlayer, records := [], certificates := [] }
+  else st
+
+/-- Pot amount distributed to a festival team with `members` players (`floor(pot/members)` each). -/
+def potDistributed (pot members : Nat) : Nat := potShare pot members * members
+
+/-- Pot residual left after prize distribution (`pot - distributed`; `members = 0` keeps pot). -/
+def potResidual (pot members : Nat) : Nat := pot - potDistributed pot members
+
+/-! ## Standings, seals and winner derivation -/
+
+def teamMembers (side : Nat) (players : List SsPlayer) : List SsPlayer :=
+  players.filter (fun p => p.side = side)
+
+def teamMembersCount (side : Nat) (players : List SsPlayer) : Nat :=
+  (teamMembers side players).length
+
+/-- Raw team contribution points: sum of `contribution` (stone count x value, not count). -/
+def teamRaw (side : Nat) (players : List SsPlayer) : Nat :=
+  ((teamMembers side players).map (fun p => p.contribution)).sum
+
+def teamVotes (side sealId : Nat) (players : List SsPlayer) : Nat :=
+  ((teamMembers side players).filter (fun p => p.sealId = sealId)).length
+
+/-- Festival points for a side over the five bracket records (`none` = no settled record). -/
+def festivalFor (side : Nat) (records : List (Option Nat)) : Nat :=
+  (List.zip festivalPoints records).foldl
+    (fun acc entry => match entry.2 with
+      | some s => if s = side then acc + entry.1 else acc
+      | none => acc) 0
+
+/-- Percentage of a seal's votes: `round(100 * votes / members)` with `members = 0 -> 0`.
+For non-negative integers, half-up rounding is the exact integer quotient
+`(200 * votes + members) / (2 * members)` (the same half-up rule as `stonesForTeam`). -/
+def percentForSeal (votes members : Nat) : Nat :=
+  if members = 0 then 0 else (200 * votes + members) / (2 * members)
+
+def percentFor (side sealId : Nat) (players : List SsPlayer) : Nat :=
+  percentForSeal (teamVotes side sealId players) (teamMembersCount side players)
+
+def winnerOf (duskTotal dawnTotal : Nat) : Nat :=
+  if duskTotal = dawnTotal then NONE else if dawnTotal < duskTotal then DUSK else DAWN
+
+structure TeamStanding where
+  members : Nat
+  raw : Nat
+  festival : Nat
+  stones : Nat
+  total : Nat
+  deriving DecidableEq, Repr
+
+def standingsFor (side : Nat) (players : List SsPlayer) (records : List (Option Nat)) : TeamStanding :=
+  let raw := teamRaw side players
+  let totalRaw := teamRaw DUSK players + teamRaw DAWN players
+  let festival := festivalFor side records
+  let stones := stonesForTeam raw totalRaw
+  { members := teamMembersCount side players, raw := raw, festival := festival,
+    stones := stones, total := stones + festival }
+
+def winnerFrom (players : List SsPlayer) (records : List (Option Nat)) : Nat :=
+  winnerOf (standingsFor DUSK players records).total (standingsFor DAWN players records).total
+
+/-! ## Dungeon access, certificates, strife, record item, priest blessing -/
+
+/-- NPC interaction gate for Seven Signs dungeon/chamber NPCs: 8092/8112/8093/8094 are
+always usable; 8111/8113 require the winning side plus Avarice control; 8126 requires
+the winning side plus Gnosis control. -/
+def dungeonNpcCanUse (npcId winner side : Nat) (controlsAvarice controlsGnosis : Bool) : Bool :=
+  npcId = 8092 || npcId = 8112 || npcId = 8093 || npcId = 8094 ||
+  ((npcId = 8111 || npcId = 8113) && winner ≠ 0 && side = winner && controlsAvarice) ||
+  (npcId = 8126 && winner ≠ 0 && side = winner && controlsGnosis)
+
+/-- `restrictDungeons=false` bypasses the VALIDATE access restriction. -/
+def dungeonAccess (restrictDungeons : Bool) (period winner sealOwner side : Nat) : Bool :=
+  !restrictDungeons || accessible period winner sealOwner side
+
+/-- Certificate issue state (per-castle issued counter). -/
+structure CertState where
+  issued : Nat
+  deriving DecidableEq, Repr
+
+/-- Issue a certificate batch: +10 certificates for 10,000 Adena while the per-castle
+cap (`issued + 10 <= 300`) is not exceeded; refusals leave the counter unchanged. -/
+def applyCertificate (period castleRules siegeActive : Nat) (st : CertState) : CertState :=
+  if certificateAllowed period castleRules siegeActive st.issued then
+    { issued := st.issued + 10 }
+  else st
+
+def certificateTake : List (Nat × Nat) := [(57, 10000)]
+def certificateGive : List (Nat × Nat) := [(6388, 10)]
+
+/-- Strife ownership predicate: `owners[STRIFE] == winner` during VALIDATE. -/
+def strifeActive (period winner strifeOwner : Nat) : Bool :=
+  controls period winner strifeOwner
+
+/-- Strife mercenary template ids by owning side (`20` entries: Dawn 12722-12731,
+Dusk 12752-12761). -/
+def strifeMercenaryIds (side : Nat) : List Nat :=
+  if side = DAWN then [12722, 12723, 12724, 12725, 12726, 12727, 12728, 12729, 12730, 12731]
+  else if side = DUSK then [12752, 12753, 12754, 12755, 12756, 12757, 12758, 12759, 12760, 12761]
+  else []
+
+/-- Black Marketeer of Mammon tables (7.1 data-invariant schema). -/
+structure MammonStoreRow where
+  product : Nat
+  currency : Nat
+  price : Nat
+  deriving DecidableEq, Repr
+
+structure TravelRow where
+  name : String
+  posX : Int
+  posY : Int
+  posZ : Int
+  price : Nat
+  deriving DecidableEq, Repr
+
+/-- Smith/forge row: [to, from, count, currency, price]; upgrade weapon-exchange rows may
+omit price/currency (`hasPrice = false`) and are free. -/
+structure SmithRow where
+  to : Nat
+  fromId : Nat
+  hasPrice : Bool
+  currency : Nat
+  price : Nat
+  deriving DecidableEq, Repr
+
+def smithRowValid (r : SmithRow) : Bool :=
+  0 < r.to && 0 < r.fromId && r.to ≠ r.fromId &&
+  (if r.hasPrice then r.currency = 5575 ∧ 0 < r.price else r.price = 0)
+
+structure MammonTables where
+  store : List MammonStoreRow
+  merchantCount : Nat
+  travel : List TravelRow
+  unsealRows : List SmithRow
+  upgradeRows : List SmithRow
+  mercenaryCount : Nat
+  deriving DecidableEq, Repr
+
+def storeRowValid (r : MammonStoreRow) : Bool :=
+  0 < r.product && r.currency = 5575 && 0 < r.price
+
+/-- Data-integrity predicate for the Mammon tables: 28 store rows, 73 merchant trades,
+14 travel destinations, 68 unseal rows, 3,033 upgrade rows and 20 mercenary templates,
+with every row satisfying its schema (currency 5575, positive prices, [to, from] pairs). -/
+def mammonTablesValid (t : MammonTables) : Bool :=
+  t.store.length = 28 && t.merchantCount = 73 && t.travel.length = 14 &&
+  t.unsealRows.length = 68 && t.upgradeRows.length = 3033 && t.mercenaryCount = 20 &&
+  t.store.all storeRowValid && t.travel.all (fun r => decide (0 < r.price)) &&
+  t.unsealRows.all (fun r => smithRowValid r && r.hasPrice) &&
+  t.upgradeRows.all smithRowValid
+
+/-- Mammon NPC usability (`Dialog.menu`/`canUse`): 8092 always, 8112 chamber exit,
+8093/8094 bless/curse, 8111/8113 with winning side + Avarice control, 8126 with winning
+side + Gnosis control. -/
+def mammonNpcUsable (npcId winner side : Nat) (controlsAvarice controlsGnosis : Bool) : Bool :=
+  npcId = 8092 || npcId = 8112 || npcId = 8093 || npcId = 8094 ||
+  ((npcId = 8111 || npcId = 8113) && winner ≠ 0 && side = winner && controlsAvarice) ||
+  (npcId = 8126 && winner ≠ 0 && side = winner && controlsGnosis)
+
+/-- Store purchase count: 1..1000 per purchase. -/
+def storePurchaseAllowed (count : Nat) : Bool := decide (0 < count ∧ count ≤ 1000)
+
+/-- Forge held item and load context. -/
+structure ForgeHeld where
+  selfId : Nat
+  enchantLevel : Nat
+  equipped : Bool
+  petLocked : Bool
+  mass : Nat
+  deriving DecidableEq, Repr
+
+/-- Load gate: `currentLoad + targetMass - heldMass <= maxLoad`; `none` = unlimited. -/
+def forgeLoadOk (currentLoad heldMass targetMass : Nat) (maxLoad : Option Nat) : Bool :=
+  match maxLoad with
+  | none => true
+  | some limit =>
+    decide ((currentLoad : Int) + (targetMass : Int) - (heldMass : Int) ≤ (limit : Int))
+
+/-- Forge eligibility: held self id equals the row `from`, item unequipped and not pet-locked,
+upgrade rows require enchant 0 (unseal keeps enchantment), and the load gate passes. -/
+def forgeAllowed (isUnseal : Bool) (currentLoad targetMass : Nat) (maxLoad : Option Nat)
+    (held : ForgeHeld) (row : SmithRow) : Bool :=
+  held.selfId = row.fromId && !held.equipped && !held.petLocked &&
+  (isUnseal || held.enchantLevel = 0) && forgeLoadOk currentLoad held.mass targetMass maxLoad
+
+structure ForgeResult where
+  to : Nat
+  priceAA : Nat
+  enchantAfter : Nat
+  deriving DecidableEq, Repr
+
+/-- Forge transformation: unseal 6674 -> 6373 keeps enchantment; upgrade 156 -> 86 requires
++0 and yields +0; the price is the row's AA price (0 for free weapon exchanges). -/
+def applyForge (isUnseal : Bool) (held : ForgeHeld) (row : SmithRow) : ForgeResult :=
+  { to := row.to, priceAA := row.price,
+    enchantAfter := if isUnseal then held.enchantLevel else 0 }
+
+/-! ## Record of Seven Signs and priest blessing -/
+
+structure RecordInventory where
+  adena : Nat
+  freeSlots : Nat
+  items5707 : Nat
+  deriving DecidableEq, Repr
+
+inductive RecordBuyCode | ok | insufficientAdena | noInventorySlot
+  deriving DecidableEq, Repr
+
+/-- Record purchase gate: held Adena >= 500 and a free inventory slot, in that order. -/
+def recordBuyCode (inv : RecordInventory) : RecordBuyCode :=
+  if inv.adena < 500 then .insufficientAdena
+  else if inv.freeSlots = 0 then .noInventorySlot
+  else .ok
+
+/-- Record purchase transition: success debits 500 Adena, consumes one slot and grants one
+item 5707; rejection leaves the inventory byte-for-byte unchanged. -/
+def recordBuy (inv : RecordInventory) : Option RecordInventory :=
+  if recordBuyCode inv = .ok then
+    some { adena := inv.adena - 500, freeSlots := inv.freeSlots - 1, items5707 := inv.items5707 + 1 }
+  else none
+
+/-- Using 5707 opens status page 1 and never consumes the item (state unchanged). -/
+def recordUse (inv : RecordInventory) : RecordInventory × Nat := (inv, 1)
+
+/-- Priest blessing/curse duration: 20 minutes in milliseconds. -/
+def priestEffectDurationMs : Nat := 1200000
+
+/-- Priest effect selection: during VALIDATE while the winner controls Gnosis, registered
+players within 500 of the Orator/Preacher receive the winner (4365 mage / 4364 fighter)
+or loser (4362 mage / 4361 fighter) effect, once per player. -/
+def priestEffect (period : Nat) (controlsGnosis registered isWinnerSide alreadyHas mage : Bool)
+    (distance : Nat) : Option Nat :=
+  if period ≠ VALIDATE then none
+  else if !controlsGnosis || !registered || alreadyHas then none
+  else if 500 < distance then none
+  else if isWinnerSide then (if mage then some 4365 else some 4364)
+  else (if mage then some 4362 else some 4361)
+
+/-- Apply a priest effect given the player's current `seven_signs` effect slot; at most one
+effect per player (an existing effect is never replaced). -/
+def applyPriestEffect (period : Nat) (controlsGnosis registered isWinnerSide mage : Bool)
+    (distance : Nat) (active : Option Nat) : Option Nat :=
+  match active with
+  | some existing => some existing
+  | none => priestEffect period controlsGnosis registered isWinnerSide false mage distance
 
 end C4Spec.SevenSigns
