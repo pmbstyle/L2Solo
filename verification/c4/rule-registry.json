@@ -10664,7 +10664,7 @@
           "C4Spec.Proofs.Combat.hitLands_inclusive_boundary"
         ],
         "status": "math-model",
-        "notes": "New C4Spec model; same hit-chance core as hit.physical (night subset)."
+        "notes": "C4Spec.Combat night evidence: nightTerm=-10, night modifier/chance identities, upper/lower clamps, night<=day and the 0.72 inclusive boundary; general day/position/z formulas and bounds are owned by hit.physical."
       },
       "knownDivergences": [
         {
@@ -11106,7 +11106,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core physical_skill_crit_rate + l2-server physical skill/blow/charge-spender damage paths",
       "c4Authority": "C4 skill BaseCritRate data and L2J Lisvus calcCrit-for-skills shape > pre-cutover L2Solo JS HitRules.physicalSkillCritRate/physicalSkill and Attack.prepareSkillDamage parity reference",
-      "model": "C4Spec.Combat physical-skill crit model: STR index clamp(max(1,round(str)),1,99) with 0/-5 -> 1, 20.6 -> 21, 120 -> 99; rate = baseCritRate*10*STR_mod when >0 else 0 (all oracle rates incl. half STR table landmarks); positive-rate strict >1000 roll; post-round damage doubling (210->420, 215->430) with non-negativity and 2*max0(rounded) identity.",
+      "model": "C4Spec.Combat physical-skill crit model: STR index clamp(max(1,round(str)),1,99) with 0/-5 -> 1, 20.6 -> 21, 120 -> 99; rate = baseCritRate*10*STR_mod when >0 else 0 (positive and non-positive cases, half/fractional STR_mod landmarks, fallback); positive-rate strict >1000 roll; post-round damage doubling (210->420, 215->430) with non-negativity and 2*max0(rounded) identity; known rate/roll/damage values.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::physical_skill_crit_rate",
@@ -11293,7 +11293,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core magic_critical_rate/resolve_magic_skill_hit + l2-server hot skill and bot magic callers",
       "c4Authority": "C4/L2J Lisvus CharStat.getMCriticalHit/FuncMAtkCritical max 300 > pre-cutover L2Solo JS Formulas.magicCriticalRate/HitRules.magicSkill/Attack.prepareSkillDamage parity reference",
-      "model": "C4Spec.Combat magic-crit model: rate = clamp(8*(weapon?WIT_mod:1)*mCritRateMul + mCritRateAdd, 0, 300) with range/clamp/known values (unarmed 8, wild x4=32, add10=18, armed wit30 13.04, wit40 21.2, curse 5.6, wit99 cap 300, add -100 floor 0); strict >1000 rolls at 32/8 permille boundaries; x4 raw magic critical.",
+      "model": "C4Spec.Combat magic-crit model: rate = clamp(8*(weapon?WIT_mod:1)*mCritRateMul + mCritRateAdd, 0, 300) via clampRat [0,300] lemmas; range/clamp/known values (unarmed 8, wild x4=32, add10=18, armed wit30 13.04, wit40 21.2, curse 5.6, wit99 cap 300, add -100 floor 0); strict >1000 rolls at 32/8 permille boundaries (known values); x4 raw magic critical; clampRat bounds/monotonicity and clampMagicCritPermille_bounds claimed here.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::magic_critical_rate",
@@ -11595,7 +11595,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core EffectStatModifiers/PlayerCombatStats + l2-server stat_sources and combat/skill/bot consumers + target/PvP/race/undead snapshot and NPC passive modifiers",
       "c4Authority": "C4 skill/item data and pre-cutover L2Solo JS EffectStats multiplier/add snapshot, Attack.prepareMeleeHit/prepareNpcMeleeHit/prepareSkillDamage and C4WeaponSA/C4EquipmentItemSkills parity reference; pre-cutover L2Solo JS EffectStats multiplier/add snapshot, C4WeaponSA, C4EquipmentItemSkills and NpcSkills as parity reference; L2J Lisvus stat keywords as public C4 reference",
-      "model": "Not yet modeled in Lean (D3a depth round 1). Round 1 did not model the f64 additive/multiplicative stat-key accumulation (pCritDamageMul/Add, mCritRateMul/Add and the target/PvP/race/undead/vulnerability/resist key domain); vectors damage-modifiers.json and hit-crit.json pin the aggregates. Target C with rational product/sum model + default-1/0 invariants; limit: 13-key resistance table and unhandled key census remain data-audited only.",
+      "model": "Not modeled yet in Lean (target C). Round 1 did not model the f64 additive/multiplicative stat-key accumulation (pCritDamageMul/Add, mCritRateMul/Add and the target/PvP/race/undead/vulnerability/resist key domain); vectors damage-modifiers.json and hit-crit.json pin the aggregates. Target C with rational product/sum model + default-1/0 invariants; limit: 13-key resistance table and unhandled key census remain data-audited only.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/damage_modifiers.rs::DamageModifierStats::attacker_bonus_mul",
@@ -14078,7 +14078,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core target_modifier + l2-server game_server::damage_modifiers and melee/skill/blow/bot call sites",
       "c4Authority": "C4/L2J Lisvus calcPhysDam/calcBlowDamage/calcMagicDam/calcElementalVulnerability and getVulnerability > pre-cutover L2Solo JS HitRules.targetModifier, Attack.hitModifier, NpcTraits.isUndead and NpcSkills.passiveSkillsFor as parity reference",
-      "model": "Not yet modeled in Lean (D3a depth round 1). Round 1 did not model the target/PvP/race/undead/vulnerability modifier product and round-after ordering across all families; target C with rational product/default-1 model; limit: 55 oracle vectors pin the key-domain selection and hot caller ordering.",
+      "model": "Not modeled yet in Lean (target C). Round 1 did not model the target/PvP/race/undead/vulnerability modifier product and round-after ordering across all families; target C with rational product/default-1 model; limit: 55 oracle vectors pin the key-domain selection and hot caller ordering.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/damage_modifiers.rs::target_modifier",
@@ -14298,7 +14298,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core pvp_multiplier + l2-server game_server::damage_modifiers and melee/skill/blow/bot call sites",
       "c4Authority": "C4/L2J Lisvus PVP_*_DMG stats for L2PlayableInstance pairs > pre-cutover L2Solo JS C4WeaponSA.pvpMultiplier (ids >= 2,000,000) and Attack.prepareSkillDamage as parity reference",
-      "model": "Not yet modeled in Lean (D3a depth round 1). Round 1 did not model the playable-vs-playable PvP channel multiplier selection and product ordering; target C with rational gating predicate + multiplier model; limit: 20 oracle vectors pin selection/product and f64.",
+      "model": "Not modeled yet in Lean (target C). Round 1 did not model the playable-vs-playable PvP channel multiplier selection and product ordering; target C with rational gating predicate + multiplier model; limit: 20 oracle vectors pin selection/product and f64.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/damage_modifiers.rs::pvp_multiplier",
@@ -46835,18 +46835,11 @@
           "baseStatMod"
         ],
         "theorems": [
-          "C4Spec.Proofs.Stats.clampInt_spec",
-          "C4Spec.Proofs.Stats.clampInt_ge",
-          "C4Spec.Proofs.Stats.clampInt_le",
-          "C4Spec.Proofs.Stats.clampInt_bounds",
-          "C4Spec.Proofs.Stats.clampInt_eq_of_mem",
-          "C4Spec.Proofs.Stats.clampInt_eq_low",
-          "C4Spec.Proofs.Stats.clampInt_eq_high",
-          "C4Spec.Proofs.Stats.clampInt_mono",
-          "C4Spec.Proofs.Stats.clampBaseStatIndex_spec",
           "C4Spec.Proofs.Stats.clampBaseStatIndex_bounds",
-          "C4Spec.Proofs.Stats.clampBaseStatIndex_exact",
-          "C4Spec.Proofs.Stats.clampBaseStatIndex_known_values"
+          "C4Spec.Proofs.Stats.clampBaseStatIndex_mono",
+          "C4Spec.Proofs.Stats.clampBaseStatIndex_known_values",
+          "C4Spec.Proofs.Stats.baseStatMod_spec",
+          "C4Spec.Proofs.Stats.baseStatMod_known_values"
         ],
         "status": "proven-component",
         "notes": "leanSpec moved from C4Lean clamp_base_stat_index_spec to C4Spec.Stats clampBaseStatIndex_*; old C4Lean proof retained."
@@ -46869,7 +46862,7 @@
       "inScope": true,
       "semanticOwner": "l2-c4-rules-verified base-stat tables and clamp + l2-c4-rules-core base_stat_mod",
       "c4Authority": "C4 canonical base-stat tables (l2hub C4 stat tables and Lisvus baseStats.xml/BaseStats.java) > pre-cutover L2Solo JS C4RulesNative.baseStatMod and Formulas.calcBaseMod",
-      "model": "Clean-room model in C4Spec.Stats: clampBaseStatIndex exact [1,99] clamp (if-then-else spec, bounds, endpoints, monotonicity, known values) and baseStatMod(pct) = (100+pct)/100. The 594 entry STR/DEX/CON/INT/WIT/MEN percent tables remain reference data pinned by the 626 oracle vectors (no theorem enumerates the table).",
+      "model": "C4Spec.Stats base-stat model: clampBaseStatIndex bounds [1,99], monotonicity and known boundary values are claimed here, plus baseStatMod(pct) = (100+pct)/100 spec and known values; the exact clamp if-then-else (clampBaseStatIndex_spec/_exact) is claimed by stats.hard_caps. The 594 entry STR/DEX/CON/INT/WIT/MEN percent tables remain reference data pinned by the 626 oracle vectors (no theorem enumerates the table).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-verified/src/lib.rs::base_stat_bonus_pct",
@@ -47179,40 +47172,31 @@
           "C4Spec.Proofs.Stats.clampInt_eq_low",
           "C4Spec.Proofs.Stats.clampInt_eq_high",
           "C4Spec.Proofs.Stats.clampInt_mono",
-          "C4Spec.Proofs.Stats.clampRat_spec",
-          "C4Spec.Proofs.Stats.clampRat_ge",
-          "C4Spec.Proofs.Stats.clampRat_le",
-          "C4Spec.Proofs.Stats.clampRat_bounds",
-          "C4Spec.Proofs.Stats.clampRat_eq_of_mem",
-          "C4Spec.Proofs.Stats.clampRat_eq_low",
-          "C4Spec.Proofs.Stats.clampRat_eq_high",
-          "C4Spec.Proofs.Stats.clampRat_mono",
           "C4Spec.Proofs.Stats.clampCritRate_spec",
-          "C4Spec.Proofs.Stats.clampPatkSpd_spec",
-          "C4Spec.Proofs.Stats.clampCastSpd_spec",
-          "C4Spec.Proofs.Stats.clampRunSpd_spec",
-          "C4Spec.Proofs.Stats.clampBaseStatIndex_spec",
           "C4Spec.Proofs.Stats.clampCritRate_bounds",
-          "C4Spec.Proofs.Stats.clampPatkSpd_bounds",
-          "C4Spec.Proofs.Stats.clampCastSpd_bounds",
-          "C4Spec.Proofs.Stats.clampRunSpd_bounds",
-          "C4Spec.Proofs.Stats.clampBaseStatIndex_bounds",
           "C4Spec.Proofs.Stats.clampCritRate_exact",
-          "C4Spec.Proofs.Stats.clampPatkSpd_exact",
-          "C4Spec.Proofs.Stats.clampCastSpd_exact",
-          "C4Spec.Proofs.Stats.clampRunSpd_exact",
-          "C4Spec.Proofs.Stats.clampBaseStatIndex_exact",
           "C4Spec.Proofs.Stats.clampCritRate_mono",
+          "C4Spec.Proofs.Stats.clampCritRate_known_values",
+          "C4Spec.Proofs.Stats.clampPatkSpd_spec",
+          "C4Spec.Proofs.Stats.clampPatkSpd_bounds",
+          "C4Spec.Proofs.Stats.clampPatkSpd_exact",
           "C4Spec.Proofs.Stats.clampPatkSpd_mono",
           "C4Spec.Proofs.Stats.clampPatkSpd_known_values",
+          "C4Spec.Proofs.Stats.clampCastSpd_spec",
+          "C4Spec.Proofs.Stats.clampCastSpd_bounds",
+          "C4Spec.Proofs.Stats.clampCastSpd_exact",
+          "C4Spec.Proofs.Stats.clampCastSpd_mono",
           "C4Spec.Proofs.Stats.clampCastSpd_known_values",
+          "C4Spec.Proofs.Stats.clampRunSpd_spec",
+          "C4Spec.Proofs.Stats.clampRunSpd_bounds",
+          "C4Spec.Proofs.Stats.clampRunSpd_exact",
+          "C4Spec.Proofs.Stats.clampRunSpd_mono",
           "C4Spec.Proofs.Stats.clampRunSpd_known_values",
-          "C4Spec.Proofs.Stats.clampBaseStatIndex_known_values",
-          "C4Spec.Proofs.Stats.clampCritRate_known_values",
-          "C4Spec.Proofs.Stats.clampMagicCritPermille_bounds"
+          "C4Spec.Proofs.Stats.clampBaseStatIndex_spec",
+          "C4Spec.Proofs.Stats.clampBaseStatIndex_exact"
         ],
         "status": "proven",
-        "notes": "leanSpec moved from C4Lean Aeneas bounds proofs to clean-room C4Spec exact clamp model; old C4Lean clamp_*_spec proofs retained in crates/l2-c4-rules-lean/C4Lean/Proofs.lean (not listed: different crate/namespace)."
+        "notes": "leanSpec evidence is now the clean-room C4Spec.Stats exact clamp model (30 theorems: exact if-then-else specs, bounds, endpoints, monotonicity and known values for the five integer clamps); legacy C4Lean clamp_* bounds proofs remain in crates/l2-c4-rules-lean/C4Lean/Proofs.lean but are not claimed by this rule."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -47225,7 +47209,7 @@
       "inScope": true,
       "semanticOwner": "l2-c4-rules-verified cap helpers + l2-hot-combat-core stat computation",
       "c4Authority": "C4/Lisvus stat caps and pre-cutover L2Solo JS C4RulesNative/CalculateStats clamps",
-      "model": "Exact integer clamp model in C4Spec.Stats: clampCritRate/PatkSpd/CastSpd/RunSpd/BaseStatIndex are defined as clamp(v, lo, hi) with exact if-then-else specs, [lo,hi] bounds, endpoint saturation (low/high), monotonicity, and all 40 oracle known values; the old C4Lean extracted clamp_* bounds proofs are retained (crates/l2-c4-rules-lean/C4Lean/Proofs.lean).",
+      "model": "Exact integer clamp model in C4Spec.Stats: all five clamps (crit [0,500], P.AtkSpd [1,1500], CastSpd [1,1999], RunSpd [0,250], base-stat index [1,99]) defined via clamp(v, lo, hi) with exact if-then-else specs, [lo,hi] bounds, endpoint saturation, monotonicity and known values (30 claimed theorems; base-stat-index bounds/monotonicity/known values and baseStatMod are claimed by stats.base_stat_tables). Legacy C4Lean clamp_* bounds proofs remain in crates/l2-c4-rules-lean/C4Lean/Proofs.lean but are not claimed by this rule.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-verified/src/lib.rs::clamp_crit_rate",
@@ -47263,7 +47247,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "provenScope component: base-stat index clamp is exact; crit/P.AtkSpd/CastSpd/run-speed cap specs prove bounds only. Proofs cover the cap helper functions, not the hot call sites. Hot calls clamp_patk_spd/clamp_cast_spd/clamp_run_spd; crit uses an inline clamp with the same bounds; magic-crit cap [0,300] and base-stat/vital clamps are covered by StatLean and used in the base-stat/vital rules. eval_formula_power (unwired) omits several caps and is not the canonical stat engine. Tracked under issue 287 (proof/call-site expansion) and issue 346 (unwired l2-stat-core path).",
+      "gapNotes": "provenScope full: exact if-then-else specs, bounds, endpoint saturation, monotonicity and known values for all five clamps in C4Spec.Stats; base-stat-index bounds/monotonicity/known values and baseStatMod are in stats.base_stat_tables. Legacy C4Lean clamp_* bounds proofs remain in C4Lean/Proofs.lean but are not claimed here. Proofs cover the cap helper functions, not the hot call sites. Hot calls clamp_patk_spd/clamp_cast_spd/clamp_run_spd; crit uses an inline clamp with the same bounds. eval_formula_power (unwired) omits several caps and is not the canonical stat engine. Tracked under issue 287 (proof/call-site expansion) and issue 346 (unwired l2-stat-core path).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/287",
       "nativeRef": [
@@ -47789,7 +47773,7 @@
           "C4Spec.Proofs.Stats.vitalIndex_known_values"
         ],
         "status": "math-model",
-        "notes": "leanSpec moved from StatLean clamp_vital_index_spec to C4Spec.Stats; old StatLean proof retained."
+        "notes": "C4Spec.Stats vitals/load model: formulas, monotonicity, safe vital index, 13 class-0/caps/maxLoad known outputs plus 7 vitalIndex facts; class/level tables data-pinned by vectors; legacy StatLean clamp proof remains in the legacy crate and is not claimed here."
       },
       "knownDivergences": [
         {
@@ -47809,7 +47793,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader vitals_for_stats/max_load_for_con + stat_sources effective_max_hp + packets UserInfo",
       "c4Authority": "pre-cutover L2Solo JS Formulas.calcHp/calcMp/calcCp/calcMaxLoad and CalculateStats > C4 class-vitals data",
-      "model": "C4Spec.Stats model: maxHp/maxMp/maxCp/maxLoad formulas over exact rationals with class-vital base values as parameters; vitalIndex clamp [0, tableLen-1] with safe-index theorem; monotonicity in base/con and all 25 oracle known values. Class-vital tables remain data pinned by vectors.",
+      "model": "C4Spec.Stats model: maxHp/maxMp/maxCp/maxLoad formulas over exact rationals with class-vital base values as parameters; vitalIndex clamp [0, tableLen-1] with safe-index theorem; monotonicity in base/con; known-value theorems cover 13 class-0/caps/maxLoad outputs (maxHp 3, maxMp 3, maxCp 3, maxLoad 4) plus 7 vitalIndex facts; the remaining class/level table-backed outputs (e.g. class-10/53, level-0/999) are data-pinned by oracle vectors.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/data_loader.rs::vitals_for_stats",
@@ -47852,7 +47836,7 @@
       "id": "stats.conditional_stat_gating",
       "title": "Passive and conditional stat gating by gear requirements and situation conditions",
       "description": "Passive and conditional stat blocks apply only when their requirements hold: weapon kind/list, armor kind/list, excluded armor kinds/sets, armor set kind, shield; active/toggle weapon masks; and situation conditions HP% at most, night, seated, moving, walking (JS SkillRequirements.conditionMet). Hot represents these as ConditionDef/RequiresDef and evaluates them in stat_sources; the l2-stat-core RuleGuard/bitmask path is unwired.",
-      "formula": "apply block iff gear requirements hold (weaponKind in list / armorKind / armorSetKind / excluded sets / shield / weaponsAllowed mask) and situation condition holds (hp/maxHp*100 <= threshold, isNight, seated, moving, walking; other flags as supported); HP% uses effective max HP from active buffs/sets; all required terms ANDed",
+      "formula": "apply block iff passive gear requirements hold (weaponKind in list / armorKind / armorSetKind / excluded armor sets / shield) and situation condition holds (hp/maxHp*100 <= threshold, isNight, seated, moving, walking, standing; other flags as supported); HP% uses effective max HP from active buffs/sets; all required terms ANDed. Active/toggle weaponsAllowed mask gating is separate (req.gear_requirements, skillreq.weapon_mask_and_weapons_allowed); the reference passive path (SkillRequirements.requirementsMet / passive_requires_met) does not consume weaponsAllowed.",
       "authority": "pre-cutover L2Solo JS SkillRequirements.requirementsMet/conditionMet/passiveStats and C4 skill data > Lisvus worn-mask/requirement handling",
       "referenceSources": [
         {
@@ -47966,9 +47950,11 @@
           "C4Spec.Proofs.Stats.statGatingHolds_spec",
           "C4Spec.Proofs.Stats.statGatingHolds_none_none",
           "C4Spec.Proofs.Stats.statGatingHolds_iff",
+          "C4Spec.Proofs.Stats.statGatingHolds_truth_iff",
           "C4Spec.Proofs.Stats.statGatingHolds_requires_condition",
           "C4Spec.Proofs.Stats.statGatingHolds_requires_gear",
           "C4Spec.Proofs.Stats.passiveGearHolds_spec",
+          "C4Spec.Proofs.Stats.passiveGearHolds_iff",
           "C4Spec.Proofs.Stats.passiveGearHolds_weapon_mismatch",
           "C4Spec.Proofs.Stats.passiveGearHolds_armor_mismatch",
           "C4Spec.Proofs.Stats.passiveGearHolds_set_mismatch",
@@ -47980,10 +47966,11 @@
           "C4Spec.Proofs.Stats.condition_hp50_pass",
           "C4Spec.Proofs.Stats.condition_hp50_above",
           "C4Spec.Proofs.Stats.condition_zero_max",
+          "C4Spec.Proofs.Stats.conditionMet_iff",
           "C4Spec.Proofs.Stats.statGating_known_values"
         ],
         "status": "proven",
-        "notes": "New C4Spec model covering passive/conditional stat gating; target A per audit (general conjunction spec + every clause failure and all 14 vectors)."
+        "notes": "C4Spec.Stats full gating truth tables: passiveGearHolds_iff, conditionMet_iff and statGatingHolds_truth_iff, plus clause failure and HP%-at-most lemmas and 14 gating vectors; formulas scoped so active/toggle weaponsAllowed is owned by req.gear_requirements/skillreq and passive armorKinds/excludedArmorKinds remain unmodeled per current data."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -47997,7 +47984,7 @@
       "inScope": true,
       "semanticOwner": "l2-server stat_sources passive/conditional requirement evaluation + l2-skills-core ConditionDef/RequiresDef",
       "c4Authority": "pre-cutover L2Solo JS SkillRequirements.requirementsMet/conditionMet/passiveStats and C4 skill data > Lisvus worn-mask/requirement handling",
-      "model": "C4Spec.Stats exact Boolean gating model: statGatingHolds = passiveGearHolds AND conditionMet; theorem statGatingHolds_iff gives the full conjunction decomposition; weapon-kind/armor-kind/set/excluded-set/shield failure clauses, HP%-at-most threshold/maxHp=0/standing-vs-seated semantics, and all 14 oracle gating vectors are proven.",
+      "model": "C4Spec.Stats exact Boolean gating model: statGatingHolds = passiveGearHolds AND conditionMet. General truth tables: passiveGearHolds_iff (weaponKinds empty/membership, armorKind, armorSetKind, excluded sets, shield) and conditionMet_iff (HP%-at-most with maxHp>0, night, seated, moving, walking, standing/!seated); statGatingHolds_truth_iff composes both, and statGatingHolds_iff gives the conjunction decomposition. Clause failure lemmas (weapon/armor/set/excluded/shield), HP%-at-most pass/fail/zero-max lemmas and all 14 oracle gating vectors are proven.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/skill_rules.rs::resolve_rule"
@@ -48038,7 +48025,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hot evaluates the fields used by current data (weapon kinds, armor kind/set, excluded sets, shield, HP%, night, moving/walking/seated). Passive data has no weapons_allowed/item_kind uses; hot passive_condition_met does not evaluate actorStanding/clanLeader/siegeAttacker/elementalSeeds; active-cast conditions live in skillreq.conditions_and_reagents (issue 293 item 8). The l2-stat-core RuleGuard/bitmask model is unwired (issue 346).",
+      "gapNotes": "Hot evaluates the fields used by current data (weapon kinds, armor kind/set, excluded sets, shield, HP%, night, moving/walking/seated). Passive data has no weapons_allowed/item_kind uses; hot passive_condition_met does not evaluate actorStanding/clanLeader/siegeAttacker/elementalSeeds; active-cast conditions live in skillreq.conditions_and_reagents (issue 293 item 8). The l2-stat-core RuleGuard/bitmask model is unwired (issue 346). Model scope: reference passive path supports armorKinds/excludedArmorKinds list fields (not modeled here; current passive data does not use them); active/toggle weaponsAllowed mask is owned by req.gear_requirements/skillreq.weapon_mask_and_weapons_allowed, not passive gating.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Extend condition coverage only when data needs it; align active/toggle gating with skillreq.*; decide wire-vs-retire for the RuleGuard bitmask model (issue 346)."
@@ -48165,7 +48152,7 @@
       "inScope": true,
       "semanticOwner": "l2-items-core equipment_skills situational evaluation + l2-hot-combat-core position helpers + l2-server stat_sources/attack call sites",
       "c4Authority": "pre-cutover L2Solo JS Attack.fetchSituationalCriticalRate/targetPosition, C4EquipmentItemSkills.situationalStats and EffectStats.situationalMultiplier > C4 behind-target SA data",
-      "model": "Not yet modeled in Lean (D3a depth round 1). Round 1 did not model the behind-target situational crit entries (data-scanned pCritRateMul/Add) and position predicate; target C with rational multiplier/clamp model; limit: data entries and hot wiring remain vector/data-pinned.",
+      "model": "Not modeled yet in Lean (target C). Round 1 did not model the behind-target situational crit entries (data-scanned pCritRateMul/Add) and position predicate; target C with rational multiplier/clamp model; limit: data entries and hot wiring remain vector/data-pinned.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/equipment_skills.rs::situational_stats_for_items",
@@ -48346,18 +48333,12 @@
           "C4Spec.Proofs.Combat.hitPositionTerm_front",
           "C4Spec.Proofs.Combat.hitPositionTerm_side",
           "C4Spec.Proofs.Combat.hitPositionTerm_behind_front",
-          "C4Spec.Proofs.Combat.hitNightTerm_true",
-          "C4Spec.Proofs.Combat.hitNightTerm_false",
           "C4Spec.Proofs.Combat.hitModifier_neutral",
           "C4Spec.Proofs.Combat.hitModifier_behind",
           "C4Spec.Proofs.Combat.hitModifier_side",
           "C4Spec.Proofs.Combat.hitModifier_high_z",
           "C4Spec.Proofs.Combat.hitModifier_low_z",
           "C4Spec.Proofs.Combat.hitModifier_behind_high_z",
-          "C4Spec.Proofs.Combat.hitModifier_night_front",
-          "C4Spec.Proofs.Combat.hitModifier_night_side",
-          "C4Spec.Proofs.Combat.hitModifier_night_behind_high_z",
-          "C4Spec.Proofs.Combat.hitModifier_night_behind_low_z",
           "C4Spec.Proofs.Combat.hitModifier_z50",
           "C4Spec.Proofs.Combat.hitModifier_z51",
           "C4Spec.Proofs.Combat.hitModifier_zm50",
@@ -48365,32 +48346,23 @@
           "C4Spec.Proofs.Combat.hitZTerm_bounds",
           "C4Spec.Proofs.Combat.hitModifier_bounds",
           "C4Spec.Proofs.Combat.div1000_mono",
-          "C4Spec.Proofs.Combat.hitModifier_night_eq",
           "C4Spec.Proofs.Combat.hitChance_neutral",
           "C4Spec.Proofs.Combat.hitChance_behind",
           "C4Spec.Proofs.Combat.hitChance_side",
           "C4Spec.Proofs.Combat.hitChance_low_z",
           "C4Spec.Proofs.Combat.hitChance_high_z",
-          "C4Spec.Proofs.Combat.hitChance_night_neutral",
-          "C4Spec.Proofs.Combat.hitChance_night_behind_high_z",
-          "C4Spec.Proofs.Combat.hitChance_night_behind_low_z",
-          "C4Spec.Proofs.Combat.hitChance_night_side",
-          "C4Spec.Proofs.Combat.hitChance_night_upper_clamp",
-          "C4Spec.Proofs.Combat.hitChance_night_lower_clamp",
           "C4Spec.Proofs.Combat.hitChance_bounds",
           "C4Spec.Proofs.Combat.hitChance_z_boundary_50",
           "C4Spec.Proofs.Combat.hitChance_z_boundary_51",
           "C4Spec.Proofs.Combat.hitChance_z_boundary_neg50",
           "C4Spec.Proofs.Combat.hitChance_z_boundary_neg51",
-          "C4Spec.Proofs.Combat.hitChance_night_le_day",
           "C4Spec.Proofs.Combat.hitChance_mono_accuracy",
           "C4Spec.Proofs.Combat.hitChance_antitone_evasion",
           "C4Spec.Proofs.Combat.hitLands_iff",
-          "C4Spec.Proofs.Combat.hitLands_inclusive_boundary",
           "C4Spec.Proofs.Combat.hitLands_neutral_boundary"
         ],
         "status": "math-model",
-        "notes": "leanSpec moved from CombatLean clamp_hit_chance_spec to C4Spec.Combat full hit formula model; CombatLean clamp proof retained."
+        "notes": "C4Spec.Combat hit model evidence for day/position/z modifiers, bounds, z-boundaries, monotonicity and inclusive roll iff; night-specific identities/clamps/boundaries are claimed by hit.night; f64/RNG pinned by vectors."
       },
       "knownDivergences": [
         {
@@ -48416,7 +48388,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core position_context/hit_chance + hot melee/NPC/bot position context (night wiring registered as hit.night)",
       "c4Authority": "Lisvus Formulas.calcHitMiss and L2Character.getHitMissConditionBonus (z +/-50, behind +10, side +5, night -10) > pre-cutover L2Solo JS Formulas.hitChance/Attack.positionContext/GameTime.isNight",
-      "model": "C4Spec.Combat exact-rational hit model: modifier = 100 + zTerm + positionTerm + nightTerm; rawPermille = (80+2*(acc-eva))*10*modifier/100; clamp [200,980], /1000; inclusive roll; bounds [1/5,49/50], neutral/behind/side/z-differences/night known values, z-boundary 50/51 and -50/-51, monotonicity in accuracy and evasion, night penalty <= day, roll boundary theorems.",
+      "model": "C4Spec.Combat exact-rational hit model: modifier = 100 + zTerm + positionTerm + nightTerm; rawPermille = (80+2*(acc-eva))*10*modifier/100; clamp [200,980], /1000; inclusive roll. Evidence proves day/position/z modifier identifications, bounds [1/5,49/50], z-boundary 50/51 and -50/-51, neutral/behind/side known values, accuracy/evasion monotonicity, roll iff and neutral boundary; night-specific identities, night clamps/night<=day and the 0.72 inclusive boundary are claimed by hit.night.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::position_context",
@@ -48595,7 +48567,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core attack/attack_times and cast/reuse/MP helpers + hot combat/skills callers",
       "c4Authority": "Lisvus Formulas.calcPAtkSpd/calcMAtkSpd and L2Character.doCast > pre-cutover L2Solo JS Formulas attack-time and cast-time helpers",
-      "model": "Not yet modeled in Lean (D3a depth round 1). Round 1 did not model melee/bow/skill hit/reuse/draw timing divisions and floors; target C with rational timing/floor/min-500 model; limit: f64 timing and RNG scheduling pinned by vectors.",
+      "model": "Not modeled yet in Lean (target C). Round 1 did not model melee/bow/skill hit/reuse/draw timing divisions and floors; target C with rational timing/floor/min-500 model; limit: f64 timing and RNG scheduling pinned by vectors.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::attack_times",
@@ -49063,7 +49035,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hot blow land uses the condition/position/DEX/blowRateMul table and is vector-pinned. Residuals: R-D3a-6 blow-chance authority (Lisvus handler chance vs JS table; data blowChance 50/70 is unused by JS); situational Dagger Focus 356/357 blowRateMul applies only the flat 355 value (#293 item 7); head=0 facing edge; hot apply_blow_damage hit packet differs from JS (ConsoleText vs Attack flags) to verify.",
+      "gapNotes": "Hot blow land uses the condition/position/DEX/blowRateMul table and is vector-pinned. Residuals: R-D3a-6 blow-chance authority (Lisvus handler chance vs JS table; data blowChance 50/70 is unused by JS); situational Dagger Focus 356/357 blowRateMul applies only the flat 355 value issue 293 item 7; head=0 facing edge; hot apply_blow_damage hit packet differs from JS (ConsoleText vs Attack flags) to verify.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Resolve R-D3a-6 against a public C4/Lisvus handler source; add runtime blow-land tests and packets parity; wire situational Dagger Focus blowRateMul under issue 293."
@@ -49587,7 +49559,7 @@
       "inScope": true,
       "semanticOwner": "l2-c4-rules-core debuff_stat_resist_multiplier/debuff_resist_stat_code/resolve_effect_level_depend/calc_skill_effect_success_rate + l2-server effects roll_effect_land and target/caster land info",
       "c4Authority": "Lisvus Formulas.calcSkillSuccess/calcSkillStatModifier/calcSkillVulnerability > pre-cutover L2Solo JS HitRules effect-land helpers and C4RulesNative.calcSkillEffectSuccessRate",
-      "model": "Not yet modeled in Lean (D3a depth round 1). Round 1 did not model the full effect-land success-rate pipeline (level/wit/power/shot/resist/sqrt/pow terms); target C with rational/abstract model of chained multipliers and [1,99] clamp; limit: transcendental pow/sqrt terms and trait-resist data pinned by hit-land vectors.",
+      "model": "Not modeled yet in Lean (target C). Round 1 did not model the full effect-land success-rate pipeline (level/wit/power/shot/resist/sqrt/pow terms); target C with rational/abstract model of chained multipliers and [1,99] clamp; limit: transcendental pow/sqrt terms and trait-resist data pinned by hit-land vectors.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-core/src/lib.rs::debuff_stat_resist_multiplier",
@@ -49738,7 +49710,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core calc_lethal_strike_chance/lethal_strike + l2-skills-core LethalDef (hot application owned by skill.lethal_strike)",
       "c4Authority": "pre-cutover L2Solo JS Formulas.calcLethalStrikeChance/HitRules.lethalStrike and C4SkillEffects.applyLethal > cold helper parity",
-      "model": "Not yet modeled in Lean (D3a depth round 1). Round 1 did not model the lethal-strike chance formula (2*atk/tgt, (2/delta).trunc, 2/15) or half-kill branching; target C with rational piecewise model + guards; limit: f64 trunc/boundaries and RNG pinned by vectors.",
+      "model": "Not modeled yet in Lean (target C). Round 1 did not model the lethal-strike chance formula (2*atk/tgt, (2/delta).trunc, 2/15) or half-kill branching; target C with rational piecewise model + guards; limit: f64 trunc/boundaries and RNG pinned by vectors.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/hit_rules.rs::calc_lethal_strike_chance",
@@ -49846,7 +49818,7 @@
       "inScope": true,
       "semanticOwner": "No hot implementation; planned l2-c4-rules-core/l2-hot-combat-core helper with D3b cast interruption",
       "c4Authority": "Lisvus L2Character.breakCast/Formulas.calcAtkBreak > pre-cutover L2Solo JS Formulas.calcCastBreakChance and Attack.tryBreakCast",
-      "model": "Not yet modeled in Lean (D3a depth round 1). Round 1 did not model cast-break chance/level-difference and toggle behavior; target C with rational formula + bounds; limit: open-gap wiring (#345) and f64/RNG vectors.",
+      "model": "Not modeled yet in Lean (target C). Round 1 did not model cast-break chance/level-difference and toggle behavior; target C with rational formula + bounds; limit: open-gap wiring issue 345 and f64/RNG vectors.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -50009,14 +49981,12 @@
           "C4Spec.Proofs.Combat.spreadMultiplier_threequarter_20",
           "C4Spec.Proofs.Combat.meleeRawDamage_half",
           "C4Spec.Proofs.Combat.meleeRawDamage_known_values",
-          "C4Spec.Proofs.Combat.meleeCrit_double",
-          "C4Spec.Proofs.Combat.melee_anger_irrelevant_when_nocrit",
           "C4Spec.Proofs.Combat.safePDef_guard",
           "C4Spec.Proofs.Combat.safePDef_nonpos",
           "C4Spec.Proofs.Combat.safePDef_pos"
         ],
         "status": "math-model",
-        "notes": "New C4Spec model; f64 arithmetic/rounding pinned by vectors; final integer rounding is in damage.rounding_and_minimum."
+        "notes": "C4Spec.Combat spread/melee raw-damage model: spread cases, safePDef guard, melee formula and 14 known values; crit branches owned by crit.physical and modifier/rounding by resolution/rounding; f64 pinned by vectors."
       },
       "knownDivergences": [
         {
@@ -50047,7 +50017,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core calc_melee_damage/resolve_melee_hit + l2-cold-world-core hit_rules calc_melee_damage/melee + hot melee/skill/charge callers",
       "c4Authority": "Lisvus Formulas.calcPhysDam > pre-cutover L2Solo JS Formulas.calcMeleeDamage/calcPhysicalDamage and HitRules.melee parity reference",
-      "model": "C4Spec.Combat melee raw-damage model: exact spread formula with pAtkRnd and [0,1) roll (half/0/quarter/threequarter values), pDef<=0 guard, soulshot x2, max(0,skillPower), crit 2*max(0,critMul)*(70*base/def)+critAdd*70/def, 14 oracle known values (140,280,1272.6,7000,252,280/39,78.75,96.25...), crit=2x noncrit, anger irrelevant on non-crit.",
+      "model": "C4Spec.Combat melee raw-damage model: spreadMultiplier from pAtkRnd and [0,1) roll (half/0/quarter/threequarter values); meleeBase = pAtk*(soulshot?2:1)+max(0,skillPower); safePDef guard (pDef<=0 ->1) with nonpos/pos lemmas; meleeRawDamage = 70*base/safePDef*spread with half-roll form; 14 oracle known values. Crit doubling/anger irrelevance are claimed by crit.physical; final modifier and rounding by resolution/rounding rules.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage",
@@ -50213,15 +50183,14 @@
           "shieldEffectivePDef"
         ],
         "theorems": [
-          "C4Spec.Proofs.Combat.shieldEffectivePDef_succeed",
-          "C4Spec.Proofs.Combat.shieldEffectivePDef_perfect",
-          "C4Spec.Proofs.Combat.shieldEffectivePDef_failed",
           "C4Spec.Proofs.Combat.resolvePhysicalSkill_perfect",
           "C4Spec.Proofs.Combat.resolvePhysicalSkill_nonneg",
+          "C4Spec.Proofs.Combat.resolvePhysicalSkill_blow_branch",
+          "C4Spec.Proofs.Combat.resolvePhysicalSkill_melee_branch",
           "C4Spec.Proofs.Combat.physicalSkill_perfect_block_known"
         ],
         "status": "math-model",
-        "notes": "New C4Spec model; target C with explicit limit; no-shield known-value vector deferred to oracle vectors."
+        "notes": "C4Spec.Combat resolution model: perfect-block branch plus general non-perfect blow/melee branch theorems (guarded P.Def, raw selection, modifier, jsRound, skill-crit roll/damage), non-negativity and known perfect-block vector; runtime RNG stream and remaining pipeline vectors pinned by oracle vectors; no Aeneas refinement."
       },
       "knownDivergences": [
         {
@@ -50253,7 +50222,7 @@
       "inScope": true,
       "semanticOwner": "l2-server skills compute_skill_damage/apply_skill_damage + blow_skills + l2-hot-combat-core physical skill helpers and l2-cold-world-core physical_skill",
       "c4Authority": "pre-cutover L2Solo JS HitRules.physicalSkill and Attack.prepareSkillDamage > cold hit_rules.rs::physical_skill parity; Lisvus calcPhysDam/calcBlowDamage",
-      "model": "C4Spec.Combat physical-skill resolution model: shield roll -> perfect block = 1 with no crit (theorem for all inputs), guarded P.Def, melee/blow raw selection, modifier, rounding, skill-crit roll and post-round doubling; non-negativity for all inputs; oracle perfect-block vector.",
+      "model": "C4Spec.Combat physical-skill resolution model: shield roll; perfect branch -> (1,false,perfect) (proven for all inputs); non-perfect branches are composed and proven for both blow=true (resolvePhysicalSkill_blow_branch) and blow=false (resolvePhysicalSkill_melee_branch): guarded P.Def, melee/blow raw selection, modifier multiplication, jsRound rounding, skill-crit roll and skillCritDamage post-round doubling; non-negativity for all inputs; known perfect-block vector.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/hit_rules.rs::physical_skill",
@@ -50288,7 +50257,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hot physical skill and blow paths roll BaseCritRate skill crits, apply crit-damage stats, target/PvP modifiers and soulshot flags; vectors pin the resolution pipeline. Residual: generic non-blow physical skills skip the shield/perfect-block roll and shield P.Def (G-D3a-5); skill_target_defense exposes no shield data; hot hit/miss packets differ from JS Attack flags for blows; R-D3a-3/R-D3a-4 apply. Tracked under issue 330 and issue 293. Depth round: Full resolution pipeline equivalence (all branches/orderings and the remaining oracle known values) is not machine-proven; perfect-block=1, non-negativity and shield P.Def effects are proven; full pipeline pinned by oracle vectors.",
+      "gapNotes": "Hot physical skill and blow paths roll BaseCritRate skill crits, apply crit-damage stats, target/PvP modifiers and soulshot flags; vectors pin the resolution pipeline. Residual: generic non-blow physical skills skip the shield/perfect-block roll and shield P.Def (G-D3a-5); skill_target_defense exposes no shield data; hot hit/miss packets differ from JS Attack flags for blows; R-D3a-3/R-D3a-4 apply. Tracked under issue 330 and issue 293. Depth round: perfect branch, general non-perfect blow/melee branch composition (guarded P.Def, raw selection, modifier, jsRound, skill-crit roll/damage) and non-negativity are proven; shield P.Def effects are owned by hit.shield_block; runtime RNG stream and remaining pipeline vectors are pinned by oracle vectors; target C.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/330",
       "plan": "Add shield/perfect-block to generic physical skill resolution (cross-link shield slice), expose target shield data in skill_target_defense, add runtime tests for skill 347/361 crit and physical skill vs shield, and align blow hit packets with JS/C4 flags."
@@ -50400,12 +50369,18 @@
           "blowRawDamage"
         ],
         "theorems": [
-          "C4Spec.Proofs.Combat.safePDef_nonpos",
-          "C4Spec.Proofs.Combat.clamp01_eq",
+          "C4Spec.Proofs.Combat.blowRawDamage_nonneg",
+          "C4Spec.Proofs.Combat.blowRawDamage_mono_pAtk",
+          "C4Spec.Proofs.Combat.blowRawDamage_mono_power",
+          "C4Spec.Proofs.Combat.blowRawDamage_mono_critMul",
+          "C4Spec.Proofs.Combat.blowRawDamage_mono_critAdd",
+          "C4Spec.Proofs.Combat.blowRawDamage_mono_rng",
+          "C4Spec.Proofs.Combat.blowRawDamage_rng_bounds",
+          "C4Spec.Proofs.Combat.blowRawDamage_pdef_guard",
           "C4Spec.Proofs.Combat.blowRawDamage_known_values"
         ],
         "status": "math-model",
-        "notes": "New C4Spec model; f64 multiplication/rounding pinned by vectors."
+        "notes": "C4Spec.Combat blow raw-damage model with general nonneg, monotonicity in pAtk/power/critMul/critAdd/rng, RNG clamp term bounds, max(1,pDef) guard and all 15 oracle raw known values (including blow-qa-10/12/13/14); final modifier/rounding/skill-crit composition owned by resolution/rounding rules; f64 pinned by vectors."
       },
       "knownDivergences": [
         {
@@ -50431,7 +50406,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core calc_blow_damage + l2-cold-world-core calc_blow_damage + l2-server blow_skills",
       "c4Authority": "Lisvus Formulas.calcBlowDamage > pre-cutover L2Solo JS Formulas.calcBlowDamage and HitRules blow branch",
-      "model": "C4Spec.Combat blow raw-damage model: base = pAtk*(soulshot?2:1)+power; damage = max(0,critMul)*base + critAdd*6.5; raw = 70*damage/max(1,pDef) + pAtkRnd*clamp(rng,0,1); all 15 oracle known values (215,1230,8045.2,355,1440,210,220,10505,145,425,...) and rng clamp theorem; pDef guard via max(1,pDef).",
+      "model": "C4Spec.Combat blow raw-damage model: base = pAtk*(soulshot?2:1)+power; damage = max(0,critMul)*base + critAdd*(13/2); raw = 70*damage/max(1,pDef) + pAtkRnd*clamp(rng,0,1). Proven: nonneg (pAtk,power,critAdd>=0), monotone in pAtk/power/critMul (base>=0)/critAdd/rng, RNG term bounds (clampRat in [0,1], term in [0,pAtkRnd]), max(1,pDef) guard for pDef<=1, and all 15 oracle raw known values (11 previous + blow-qa-10/12/13/14). Final modifier*raw + jsRound + skill-crit composition is not claimed here (damage.physical_skill_resolution target B; damage.rounding_and_minimum).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::calc_blow_damage",
@@ -50579,14 +50554,23 @@
           "safeMDef"
         ],
         "theorems": [
+          "C4Spec.Proofs.Combat.safeMDef_guard",
+          "C4Spec.Proofs.Combat.safeMDef_nonpos",
+          "C4Spec.Proofs.Combat.safeMDef_pos",
+          "C4Spec.Proofs.Combat.safeMDef_pos'",
+          "C4Spec.Proofs.Combat.magicRawDamage_nonneg",
+          "C4Spec.Proofs.Combat.magicRawDamage_mono_sqrt",
+          "C4Spec.Proofs.Combat.magicRawDamage_mono_power",
+          "C4Spec.Proofs.Combat.magicRawDamage_mdef_guard",
+          "C4Spec.Proofs.Combat.magicRawDamage_crit_eq",
+          "C4Spec.Proofs.Combat.magicRawDamage_zero_power",
+          "C4Spec.Proofs.Combat.magicRawDamage_crit_mono",
           "C4Spec.Proofs.Combat.magicShotMul_known_values",
           "C4Spec.Proofs.Combat.boostedMAtk_known_values",
-          "C4Spec.Proofs.Combat.magicRawDamage_known_values",
-          "C4Spec.Proofs.Combat.magicRawDamage_crit_eq",
-          "C4Spec.Proofs.Combat.magicRawDamage_zero_power"
+          "C4Spec.Proofs.Combat.magicRawDamage_known_values"
         ],
         "status": "math-model",
-        "notes": "New C4Spec model; sqrt and f64 evaluation pinned by vectors (exact rational known values use perfect-square sqrt 10/20)."
+        "notes": "C4Spec.Combat magic raw-damage model with safeMDef guard, nonneg, monotonicity in sqrtBoosted and power, crit x4/monotone, zero-power identity and 8 known values; sqrtBoosted is an abstract parameter and f64 is pinned by vectors."
       },
       "knownDivergences": [
         {
@@ -50612,7 +50596,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core calc_magic_damage/resolve_magic_skill_hit + cold calc_magic_damage/magic_skill + hot skill/bot magic callers",
       "c4Authority": "Lisvus Formulas.calcMagicDam > pre-cutover L2Solo JS Formulas.calcMagicDamage, HitRules.magicSkill and Attack.prepareSkillDamage",
-      "model": "C4Spec.Combat magic raw-damage model: shot multiplier (blessed 4 > spiritshot 2), boosted M.Atk max(0,mAtk)*shot, raw = 91*sqrtBoosted*max(0,power)/safeMDef*4^crit with abstract sqrt parameter; 8 oracle known values (182,364,728,1456,9100,0), crit=4x noncrit, zero-power identity, mDef<=0 guard (9100).",
+      "model": "C4Spec.Combat magic raw-damage model: shot multiplier (blessed 4 > spiritshot 2), boosted M.Atk max(0,mAtk)*shot, raw = 91*sqrtBoosted*max(0,power)/safeMDef*4^crit with abstract sqrt parameter. Proven: safeMDef guard/nonneg/pos (mDef<=0 ->1), magicRawDamage nonneg (sqrtBoosted>=0), monotone in sqrtBoosted (unconditional) and power (sqrtBoosted>=0), crit x4/monotone, zero-power identity, and 8 known values (182,364,728,1456,9100,0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::calc_magic_damage",
@@ -50788,7 +50772,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core resolve_melee_hit/melee_reflection_split + l2-server melee callers; D3b effect.damage_reflection owns skill reflection/runtime application",
       "c4Authority": "pre-cutover L2Solo JS HitRules.meleeReflection and Attack reflection application > Lisvus L2Character.onHitTimer; proven l2-combat-verified split helper",
-      "model": "C4Spec.Combat exact reflection model: reflectPctInt = max(0, jsRound(pct)) (f64 percent-to-int path), then reflectionSplit over Nat: bow/percent=0/damage=0 -> (damage,0), else redirected=min(damage,floor(damage*pct/100)), reflected=min(redirected,maxHp), out=damage-redirected; conservation out+reflected<=damage, reflected<=damage and <=maxHp, out<=damage, all 7 oracle vectors; de-duplicated from effect.damage_reflection (D3b owns the effect/skill reflection path).",
+      "model": "C4Spec.Combat exact reflection model: reflectPctInt = max(0, jsRound(pct)) (f64 percent-to-int path), then reflectionSplit over Nat: bow/percent=0/damage=0 -> (damage,0), else redirected=min(damage,floor(damage*pct/100)), reflected=min(redirected,maxHp), out=damage-redirected; conservation out+reflected<=damage, reflected<=damage and <=maxHp, out<=damage, 7 reflection split known values plus reflectPctInt known values covering negative percent (all 8 oracle vectors covered); de-duplicated from effect.damage_reflection (D3b owns the effect/skill reflection path).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-combat-verified/src/lib.rs::melee_reflection_split",
@@ -50928,7 +50912,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core hit_rules::absorbed_hp + fight_loop (cold); hot runtime absent; D3b sa.weapon_passives/effect owns absorbDam sources",
       "c4Authority": "pre-cutover L2Solo JS HitRules.absorbedHp and Attack.applyDamageAbsorb > C4/Lisvus on-hit absorbDam behavior > cold absorbed_hp helper",
-      "model": "Not yet modeled in Lean (D3a depth round 1). Round 1 did not model the drain/absorbed-HP formula (percent of min(damage,target hp), missing-HP cap, max 0); target C with rational model + cap/monotonicity theorems; limit: open-gap hot path wiring and f64 vectors.",
+      "model": "Not modeled yet in Lean (target C). Round 1 did not model the drain/absorbed-HP formula (percent of min(damage,target hp), missing-HP cap, max 0); target C with rational model + cap/monotonicity theorems; limit: open-gap hot path wiring and f64 vectors.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/hit_rules.rs::absorbed_hp"
@@ -51451,17 +51435,12 @@
           "conditionMet"
         ],
         "theorems": [
-          "C4Spec.Proofs.Stats.weaponGateFailure_iff",
-          "C4Spec.Proofs.Stats.passiveGearHolds_spec",
-          "C4Spec.Proofs.Stats.passiveGearHolds_weapon_mismatch",
-          "C4Spec.Proofs.Stats.passiveGearHolds_armor_mismatch",
-          "C4Spec.Proofs.Stats.passiveGearHolds_set_mismatch",
-          "C4Spec.Proofs.Stats.passiveGearHolds_excluded_set",
-          "C4Spec.Proofs.Stats.passiveGearHolds_shield_missing",
-          "C4Spec.Proofs.Stats.statGatingHolds_requires_condition"
+          "C4Spec.Proofs.Stats.gearRequirementsPass_iff",
+          "C4Spec.Proofs.Stats.gearRequirementReason_iff",
+          "C4Spec.Proofs.Stats.gearRequirementReason_none_iff"
         ],
         "status": "proven-component",
-        "notes": "De-duplicated from skillreq.weapon_mask_and_weapons_allowed: req.gear_requirements now cites gating iff/passive-gear failure theorems, while skillreq cites the weapon-mask mapping and active/toggle gating model."
+        "notes": "C4Spec.Stats active gear-requirement model: gearRequirementsPass_iff (six terms), gearRequirementReason_iff (first-failure order) and gearRequirementReason_none_iff; passive/condition truth tables owned by stats.conditional_stat_gating and weapon-mask terms by skillreq; target B for formula residuals (itemKind shield alternative, clan/siege/seeds conditions, 19-vector truth table)."
       },
       "knownDivergences": [
         {
@@ -51482,7 +51461,7 @@
       "inScope": true,
       "semanticOwner": "l2-skills-core weapon_mask + l2-server skill_requirements/stat_sources gear gating",
       "c4Authority": "pre-cutover L2Solo JS SkillRequirements.requirementsMet, WeaponMask and Attack/ToggleSkills gating > C4 skill/gear requirement data; Lisvus secondary",
-      "model": "C4Spec.Stats active gear-requirement model: gearChecks/gearRequirementsPass (all-of six checks: weapon mask, shield, charges, items, passive gear, condition) and gearRequirementReason (first failure, reference order) are defined; weapon-mask gating iff (weaponsAllowedPass_true_iff, weaponGateFailure_iff) and passive gear clause failure lemmas are proven. Full pass/reason ordering iff and the complete 19-vector truth table are NOT yet machine-proven (limit).",
+      "model": "C4Spec.Stats active gear-requirement model: gearChecks/gearRequirementsPass (all-of six checks: weapon mask, shield, charges, item count, passive gear, condition), gearRequirementReason (first failure in reference order weapon, shield, charges, items, gear, condition) and gearRequirementReason_none_iff are defined. Proven: gearRequirementsPass_iff (all six terms), gearRequirementReason_iff (first-failure order) and gearRequirementReason_none_iff (none iff pass); passive/condition term truth tables are owned by stats.conditional_stat_gating and the weapon-mask terms by skillreq.weapon_mask_and_weapons_allowed.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/weapon_mask.rs::mask_for_kind",
@@ -51523,7 +51502,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Weapon-mask computation, active/toggle mask gating, shield/charge/item checks and passive gear requirements are implemented and tested; vectors pin the mask mapping and gating matrix. Residuals: hot passive_requires_met ignores weapons_allowed/item_kind (current passive data has no such fields; audit fragile); active condition gating is missing clanLeader/siegeAttacker/elementalSeeds (#293 item 8); RequiresDef.condition/condition_value is unconsumed except blow land; toggle shield semantics for shield==false not enforced; the full bitmask evaluator is unwired (req.bitmask_evaluator, issue 346). Depth round: Pass/reason equivalence and the complete gear requirement truth table remain tested-only (oracle vectors); gating iff for the weapon-mask term and passive gear clause failures are proven, so target is B (audit A->B).",
+      "gapNotes": "Weapon-mask computation, active/toggle mask gating, shield/charge/item checks and passive gear requirements are implemented and tested; vectors pin the mask mapping and gating matrix. Residuals: formula shield term allows itemKind == shield as an alternative to an equipped shield, while the model uses sit.hasShield; hot passive_requires_met ignores weapons_allowed/item_kind (current passive data has no such fields; audit fragile); active condition gating is missing clanLeader/siegeAttacker/elementalSeeds (issue 293 item 8); RequiresDef.condition/condition_value is unconsumed except blow land; toggle shield semantics for shield==false not enforced; the full bitmask evaluator is unwired (req.bitmask_evaluator, issue 346). Depth round: pass/reason iff and first-failure order are proven for the six-term model; the 19-vector truth table is pinned by vectors, and the residuals above keep target B (audit A->B).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Add truth-table vectors/tests for every weapons_allowed bit vs gear kind (incl. BigBlunt/shield), audit passive entries for weapons_allowed/item_kind reliance, and wire/clarify the missing active condition gates under issue 293 item 8."
@@ -51608,7 +51587,7 @@
           "C4Spec.Proofs.Stats.bitmask_known_values"
         ],
         "status": "proven",
-        "notes": "leanSpec moved from C4Spec.Requirements.lean to C4Spec.Stats bitmaskHolds_iff_full + known values; old zero/single-flag iff proofs retained in C4Spec/Requirements.lean."
+        "notes": "Model definitions (ReqMask, GearMask, checkFlag, bitmaskHolds) remain in C4Spec/Requirements.lean; full truth-table proofs (bitmaskHolds_iff_full, checkFlag_true_iff, bitmask_known_values) are in C4Spec/Proofs/Stats.lean; module C4Spec/Stats.lean is the proof-evidence module. The original 26 C4Spec/Requirements.lean theorems remain audited and retained."
       },
       "knownDivergences": [
         {
@@ -51627,7 +51606,7 @@
       "inScope": true,
       "semanticOwner": "l2-stat-verified requirements_bitmask_holds + l2-stat-core RuleGuard (currently unwired); hot gating uses RequiresDef in stat_sources",
       "c4Authority": "C4 skill requirement bitmask semantics and pre-cutover JS SkillRequirements gear-mask model > l2-stat-core RuleGuard; C4Spec/Requirements clean-room spec",
-      "model": "C4Spec.Stats full functional spec of requirements_bitmask_holds: bitmaskHolds_iff_full proves that for any flags/gears bitmaskHolds = true iff flags=0 or every active flag term holds (weapon overlap, armor-all, armor-any, exclude-armor, set, exclude-set, shield), with checkFlag_true_iff and 11 oracle truth-table known values; exact RequireMask/GearMask model in C4Spec.Requirements.",
+      "model": "C4Spec.Stats full functional spec of requirements_bitmask_holds: bitmaskHolds_iff_full proves that for any flags/gears bitmaskHolds = true iff flags=0 or every active flag term holds (weapon overlap, armor-all, armor-any, exclude-armor, set, exclude-set, shield), with checkFlag_true_iff and 11 oracle truth-table known values. Model definitions (ReqMask, GearMask, checkFlag, bitmaskHolds) remain in C4Spec/Requirements.lean; the full iff/known-value proofs are in C4Spec/Proofs/Stats.lean.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-stat-verified/src/lib.rs::requirements_bitmask_holds"
@@ -51666,7 +51645,7 @@
       "id": "req.condition_flags",
       "title": "Situation and condition flags for HP%, night, seated, moving/walking gating",
       "description": "Situation/condition gating: RuleGuard flags (COND_ALWAYS_FALSE=1, seated true/false 2/4, night true/false 8/16, moving true/false 32/64, walking true/false 128/256, HP% at most 512); HP condition holds only when max_hp > 0 and hp <= max_hp*pct/100 (max_hp 0/NaN or hp > threshold fails); watched_cond_bits/watched_gear_bits report which bits a rule inspects. Hot uses ConditionDef (actor_hp_percent_at_most, actor_standing, clan_leader, elemental_seeds, night, siege_attacker) and CondStatConditionDef (actor_hp_percent_at_most, moving, walking, seated) in stat_sources; the RuleGuard/bitmask model is unwired.",
-      "formula": "HP% condition holds iff max_hp > 0 && hp*100 <= max_hp*threshold; seated/night/moving/walking match the respective situation boolean; COND_ALWAYS_FALSE never holds; predicate = AND of all set condition bits; watched masks report inspected bits",
+      "formula": "HP% condition holds iff max_hp > 0 && hp*100 <= max_hp*threshold; seated/night/moving/walking match the respective situation boolean; COND_ALWAYS_FALSE never holds; predicate = AND of all set condition bits. Native RuleGuard watched-mask reporting is an unwired separate model (issue 346), not part of this truth-table rule.",
       "authority": "pre-cutover L2Solo JS SkillRequirements.conditionMet and EffectStats watched/situation model > C4 skill condition data > hot ConditionDef semantics; l2-stat-core RuleGuard as the unwired reference",
       "referenceSources": [
         {
@@ -51753,7 +51732,7 @@
           "C4Spec.Proofs.Stats.conditionFlags_known_values"
         ],
         "status": "proven",
-        "notes": "leanSpec moved from C4Spec.Requirements.lean to C4Spec.Stats conditionFlagsHold_iff_full + known values; old flag proofs retained in C4Spec/Requirements.lean."
+        "notes": "Model definitions (Situation, checkCond, conditionFlagsHold) remain in C4Spec/Requirements.lean; full truth-table proofs (conditionFlagsHold_iff_full, checkCond_true_iff, conditionFlags_known_values) are in C4Spec/Proofs/Stats.lean; module C4Spec/Stats.lean is the proof-evidence module. Watched-mask reporting is not modeled (issue 346); original 26 Requirements.lean theorems remain audited."
       },
       "knownDivergences": [
         {
@@ -51772,7 +51751,7 @@
       "inScope": true,
       "semanticOwner": "l2-server stat_sources condition evaluation (ConditionDef/CondStatConditionDef) + l2-stat-core RuleGuard (unwired)",
       "c4Authority": "pre-cutover L2Solo JS SkillRequirements.conditionMet and C4 skill condition data > hot ConditionDef semantics; l2-stat-core RuleGuard (unwired)",
-      "model": "C4Spec.Stats full functional spec of the condition-flag truth table: conditionFlagsHold_iff_full proves flags=0 or every active condition term holds (always-false, seated true/false, night true/false, moving true/false, walking true/false, HP%-at-most with maxHp>0); 17 oracle truth-table known values.",
+      "model": "C4Spec.Stats full functional spec of the condition-flag truth table: conditionFlagsHold_iff_full proves flags=0 or every active condition term holds (always-false, seated true/false, night true/false, moving true/false, walking true/false, HP%-at-most with maxHp>0); 17 oracle truth-table known values. Model definitions (Situation, checkCond, conditionFlagsHold) remain in C4Spec/Requirements.lean; full iff/known-value proofs are in C4Spec/Proofs/Stats.lean.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -55382,7 +55361,7 @@
     {
       "id": "weight.penalty_grade_and_effects",
       "title": "Weight Penalty (4270) load thresholds, grade effects and action blocks",
-      "description": "Weight Penalty (skill 4270): load = sum(item.amount * item.mass) over inventory (equipped included); maxLoad = class/effective CON base load * maxLoadMul + maxLoadAdd; grade: maxLoad == 0 || load == 0 -> 0; load >= maxLoad -> 4; 5*load >= 4*maxLoad -> 3; 3*load >= 2*maxLoad -> 2; 2*load >= maxLoad -> 1; else 0 (50%, 66.67%, 80%, 100% thresholds). Effects by grade 0..4: runSpdPct = [100,100,50,50,0] (Lv4 is the movement block; per-grade values vector-pinned, the theorem proves value-set membership); wire run speed multiplier 0.5 for Lv2-4 (wireRunSpdPct = [100,100,50,50,50], with Lv4 still immobile); HP/MP/CP regen multipliers = [100,50,50,10,10] (per-grade values vector-pinned, the theorem proves value-set membership); physicalMute and magicMute at Lv3+ (combat blocked, exact); immobile at Lv4 (movement blocked, exact; bots do not get immobile in JS C4WeightPenalty.effect); EtcStatusUpdate when grade changes; action guards for attack/skill cast/move and capacity guards (D2).",
+      "description": "Weight Penalty (skill 4270): load = sum(item.amount * item.mass) over inventory (equipped included); maxLoad = class/effective CON base load * maxLoadMul + maxLoadAdd; grade: maxLoad == 0 || load == 0 -> 0; load >= maxLoad -> 4; 5*load >= 4*maxLoad -> 3; 3*load >= 2*maxLoad -> 2; 2*load >= maxLoad -> 1; else 0 (50%, 66.67%, 80%, 100% thresholds). Effects by grade 0..4: runSpdPct = [100,100,50,50,0] (Lv4 is the movement block; table is exhaustive known values on grades 0..4 with grade>4 unreachable and vectors pin the runtime values); wire run speed multiplier 0.5 for Lv2-4 (wireRunSpdPct = [100,100,50,50,50], with Lv4 still immobile); HP/MP/CP regen multipliers = [100,50,50,10,10] (table is exhaustive known values on grades 0..4 with grade>4 unreachable and vectors pin the runtime values); physicalMute and magicMute at Lv3+ (combat blocked, exact); immobile at Lv4 (movement blocked, exact; bots do not get immobile in JS C4WeightPenalty.effect); EtcStatusUpdate when grade changes; action guards for attack/skill cast/move and capacity guards (D2).",
       "formula": "grade(load,maxLoad): maxLoad==0||load==0 -> 0; load>=maxLoad -> 4; 5*load>=4*maxLoad -> 3; 3*load>=2*maxLoad -> 2; 2*load>=maxLoad -> 1; else 0. effects by grade 0..4: runSpdPct = [100,100,50,50,0] (Lv4 movement block); wireRunSpdPct = [100,100,50,50,50] (runSpdMul 0.5 for Lv2-4; Lv4 still blocks movement); regenPct = [100,50,50,10,10]; blocksCombat = grade>=3; blocksMove = grade==4; immobile at Lv4",
       "authority": "C4 skill 4270 and weight penalty formula > pre-cutover L2Solo JS C4WeightPenalty.penalty/effect/sync and Inventory/PickupCapacity > proven C4Lean weight-penalty theorems",
       "referenceSources": [
@@ -55530,7 +55509,7 @@
           "C4Spec.Proofs.Stats.weightGrade_known_values"
         ],
         "status": "proven",
-        "notes": "leanSpec moved from C4Lean to C4Spec.Stats full rational grade/effect spec; C4Lean grade_thresholds/effect membership proofs retained in crates/l2-c4-rules-lean/C4Lean/Proofs.lean. C4Refinement.WeightPenalty proves the extracted kernels equal C4Spec.Inventory (grade thresholds, regen on 0..4, blocks) and C4Spec.BridgeKernels.weightPenaltyRunSpdPct, including exact per-grade tables. f64 load/max-load arithmetic and the runtime grade wrapper are tested-only.",
+        "notes": "leanSpec evidence is now the clean-room C4Spec.Stats rational grade/effect model (full grade partition iff, load monotonicity, exhaustive known-value tables on grades 0..4); legacy C4Lean grade_thresholds/effect membership proofs remain in crates/l2-c4-rules-lean/C4Lean/Proofs.lean but are not claimed by this rule. C4Refinement.WeightPenalty proves the extracted kernels equal C4Spec.Inventory (grade thresholds, regen on 0..4, blocks) and C4Spec.BridgeKernels.weightPenaltyRunSpdPct; f64 load/max-load arithmetic and the runtime grade wrapper are tested-only.",
         "refinement": {
           "crate": "crates/l2-c4-refinement-lean",
           "module": "C4Refinement/WeightPenalty.lean",
@@ -55572,7 +55551,7 @@
       "inScope": true,
       "semanticOwner": "l2-c4-rules-verified weight penalty core + l2-server stat_sources weight helpers/guards + D2 capacity guards",
       "c4Authority": "C4 skill 4270 and weight penalty formula > pre-cutover L2Solo JS C4WeightPenalty and InventoryLimits; proven C4Lean weight-penalty theorems",
-      "model": "C4Spec.Stats exact weight-penalty model: full 0..4 grade iff characterization over rational load/maxLoad (zero cases, 50/66.7/80/100% thresholds), grade monotonicity in load, exact run/wire-run/regen effect tables, combat block from grade 3 and move block at grade 4, and all 23 oracle vectors; old C4Lean extracted proofs retained. Plus the C4Refinement.WeightPenalty Impl=Spec bridge to C4Spec.Inventory and the C4Spec.BridgeKernels run-speed table; the extracted regen default for unreachable grades >4 (10 vs spec 100) is recorded as a divergence.",
+      "model": "C4Spec.Stats exact weight-penalty model: full 0..4 grade iff characterization over rational load/maxLoad (zero cases, 50/66.7/80/100% thresholds), grade monotonicity in load, blocks general, and effect tables exhaustive as known values on grades 0..4 (grade>4 unreachable via weightGrade_le_four): runSpdPct [100,100,50,50,0], wireRunSpdPct [100,100,50,50,50], regenPct [100,50,50,10,10], blocksCombat grade>=3, blocksMove grade==4; all 23 oracle vectors. Legacy C4Lean extracted proofs remain in the legacy crate but are not claimed here. Plus the C4Refinement.WeightPenalty Impl=Spec bridge to C4Spec.Inventory and the C4Spec.BridgeKernels run-speed table; the extracted regen default for unreachable grades >4 (10 vs spec 100) is recorded as a divergence.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_grade",
@@ -55619,7 +55598,7 @@
         "C4Refinement.WeightPenalty.weight_penalty_blocks_move_refines"
       ],
       "gapStatus": "partial",
-      "gapNotes": "refined (provenScope component for the runtime wrapper): weight_penalty_grade_refines proves the exact 0..4 grade for all u64 inputs, weight_penalty_run_spd_pct_refines the exact run-speed table for all u8 grades, weight_penalty_regen_pct_refines the exact regen table on the reachable 0..4 domain (grade>4 is unreachable from weight_penalty_grade; the extracted default 10 vs spec default 100 is recorded), and the two block refines prove both gates for all u8. The proven pure core/effect tables are wired for regen percentages and combat/move blocks; grade computation in hot calls l2_bot_party_core::party_loot_pvp::weight_penalty_grade (f64 duplicate) rather than the proven l2_c4_rules_verified::weight_penalty_grade, and stat_sources duplicates block helpers; COVERAGE 6.3 overstates single-source wiring. R-D3b-2 wire run speed 0.5 vs Lv4 immobile block must stay separate. Fractional thresholds/load projection and max_load 0/infinite edges remain vector/tested-only. Tracked in issue 331 and issue 287; cross-link D2 load/capacity guards.",
+      "gapNotes": "provenScope full: grade partition iff and load monotonicity over all rational load/maxLoad, general blocks, and effect tables exhaustive on grades 0..4 (known values plus weightGrade_le_four; per-grade values are not a value-set membership claim). Legacy C4Lean proofs remain in crates/l2-c4-rules-lean/C4Lean/Proofs.lean and are not claimed by this rule. C4Refinement.WeightPenalty bridges the extracted kernels (grade/run/regen/blocks); provenScope full refers to the C4Spec.Stats grade/effect model, while runtime wiring gaps below stay tracked. The proven core and grade/effect tables are wired for regen percentages and combat/move blocks; grade computation in hot calls l2_bot_party_core::party_loot_pvp::weight_penalty_grade (f64 duplicate) rather than the proven l2_c4_rules_verified::weight_penalty_grade, and stat_sources also duplicates block helpers; COVERAGE 6.3 overstates single-source wiring. R-D3b-2 wire run speed 0.5 vs Lv4 immobile block must stay separate. Fractional thresholds/load projection and max_load 0/infinite edges need vectors/tests. Tracked in issue 331 and issue 287; cross-link D2 load/capacity guards.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "plan": "Replace the runtime f64 grade duplicate with the proven core plus an explicit f64 wrapper or add equivalence tests over fractional/boundary inputs; keep wire runSpdMul 0.5 vs Lv4 immobile block distinct in vectors; add fractional/maxLoad 0/load 0/overflow vectors; update COVERAGE wording and cross-link D2 B3/capacity guards.",
@@ -56569,16 +56548,19 @@
         "theorems": [
           "C4Spec.Proofs.Stats.weaponMask_full_known_values",
           "C4Spec.Proofs.Stats.weaponType_known_values",
+          "C4Spec.Proofs.Stats.weaponType_iff",
           "C4Spec.Proofs.Stats.computeWeaponMask_known_values",
           "C4Spec.Proofs.Stats.computeWeaponMask_spec",
           "C4Spec.Proofs.Stats.gearWeaponMask_spec",
           "C4Spec.Proofs.Stats.weaponsAllowedPass_true_iff",
+          "C4Spec.Proofs.Stats.weaponGateFailure_iff",
+          "C4Spec.Proofs.Stats.weaponsAllowedPass_not_failure",
           "C4Spec.Proofs.Stats.toggleRequirementsPass_iff",
           "C4Spec.Proofs.Stats.weaponAllowed_known_values",
           "C4Spec.Proofs.Stats.weaponsAllowedPass_known_values"
         ],
         "status": "proven",
-        "notes": "New C4Spec gating model; de-duplicated from req.gear_requirements by owning the mask mapping and active/toggle weaponsAllowed iff."
+        "notes": "C4Spec.Stats full weapon-mask/active-gating evidence (11 masks, general weaponType_iff, mask vectors, weaponsAllowed pass/failure iff, toggle iff, allowed/denied known values); definitions remain in C4Spec/Requirements.lean; runtime mask extraction/refinement remains open."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -56592,7 +56574,7 @@
       "inScope": true,
       "semanticOwner": "l2-skills-core weapon_mask + l2-server skill_requirements active/toggle mask gating and GearRequirementContext",
       "c4Authority": "C4 L2WeaponType/weapon masks and skill weaponsAllowed > pre-cutover L2Solo JS WeaponMask/ToggleSkills/Attack gating",
-      "model": "C4Spec.Stats full weapon-mask/active-gating spec: all 11 weapon-kind masks, two-handed Blunt slot-14 -> BigBlunt mapping, shield bit, all 44 mask vectors, weaponsAllowedPass iff (0 unrestricted or overlap), weaponGateFailure iff (non-zero allowed with no overlap), toggleRequirementsPass iff (weapon-mask + shield), and oracle allowed/denied cases.",
+      "model": "C4Spec.Stats full weapon-mask/active-gating spec: all 11 weapon-kind masks, general weaponType_iff for the two-handed Blunt slot-14 -> BigBlunt mapping (plus known cases), shield bit, 44 mask vectors, weaponsAllowedPass iff (0 unrestricted or overlap), weaponGateFailure iff (the Incorrect weapon. failure: non-zero allowed with no overlap), weaponsAllowedPass_not_failure, toggleRequirementsPass iff (weapon-mask + shield), and oracle allowed/denied known values; definitions live in C4Spec/Requirements.lean, proofs in C4Spec/Proofs/Stats.lean.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/weapon_mask.rs::mask_for_kind",
@@ -56631,7 +56613,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Mask computation and active/toggle weaponsAllowed gating are implemented and tested; vectors pin the full mask matrix and gating pairs, and C4Spec/Requirements proves the mask mapping/shield-bit model (proven component). Residuals: runtime compute_weapon_mask is not extracted/refined to the model (bv_decide/refinement candidate); BigBlunt/shield edge cases are tested only for selected items; RequiresDef.condition/condition_value is not evaluated in active gating (used by blow land); passive gating uses a distinct field set and the bitmask evaluator is unwired (req.bitmask_evaluator, issue 346); shield == false semantics need confirmation.",
+      "gapNotes": "Mask computation and active/toggle weaponsAllowed gating are implemented and tested; vectors pin the full mask matrix and gating pairs, and C4Spec.Stats proves the mask mapping (weaponMask_full_known_values, general weaponType_iff), compute/gear mask specs, active weaponsAllowed pass/failure iff and toggle gating (proven, target A). Residuals: runtime compute_weapon_mask is not extracted/refined to the model (bv_decide/refinement candidate); BigBlunt/shield edge cases are tested only for selected items; RequiresDef.condition/condition_value is not evaluated in active gating (used by blow land); passive gating uses a distinct field set and the bitmask evaluator is unwired (req.bitmask_evaluator, issue 346); shield == false semantics need confirmation.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/287",
       "plan": "Add full compute_weapon_mask and weaponsAllowed bv_decide/truth-table proofs; audit every weapon-kind requirement and passive weapons_allowed use; add tests for all mask kinds including 2H blunt and shield; cross-link D3a req.*."

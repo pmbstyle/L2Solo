@@ -885,8 +885,12 @@ theorem blowRawDamage_known_values :
     blowRawDamage 100 10 0 50 false 1 0 (1 / 2) = 10505 ∧
     blowRawDamage 100 10 50 0 false 1 0 (1 / 2) = 145 ∧
     blowRawDamage 100 10 50 200 false 1 0 (1 / 2) = 425 ∧
-    blowRawDamage 100 20 80 40 false (3 / 2) 10 (1 / 4) = 393 / 160 * 100 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    blowRawDamage 100 20 80 40 false (3 / 2) 10 (1 / 4) = 393 / 160 * 100 ∧
+    blowRawDamage 100 20 80 0 false 1 0 (1 / 2) = 195 / 2 ∧
+    blowRawDamage 100 20 80 40 true (3 / 2) 10 (99 / 100) = 15667 / 40 ∧
+    blowRawDamage 50 0 40 10 false 1 0 0 = 105 ∧
+    blowRawDamage 100 20 80 0 false 1 0 (3 / 4) = 205 / 2 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first
     | (unfold blowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
     | (unfold blowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
@@ -899,6 +903,150 @@ theorem blowRawDamage_known_values :
     | (unfold blowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
     | (unfold blowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
     | (unfold blowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
+
+theorem blowRawDamage_nonneg {pAtk pDef power : Rat} {pAtkRnd : Nat} {soulshot : Bool}
+    {critMul critAdd rngRoll : Rat}
+    (hAtk : 0 ≤ pAtk) (hPower : 0 ≤ power) (hCritAdd : 0 ≤ critAdd) :
+    0 ≤ blowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd rngRoll := by
+  unfold blowRawDamage
+  dsimp only
+  have hbase : 0 ≤ pAtk * (if soulshot = true then 2 else 1) + power := by
+    have h2 : (0 : Rat) ≤ (if soulshot = true then 2 else 1) := by split <;> grind
+    have h3 := Rat.mul_nonneg hAtk h2
+    grind
+  have hcrit : 0 ≤ max 0 critMul := by grind
+  have hdmg : 0 ≤ max 0 critMul * (pAtk * (if soulshot = true then 2 else 1) + power) +
+      critAdd * (13 / 2) := by
+    have h3 := Rat.mul_nonneg hcrit hbase
+    have h4 := Rat.mul_nonneg hCritAdd (show (0 : Rat) ≤ 13 / 2 by grind)
+    grind
+  have hden : 0 < max 1 pDef := by grind
+  have h70 : 0 ≤ 70 * (max 0 critMul * (pAtk * (if soulshot = true then 2 else 1) + power) +
+      critAdd * (13 / 2)) := by
+    have h5 := Rat.mul_nonneg (show (0 : Rat) ≤ 70 by grind) hdmg
+    grind
+  have hinv : 0 < (max 1 pDef)⁻¹ := Rat.inv_pos.mpr hden
+  have hterm1 : 0 ≤ 70 * (max 0 critMul * (pAtk * (if soulshot = true then 2 else 1) + power) +
+      critAdd * (13 / 2)) / max 1 pDef := by
+    have hm := Rat.mul_nonneg h70 (show (0 : Rat) ≤ (max 1 pDef)⁻¹ from by grind)
+    grind
+  have hclamp : 0 ≤ clampRat rngRoll 0 1 := (clampRat_bounds rngRoll 0 1 (by grind)).1
+  have hnat : (0 : Rat) ≤ (pAtkRnd : Rat) := by exact_mod_cast Nat.zero_le pAtkRnd
+  have hterm2 : 0 ≤ (pAtkRnd : Rat) * clampRat rngRoll 0 1 := Rat.mul_nonneg hnat hclamp
+  grind
+
+theorem blowRawDamage_mono_pAtk {pAtk1 pAtk2 pDef power : Rat} (pAtkRnd : Nat) (soulshot : Bool) {critMul critAdd rngRoll : Rat} (h : pAtk1 ≤ pAtk2) :
+    blowRawDamage pAtk1 pAtkRnd pDef power soulshot critMul critAdd rngRoll ≤
+    blowRawDamage pAtk2 pAtkRnd pDef power soulshot critMul critAdd rngRoll := by
+  unfold blowRawDamage
+  dsimp only
+  have h2 : (0 : Rat) ≤ (if soulshot = true then 2 else 1) := by split <;> grind
+  have hbase : pAtk1 * (if soulshot = true then 2 else 1) + power ≤
+      pAtk2 * (if soulshot = true then 2 else 1) + power := by
+    have hb := Rat.mul_le_mul_of_nonneg_right h h2
+    grind
+  have hcrit : (0 : Rat) ≤ max 0 critMul := by grind
+  have hdmg : max 0 critMul * (pAtk1 * (if soulshot = true then 2 else 1) + power) +
+      critAdd * (13 / 2) ≤ max 0 critMul *
+        (pAtk2 * (if soulshot = true then 2 else 1) + power) + critAdd * (13 / 2) := by
+    have hm := Rat.mul_le_mul_of_nonneg_left hbase hcrit
+    grind
+  have hden : 0 < max 1 pDef := by grind
+  have hinv : 0 < (max 1 pDef)⁻¹ := Rat.inv_pos.mpr hden
+  have h70 := Rat.mul_le_mul_of_nonneg_left hdmg (show (0 : Rat) ≤ 70 by grind)
+  have hdiv := Rat.mul_le_mul_of_nonneg_right h70
+    (show (0 : Rat) ≤ (max 1 pDef)⁻¹ from by grind)
+  grind
+
+theorem blowRawDamage_mono_power {pAtk pDef power1 power2 : Rat} (pAtkRnd : Nat)
+    (soulshot : Bool) {critMul critAdd rngRoll : Rat} (h : power1 ≤ power2) :
+    blowRawDamage pAtk pAtkRnd pDef power1 soulshot critMul critAdd rngRoll ≤
+    blowRawDamage pAtk pAtkRnd pDef power2 soulshot critMul critAdd rngRoll := by
+  unfold blowRawDamage
+  dsimp only
+  have hbase : pAtk * (if soulshot = true then 2 else 1) + power1 ≤
+      pAtk * (if soulshot = true then 2 else 1) + power2 := by grind
+  have hcrit : (0 : Rat) ≤ max 0 critMul := by grind
+  have hdmg : max 0 critMul * (pAtk * (if soulshot = true then 2 else 1) + power1) +
+      critAdd * (13 / 2) ≤ max 0 critMul *
+        (pAtk * (if soulshot = true then 2 else 1) + power2) + critAdd * (13 / 2) := by
+    have hm := Rat.mul_le_mul_of_nonneg_left hbase hcrit
+    grind
+  have hden : 0 < max 1 pDef := by grind
+  have hinv : 0 < (max 1 pDef)⁻¹ := Rat.inv_pos.mpr hden
+  have h70 := Rat.mul_le_mul_of_nonneg_left hdmg (show (0 : Rat) ≤ 70 by grind)
+  have hdiv := Rat.mul_le_mul_of_nonneg_right h70
+    (show (0 : Rat) ≤ (max 1 pDef)⁻¹ from by grind)
+  grind
+
+theorem blowRawDamage_mono_critMul {pAtk pDef power : Rat} (pAtkRnd : Nat)
+    (soulshot : Bool) {critAdd rngRoll critMul1 critMul2 : Rat}
+    (hbase : 0 ≤ pAtk * (if soulshot = true then 2 else 1) + power)
+    (h : critMul1 ≤ critMul2) :
+    blowRawDamage pAtk pAtkRnd pDef power soulshot critMul1 critAdd rngRoll ≤
+    blowRawDamage pAtk pAtkRnd pDef power soulshot critMul2 critAdd rngRoll := by
+  unfold blowRawDamage
+  dsimp only
+  have hmax : max 0 critMul1 ≤ max 0 critMul2 := by grind
+  have hdmg : max 0 critMul1 * (pAtk * (if soulshot = true then 2 else 1) + power) +
+      critAdd * (13 / 2) ≤ max 0 critMul2 *
+        (pAtk * (if soulshot = true then 2 else 1) + power) + critAdd * (13 / 2) := by
+    have hm := Rat.mul_le_mul_of_nonneg_right hmax hbase
+    grind
+  have hden : 0 < max 1 pDef := by grind
+  have hinv : 0 < (max 1 pDef)⁻¹ := Rat.inv_pos.mpr hden
+  have h70 := Rat.mul_le_mul_of_nonneg_left hdmg (show (0 : Rat) ≤ 70 by grind)
+  have hdiv := Rat.mul_le_mul_of_nonneg_right h70
+    (show (0 : Rat) ≤ (max 1 pDef)⁻¹ from by grind)
+  grind
+
+theorem blowRawDamage_mono_critAdd {pAtk pDef power : Rat} (pAtkRnd : Nat)
+    (soulshot : Bool) {critMul rngRoll critAdd1 critAdd2 : Rat} (h : critAdd1 ≤ critAdd2) :
+    blowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd1 rngRoll ≤
+    blowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd2 rngRoll := by
+  unfold blowRawDamage
+  dsimp only
+  have hadd : critAdd1 * (13 / 2) ≤ critAdd2 * (13 / 2) := by
+    have := Rat.mul_le_mul_of_nonneg_right h (show (0 : Rat) ≤ 13 / 2 by grind)
+    grind
+  have hdmg : max 0 critMul * (pAtk * (if soulshot = true then 2 else 1) + power) +
+      critAdd1 * (13 / 2) ≤ max 0 critMul *
+        (pAtk * (if soulshot = true then 2 else 1) + power) + critAdd2 * (13 / 2) := by
+    grind
+  have hden : 0 < max 1 pDef := by grind
+  have hinv : 0 < (max 1 pDef)⁻¹ := Rat.inv_pos.mpr hden
+  have h70 := Rat.mul_le_mul_of_nonneg_left hdmg (show (0 : Rat) ≤ 70 by grind)
+  have hdiv := Rat.mul_le_mul_of_nonneg_right h70
+    (show (0 : Rat) ≤ (max 1 pDef)⁻¹ from by grind)
+  grind
+
+theorem blowRawDamage_mono_rng {pAtk pDef power : Rat} (pAtkRnd : Nat) (soulshot : Bool)
+    {critMul critAdd r1 r2 : Rat} (h : r1 ≤ r2) :
+    blowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd r1 ≤
+    blowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd r2 := by
+  unfold blowRawDamage
+  dsimp only
+  have hc : clampRat r1 0 1 ≤ clampRat r2 0 1 := clampRat_mono (by grind) h
+  have hnat : (0 : Rat) ≤ (pAtkRnd : Rat) := by exact_mod_cast Nat.zero_le pAtkRnd
+  have hm := Rat.mul_le_mul_of_nonneg_left hc hnat
+  grind
+
+theorem blowRawDamage_rng_bounds (pAtkRnd : Nat) (rngRoll : Rat) :
+    0 ≤ (pAtkRnd : Rat) * clampRat rngRoll 0 1 ∧
+      (pAtkRnd : Rat) * clampRat rngRoll 0 1 ≤ (pAtkRnd : Rat) := by
+  have hb := clampRat_bounds rngRoll 0 1 (by grind)
+  have hnat : (0 : Rat) ≤ (pAtkRnd : Rat) := by exact_mod_cast Nat.zero_le pAtkRnd
+  constructor
+  · exact Rat.mul_nonneg hnat hb.1
+  · have hle := Rat.mul_le_mul_of_nonneg_left hb.2 hnat
+    simpa using hle
+
+theorem blowRawDamage_pdef_guard (pAtk : Rat) (pAtkRnd : Nat) (pDef power : Rat)
+    (soulshot : Bool) (critMul critAdd rngRoll : Rat) (h : pDef ≤ 1) :
+    blowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd rngRoll =
+    blowRawDamage pAtk pAtkRnd 1 power soulshot critMul critAdd rngRoll := by
+  unfold blowRawDamage
+  rw [show max 1 pDef = 1 by grind, show max (1 : Rat) 1 = 1 by grind]
 
 /-! ## Magic raw damage (`damage.magic_formula`) -/
 
@@ -932,6 +1080,79 @@ theorem magicRawDamage_zero_power (sqrtBoosted mDef : Rat) (c : Bool) :
     magicRawDamage sqrtBoosted 0 mDef c = 0 := by
   unfold magicRawDamage
   rw [show max (0 : Rat) 0 = 0 by grind]
+  grind
+
+theorem safeMDef_guard (m : Rat) : safeMDef m = if m ≤ 0 then 1 else m := rfl
+
+theorem safeMDef_nonpos {m : Rat} (h : m ≤ 0) : safeMDef m = 1 := by
+  unfold safeMDef; rw [if_pos h]
+
+theorem safeMDef_pos {m : Rat} (h : 0 < m) : safeMDef m = m := by
+  unfold safeMDef; rw [if_neg (show ¬ m ≤ 0 by grind)]
+
+theorem safeMDef_pos' (m : Rat) : 0 < safeMDef m := by
+  unfold safeMDef
+  by_cases h : m ≤ 0
+  · rw [if_pos h]; grind
+  · rw [if_neg h]; grind
+
+theorem magicRawDamage_nonneg (sqrtBoosted power mDef : Rat) (c : Bool)
+    (hsqrt : 0 ≤ sqrtBoosted) :
+    0 ≤ magicRawDamage sqrtBoosted power mDef c := by
+  unfold magicRawDamage
+  have hden : 0 < safeMDef mDef := safeMDef_pos' mDef
+  have hinv : 0 < (safeMDef mDef)⁻¹ := Rat.inv_pos.mpr hden
+  have hp : 0 ≤ max 0 power := by grind
+  have hmul : 0 ≤ sqrtBoosted * max 0 power := Rat.mul_nonneg hsqrt hp
+  have h91 : 0 ≤ 91 * (sqrtBoosted * max 0 power) := Rat.mul_nonneg (show (0 : Rat) ≤ 91 by grind) hmul
+  have hdiv : 0 ≤ 91 * sqrtBoosted * max 0 power / safeMDef mDef := by
+    have hh := Rat.mul_nonneg h91 (show (0 : Rat) ≤ (safeMDef mDef)⁻¹ from by grind)
+    grind
+  have hc : (0 : Rat) ≤ (if c = true then 4 else 1) := by split <;> grind
+  have := Rat.mul_nonneg hdiv hc
+  grind
+
+theorem magicRawDamage_mono_sqrt {s1 s2 power mDef : Rat} (c : Bool) (h : s1 ≤ s2) :
+    magicRawDamage s1 power mDef c ≤ magicRawDamage s2 power mDef c := by
+  unfold magicRawDamage
+  have hden : 0 < safeMDef mDef := safeMDef_pos' mDef
+  have hinv : 0 < (safeMDef mDef)⁻¹ := Rat.inv_pos.mpr hden
+  have hp : 0 ≤ max 0 power := by grind
+  have hc : (0 : Rat) ≤ (if c = true then 4 else 1) := by split <;> grind
+  have hK : 0 ≤ 91 * max 0 power * (safeMDef mDef)⁻¹ * (if c = true then 4 else 1) := by
+    have h1 := Rat.mul_nonneg (show (0 : Rat) ≤ 91 by grind) hp
+    have h2 := Rat.mul_nonneg h1 (show (0 : Rat) ≤ (safeMDef mDef)⁻¹ from by grind)
+    have h3 := Rat.mul_nonneg h2 hc
+    grind
+  have hm := Rat.mul_le_mul_of_nonneg_left h hK
+  grind
+
+theorem magicRawDamage_mono_power {sqrtBoosted p1 p2 mDef : Rat} (c : Bool)
+    (hs : 0 ≤ sqrtBoosted) (h : p1 ≤ p2) :
+    magicRawDamage sqrtBoosted p1 mDef c ≤ magicRawDamage sqrtBoosted p2 mDef c := by
+  unfold magicRawDamage
+  have hden : 0 < safeMDef mDef := safeMDef_pos' mDef
+  have hinv : 0 < (safeMDef mDef)⁻¹ := Rat.inv_pos.mpr hden
+  have hc : (0 : Rat) ≤ (if c = true then 4 else 1) := by split <;> grind
+  have hK : 0 ≤ 91 * sqrtBoosted * (safeMDef mDef)⁻¹ * (if c = true then 4 else 1) := by
+    have h1 := Rat.mul_nonneg (show (0 : Rat) ≤ 91 by grind) hs
+    have h2 := Rat.mul_nonneg h1 (show (0 : Rat) ≤ (safeMDef mDef)⁻¹ from by grind)
+    have h3 := Rat.mul_nonneg h2 hc
+    grind
+  have hmax : max 0 p1 ≤ max 0 p2 := by grind
+  have hm := Rat.mul_le_mul_of_nonneg_left hmax hK
+  grind
+
+theorem magicRawDamage_mdef_guard (sqrtBoosted power : Rat) (c : Bool) {mDef : Rat}
+    (h : mDef ≤ 0) :
+    magicRawDamage sqrtBoosted power mDef c = magicRawDamage sqrtBoosted power 1 c := by
+  unfold magicRawDamage safeMDef
+  rw [if_pos h, if_neg (show ¬ (1 : Rat) ≤ 0 by grind)]
+
+theorem magicRawDamage_crit_mono (sqrtBoosted power mDef : Rat) (hsqrt : 0 ≤ sqrtBoosted) :
+    magicRawDamage sqrtBoosted power mDef false ≤ magicRawDamage sqrtBoosted power mDef true := by
+  rw [magicRawDamage_crit_eq]
+  have hn := magicRawDamage_nonneg sqrtBoosted power mDef false hsqrt
   grind
 
 /-! ## Critical branches (`crit.physical`, `crit.physical_skill`, `crit.magic`) -/
@@ -1386,6 +1607,40 @@ theorem resolvePhysicalSkill_nonneg (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDe
   · rw [if_pos h]; grind
   · rw [if_neg h]
     exact skillCritDamage_nonneg _ _
+
+theorem resolvePhysicalSkill_blow_branch (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDef : Rat)
+    (power critMul critAdd modifier : Rat) (soulshot bow facing : Bool)
+    (shieldRate dexMod baseCritRate strMod : Rat) (rp rb rsp rc : Rat)
+    (h : rollShield shieldRate dexMod facing bow rp rb ≠ .perfect) :
+    resolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
+      soulshot bow facing shieldRate dexMod baseCritRate strMod true rp rb rsp rc =
+      (let outcome := rollShield shieldRate dexMod facing bow rp rb
+       let effPDef := shieldEffectivePDef pDef shieldPDef outcome
+       let raw := blowRawDamage pAtk pAtkRnd effPDef power soulshot critMul critAdd rsp * modifier
+       let rounded := jsRound raw
+       let critical := skillCritRolls (physicalSkillCritRate baseCritRate strMod) rc
+       (skillCritDamage rounded critical, critical, outcome)) := by
+  unfold resolvePhysicalSkill
+  dsimp only
+  rw [if_neg h]
+  simp
+
+theorem resolvePhysicalSkill_melee_branch (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDef : Rat)
+    (power critMul critAdd modifier : Rat) (soulshot bow facing : Bool)
+    (shieldRate dexMod baseCritRate strMod : Rat) (rp rb rsp rc : Rat)
+    (h : rollShield shieldRate dexMod facing bow rp rb ≠ .perfect) :
+    resolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
+      soulshot bow facing shieldRate dexMod baseCritRate strMod false rp rb rsp rc =
+      (let outcome := rollShield shieldRate dexMod facing bow rp rb
+       let effPDef := shieldEffectivePDef pDef shieldPDef outcome
+       let raw := meleeRawDamage pAtk pAtkRnd effPDef false soulshot power critMul critAdd rsp * modifier
+       let rounded := jsRound raw
+       let critical := skillCritRolls (physicalSkillCritRate baseCritRate strMod) rc
+       (skillCritDamage rounded critical, critical, outcome)) := by
+  unfold resolvePhysicalSkill
+  dsimp only
+  rw [if_neg h]
+  simp
 
 theorem physicalSkill_perfect_block_known :
     resolvePhysicalSkill 100 10 80 40 50 1 0 1 false false true 20 (101 / 100) 15 (59 / 100)

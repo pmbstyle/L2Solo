@@ -9,7 +9,7 @@
       "priority": "P2",
       "owner": "spec-d3a",
       "justification": "Existing exact-rational C4Spec.Npc model (15 claimed theorems): effectAdjustedMaxHp = max(1, round_half_up(base*maxHpMul+maxHpAdd)), Strong Type reduction maxHpAdd=0, half-multiplier ties, clamp, monotonicity, known values; runtime f64/f32 and JSON binding pinned by oracle vectors.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "limit": "Bit-exact f64/f32 evaluation and JSON binding pinned by oracle vectors; Lean proves effectAdjustedMaxHp/Strong Type max-HP formula (max(1, round_half_up(base*maxHpMul+maxHpAdd))), Strong Type maxHpAdd=0 reduction, half-multiplier ties, monotonicity, clamp and known values (15 thms).",
       "currentLevel": "C"
     },
     "hit.night": {
@@ -18,7 +18,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat night context model: nightTerm = -10, night modifier identities (front 90, side 95, behind-high-z 103, behind-low-z 97), night chance known values (0.72, 0.76, 0.824, 0.776), upper/lower clamps, night<=day monotonicity, and inclusive roll boundary at 0.72.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "limit": "Bit-exact f64 evaluation and RNG stream/draw order pinned by oracle vectors; Lean proves nightTerm=-10, night modifier/chance identities, upper/lower clamps, night<=day and the 0.72 inclusive boundary; day/position/z formulas and general bounds are owned by hit.physical.",
       "currentLevel": "C"
     },
     "crit.physical": {
@@ -27,7 +27,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat crit model: strict roll rate > rng*1000 (ties miss), rate monotonicity and zero-rate miss; Critical Anger 4681 +248 iff hp>12 (active/inactive/other weapon/known values); 7 oracle crit-damage known values covering crit-mul/add/anger/stacked; crit = 2x noncrit for mul 1/add 0; anger irrelevant on non-crit. Collective rate clamp is proven in C4Spec.Stats.collectiveCritRate_* (stats.accuracy_evasion_crit_speed).",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "limit": "Bit-exact f64/RNG stream pinned by oracle vectors; Lean proves strict tie iff, rate monotonicity/zero, Critical Anger iff/nonneg, crit-damage known values, 2x non-crit identity and anger irrelevance on non-crit; collective crit clamp is owned by stats.accuracy_evasion_crit_speed.",
       "currentLevel": "C"
     },
     "crit.physical_skill": {
@@ -35,8 +35,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Combat physical-skill crit model: STR index clamp(max(1,round(str)),1,99) with 0/-5 -> 1, 20.6 -> 21, 120 -> 99; rate = baseCritRate*10*STR_mod when >0 else 0 (all oracle rates incl. half STR table landmarks); positive-rate strict >1000 roll; post-round damage doubling (210->420, 215->430) with non-negativity and 2*max0(rounded) identity.",
-      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds.",
+      "justification": "C4Spec.Combat physical-skill crit model: STR index clamp(max(1,round(str)),1,99) with 0/-5 -> 1, 20.6 -> 21, 120 -> 99; rate = baseCritRate*10*STR_mod when >0 else 0 (positive and non-positive cases, half/fractional STR_mod landmarks, fallback); positive-rate strict >1000 roll; post-round damage doubling (210->420, 215->430) with non-negativity and 2*max0(rounded) identity; known rate/roll/damage values.",
+      "limit": "The RNG stream and tie behavior at runtime, f64 table values and evaluation pinned by oracle vectors; Lean proves STR index, rate pos/nonpos/fallback, strict roll iff, crit-damage nonneg/double and known rate/roll/damage values.",
       "currentLevel": "C"
     },
     "crit.magic": {
@@ -44,8 +44,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Combat magic-crit model: rate = clamp(8*(weapon?WIT_mod:1)*mCritRateMul + mCritRateAdd, 0, 300) with range/clamp/known values (unarmed 8, wild x4=32, add10=18, armed wit30 13.04, wit40 21.2, curse 5.6, wit99 cap 300, add -100 floor 0); strict >1000 rolls at 32/8 permille boundaries; x4 raw magic critical.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "C4Spec.Combat magic-crit model: rate = clamp(8*(weapon?WIT_mod:1)*mCritRateMul + mCritRateAdd, 0, 300) via clampRat [0,300] lemmas; range/clamp/known values (unarmed 8, wild x4=32, add10=18, armed wit30 13.04, wit40 21.2, curse 5.6, wit99 cap 300, add -100 floor 0); strict >1000 rolls at 32/8 permille boundaries (known values); x4 raw magic critical; clampRat bounds/monotonicity and clampMagicCritPermille_bounds claimed here.",
+      "limit": "WIT table values and bit-exact f64/RNG stream pinned by oracle vectors; Lean proves the clampRat [0,300] cap, rate range/clamp/known values, strict roll boundary vectors and x4 raw critical identity.",
       "currentLevel": "C"
     },
     "stats.effect_stat_keys": {
@@ -53,8 +53,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Round 1 did not model the f64 additive/multiplicative stat-key accumulation (pCritDamageMul/Add, mCritRateMul/Add and the target/PvP/race/undead/vulnerability/resist key domain); vectors damage-modifiers.json and hit-crit.json pin the aggregates. Target C with rational product/sum model + default-1/0 invariants; limit: 13-key resistance table and unhandled key census remain data-audited only.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "Model pending (target C): no Lean definitions or proofs for the stat-key accumulation; current evidence is oracle vectors only. Planned rational product/sum model with default-1/0 invariants, guards and known values; 13-key resistance table/keys stay vector/data-pinned.",
+      "limit": "Model pending (target C): no Lean definitions or proofs for the stat-key accumulation; current evidence is oracle vectors only. Planned rational product/sum model with default-1/0 invariants, guards and known values; 13-key resistance table/keys stay vector/data-pinned.",
       "currentLevel": null
     },
     "damage.target_modifiers": {
@@ -62,8 +62,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Round 1 did not model the target/PvP/race/undead/vulnerability modifier product and round-after ordering across all families; target C with rational product/default-1 model; limit: 55 oracle vectors pin the key-domain selection and hot caller ordering.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "Model pending (target C): no Lean definitions or proofs for the target/PvP/race/undead/vulnerability modifier product and round-after ordering; current evidence is oracle vectors only. Planned rational product/default-1 model with known values; key-domain selection and hot caller ordering stay vector-pinned (55 vectors).",
+      "limit": "Model pending (target C): no Lean definitions or proofs for the target/PvP/race/undead/vulnerability modifier product and round-after ordering; current evidence is oracle vectors only. Planned rational product/default-1 model with known values; key-domain selection and hot caller ordering stay vector-pinned (55 vectors).",
       "currentLevel": null
     },
     "pvp.damage_multiplier": {
@@ -71,8 +71,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Round 1 did not model the playable-vs-playable PvP channel multiplier selection and product ordering; target C with rational gating predicate + multiplier model; limit: 20 oracle vectors pin selection/product and f64.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "Model pending (target C): no Lean definitions or proofs for playable-vs-playable PvP channel multiplier selection/product ordering; current evidence is oracle vectors only. Planned rational gating/multiplier model with known values; 20 vectors pin selection/product and f64.",
+      "limit": "Model pending (target C): no Lean definitions or proofs for playable-vs-playable PvP channel multiplier selection/product ordering; current evidence is oracle vectors only. Planned rational gating/multiplier model with known values; 20 vectors pin selection/product and f64.",
       "currentLevel": null
     },
     "stats.base_stat_tables": {
@@ -80,8 +80,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "Clean-room model in C4Spec.Stats: clampBaseStatIndex exact [1,99] clamp (if-then-else spec, bounds, endpoints, monotonicity, known values) and baseStatMod(pct) = (100+pct)/100. The 594 entry STR/DEX/CON/INT/WIT/MEN percent tables remain reference data pinned by the 626 oracle vectors (no theorem enumerates the table).",
-      "limit": "Base-stat table values are reference data pinned by oracle vectors; Lean covers the clamped index and integer percent model.",
+      "justification": "C4Spec.Stats base-stat model: clampBaseStatIndex bounds [1,99], monotonicity and known boundary values are claimed here, plus baseStatMod(pct) = (100+pct)/100 spec and known values; the exact clamp if-then-else (clampBaseStatIndex_spec/_exact) is claimed by stats.hard_caps. The 594 entry STR/DEX/CON/INT/WIT/MEN percent tables remain reference data pinned by the 626 oracle vectors (no theorem enumerates the table).",
+      "limit": "594 table entries and 626 oracle vectors pin table data; Lean proves [1,99] clamp bounds/monotonicity/known values and baseStatMod spec/known values; exact clamp if-then-else is claimed by stats.hard_caps; f64 trunc/indexing and table wiring are pinned by vectors.",
       "currentLevel": "B"
     },
     "stats.base_stat_composition": {
@@ -90,7 +90,7 @@
       "priority": "P2",
       "owner": "spec-d3a",
       "justification": "C4Spec.Stats exact-rational composition model: effectiveBaseStat base add mul = max(1, round_half_up((base+add)*mul)); proves the formula spec, >=1 floor, non-positive collapse to 1, monotonicity in base/add/mul, JS half-up ties and all 12 oracle known values. f64 evaluation pinned by vectors.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "limit": "Bit-exact f64 evaluation/rounding pinned by oracle vectors; Lean proves composition formula spec, >=1 floor, non-positive collapse, monotonicity in base/add/mul, JS half-up ties and 12 known values.",
       "currentLevel": "C"
     },
     "stats.hard_caps": {
@@ -98,7 +98,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "Exact integer clamp model in C4Spec.Stats: clampCritRate/PatkSpd/CastSpd/RunSpd/BaseStatIndex are defined as clamp(v, lo, hi) with exact if-then-else specs, [lo,hi] bounds, endpoint saturation (low/high), monotonicity, and all 40 oracle known values; the old C4Lean extracted clamp_* bounds proofs are retained (crates/l2-c4-rules-lean/C4Lean/Proofs.lean).",
+      "justification": "Exact integer clamp model in C4Spec.Stats: all five clamps (crit [0,500], P.AtkSpd [1,1500], CastSpd [1,1999], RunSpd [0,250], base-stat index [1,99]) defined via clamp(v, lo, hi) with exact if-then-else specs, [lo,hi] bounds, endpoint saturation, monotonicity and known values (30 claimed theorems; base-stat-index bounds/monotonicity/known values and baseStatMod are claimed by stats.base_stat_tables). Legacy C4Lean clamp_* bounds proofs remain in crates/l2-c4-rules-lean/C4Lean/Proofs.lean but are not claimed by this rule.",
       "currentLevel": "A"
     },
     "stats.attack_defense_formulas": {
@@ -107,7 +107,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Stats exact-rational derived-stat model: levelMod=(level+89)/100; pAtk/pDef double rounding, mAtk/mDef single rounding after all multipliers, +4 armor offset, pAtk pAtkMul rounding-order witness, and all 17 oracle known values.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "limit": "Bit-exact f64 evaluation and Rat.round inputs pinned by oracle vectors; Lean proves levelMod/pAtk/mAtk/pDef/mDef formula specs, rounding-order witness, +4 armor offset and 17 known values; no general bounds/monotonicity are claimed for these derived-stat functions.",
       "currentLevel": "C"
     },
     "stats.accuracy_evasion_crit_speed": {
@@ -116,7 +116,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Stats model: sqrt(DEX) passed as an abstract rational parameter for accuracy/evasion; collective crit clamp [0,500] with range/clamp/monotonicity theorems; atkSpd [1,1500], castSpd [1,1999], run speed [0,250] with bounds and known values; evasion rounding and known values.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "limit": "Bit-exact f64 evaluation, sqrt(DEX) values and table inputs pinned by oracle vectors; Lean proves accuracy/evasion formulas and monotonicity (sqrt as abstract parameter), collective-crit [0,500] range/clamp/monotonicity, atk/cast/run speed bounds and known values.",
       "currentLevel": "C"
     },
     "stats.vitals_and_load": {
@@ -124,8 +124,8 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Stats model: maxHp/maxMp/maxCp/maxLoad formulas over exact rationals with class-vital base values as parameters; vitalIndex clamp [0, tableLen-1] with safe-index theorem; monotonicity in base/con and all 25 oracle known values. Class-vital tables remain data pinned by vectors.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "C4Spec.Stats model: maxHp/maxMp/maxCp/maxLoad formulas over exact rationals with class-vital base values as parameters; vitalIndex clamp [0, tableLen-1] with safe-index theorem; monotonicity in base/con; known-value theorems cover 13 class-0/caps/maxLoad outputs (maxHp 3, maxMp 3, maxCp 3, maxLoad 4) plus 7 vitalIndex facts; the remaining class/level table-backed outputs (e.g. class-10/53, level-0/999) are data-pinned by oracle vectors.",
+      "limit": "Bit-exact f64 evaluation/rounding, class-vital table inputs and the remaining table-backed vitals vectors (class-10/53, level-0/999) are pinned by oracle vectors; Lean proves the formulas, monotonicity, safe vital index, 13 class-0/caps/maxLoad known outputs and 7 vitalIndex facts.",
       "currentLevel": "C"
     },
     "stats.conditional_stat_gating": {
@@ -133,7 +133,7 @@
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Stats exact Boolean gating model: statGatingHolds = passiveGearHolds AND conditionMet; theorem statGatingHolds_iff gives the full conjunction decomposition; weapon-kind/armor-kind/set/excluded-set/shield failure clauses, HP%-at-most threshold/maxHp=0/standing-vs-seated semantics, and all 14 oracle gating vectors are proven.",
+      "justification": "C4Spec.Stats exact Boolean gating model: statGatingHolds = passiveGearHolds AND conditionMet. General truth tables: passiveGearHolds_iff (weaponKinds empty/membership, armorKind, armorSetKind, excluded sets, shield) and conditionMet_iff (HP%-at-most with maxHp>0, night, seated, moving, walking, standing/!seated); statGatingHolds_truth_iff composes both, and statGatingHolds_iff gives the conjunction decomposition. Clause failure lemmas (weapon/armor/set/excluded/shield), HP%-at-most pass/fail/zero-max lemmas and all 14 oracle gating vectors are proven.",
       "currentLevel": "A"
     },
     "stats.situational_stat_multipliers": {
@@ -141,8 +141,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Round 1 did not model the behind-target situational crit entries (data-scanned pCritRateMul/Add) and position predicate; target C with rational multiplier/clamp model; limit: data entries and hot wiring remain vector/data-pinned.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "Model pending (target C): no Lean definitions or proofs for behind-target situational crit multipliers; current evidence is oracle vectors only. Planned rational multiplier/clamp model with position predicate and known values; data entries and hot wiring remain vector/data-pinned.",
+      "limit": "Model pending (target C): no Lean definitions or proofs for behind-target situational crit multipliers; current evidence is oracle vectors only. Planned rational multiplier/clamp model with position predicate and known values; data entries and hot wiring remain vector/data-pinned.",
       "currentLevel": null
     },
     "hit.physical": {
@@ -150,8 +150,8 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Combat exact-rational hit model: modifier = 100 + zTerm + positionTerm + nightTerm; rawPermille = (80+2*(acc-eva))*10*modifier/100; clamp [200,980], /1000; inclusive roll; bounds [1/5,49/50], neutral/behind/side/z-differences/night known values, z-boundary 50/51 and -50/-51, monotonicity in accuracy and evasion, night penalty <= day, roll boundary theorems.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "C4Spec.Combat exact-rational hit model: modifier = 100 + zTerm + positionTerm + nightTerm; rawPermille = (80+2*(acc-eva))*10*modifier/100; clamp [200,980], /1000; inclusive roll. Evidence proves day/position/z modifier identifications, bounds [1/5,49/50], z-boundary 50/51 and -50/-51, neutral/behind/side known values, accuracy/evasion monotonicity, roll iff and neutral boundary; night-specific identities, night clamps/night<=day and the 0.72 inclusive boundary are claimed by hit.night.",
+      "limit": "Bit-exact f64 evaluation and RNG stream/draw order pinned by oracle vectors; Lean proves the hit formula, z/position modifiers, bounds, z-boundaries, monotonicity and inclusive roll iff; night-specific identities/clamps/boundaries are owned by hit.night.",
       "currentLevel": "C"
     },
     "hit.attack_timing": {
@@ -159,8 +159,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Round 1 did not model melee/bow/skill hit/reuse/draw timing divisions and floors; target C with rational timing/floor/min-500 model; limit: f64 timing and RNG scheduling pinned by vectors.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "Model pending (target C): no Lean definitions or proofs for melee/bow/skill attack/reuse/draw timing; current evidence is oracle vectors only. Planned rational timing/floor/min-500 model with bounds and known values; f64 timing/RNG scheduling stays vector-pinned.",
+      "limit": "Model pending (target C): no Lean definitions or proofs for melee/bow/skill attack/reuse/draw timing; current evidence is oracle vectors only. Planned rational timing/floor/min-500 model with bounds and known values; f64 timing/RNG scheduling stays vector-pinned.",
       "currentLevel": null
     },
     "hit.shield_block": {
@@ -169,7 +169,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat shield model: rate=0 when shieldRate<=0 or not facing, else shieldRate*DEX_mod*(bow?1.3:1); perfect = roll > 0.95 (checked first), else succeed iff rate > roll*100; perfect block damage 1 and no crit; succeed adds shield P.Def to effective P.Def; chance bounds perfect+succeed<=1; monotone succeed->perfect/succeed with rate; 7 chance known values (20/40 rate, bow x1.3, 5% perfect) and 6 outcome vectors.",
-      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds.",
+      "limit": "The RNG stream, draw order and f64 inputs pinned by oracle vectors; Lean proves rate cases (melee/bow/not-facing/nonpos), perfect/succeed/fail iff, perfect precedence, succeed monotonicity, chance bounds and 7 chance/6 outcome known vectors.",
       "currentLevel": "C"
     },
     "hit.blow_land": {
@@ -178,7 +178,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat blow-land model: behind-only condition (0x8) fails outside behind; non-crit-flag (0x10 clear) lands unconditionally (100); crit-flag base 70/60/50 scaled by (1+(DEX-20)/100)*blowRateMul with max 0; non-negativity, monotonicity in rateMul, inclusive roll iff decomposition, all 20 land-chance and roll known values.",
-      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds.",
+      "limit": "Bit-exact f64 inputs and RNG stream pinned by oracle vectors; Lean proves blow-land condition/chance formulas, non-negativity, monotonicity in rateMul, inclusive roll iff decomposition and 20 land-chance/roll known values.",
       "currentLevel": "C"
     },
     "magic.success_rate": {
@@ -187,7 +187,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat magic success-rate model: recursive exact rational pow13 = 1.3^diff with positivity and >=1 proofs; chance = clamp(100 - min(pow13,99), 1, 99); bounds [1,99]; non-positive diff -> 99; positive diff closed form 100 - pow13; oracle known values for diff 0,-3,1,2,5,9,10 (incl. 96.28707, 89.395500627, 86.2141508151).",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "limit": "Bit-exact f64 powf/rounding and the RNG stream pinned by oracle vectors; Lean proves pow13 recursion/positivity/ge-one and exponent 1..10 values, [1,99] chance bounds, nonpos->99, positive closed form and known chance values.",
       "currentLevel": "C"
     },
     "magic.resist_outcome": {
@@ -196,7 +196,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat resist-outcome model: chance from attacker/target/magicLevel/levelDepend; FULL iff chance>=roll1*100 (full iff theorem), roll1 fail + gap>9 auto-resists regardless of roll2 (theorem), roll2 selects HALF/RESISTED; 7 oracle outcome vectors; damage scaling FULL=base, HALF=max(1,round(base/2)), RESISTED=0, HALF>=1.",
-      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds.",
+      "limit": "The RNG stream/draw order and f64 chance values pinned by oracle vectors; Lean proves full-outcome iff, gap>9 auto-resist, FULL/HALF/RESISTED damage forms, half>=1 and chance/outcome known values (including diff 0,5,9,10 and levelDepend 2).",
       "currentLevel": "C"
     },
     "hit.effect_land": {
@@ -204,8 +204,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Round 1 did not model the full effect-land success-rate pipeline (level/wit/power/shot/resist/sqrt/pow terms); target C with rational/abstract model of chained multipliers and [1,99] clamp; limit: transcendental pow/sqrt terms and trait-resist data pinned by hit-land vectors.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "Model pending (target C): no Lean definitions or proofs for the effect-land success pipeline; current evidence is oracle vectors only. Planned rational/abstract chained-multiplier and [1,99] clamp model; transcendental pow/sqrt terms and trait-resist data stay vector-pinned.",
+      "limit": "Model pending (target C): no Lean definitions or proofs for the effect-land success pipeline; current evidence is oracle vectors only. Planned rational/abstract chained-multiplier and [1,99] clamp model; transcendental pow/sqrt terms and trait-resist data stay vector-pinned.",
       "currentLevel": null
     },
     "hit.lethal_strike": {
@@ -213,8 +213,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Round 1 did not model the lethal-strike chance formula (2*atk/tgt, (2/delta).trunc, 2/15) or half-kill branching; target C with rational piecewise model + guards; limit: f64 trunc/boundaries and RNG pinned by vectors.",
-      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds.",
+      "justification": "Model pending (target C): no Lean definitions or proofs for lethal-strike chance/half-kill branching; current evidence is oracle vectors only. Planned rational piecewise model with guards and bounds; f64 trunc/boundaries and RNG stay vector-pinned.",
+      "limit": "Model pending (target C): no Lean definitions or proofs for lethal-strike chance/half-kill branching; current evidence is oracle vectors only. Planned rational piecewise model with guards and bounds; f64 trunc/boundaries and RNG stay vector-pinned.",
       "currentLevel": null
     },
     "hit.cast_break": {
@@ -222,8 +222,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Round 1 did not model cast-break chance/level-difference and toggle behavior; target C with rational formula + bounds; limit: open-gap wiring (#345) and f64/RNG vectors.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "Not modeled yet in Lean (target C). Round 1 did not model cast-break chance/level-difference and toggle behavior; target C with rational formula + bounds; limit: open-gap wiring issue 345 and f64/RNG vectors.",
+      "limit": "Model pending (target C): no Lean definitions or proofs for cast-break chance/level-difference/toggle behavior; current evidence is oracle vectors only. Planned rational formula/bounds model; open-gap wiring (issue 345) and f64/RNG stay vector-pinned.",
       "currentLevel": null
     },
     "damage.physical_formula": {
@@ -231,8 +231,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Combat melee raw-damage model: exact spread formula with pAtkRnd and [0,1) roll (half/0/quarter/threequarter values), pDef<=0 guard, soulshot x2, max(0,skillPower), crit 2*max(0,critMul)*(70*base/def)+critAdd*70/def, 14 oracle known values (140,280,1272.6,7000,252,280/39,78.75,96.25...), crit=2x noncrit, anger irrelevant on non-crit.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "C4Spec.Combat melee raw-damage model: spreadMultiplier from pAtkRnd and [0,1) roll (half/0/quarter/threequarter values); meleeBase = pAtk*(soulshot?2:1)+max(0,skillPower); safePDef guard (pDef<=0 ->1) with nonpos/pos lemmas; meleeRawDamage = 70*base/safePDef*spread with half-roll form; 14 oracle known values. Crit doubling/anger irrelevance are claimed by crit.physical; final modifier and rounding by resolution/rounding rules.",
+      "limit": "Bit-exact f64 evaluation and rounding pinned by oracle vectors; Lean proves spread cases, safePDef guard, melee raw formula and 14 known values; crit branches are owned by crit.physical and modifier/rounding by damage.physical_skill_resolution/damage.rounding_and_minimum.",
       "currentLevel": "C"
     },
     "damage.physical_skill_resolution": {
@@ -240,8 +240,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Combat physical-skill resolution model: shield roll -> perfect block = 1 with no crit (theorem for all inputs), guarded P.Def, melee/blow raw selection, modifier, rounding, skill-crit roll and post-round doubling; non-negativity for all inputs; oracle perfect-block vector.",
-      "limit": "Full resolution pipeline equivalence (all branches/orderings and the remaining oracle known values) is not machine-proven; perfect-block=1, non-negativity and shield P.Def effects are proven; full pipeline pinned by oracle vectors.",
+      "justification": "C4Spec.Combat physical-skill resolution model: shield roll; perfect branch -> (1,false,perfect) (proven for all inputs); non-perfect branches are composed and proven for both blow=true (resolvePhysicalSkill_blow_branch) and blow=false (resolvePhysicalSkill_melee_branch): guarded P.Def, melee/blow raw selection, modifier multiplication, jsRound rounding, skill-crit roll and skillCritDamage post-round doubling; non-negativity for all inputs; known perfect-block vector.",
+      "limit": "Branch decomposition (perfect vs non-perfect, blow vs melee) with modifier/jsRound/skill-crit composition is proven; runtime RNG stream, remaining pipeline oracle vectors and bit-exact f64 arithmetic are pinned by oracle vectors; no Aeneas refinement.",
       "currentLevel": "C"
     },
     "damage.blow_formula": {
@@ -249,8 +249,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Combat blow raw-damage model: base = pAtk*(soulshot?2:1)+power; damage = max(0,critMul)*base + critAdd*6.5; raw = 70*damage/max(1,pDef) + pAtkRnd*clamp(rng,0,1); all 15 oracle known values (215,1230,8045.2,355,1440,210,220,10505,145,425,...) and rng clamp theorem; pDef guard via max(1,pDef).",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "C4Spec.Combat blow raw-damage model: base = pAtk*(soulshot?2:1)+power; damage = max(0,critMul)*base + critAdd*(13/2); raw = 70*damage/max(1,pDef) + pAtkRnd*clamp(rng,0,1). Proven: nonneg (pAtk,power,critAdd>=0), monotone in pAtk/power/critMul (base>=0)/critAdd/rng, RNG term bounds (clampRat in [0,1], term in [0,pAtkRnd]), max(1,pDef) guard for pDef<=1, and all 15 oracle raw known values (11 previous + blow-qa-10/12/13/14). Final modifier*raw + jsRound + skill-crit composition is not claimed here (damage.physical_skill_resolution target B; damage.rounding_and_minimum).",
+      "limit": "Bit-exact f64 evaluation/rounding and RNG stream pinned by oracle vectors; Lean proves blow raw nonneg, monotonicity in pAtk/power/critMul(base>=0)/critAdd/rng, RNG clamp term bounds, max(1,pDef) guard and all 15 oracle raw known values; final modifier*raw+jsRound+skill-crit composition is not claimed here (damage.physical_skill_resolution target B, damage.rounding_and_minimum).",
       "currentLevel": "C"
     },
     "damage.magic_formula": {
@@ -258,8 +258,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Combat magic raw-damage model: shot multiplier (blessed 4 > spiritshot 2), boosted M.Atk max(0,mAtk)*shot, raw = 91*sqrtBoosted*max(0,power)/safeMDef*4^crit with abstract sqrt parameter; 8 oracle known values (182,364,728,1456,9100,0), crit=4x noncrit, zero-power identity, mDef<=0 guard (9100).",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "C4Spec.Combat magic raw-damage model: shot multiplier (blessed 4 > spiritshot 2), boosted M.Atk max(0,mAtk)*shot, raw = 91*sqrtBoosted*max(0,power)/safeMDef*4^crit with abstract sqrt parameter. Proven: safeMDef guard/nonneg/pos (mDef<=0 ->1), magicRawDamage nonneg (sqrtBoosted>=0), monotone in sqrtBoosted (unconditional) and power (sqrtBoosted>=0), crit x4/monotone, zero-power identity, and 8 known values (182,364,728,1456,9100,0).",
+      "limit": "Bit-exact f64 sqrt/pow/rounding and RNG stream pinned by oracle vectors; Lean proves safeMDef guard/nonneg/pos, magicRawDamage nonneg (sqrt>=0), monotonicity in sqrtBoosted and in power (sqrt>=0), crit x4/monotone, zero-power identity and 8 known values; targetModifier/PvP and HALF/RESISTED composition are owned by damage.target_modifiers and magic.resist_outcome.",
       "currentLevel": "C"
     },
     "damage.reflection": {
@@ -267,17 +267,17 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Combat exact reflection model: reflectPctInt = max(0, jsRound(pct)) (f64 percent-to-int path), then reflectionSplit over Nat: bow/percent=0/damage=0 -> (damage,0), else redirected=min(damage,floor(damage*pct/100)), reflected=min(redirected,maxHp), out=damage-redirected; conservation out+reflected<=damage, reflected<=damage and <=maxHp, out<=damage, all 7 oracle vectors; de-duplicated from effect.damage_reflection (D3b owns the effect/skill reflection path).",
+      "justification": "C4Spec.Combat exact reflection model: reflectPctInt = max(0, jsRound(pct)) (f64 percent-to-int path), then reflectionSplit over Nat: bow/percent=0/damage=0 -> (damage,0), else redirected=min(damage,floor(damage*pct/100)), reflected=min(redirected,maxHp), out=damage-redirected; conservation out+reflected<=damage, reflected<=damage and <=maxHp, out<=damage, 7 reflection split known values plus reflectPctInt known values covering negative percent (all 8 oracle vectors covered); de-duplicated from effect.damage_reflection (D3b owns the effect/skill reflection path).",
       "currentLevel": "B",
-      "limit": "Target B per audit: only the melee reflection split + f64 percent-to-int rounding are modeled; skill/effect reflection (D3b effect.damage_reflection) and caller RNG/effect path remain open/vector-pinned."
+      "limit": "Target B per audit: only the melee reflection split and f64 percent-to-int rounding are modeled; skill/effect reflection (D3b effect.damage_reflection) and caller RNG/effect path remain open/vector-pinned."
     },
     "damage.life_steal": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Round 1 did not model the drain/absorbed-HP formula (percent of min(damage,target hp), missing-HP cap, max 0); target C with rational model + cap/monotonicity theorems; limit: open-gap hot path wiring and f64 vectors.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "Model pending (target C): no Lean definitions or proofs for drain/absorbed-HP (percent of min(damage,target hp), missing-HP cap, max 0); current evidence is oracle vectors only. Planned rational model with cap/monotonicity theorems; open-gap hot path wiring and f64 stay vector-pinned.",
+      "limit": "Model pending (target C): no Lean definitions or proofs for drain/absorbed-HP (percent of min(damage,target hp), missing-HP cap, max 0); current evidence is oracle vectors only. Planned rational model with cap/monotonicity theorems; open-gap hot path wiring and f64 stay vector-pinned.",
       "currentLevel": null
     },
     "damage.overhit_capture": {
@@ -294,7 +294,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat rounding/minimum model: JS Math.round half-up ties (0.5->1, 1.5->2, 2.5->3, negative floor), native max(0,round) vs C4 min(1,round) for positive raw, native<=C4 for all raw, perfect block=1, half-resist max(1,round(raw/2)) with 0.5/1.5/2.4/101/103 known values, full-resist 0 vs C4 failure 1, reflection integer floor redirect known values and <=damage bound.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "limit": "Non-finite/negative-zero and bit-exact f64 rounding behavior pinned by oracle vectors; Lean proves JS half-up ties, native<=C4 minimum, half-resist >=1, full-resist 0 vs C4 failure 1, reflection redirect <= damage and known values.",
       "currentLevel": "C"
     },
     "req.gear_requirements": {
@@ -302,16 +302,16 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Stats active gear-requirement model: gearChecks/gearRequirementsPass (all-of six checks: weapon mask, shield, charges, items, passive gear, condition) and gearRequirementReason (first failure, reference order) are defined; weapon-mask gating iff (weaponsAllowedPass_true_iff, weaponGateFailure_iff) and passive gear clause failure lemmas are proven. Full pass/reason ordering iff and the complete 19-vector truth table are NOT yet machine-proven (limit).",
+      "justification": "C4Spec.Stats active gear-requirement model: gearChecks/gearRequirementsPass (all-of six checks: weapon mask, shield, charges, item count, passive gear, condition), gearRequirementReason (first failure in reference order weapon, shield, charges, items, gear, condition) and gearRequirementReason_none_iff are defined. Proven: gearRequirementsPass_iff (all six terms), gearRequirementReason_iff (first-failure order) and gearRequirementReason_none_iff (none iff pass); passive/condition term truth tables are owned by stats.conditional_stat_gating and the weapon-mask terms by skillreq.weapon_mask_and_weapons_allowed.",
       "currentLevel": "B",
-      "limit": "Pass/reason equivalence and the complete gear requirement truth table remain tested-only (oracle vectors); gating iff for the weapon-mask term and passive gear clause failures are proven, so target is B (audit A->B)."
+      "limit": "Pass/reason equivalence and first-failure ordering are proven for the six-term model (gearRequirementsPass_iff, gearRequirementReason_iff, gearRequirementReason_none_iff); target B because formula residuals are not modeled: itemKind==shield alternative, clan/siege/seeds active conditions (issue 293), and the 19-vector truth table is pinned by oracle vectors rather than enumerated in Lean."
     },
     "req.bitmask_evaluator": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Stats full functional spec of requirements_bitmask_holds: bitmaskHolds_iff_full proves that for any flags/gears bitmaskHolds = true iff flags=0 or every active flag term holds (weapon overlap, armor-all, armor-any, exclude-armor, set, exclude-set, shield), with checkFlag_true_iff and 11 oracle truth-table known values; exact RequireMask/GearMask model in C4Spec.Requirements.",
+      "justification": "C4Spec.Stats full functional spec of requirements_bitmask_holds: bitmaskHolds_iff_full proves that for any flags/gears bitmaskHolds = true iff flags=0 or every active flag term holds (weapon overlap, armor-all, armor-any, exclude-armor, set, exclude-set, shield), with checkFlag_true_iff and 11 oracle truth-table known values. Model definitions (ReqMask, GearMask, checkFlag, bitmaskHolds) remain in C4Spec/Requirements.lean; the full iff/known-value proofs are in C4Spec/Proofs/Stats.lean.",
       "currentLevel": "A"
     },
     "req.condition_flags": {
@@ -319,7 +319,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Stats full functional spec of the condition-flag truth table: conditionFlagsHold_iff_full proves flags=0 or every active condition term holds (always-false, seated true/false, night true/false, moving true/false, walking true/false, HP%-at-most with maxHp>0); 17 oracle truth-table known values.",
+      "justification": "C4Spec.Stats full functional spec of the condition-flag truth table: conditionFlagsHold_iff_full proves flags=0 or every active condition term holds (always-false, seated true/false, night true/false, moving true/false, walking true/false, HP%-at-most with maxHp>0); 17 oracle truth-table known values. Model definitions (Situation, checkCond, conditionFlagsHold) remain in C4Spec/Requirements.lean; full iff/known-value proofs are in C4Spec/Proofs/Stats.lean.",
       "currentLevel": "A"
     },
     "weight.penalty_grade_and_effects": {
@@ -327,7 +327,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Stats exact weight-penalty model: full 0..4 grade iff characterization over rational load/maxLoad (zero cases, 50/66.7/80/100% thresholds), grade monotonicity in load, exact run/wire-run/regen effect tables, combat block from grade 3 and move block at grade 4, and all 23 oracle vectors; old C4Lean extracted proofs retained.",
+      "justification": "C4Spec.Stats exact weight-penalty model: full 0..4 grade iff characterization over rational load/maxLoad (zero cases, 50/66.7/80/100% thresholds), grade monotonicity in load, blocks general, and effect tables exhaustive as known values on grades 0..4 (grade>4 unreachable via weightGrade_le_four): runSpdPct [100,100,50,50,0], wireRunSpdPct [100,100,50,50,50], regenPct [100,50,50,10,10], blocksCombat grade>=3, blocksMove grade==4; all 23 oracle vectors. Legacy C4Lean extracted proofs remain in the legacy crate but are not claimed here.",
       "currentLevel": "A"
     },
     "skillreq.weapon_mask_and_weapons_allowed": {
@@ -335,7 +335,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Stats full weapon-mask/active-gating spec: all 11 weapon-kind masks, two-handed Blunt slot-14 -> BigBlunt mapping, shield bit, all 44 mask vectors, weaponsAllowedPass iff (0 unrestricted or overlap), weaponGateFailure iff (non-zero allowed with no overlap), toggleRequirementsPass iff (weapon-mask + shield), and oracle allowed/denied cases.",
+      "justification": "C4Spec.Stats full weapon-mask/active-gating spec: all 11 weapon-kind masks, general weaponType_iff for the two-handed Blunt slot-14 -> BigBlunt mapping (plus known cases), shield bit, 44 mask vectors, weaponsAllowedPass iff (0 unrestricted or overlap), weaponGateFailure iff (the Incorrect weapon. failure: non-zero allowed with no overlap), weaponsAllowedPass_not_failure, toggleRequirementsPass iff (weapon-mask + shield), and oracle allowed/denied known values; definitions live in C4Spec/Requirements.lean, proofs in C4Spec/Proofs/Stats.lean.",
       "currentLevel": "A"
     }
   }

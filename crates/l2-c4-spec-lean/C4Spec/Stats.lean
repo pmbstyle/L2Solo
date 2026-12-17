@@ -304,8 +304,12 @@ def gearRequirementsPass (req : GearRequirements) (sit : GatingSituation) : Bool
 /-- First failing requirement in the reference order weapon, shield, charges,
 items, gear, condition; none exactly when every required term holds. -/
 def gearRequirementReason (req : GearRequirements) (sit : GatingSituation) : Option String :=
-  match (gearChecks req sit).find? (fun c => !c.2) with
-  | none => none
-  | some c => some c.1
+  if weaponsAllowedPass req.weaponsAllowed (gearWeaponMask sit) = false then some "weapon"
+  else if (!req.passive.shield || sit.hasShield) = false then some "shield"
+  else if decide (req.charges ≤ sit.charges) = false then some "charges"
+  else if decide (req.itemCount ≤ sit.itemCount) = false then some "items"
+  else if passiveGearHolds req.passive sit = false then some "gear"
+  else if conditionMet req.condition sit = false then some "condition"
+  else none
 
 end C4Spec.Stats

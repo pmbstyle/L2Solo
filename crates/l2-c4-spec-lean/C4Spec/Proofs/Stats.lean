@@ -180,6 +180,15 @@ theorem clampCritRate_mono : ∀ {a b : Int}, a ≤ b → clampCritRate a ≤ cl
 theorem clampPatkSpd_mono : ∀ {a b : Int}, a ≤ b → clampPatkSpd a ≤ clampPatkSpd b :=
   fun h => clampInt_mono (by decide) h
 
+theorem clampCastSpd_mono : ∀ {a b : Int}, a ≤ b → clampCastSpd a ≤ clampCastSpd b :=
+  fun h => clampInt_mono (by decide) h
+
+theorem clampRunSpd_mono : ∀ {a b : Int}, a ≤ b → clampRunSpd a ≤ clampRunSpd b :=
+  fun h => clampInt_mono (by decide) h
+
+theorem clampBaseStatIndex_mono : ∀ {a b : Int}, a ≤ b → clampBaseStatIndex a ≤ clampBaseStatIndex b :=
+  fun h => clampInt_mono (by decide) h
+
 theorem clampPatkSpd_known_values :
     clampPatkSpd (-5) = 1 ∧ clampPatkSpd 0 = 1 ∧ clampPatkSpd 1 = 1 ∧
       clampPatkSpd 2 = 2 ∧ clampPatkSpd 500 = 500 ∧ clampPatkSpd 1499 = 1499 ∧
@@ -214,6 +223,13 @@ theorem clampCritRate_known_values :
 theorem clampMagicCritPermille_bounds (v : Rat) :
     0 ≤ clampMagicCritPermille v ∧ clampMagicCritPermille v ≤ 300 :=
   clampRat_bounds v 0 300 (by grind)
+
+theorem baseStatMod_spec (bonusPct : Int) :
+    baseStatMod bonusPct = (100 + (bonusPct : Rat)) / 100 := rfl
+
+theorem baseStatMod_known_values :
+    baseStatMod 0 = 1 ∧ baseStatMod 10 = 11 / 10 ∧ baseStatMod (-10) = 9 / 10 := by
+  unfold baseStatMod; simp; refine ⟨?_, ?_, ?_⟩ <;> grind
 
 /-! ## Effective base stat composition -/
 
@@ -1048,6 +1064,18 @@ theorem passiveGearHolds_spec (r : PassiveGearRequirements) (sit : GatingSituati
        (!r.excludedArmorSetKinds.contains sit.armorSetKind) &&
        (!r.shield || sit.hasShield)) := rfl
 
+theorem passiveGearHolds_iff (r : PassiveGearRequirements) (sit : GatingSituation) :
+    passiveGearHolds r sit = true ↔
+      (r.weaponKinds = [] ∨ sit.weaponKind ∈ r.weaponKinds) ∧
+      (match r.armorKind with | none => True | some k => sit.armorKind = k) ∧
+      (match r.armorSetKind with | none => True | some k => sit.armorSetKind = k) ∧
+      sit.armorSetKind ∉ r.excludedArmorSetKinds ∧
+      (r.shield = false ∨ sit.hasShield = true) := by
+  unfold passiveGearHolds
+  cases ha : r.armorKind <;> cases hs : r.armorSetKind <;>
+    simp [ha, hs, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq,
+      List.isEmpty_iff, List.contains_iff_mem] <;> grind
+
 theorem passiveGearHolds_weapon_mismatch {r : PassiveGearRequirements} {sit : GatingSituation}
     (hne : r.weaponKinds ≠ []) (hk : sit.weaponKind ∉ r.weaponKinds) :
     passiveGearHolds r sit = false := by
@@ -1171,6 +1199,99 @@ theorem condition_zero_max : conditionMet (cHp 50) (sitHP 50 0) = false := by
   rw [hp_at_most_false_of_max (hp := 50) (mx := 0) (pct := 50) (by grind)]
   simp
 
+theorem conditionMet_iff (cond : Option GateCondition) (sit : GatingSituation) :
+    conditionMet cond sit = true ↔
+      match cond with
+      | none => True
+      | some c =>
+          (match c.hpPercentAtMost with
+           | none => True
+           | some pct => hpAtMost sit.hp sit.maxHp pct = true) ∧
+          (match c.night with | none => True | some n => sit.isNight = n) ∧
+          (match c.seated with | none => True | some s => sit.seated = s) ∧
+          (match c.moving with | none => True | some m => sit.moving = m) ∧
+          (match c.walking with | none => True | some w => sit.walking = w) ∧
+          (c.standing = false ∨ sit.seated = false) := by
+  cases cond with
+  | none => unfold conditionMet; simp
+  | some c =>
+      unfold conditionMet
+      repeat rw [Bool.and_eq_true]
+      repeat rw [Bool.or_eq_true]
+      repeat rw [Bool.not_eq_true']
+      constructor
+      · intro h
+        rcases h with ⟨⟨⟨⟨⟨hhp, hnight⟩, hseated⟩, hmoving⟩, hwalking⟩, hstand⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, hstand⟩
+        · cases h : c.hpPercentAtMost with
+          | none => exact trivial
+          | some pct => simpa [h] using hhp
+        · cases h : c.night with
+          | none => exact trivial
+          | some n => simpa [h] using hnight
+        · cases h : c.seated with
+          | none => exact trivial
+          | some s => simpa [h] using hseated
+        · cases h : c.moving with
+          | none => exact trivial
+          | some m => simpa [h] using hmoving
+        · cases h : c.walking with
+          | none => exact trivial
+          | some w => simpa [h] using hwalking
+      · intro h
+        rcases h with ⟨hhp, hnight, hseated, hmoving, hwalking, hstand⟩
+        refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, hstand⟩
+        · cases h : c.hpPercentAtMost with
+          | none => simp [h]
+          | some pct => rw [h] at hhp; exact hhp
+        · cases h : c.night with
+          | none => simp [h]
+          | some n => rw [h] at hnight; simp [hnight]
+        · cases h : c.seated with
+          | none => simp [h]
+          | some s => rw [h] at hseated; simp [hseated]
+        · cases h : c.moving with
+          | none => simp [h]
+          | some m => rw [h] at hmoving; simp [hmoving]
+        · cases h : c.walking with
+          | none => simp [h]
+          | some w => rw [h] at hwalking; simp [hwalking]
+
+theorem statGatingHolds_truth_iff (req : Option PassiveGearRequirements)
+    (cond : Option GateCondition) (sit : GatingSituation) :
+    statGatingHolds req cond sit = true ↔
+      (match req with
+       | none => True
+       | some r =>
+           (r.weaponKinds = [] ∨ sit.weaponKind ∈ r.weaponKinds) ∧
+           (match r.armorKind with | none => True | some k => sit.armorKind = k) ∧
+           (match r.armorSetKind with | none => True | some k => sit.armorSetKind = k) ∧
+           sit.armorSetKind ∉ r.excludedArmorSetKinds ∧
+           (r.shield = false ∨ sit.hasShield = true)) ∧
+      (match cond with
+       | none => True
+       | some c =>
+           (match c.hpPercentAtMost with
+            | none => True
+            | some pct => hpAtMost sit.hp sit.maxHp pct = true) ∧
+           (match c.night with | none => True | some n => sit.isNight = n) ∧
+           (match c.seated with | none => True | some s => sit.seated = s) ∧
+           (match c.moving with | none => True | some m => sit.moving = m) ∧
+           (match c.walking with | none => True | some w => sit.walking = w) ∧
+           (c.standing = false ∨ sit.seated = false)) := by
+  rw [statGatingHolds_iff]
+  constructor
+  · rintro ⟨h1, h2⟩
+    refine ⟨?_, (conditionMet_iff cond sit).mp h2⟩
+    cases req with
+    | none => trivial
+    | some r => exact (passiveGearHolds_iff r sit).mp h1
+  · rintro ⟨h1, h2⟩
+    refine ⟨?_, (conditionMet_iff cond sit).mpr h2⟩
+    cases req with
+    | none => rfl
+    | some r => exact (passiveGearHolds_iff r sit).mpr h1
+
 def noPassive : PassiveGearRequirements :=
   { weaponKinds := [], armorKind := none, armorSetKind := none,
     excludedArmorSetKinds := [], shield := false }
@@ -1253,6 +1374,62 @@ theorem toggleRequirementsPass_iff (allowed mask : Nat) (rs gs : Bool) :
       (allowed = 0 ∨ (allowed &&& mask) ≠ 0) ∧ (rs = false ∨ gs = true) := by
   unfold toggleRequirementsPass
   rw [Bool.and_eq_true, weaponsAllowedPass_true_iff, Bool.or_eq_true, Bool.not_eq_true']
+
+theorem gearRequirementsPass_iff (req : GearRequirements) (sit : GatingSituation) :
+    gearRequirementsPass req sit = true ↔
+      weaponsAllowedPass req.weaponsAllowed (gearWeaponMask sit) = true ∧
+      (!req.passive.shield || sit.hasShield) = true ∧
+      decide (req.charges ≤ sit.charges) = true ∧
+      decide (req.itemCount ≤ sit.itemCount) = true ∧
+      passiveGearHolds req.passive sit = true ∧
+      conditionMet req.condition sit = true := by
+  unfold gearRequirementsPass gearChecks
+  simp [List.all_cons, Bool.and_eq_true]
+
+theorem gearRequirementReason_iff (req : GearRequirements) (sit : GatingSituation) :
+    gearRequirementReason req sit =
+      if weaponsAllowedPass req.weaponsAllowed (gearWeaponMask sit) = false then some "weapon"
+      else if (!req.passive.shield || sit.hasShield) = false then some "shield"
+      else if decide (req.charges ≤ sit.charges) = false then some "charges"
+      else if decide (req.itemCount ≤ sit.itemCount) = false then some "items"
+      else if passiveGearHolds req.passive sit = false then some "gear"
+      else if conditionMet req.condition sit = false then some "condition"
+      else none := rfl
+
+theorem gearRequirementReason_none_iff (req : GearRequirements) (sit : GatingSituation) :
+    gearRequirementReason req sit = none ↔ gearRequirementsPass req sit = true := by
+  unfold gearRequirementReason
+  rw [gearRequirementsPass_iff]
+  by_cases h1 : weaponsAllowedPass req.weaponsAllowed (gearWeaponMask sit) = false
+  · simp [h1]
+  · have h1t : weaponsAllowedPass req.weaponsAllowed (gearWeaponMask sit) = true := by
+      cases h : weaponsAllowedPass req.weaponsAllowed (gearWeaponMask sit) <;> simp_all
+    simp only [h1, if_false]
+    by_cases h2 : (!req.passive.shield || sit.hasShield) = false
+    · simp [h1t, h2]
+    · have h2t : (!req.passive.shield || sit.hasShield) = true := by
+        cases h : (!req.passive.shield || sit.hasShield) <;> simp_all
+      simp only [h2, if_false]
+      by_cases h3 : decide (req.charges ≤ sit.charges) = false
+      · simp [h1t, h2t, h3]
+      · have h3t : decide (req.charges ≤ sit.charges) = true := by
+          cases h : decide (req.charges ≤ sit.charges) <;> simp_all
+        simp only [h3, if_false]
+        by_cases h4 : decide (req.itemCount ≤ sit.itemCount) = false
+        · simp [h1t, h2t, h3t, h4]
+        · have h4t : decide (req.itemCount ≤ sit.itemCount) = true := by
+            cases h : decide (req.itemCount ≤ sit.itemCount) <;> simp_all
+          simp only [h4, if_false]
+          by_cases h5 : passiveGearHolds req.passive sit = false
+          · simp [h1t, h2t, h3t, h4t, h5]
+          · have h5t : passiveGearHolds req.passive sit = true := by
+              cases h : passiveGearHolds req.passive sit <;> simp_all
+            simp only [h5, if_false]
+            by_cases h6 : conditionMet req.condition sit = false
+            · simp [h1t, h2t, h3t, h4t, h5t, h6]
+            · have h6t : conditionMet req.condition sit = true := by
+                cases h : conditionMet req.condition sit <;> simp_all
+              simp [h1t, h2t, h3t, h4t, h5t, h6t]
 
 /-! ### Requirement bitmask full specification -/
 
@@ -1413,6 +1590,12 @@ theorem weaponType_known_values :
     C4Spec.Requirements.weaponType .blunt 7 = .blunt ∧
     C4Spec.Requirements.weaponType .sword 14 = .sword ∧
     C4Spec.Requirements.weaponType .other 14 = .other := by decide
+
+theorem weaponType_iff (kind : C4Spec.Requirements.WeaponKind) (slot : Nat) :
+    C4Spec.Requirements.weaponType kind slot = .bigBlunt ↔
+      kind = .bigBlunt ∨ (kind = .blunt ∧ slot = 14) := by
+  unfold C4Spec.Requirements.weaponType
+  by_cases h : kind = .blunt ∧ slot = 14 <;> simp [h]
 
 theorem computeWeaponMask_known_values :
     C4Spec.Requirements.computeWeaponMask .sword 7 false = 4 ∧
