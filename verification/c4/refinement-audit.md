@@ -8,7 +8,7 @@ data are untouched; this is a model-only artifact.
 
 ## 1. Baseline and result
 
-* Baseline (`develop` 208dde134, D7 merged; the refinement baseline is unchanged
+* Baseline (`develop` b68725835, D7 + theorem-audit governance merged; the refinement baseline is unchanged
   from M0): 9 refinement theorems, 6 rules with `refinementStatus: proven` and
   1 with `partial`.
 * After this round: **62 refinement theorems** (all audited in
@@ -17,8 +17,8 @@ data are untouched; this is a model-only artifact.
   18 `proven` (12 of them `classification: refined`) and 3 `partial`.
 * `crates/l2-c4-spec-lean` gains `C4Spec/BridgeKernels.lean` and
   `C4Spec/Proofs/BridgeKernels.lean` (46 new theorem/lemma declarations, all 46
-  listed in `C4Spec/CheckAxioms.lean`; c4-spec grows from 2,054 theorems on
-  `208dde134` to 2,100) with
+  listed in `C4Spec/CheckAxioms.lean`; c4-spec grows from 2,060 theorems on
+  `b68725835` (2,054 after D7 + 6 theorem-audit governance) to 2,106) with
   clean-room models for kernels that lacked a C4Spec definition: effective
   weight run-speed table, NPC sell price, wallet transfer, stack split/merge,
   warehouse fee and deposit/withdraw state, enchant outcome, servitor EXP
@@ -36,7 +36,7 @@ Commands run in the worktree:
 
 ```
 bash verification/check-proofs.sh c4-refinement   # 62 theorems, standard axioms
-bash verification/check-proofs.sh c4-spec          # 2100 theorems, standard axioms
+bash verification/check-proofs.sh c4-spec          # 2106 theorems, standard axioms
 python3 verification/c4/check-coverage.py --check  # 377 rows / 316 rules OK
 node verification/c4/gen-oracle-vectors.mjs --check # 102 files / 7184 vectors OK
 node verification/c4/gen-depth-matrix.mjs --check   # 316/316 OK
@@ -258,7 +258,11 @@ are not Aeneas-extracted.
 All rule updates are mirrored in `rule-registry.json` and
 `coverage-matrix.json`; the exact per-rule patch is exported in
 `verification/c4/refinement-rule-updates.json` (tracked; includes
-`depthRecommendations`).
+`depthRecommendations`). Its `rules` array covers the 21 rules whose registry
+entries changed in this PR (20 bridged rules plus `enchant.stat_scaling`, whose
+gapNotes changed while `refinementStatus` stays `none`); `exp.experience_table`
+is an unchanged baseline proven bridge (5 refinement theorems) and is listed in
+the table below, not in the ledger.
 
 | Rule | Status change | Classification / scope | Refinement module |
 | --- | --- | --- | --- |
@@ -314,15 +318,7 @@ All rule updates are mirrored in `rule-registry.json` and
    partial), `l2-hot-combat-core` f64 formulas, `l2-quest-core` declarative
    engine, `l2-items-core` armor sets/enchant rules, and `l2-server` SQL/I/O
    handlers. These should stay at their C4Spec/component or vector tests.
-4. **Axiom/CI governance (from M5 audit, not changed here)**: C4Lean has 20
-   public theorems vs 19 CheckAxioms entries (`i32_saturating_add_eq` unlisted);
-   ProgressionLean 13 vs 10; C4Spec has 5 private theorems and one non-Proofs
-   theorem not in CheckAxioms; the `c4-spec` CI job does not build the
-   prototype/C4Lean crates whose theorems 23 rules cite. This round's new
-   C4Refinement modules are fully covered by `C4Refinement/CheckAxioms.lean`
-   (62/62) and `C4Spec/Proofs/BridgeKernels.lean` is fully listed in
-   `C4Spec/CheckAxioms.lean` (46/46; the +48 diff lines in that file include the
-   import and a blank line beyond the 46 entries).
+4. **Axiom/CI governance (closed by the theorem-audit governance pass, merged as #464 / `b68725835`)**: C4Lean is now 20/20 (`i32_saturating_add_eq` audited), ProgressionLean 13/13, the five formerly private C4Spec helper lemmas and the `C4Spec/Rounding` model theorem are audited, and `check-theorem-audits.py` enforces static cross-crate audit closure in the c4-spec and progression-core CI jobs. This round's new C4Refinement modules are fully covered by `C4Refinement/CheckAxioms.lean` (62/62) and `C4Spec/Proofs/BridgeKernels.lean` is fully listed in `C4Spec/CheckAxioms.lean` (46/46; the +48 diff lines in that file include the import and a blank line beyond the 46 entries).
 5. **Docs deltas for lead** (not edited here): README proof-scope table should
    add the refined rules and move `shop.sell_price_and_guards` from bounds to
    component; `coverage-matrix.md` was regenerated; `lean-depth-matrix.{json,md}`

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "base": "develop 208dde134 (D7 merged)",
+  "base": "develop b68725835 (D7 + theorem-audit governance merged)",
   "audit": "verification/c4/refinement-audit.md",
   "branch": "feat/c4-depth-refine",
   "refinementCrate": "crates/l2-c4-refinement-lean",
