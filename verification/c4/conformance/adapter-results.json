@@ -871,6 +871,27 @@
     },
     {
       "expected": {
+        "conditionalStats": [],
+        "expectedAbsorbDam": 3,
+        "hpDrainCorrectionApplied": true,
+        "name": "Basalt Battlehammer - HP Drain",
+        "passive": null,
+        "stats": {
+          "pvpMagicalDmg": 1.05,
+          "pvpPhysDmg": 1.05,
+          "pvpPhysSkillsDmg": 1.05
+        }
+      },
+      "file": "sa-sets-enchant.json",
+      "inputs": {
+        "selfId": 6584
+      },
+      "message": "out.expectedAbsorbDam: expected 3, actual null; out.hpDrainCorrectionApplied: expected true, actual false; note: HP Drain 6584 absorbDam correction is absent in the Rust loader/pure core (documented divergence sa.weapon_passives#1)",
+      "ruleId": "sa.weapon_passives",
+      "vectorId": "sa-weapon-6584"
+    },
+    {
+      "expected": {
         "artifacts": 9,
         "castles": 7,
         "doors": 81,
@@ -1146,13 +1167,13 @@
       "vectors": 4
     },
     {
-      "executed": 0,
+      "executed": 22,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "aggro.hate_table",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 22,
       "vectors": 22
     },
     {
@@ -1166,12 +1187,12 @@
       "vectors": 14
     },
     {
-      "executed": 0,
+      "executed": 4,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 4,
       "ruleId": "aggro.spawn_grace",
-      "supported": 0,
+      "supported": 4,
       "unsupported": 0,
       "vectors": 4
     },
@@ -1256,13 +1277,13 @@
       "vectors": 12
     },
     {
-      "executed": 0,
+      "executed": 10,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 1,
       "ruleId": "clan.creation_requirements",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 1,
+      "unsupported": 9,
       "vectors": 10
     },
     {
@@ -1286,13 +1307,13 @@
       "vectors": 8
     },
     {
-      "executed": 0,
+      "executed": 13,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "clan.invite_conditions",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 13,
       "vectors": 13
     },
     {
@@ -1316,13 +1337,13 @@
       "vectors": 6
     },
     {
-      "executed": 0,
+      "executed": 13,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "clan.level_up_cost",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 13,
       "vectors": 13
     },
     {
@@ -1436,13 +1457,13 @@
       "vectors": 5
     },
     {
-      "executed": 0,
+      "executed": 4,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "clan_war.relation_bits",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 4,
       "vectors": 4
     },
     {
@@ -2076,13 +2097,13 @@
       "vectors": 8
     },
     {
-      "executed": 0,
+      "executed": 9,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 8,
       "ruleId": "geodata.barrier_siege",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 8,
+      "unsupported": 1,
       "vectors": 9
     },
     {
@@ -2256,12 +2277,12 @@
       "vectors": 4
     },
     {
-      "executed": 0,
+      "executed": 8,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 8,
       "ruleId": "item.data_reference_integrity",
-      "supported": 0,
+      "supported": 8,
       "unsupported": 0,
       "vectors": 8
     },
@@ -2276,13 +2297,13 @@
       "vectors": 28
     },
     {
-      "executed": 0,
+      "executed": 19,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "item.pet_locked_guards",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 19,
       "vectors": 19
     },
     {
@@ -2769,10 +2790,10 @@
       "executed": 7,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 1,
       "ruleId": "pet.reward_pipeline",
-      "supported": 0,
-      "unsupported": 7,
+      "supported": 1,
+      "unsupported": 6,
       "vectors": 7
     },
     {
@@ -2836,23 +2857,23 @@
       "vectors": 9
     },
     {
-      "executed": 0,
+      "executed": 1,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "prototype.geodata_model",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 1,
       "vectors": 1
     },
     {
-      "executed": 0,
+      "executed": 1,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "pvp.config_defaults",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 1,
       "vectors": 1
     },
     {
@@ -2866,13 +2887,13 @@
       "vectors": 20
     },
     {
-      "executed": 0,
+      "executed": 15,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "pvp.flag_state",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 15,
       "vectors": 15
     },
     {
@@ -3109,10 +3130,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 12,
       "ruleId": "quest.item_rewards",
-      "supported": 0,
-      "unsupported": 16,
+      "supported": 12,
+      "unsupported": 4,
       "vectors": 16
     },
     {
@@ -3296,13 +3317,13 @@
       "vectors": 7
     },
     {
-      "executed": 0,
+      "executed": 15,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "restart.location_flags",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 15,
       "vectors": 15
     },
     {
@@ -3426,12 +3447,12 @@
       "vectors": 5
     },
     {
-      "executed": 0,
-      "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "executed": 10,
+      "fail": 1,
+      "hasAdapter": true,
+      "pass": 9,
       "ruleId": "sa.weapon_passives",
-      "supported": 0,
+      "supported": 10,
       "unsupported": 0,
       "vectors": 10
     },
@@ -3696,33 +3717,33 @@
       "vectors": 8
     },
     {
-      "executed": 0,
+      "executed": 17,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "siege.headquarters_and_siege_skills",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 17,
       "vectors": 17
     },
     {
-      "executed": 0,
+      "executed": 14,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "siege.registration_eligibility",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 14,
       "vectors": 14
     },
     {
-      "executed": 0,
+      "executed": 10,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "siege.relation_bits",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 10,
       "vectors": 10
     },
     {
@@ -3786,13 +3807,13 @@
       "vectors": 17
     },
     {
-      "executed": 0,
+      "executed": 27,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "skill.cleanse_cancel_bane",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 27,
       "vectors": 27
     },
     {
@@ -3886,13 +3907,13 @@
       "vectors": 13
     },
     {
-      "executed": 0,
+      "executed": 36,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "skillreq.conditions_and_reagents",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 36,
       "vectors": 36
     },
     {
@@ -4096,13 +4117,13 @@
       "vectors": 136
     },
     {
-      "executed": 0,
+      "executed": 9,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "store.settlement_conservation",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 9,
       "vectors": 9
     },
     {
@@ -4116,13 +4137,13 @@
       "vectors": 15
     },
     {
-      "executed": 0,
+      "executed": 8,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 7,
       "ruleId": "summon.servitor_lifecycle",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 7,
+      "unsupported": 1,
       "vectors": 8
     },
     {
@@ -4166,13 +4187,13 @@
       "vectors": 20
     },
     {
-      "executed": 0,
+      "executed": 8,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "trade.settlement_conservation",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 8,
       "vectors": 8
     },
     {
@@ -4279,14 +4300,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 3946,
-    "fail": 43,
-    "pass": 3380,
+    "executed": 4219,
+    "fail": 44,
+    "pass": 3430,
     "rules": 316,
-    "rulesWithAdapter": 156,
-    "rulesWithAdapterExecution": 144,
-    "supported": 3423,
-    "unsupported": 523,
+    "rulesWithAdapter": 178,
+    "rulesWithAdapterExecution": 152,
+    "supported": 3474,
+    "unsupported": 745,
     "vectors": 7207
   },
   "unsupported": [
@@ -4297,10 +4318,382 @@
       "vectorId": "aggro-range-table-audit"
     },
     {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "from-damage-0"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "from-damage-negative"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "from-damage-nan"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "from-damage-float"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "from-damage-positive"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "add-zero-engage-point"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "add-positive"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "add-negative"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "add-zero-to-zero"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "most-hated-single"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "most-hated-higher"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "most-hated-tie-earliest"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "most-hated-zero-none"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "most-hated-negative-none"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "switch-higher-hate"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "switch-tie-earlier"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "engage-zero-adds-one"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "engage-skip-aggro"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "reduce-single-to-zero"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "reduce-all-to-zero"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "remove-retargets"
+    },
+    {
+      "file": "aggro-hate.json",
+      "message": "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "ruleId": "aggro.hate_table",
+      "vectorId": "remove-last-ends"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-0-to-1-ok"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-0-to-1-one-sp-short"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-0-to-1-one-adena-short"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost (level=1): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-1-to-2-ok"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost (level=2): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-2-to-3-proof-missing"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost (level=2): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-2-to-3-wrong-proof"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost (level=2): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-2-to-3-ok"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost (level=3): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-3-to-4-ok"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost (level=4): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-4-to-5-ok"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost (level=5): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-5-cap"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-non-leader"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "levelup-dissolving"
+    },
+    {
+      "file": "clan-level.json",
+      "message": "duplicate-serialization/atomic rollback for clan level-up is reference/modeled-invariant; dependency crates expose no clan level-up cost table or atomic apply function, and native persistence::set_clan_level only updates the level column (pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated)",
+      "ruleId": "clan.level_up_cost",
+      "vectorId": "duplicate-serialization"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
+      "ruleId": "clan.creation_requirements",
+      "vectorId": "create-ok-l10"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
+      "ruleId": "clan.creation_requirements",
+      "vectorId": "create-ok-padded-name"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
+      "ruleId": "clan.creation_requirements",
+      "vectorId": "create-ok-bom-name"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
+      "ruleId": "clan.creation_requirements",
+      "vectorId": "create-level-9"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
+      "ruleId": "clan.creation_requirements",
+      "vectorId": "create-already-in-clan"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "name \"alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
+      "ruleId": "clan.creation_requirements",
+      "vectorId": "create-name-exists-case-insensitive"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
+      "ruleId": "clan.creation_requirements",
+      "vectorId": "create-join-cooldown-active"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
+      "ruleId": "clan.creation_requirements",
+      "vectorId": "create-join-cooldown-expired"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
+      "ruleId": "clan.creation_requirements",
+      "vectorId": "create-create-cooldown-active"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=9): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
+      "ruleId": "clan.invite_conditions",
+      "vectorId": "invite-ok"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
+      "ruleId": "clan.invite_conditions",
+      "vectorId": "invite-no-clan"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
+      "ruleId": "clan.invite_conditions",
+      "vectorId": "invite-no-privilege"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
+      "ruleId": "clan.invite_conditions",
+      "vectorId": "invite-self-target"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
+      "ruleId": "clan.invite_conditions",
+      "vectorId": "invite-target-in-clan"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=10): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
+      "ruleId": "clan.invite_conditions",
+      "vectorId": "invite-target-cooldown-before-capacity"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=10): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
+      "ruleId": "clan.invite_conditions",
+      "vectorId": "invite-clan-full-l0-10"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "clan.invite_conditions (member_limit(1)=15, memberCount=15): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
+      "ruleId": "clan.invite_conditions",
+      "vectorId": "invite-clan-full-l1-15"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "clan.invite_conditions (member_limit(2)=20, memberCount=20): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
+      "ruleId": "clan.invite_conditions",
+      "vectorId": "invite-clan-full-l2-20"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "clan.invite_conditions (member_limit(3)=30, memberCount=30): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
+      "ruleId": "clan.invite_conditions",
+      "vectorId": "invite-clan-full-l3-30"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "clan.invite_conditions (member_limit(4)=40, memberCount=40): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
+      "ruleId": "clan.invite_conditions",
+      "vectorId": "invite-clan-full-l4-40"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "clan.invite_conditions (member_limit(4)=40, memberCount=39): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
+      "ruleId": "clan.invite_conditions",
+      "vectorId": "invite-under-limit-l4-39"
+    },
+    {
+      "file": "clan-lifecycle.json",
+      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
+      "ruleId": "clan.invite_conditions",
+      "vectorId": "invite-clan-invite-penalty"
+    },
+    {
       "file": "clan-war.json",
       "message": "pure war_declaration has no war-privilege parameter (privilege gate is l2-server runtime)",
       "ruleId": "clan_war.declaration_requirements",
       "vectorId": "declare-no-war-privilege"
+    },
+    {
+      "file": "clan-war.json",
+      "message": "clan_war.relation_bits (outgoing=false, incoming=false): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)",
+      "ruleId": "clan_war.relation_bits",
+      "vectorId": "bits-neutral"
+    },
+    {
+      "file": "clan-war.json",
+      "message": "clan_war.relation_bits (outgoing=false, incoming=true): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)",
+      "ruleId": "clan_war.relation_bits",
+      "vectorId": "bits-incoming-only"
+    },
+    {
+      "file": "clan-war.json",
+      "message": "clan_war.relation_bits (outgoing=true, incoming=false): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)",
+      "ruleId": "clan_war.relation_bits",
+      "vectorId": "bits-outgoing-only"
+    },
+    {
+      "file": "clan-war.json",
+      "message": "clan_war.relation_bits (outgoing=true, incoming=true): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)",
+      "ruleId": "clan_war.relation_bits",
+      "vectorId": "bits-mutual"
+    },
+    {
+      "file": "d4-prototype-boundary.json",
+      "message": "prototype.geodata_model: proof-inventory audit vector over crates/l2-geodata-lean/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)",
+      "ruleId": "prototype.geodata_model",
+      "vectorId": "geodata-proof-inventory"
     },
     {
       "file": "damage-formulas.json",
@@ -4987,6 +5380,12 @@
       "vectorId": "garden-door-table-audit"
     },
     {
+      "file": "geodata-barriers.json",
+      "message": "geodata.barrier_siege: data-invariant castle catalogue audit vector (data/World/c4_castle_services.json + l2-siege-core catalog); managedGroups/doorMasks are descriptive metadata, not pure-core output",
+      "ruleId": "geodata.barrier_siege",
+      "vectorId": "castle-catalog-audit"
+    },
+    {
       "file": "geodata-codec-step.json",
       "message": "multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed by decode_cell_z (multiples of 8)",
       "ruleId": "geodata.cell_decode",
@@ -5285,6 +5684,120 @@
       "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
       "ruleId": "item.drop_restrictions_and_pet_metadata",
       "vectorId": "spawn-false-3"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "pet-state-false-false-false"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "pet-state-true-false-false"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "pet-state-false-true-false"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "pet-state-false-false-true"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "pet-state-true-true-true"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "boundary-sell-alive"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "boundary-sell-locked"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "boundary-trade-alive"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "boundary-trade-locked"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "boundary-warehouse-deposit-alive"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "boundary-warehouse-deposit-locked"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "boundary-warehouse-withdraw-alive"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "boundary-warehouse-withdraw-locked"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "boundary-private-store-alive"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "boundary-private-store-locked"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "boundary-drop-alive"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "boundary-drop-locked"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "boundary-craft-material-alive"
+    },
+    {
+      "file": "item-rules.json",
+      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "ruleId": "item.pet_locked_guards",
+      "vectorId": "boundary-craft-material-locked"
     },
     {
       "file": "karma-pk.json",
@@ -6554,43 +7067,37 @@
     },
     {
       "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.reward_pipeline",
-      "vectorId": "pipeline-solo-no-pets"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
+      "message": "pet.reward_pipeline: PetRuntime.rewardDamage pet-damage shares/level penalty and pet awards are pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no pet reward/damage pipeline (SummonState is servitor lifecycle only); only the no-pet control shape is executable",
       "ruleId": "pet.reward_pipeline",
       "vectorId": "pipeline-solo-damage-pet"
     },
     {
       "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
+      "message": "pet.reward_pipeline: ownerShare=0.1 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
       "ruleId": "pet.reward_pipeline",
       "vectorId": "pipeline-solo-owner-share-baby"
     },
     {
       "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
+      "message": "pet.reward_pipeline: ownerShare=0.1 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
       "ruleId": "pet.reward_pipeline",
       "vectorId": "pipeline-party2-one-owner-share"
     },
     {
       "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
+      "message": "pet.reward_pipeline: ownerShare=0 / servitorPenalty=0.3 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
       "ruleId": "pet.reward_pipeline",
       "vectorId": "pipeline-solo-servitor-penalty"
     },
     {
       "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
+      "message": "pet.reward_pipeline: PetRuntime.rewardDamage pet-damage shares/level penalty and pet awards are pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no pet reward/damage pipeline (SummonState is servitor lifecycle only); only the no-pet control shape is executable",
       "ruleId": "pet.reward_pipeline",
       "vectorId": "pipeline-solo-overhit-damage-pet"
     },
     {
       "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
+      "message": "pet.reward_pipeline: ownerShare=0.1 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
       "ruleId": "pet.reward_pipeline",
       "vectorId": "pipeline-solo-rates-and-expmul"
     },
@@ -6727,6 +7234,102 @@
       "vectorId": "tree-data-coverage"
     },
     {
+      "file": "pvp-flags.json",
+      "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "l2solo-active-at-mark"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "l2solo-active-1ms-before-expiry"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "l2solo-inactive-at-expiry"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "l2solo-refresh-extends"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "l2solo-repeat-trigger-idempotent"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "C4 reference flag-state shape (durationMs=40000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "c4-normal-active-early"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "C4 reference flag-state shape (durationMs=40000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "c4-normal-blink-last-5s"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "C4 reference flag-state shape (durationMs=40000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "c4-normal-expired"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "C4 reference flag-state shape (durationMs=20000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "c4-pvp-blink-last-5s"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "C4 reference flag-state shape (durationMs=20000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "c4-pvp-expired"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; dependency crates expose only PVP_FLAG_MS (and kill_outcome/tally, which do not model flag clearing), so there is no pure flag-clear predicate to execute",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "clear-on-credited-playable-kill"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; dependency crates expose only PVP_FLAG_MS (and kill_outcome/tally, which do not model flag clearing), so there is no pure flag-clear predicate to execute",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "npc-death-keeps-flag-until-timer"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime; dependency crates expose only PVP_FLAG_MS (15000 ms) and no restore/reset pure function",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "restore-cold-bot-flag"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime; dependency crates expose only PVP_FLAG_MS (15000 ms) and no restore/reset pure function",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "restore-expired-cold-bot-flag"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime; dependency crates expose only PVP_FLAG_MS (15000 ms) and no restore/reset pure function",
+      "ruleId": "pvp.flag_state",
+      "vectorId": "relogin-native-starts-zero"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "config-default audit: pure dependency constants verified for [pvpProperties.MinKarma, pvpProperties.MaxKarma, pvpProperties.XPDivider, pvpProperties.MinimumPKRequiredToDrop, ratesProperties.KarmaDropLimit, ratesProperties.KarmaRateDrop, ratesProperties.KarmaRateDropItem, ratesProperties.KarmaRateDropEquip, ratesProperties.KarmaRateDropEquipWeapon, nativeVsReference.flagMs.native, nativeVsReference.partyRewardRadius.native], but reference/runtime config fields are unverified (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime/PvPVsPvPTime, altSettings.*, otherProperties.{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}, requestTimeoutSeconds, nativeVsReference reference values/notes); no public pure Rust functions/constants expose them, so full vector execution is blocked",
+      "ruleId": "pvp.config_defaults",
+      "vectorId": "lisvus-and-native-config-audit"
+    },
+    {
       "file": "pvp-kill-tally.json",
       "message": "flag-duration vector also pins Lisvus PvP-vs-normal/PvP timers (40000/20000 ms) not exposed by l2-c4-rules-core; PVP_FLAG_MS matches",
       "ruleId": "pvp.kill_tally",
@@ -6860,181 +7463,109 @@
     },
     {
       "file": "quest-state.json",
-      "message": "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function",
+      "message": "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function",
       "ruleId": "quest.state_machine",
       "vectorId": "cas-start-match"
     },
     {
       "file": "quest-state.json",
-      "message": "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function",
+      "message": "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function",
       "ruleId": "quest.state_machine",
       "vectorId": "cas-revision-bumps-3-to-4"
     },
     {
       "file": "quest-state.json",
-      "message": "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function",
+      "message": "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function",
       "ruleId": "quest.state_machine",
       "vectorId": "cas-state-mismatch-no-write"
     },
     {
       "file": "quest-state.json",
-      "message": "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function",
+      "message": "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function",
       "ruleId": "quest.state_machine",
       "vectorId": "cas-variables-mismatch-no-write"
     },
     {
       "file": "quest-state.json",
-      "message": "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function",
+      "message": "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function",
       "ruleId": "quest.state_machine",
       "vectorId": "cas-revision-mismatch-no-write"
     },
     {
       "file": "quest-state.json",
-      "message": "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function",
+      "message": "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function",
       "ruleId": "quest.state_machine",
       "vectorId": "cas-complete-match"
     },
     {
       "file": "quest-state.json",
-      "message": "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function",
+      "message": "generic quest exit transition (repeatable -> created with cleared variables, non-repeatable -> completed with kept variables, revision rules) is not exposed by a pure Rust function; declarative/scripted handlers encode finishing status only for individual quest definitions and on_abort is declarative-specific",
       "ruleId": "quest.state_machine",
       "vectorId": "exit-repeatable-resets"
     },
     {
       "file": "quest-state.json",
-      "message": "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function",
+      "message": "generic quest exit transition (repeatable -> created with cleared variables, non-repeatable -> completed with kept variables, revision rules) is not exposed by a pure Rust function; declarative/scripted handlers encode finishing status only for individual quest definitions and on_abort is declarative-specific",
       "ruleId": "quest.state_machine",
       "vectorId": "exit-nonrepeatable-completes"
     },
     {
       "file": "quest-state.json",
-      "message": "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function",
+      "message": "generic quest exit transition (repeatable -> created with cleared variables, non-repeatable -> completed with kept variables, revision rules) is not exposed by a pure Rust function; declarative/scripted handlers encode finishing status only for individual quest definitions and on_abort is declarative-specific",
       "ruleId": "quest.state_machine",
       "vectorId": "exit-nonrepeatable-keeps-receipt"
     },
     {
       "file": "quest-state.json",
-      "message": "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function",
+      "message": "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function",
       "ruleId": "quest.state_machine",
       "vectorId": "abort-resets-state-keeps-receipt"
     },
     {
       "file": "quest-state.json",
-      "message": "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function",
+      "message": "canStart = status != completed is not exposed as a pure Rust predicate: QuestStatus has no can_start method, recipe_contract::can_start checks level/prerequisite instead of completed status, and declarative::can_talk intentionally allows completed quests",
       "ruleId": "quest.state_machine",
       "vectorId": "completed-cannot-restart"
     },
     {
       "file": "quest-state.json",
-      "message": "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function",
+      "message": "canStart = status != completed is not exposed as a pure Rust predicate: QuestStatus has no can_start method, recipe_contract::can_start checks level/prerequisite instead of completed status, and declarative::can_talk intentionally allows completed quests",
       "ruleId": "quest.state_machine",
       "vectorId": "started-can-continue"
     },
     {
       "file": "quest-state.json",
-      "message": "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function",
+      "message": "stale-character quest save guard (loaded actor id vs session actor id) lives only in private l2-server quest loading/persistence; no pure-core save/actor matching function exists",
       "ruleId": "quest.state_machine",
       "vectorId": "stale-character-save-dropped"
     },
     {
       "file": "quest-state.json",
-      "message": "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function",
+      "message": "stale-character quest save guard (loaded actor id vs session actor id) lives only in private l2-server quest loading/persistence; no pure-core save/actor matching function exists",
       "ruleId": "quest.state_machine",
       "vectorId": "same-character-save-written"
     },
     {
       "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
+      "message": "quest.item_rewards give: row expansion (stackable -> 1 row x amount, non-stackable -> amount unit rows) is implemented only in private l2-server apply_step_and_notify/persistence; QuestStepSpec stores (item_id, amount) pairs and no pure row-plan function exists in dependency crates",
       "ruleId": "quest.item_rewards",
       "vectorId": "item-give--kind-give-stackable-true-amount-5-"
     },
     {
       "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
+      "message": "quest.item_rewards give: row expansion (stackable -> 1 row x amount, non-stackable -> amount unit rows) is implemented only in private l2-server apply_step_and_notify/persistence; QuestStepSpec stores (item_id, amount) pairs and no pure row-plan function exists in dependency crates",
       "ruleId": "quest.item_rewards",
       "vectorId": "item-give--kind-give-stackable-false-amount-5-"
     },
     {
       "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
+      "message": "quest.item_rewards give: row expansion (stackable -> 1 row x amount, non-stackable -> amount unit rows) is implemented only in private l2-server apply_step_and_notify/persistence; QuestStepSpec stores (item_id, amount) pairs and no pure row-plan function exists in dependency crates",
       "ruleId": "quest.item_rewards",
       "vectorId": "item-give--kind-give-stackable-true-amount-1-"
     },
     {
       "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-take--kind-take-held-10-take-4-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-take--kind-take-held-4-take-4-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-take--kind-take-held-3-take-4-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-trial--kind-trial-equipped-false-selfId-10-questId-212-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-trial--kind-trial-equipped-true-selfId-10-questId-212-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-trial--kind-trial-equipped-true-selfId-3027-questId-212-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-trial--kind-trial-equipped-true-selfId-3026-questId-218-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-trial--kind-trial-equipped-true-selfId-3027-questId-218-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-trial--kind-trial-equipped-true-selfId-3026-questId-212-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-trial--kind-trial-equipped-false-selfId-3027-questId-212-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-capacity--kind-capacity-freeSlots-2-needed-3-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-capacity--kind-capacity-freeSlots-3-needed-3-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates",
+      "message": "quest.item_rewards quest-drop: questDropRate=1 and objectiveQuantity=authored*questDropRate are only encoded in Lean C4Spec/QuestState; no pure Rust constant/function exposes questDropRate or objective quantity (scripted/second_prof quest_drop_amount is a drop-quantity cap, not objective scaling)",
       "ruleId": "quest.item_rewards",
       "vectorId": "item-quest-drop--kind-quest-drop-authored-7-"
     },
@@ -7067,6 +7598,96 @@
       "message": "regen.posture_residence: data-audit vector",
       "ruleId": "regen.posture_residence",
       "vectorId": "npc-unscaled-audit"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "location-0-town"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "location-0-ignores-hall-castle"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "location-1-clan-hall"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "location-1-during-siege-rejected"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "location-1-no-hall-rejected"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: castle restart selection (location 2), followCompanions and Die castle flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "location-2-castle"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: castle restart selection (location 2), followCompanions and Die castle flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "location-2-no-castle-rejected"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: siege-HQ restart selection (location 3) and Die headquarters flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "location-3-hq"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: siege-HQ restart selection (location 3) and Die headquarters flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "location-3-no-hq-rejected"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "priority-clan-hall-over-castle"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "arena-death-overrides-town"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "arena-death-overrides-hall"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "arena-flag-without-duel-ignored"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "siege-town-fallback"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.location_flags: castle restart selection (location 2), followCompanions and Die castle flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
+      "ruleId": "restart.location_flags",
+      "vectorId": "castle-restart-no-companions"
     },
     {
       "file": "sa-sets-enchant.json",
@@ -7196,6 +7817,90 @@
     },
     {
       "file": "siege-rules.json",
+      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
+      "ruleId": "siege.registration_eligibility",
+      "vectorId": "register-attack-ok"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
+      "ruleId": "siege.registration_eligibility",
+      "vectorId": "register-non-leader"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
+      "ruleId": "siege.registration_eligibility",
+      "vectorId": "register-no-clan"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
+      "ruleId": "siege.registration_eligibility",
+      "vectorId": "register-level-3"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
+      "ruleId": "siege.registration_eligibility",
+      "vectorId": "register-active-siege"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
+      "ruleId": "siege.registration_eligibility",
+      "vectorId": "register-at-close"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
+      "ruleId": "siege.registration_eligibility",
+      "vectorId": "register-after-close"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
+      "ruleId": "siege.registration_eligibility",
+      "vectorId": "register-attack-owns-another-castle"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.registration_eligibility (action=\"defend\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
+      "ruleId": "siege.registration_eligibility",
+      "vectorId": "register-defend-owns-another-castle-ok"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.registration_eligibility (action=\"defend\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
+      "ruleId": "siege.registration_eligibility",
+      "vectorId": "register-defend-pending"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.registration_eligibility (action=\"defend\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
+      "ruleId": "siege.registration_eligibility",
+      "vectorId": "register-defend-no-player-owner"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.registration_eligibility (action=\"approve\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
+      "ruleId": "siege.registration_eligibility",
+      "vectorId": "register-approve-owner"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.registration_eligibility (action=\"approve\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
+      "ruleId": "siege.registration_eligibility",
+      "vectorId": "register-approve-non-owner"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.registration_eligibility (action=\"cancel\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
+      "ruleId": "siege.registration_eligibility",
+      "vectorId": "register-cancel"
+    },
+    {
+      "file": "siege-rules.json",
       "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table",
       "ruleId": "siege.side_and_participant",
       "vectorId": "participant-active-attacker-inside"
@@ -7229,6 +7934,168 @@
       "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table",
       "ruleId": "siege.side_and_participant",
       "vectorId": "participant-no-side"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.relation_bits (active=false, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
+      "ruleId": "siege.relation_bits",
+      "vectorId": "relation-inactive"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.relation_bits (active=true, participant=false): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
+      "ruleId": "siege.relation_bits",
+      "vectorId": "relation-nonparticipant"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
+      "ruleId": "siege.relation_bits",
+      "vectorId": "relation-defender-alone"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
+      "ruleId": "siege.relation_bits",
+      "vectorId": "relation-attacker-alone"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
+      "ruleId": "siege.relation_bits",
+      "vectorId": "relation-defender-viewer-same-clan"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
+      "ruleId": "siege.relation_bits",
+      "vectorId": "relation-defender-viewer-other-clan"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
+      "ruleId": "siege.relation_bits",
+      "vectorId": "relation-defender-viewer-attacker"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
+      "ruleId": "siege.relation_bits",
+      "vectorId": "relation-attacker-viewer-defender-same-clan"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
+      "ruleId": "siege.relation_bits",
+      "vectorId": "relation-attacker-viewer-attacker-other-clan"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
+      "ruleId": "siege.relation_bits",
+      "vectorId": "relation-viewer-outside"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "hq-ok"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "hq-inactive"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "hq-defender"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "hq-level-3"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "hq-no-zone"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "hq-no-hq-zone"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "hq-castle-grounds"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "hq-water"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "hq-already-placed"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege skill gate (skillId=246, SEAL): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "skill-seal-246-attacker-leader"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege skill gate (skillId=246, SEAL): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "skill-seal-246-defender"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege skill gate (skillId=247, HEADQUARTERS): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "skill-hq-247-leader"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege skill gate (skillId=13, SIEGE_SUMMONS): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "skill-summon-13"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege skill gate (skillId=299, SIEGE_SUMMONS): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "skill-summon-299"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege skill gate (skillId=4079, not exposed as a pure l2-siege-core constant): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "skill-siege-weapon-4079"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege skill gate (skillId=4230, not exposed as a pure l2-siege-core constant): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "skill-siege-weapon-4230"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege skill gate (skillId=1, not exposed as a pure l2-siege-core constant): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "vectorId": "skill-non-siege-skill"
     },
     {
       "file": "siege-rules.json",
@@ -7283,6 +8150,168 @@
       "message": "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)",
       "ruleId": "skill.hot_mana_hot",
       "vectorId": "tick-schedule-hot-stalled-once-per-tick"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "cleanse-category"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "cleanse-skill-id"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "cleanse-max-level"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "cleanse-removes-non-dispellable"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "cleanse-skill-id-non-dispellable"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "cleanse-max-level-inclusive"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "bane-level-0"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "bane-level-1"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "bane-level-2"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "bane-level-5"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "bane-level-10"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "bane-roll-fail"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "cancel-buff-rate-rolls"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "cancel-maxcancelled-1"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "cancel-maxcancelled-2-roll-fail"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "cancel-skip-nondispellable-and-debuff"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "cancel-zero-maxcancelled-unlimited"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "cancel-magiclevel-ignored"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "cancel-land-fail"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "negate-stun-shock"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "negate-mute-both"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "negate-buff-power-0-all"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "negate-buff-power-6"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "negate-buff-power-9"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "negate-combined-types"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "negate-maxcancelled-ignored"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "vectorId": "negate-land-fail"
     },
     {
       "file": "skill-restore.json",
@@ -7375,10 +8404,334 @@
       "vectorId": "aggro-reduce-reduce-zero-removes-all"
     },
     {
+      "file": "skill-targets-summon.json",
+      "message": "summon.servitor_lifecycle: summon action/protocol map (action ids, attackMode=not-portable, summon skill action range) lives in l2-server packet/runtime code; no public pure function exposes the action map",
+      "ruleId": "summon.servitor_lifecycle",
+      "vectorId": "summon-action-map"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-pass"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-hp-cost-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-hp-cost-nonsummon-pass"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-hp-cost-summon-pass"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-mounted-physical-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-mounted-spell-pass"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-mounted-nonspell-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-mounted-skill325-pass"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-summon-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-generic-reagent-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-create-item-material-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-charges-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-weapons-allowed-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-shield-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-standing-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-hp-percent-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-hp-percent-pass"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-hp-percent-zero-max-pass"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-clan-leader-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-elemental-seeds-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-night-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-siege-attacker-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "req-order-items-before-weapon"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "charge-charge-add-0-to-1"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "charge-charge-add-cap-3"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "charge-charge-add-uncapped"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "charge-charge-consume-pass"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "charge-charge-consume-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "charge-charge-expire"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "charge-charge-death-clear"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "item-reagent-consumed-on-success"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "item-reagent-not-consumed-on-fail"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "item-heal-no-generic-reagent"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "item-healpercent-consumes-reagent"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "item-create-item-material-success"
+    },
+    {
+      "file": "skillreq.json",
+      "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "vectorId": "item-create-item-material-fail"
+    },
+    {
       "file": "stats-base.json",
       "message": "stats.situational_stat_multipliers: data-audit vector",
       "ruleId": "stats.situational_stat_multipliers",
       "vectorId": "situational-data-audit"
+    },
+    {
+      "file": "store.json",
+      "message": "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration",
+      "ruleId": "store.settlement_conservation",
+      "vectorId": "settlement-single-line"
+    },
+    {
+      "file": "store.json",
+      "message": "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration",
+      "ruleId": "store.settlement_conservation",
+      "vectorId": "settlement-multi-line"
+    },
+    {
+      "file": "store.json",
+      "message": "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration",
+      "ruleId": "store.settlement_conservation",
+      "vectorId": "settlement-zero-price-allowed"
+    },
+    {
+      "file": "store.json",
+      "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision",
+      "ruleId": "store.settlement_conservation",
+      "vectorId": "settlement-buyer-underfunded"
+    },
+    {
+      "file": "store.json",
+      "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision",
+      "ruleId": "store.settlement_conservation",
+      "vectorId": "settlement-seller-cap"
+    },
+    {
+      "file": "store.json",
+      "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision",
+      "ruleId": "store.settlement_conservation",
+      "vectorId": "settlement-stock-short"
+    },
+    {
+      "file": "store.json",
+      "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision",
+      "ruleId": "store.settlement_conservation",
+      "vectorId": "settlement-duplicate-object-id"
+    },
+    {
+      "file": "store.json",
+      "message": "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration",
+      "ruleId": "store.settlement_conservation",
+      "vectorId": "settlement-enchant-keyed-stock"
+    },
+    {
+      "file": "store.json",
+      "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision",
+      "ruleId": "store.settlement_conservation",
+      "vectorId": "settlement-stack-overflow-buyer"
+    },
+    {
+      "file": "trade-settlement.json",
+      "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration",
+      "ruleId": "trade.settlement_conservation",
+      "vectorId": "settlement-single-item-swap"
+    },
+    {
+      "file": "trade-settlement.json",
+      "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration",
+      "ruleId": "trade.settlement_conservation",
+      "vectorId": "settlement-same-item-stacks"
+    },
+    {
+      "file": "trade-settlement.json",
+      "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration",
+      "ruleId": "trade.settlement_conservation",
+      "vectorId": "settlement-empty-swap"
+    },
+    {
+      "file": "trade-settlement.json",
+      "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration",
+      "ruleId": "trade.settlement_conservation",
+      "vectorId": "settlement-adena-swap"
+    },
+    {
+      "file": "trade-settlement.json",
+      "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration",
+      "ruleId": "trade.settlement_conservation",
+      "vectorId": "settlement-enchant-keyed-stacks"
+    },
+    {
+      "file": "trade-settlement.json",
+      "message": "trade.settlement_conservation: rejection outcome/reason (offer-not-owned, stack-overflow) needs private l2-server trade settlement validation/rollback order; l2-items-core::trade_capacity::project_trade_receiver_capacity can project receiver stack capacity and split_stack can check offer counts, but no public pure API decides the settlement outcome/reason or delivers after-maps",
+      "ruleId": "trade.settlement_conservation",
+      "vectorId": "settlement-offer-missing-item"
+    },
+    {
+      "file": "trade-settlement.json",
+      "message": "trade.settlement_conservation: rejection outcome/reason (offer-not-owned, stack-overflow) needs private l2-server trade settlement validation/rollback order; l2-items-core::trade_capacity::project_trade_receiver_capacity can project receiver stack capacity and split_stack can check offer counts, but no public pure API decides the settlement outcome/reason or delivers after-maps",
+      "ruleId": "trade.settlement_conservation",
+      "vectorId": "settlement-stack-overflow-receiver"
+    },
+    {
+      "file": "trade-settlement.json",
+      "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration",
+      "ruleId": "trade.settlement_conservation",
+      "vectorId": "settlement-double-swap-same-kind"
     },
     {
       "file": "zones-water.json",

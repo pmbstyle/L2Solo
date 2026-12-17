@@ -75,8 +75,8 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "death.npc_kill_item_drop" => Some(unsupported_death_npc_kill_item_drop),
         "quest.reward_scaling" => Some(quest_reward_scaling),
         "quest.adena_scaling" => Some(quest_adena_scaling),
-        "quest.state_machine" => Some(unsupported_quest_state_machine),
-        "quest.item_rewards" => Some(unsupported_quest_item_rewards),
+        "quest.state_machine" => Some(quest_state_machine),
+        "quest.item_rewards" => Some(quest_item_rewards),
         "quest.kill_credit" => Some(quest_kill_credit),
         "quest.beginner_reward_policy" => Some(quest_beginner_reward_policy),
         "quest.clan_sp_reward" => Some(quest_clan_sp_reward),
@@ -103,7 +103,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "pet.level_penalty" => Some(unsupported_pet_runtime),
         "pet.xp_rates_and_caps" => Some(unsupported_pet_runtime),
         "pet.death_loss" => Some(unsupported_pet_runtime),
-        "pet.reward_pipeline" => Some(unsupported_pet_runtime),
+        "pet.reward_pipeline" => Some(pet_reward_pipeline),
         "event.seven_signs_festival_kill" => Some(unsupported_event_festival),
         _ => None,
     }
@@ -1403,18 +1403,160 @@ fn quest_adena_scaling(vector: &Value) -> Outcome {
     finish(diffs)
 }
 
-fn unsupported_quest_state_machine(_vector: &Value) -> Outcome {
-    Outcome::Unsupported(
-        "quest CAS/exit state transitions are implemented only in l2-server persistence/quests; quest-core exposes QuestStatus/QuestStepSpec types but no transition function"
-            .to_string(),
-    )
+fn quest_state_machine(vector: &Value) -> Outcome {
+    let inputs = vector.get("inputs").unwrap_or(&Value::Null);
+    match js(inputs, "kind") {
+        Some("cas") => Outcome::Unsupported(
+            "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function"
+                .to_string(),
+        ),
+        Some("exit") => Outcome::Unsupported(
+            "generic quest exit transition (repeatable -> created with cleared variables, non-repeatable -> completed with kept variables, revision rules) is not exposed by a pure Rust function; declarative/scripted handlers encode finishing status only for individual quest definitions and on_abort is declarative-specific"
+                .to_string(),
+        ),
+        Some("completed") => Outcome::Unsupported(
+            "canStart = status != completed is not exposed as a pure Rust predicate: QuestStatus has no can_start method, recipe_contract::can_start checks level/prerequisite instead of completed status, and declarative::can_talk intentionally allows completed quests"
+                .to_string(),
+        ),
+        Some("stale") => Outcome::Unsupported(
+            "stale-character quest save guard (loaded actor id vs session actor id) lives only in private l2-server quest loading/persistence; no pure-core save/actor matching function exists"
+                .to_string(),
+        ),
+        Some(other) => Outcome::Unsupported(format!("quest.state_machine: unsupported kind {other}")),
+        None => Outcome::Unsupported("quest.state_machine: missing inputs.kind".to_string()),
+    }
 }
 
-fn unsupported_quest_item_rewards(_vector: &Value) -> Outcome {
-    Outcome::Unsupported(
-        "quest item give/take/trial/capacity policy is implemented in l2-server quests; no pure-core function in permitted crates"
-            .to_string(),
-    )
+fn quest_item_rewards(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = inputs_expected(vector) else {
+        return Outcome::Unsupported("quest.item_rewards: missing inputs/expected".to_string());
+    };
+    let Some(kind) = js(inputs, "kind") else {
+        return Outcome::Unsupported("quest.item_rewards: missing inputs.kind".to_string());
+    };
+    let mut diffs = Vec::new();
+    match kind {
+        "take" => {
+            let (Some(held), Some(take)) = (ji(inputs, "held"), ji(inputs, "take")) else {
+                return Outcome::Unsupported(
+                    "quest.item_rewards take: missing held/take".to_string(),
+                );
+            };
+            // `split_stack` is the existing pure stack primitive: some(remaining) iff
+            // 0 < take <= held <= MAX_STACK. Keep its domain explicit instead of
+            // recomputing takeHeld for out-of-domain shapes.
+            if take <= 0
+                || held < 0
+                || held > l2_economy_verified::MAX_STACK as i64
+                || take > l2_economy_verified::MAX_STACK as i64
+            {
+                return Outcome::Unsupported(format!(
+                    "quest.item_rewards take: held={held}, take={take} outside split_stack domain (take > 0, held/take <= MAX_STACK); takeHeld is not exposed as a pure function"
+                ));
+            }
+            let split = l2_economy_verified::split_stack(held as u64, take as u64);
+            let ok = split.is_some();
+            let actual_remaining = split.as_ref().map(|pair| pair.first as i64);
+            match expected.get("ok").and_then(Value::as_bool) {
+                Some(exp) => cmp_b("ok", exp, ok, &mut diffs),
+                None => return Outcome::Unsupported("expected ok missing".to_string()),
+            }
+            match expected.get("remaining") {
+                Some(Value::Null) => {
+                    if let Some(act) = actual_remaining {
+                        diffs.push(format!("remaining: expected null, actual {act}"));
+                    }
+                }
+                Some(v) => match as_i64(v) {
+                    Some(exp) => match actual_remaining {
+                        Some(act) => cmp_i("remaining", exp, act, &mut diffs),
+                        None => diffs.push(format!("remaining: expected {exp}, actual null")),
+                    },
+                    None => {
+                        return Outcome::Unsupported(
+                            "expected remaining is not an integer".to_string(),
+                        )
+                    }
+                },
+                None => return Outcome::Unsupported("expected remaining missing".to_string()),
+            }
+        }
+        "trial" => {
+            let (Some(equipped), Some(self_id), Some(quest_id)) = (
+                jbool(inputs, "equipped"),
+                ji(inputs, "selfId"),
+                ji(inputs, "questId"),
+            ) else {
+                return Outcome::Unsupported(
+                    "quest.item_rewards trial: missing equipped/selfId/questId".to_string(),
+                );
+            };
+            let (Ok(self_id_i32), Ok(quest_id_i32)) = (i32::try_from(self_id), i32::try_from(quest_id)) else {
+                return Outcome::Unsupported(
+                    "quest.item_rewards trial: selfId/questId outside i32 range".to_string(),
+                );
+            };
+            let trial_items = l2_quest_core::second_prof::meta(quest_id_i32)
+                .map(|meta| meta.equipped_quest_items)
+                .unwrap_or(&[]);
+            let eligible = !equipped || trial_items.contains(&self_id_i32);
+            match expected.get("eligible").and_then(Value::as_bool) {
+                Some(exp) => cmp_b("eligible", exp, eligible, &mut diffs),
+                None => return Outcome::Unsupported("expected eligible missing".to_string()),
+            }
+        }
+        "capacity" => {
+            let (Some(free_slots), Some(needed)) = (ji(inputs, "freeSlots"), ji(inputs, "needed")) else {
+                return Outcome::Unsupported(
+                    "quest.item_rewards capacity: missing freeSlots/needed".to_string(),
+                );
+            };
+            if needed <= 0 || free_slots < 0 {
+                return Outcome::Unsupported(format!(
+                    "quest.item_rewards capacity: freeSlots={free_slots}, needed={needed} outside the slots-only pickup_capacity_refusal projection (needed > 0)"
+                ));
+            }
+            let Ok(limit) = usize::try_from(free_slots) else {
+                return Outcome::Unsupported(
+                    "quest.item_rewards capacity: freeSlots does not fit usize".to_string(),
+                );
+            };
+            // Slots-only projection over the existing pure pickup capacity check:
+            // `needed` non-stackable incoming rows (one row per unit) against
+            // `freeSlots`, zero load and no weight limit.
+            let refusal = l2_items_core::paperdoll::pickup_capacity_refusal(
+                0,
+                0.0,
+                limit,
+                f64::NAN,
+                false,
+                false,
+                0.0,
+                needed,
+            );
+            let admits = refusal.is_none();
+            match expected.get("admits").and_then(Value::as_bool) {
+                Some(exp) => cmp_b("admits", exp, admits, &mut diffs),
+                None => return Outcome::Unsupported("expected admits missing".to_string()),
+            }
+        }
+        "give" => {
+            return Outcome::Unsupported(
+                "quest.item_rewards give: row expansion (stackable -> 1 row x amount, non-stackable -> amount unit rows) is implemented only in private l2-server apply_step_and_notify/persistence; QuestStepSpec stores (item_id, amount) pairs and no pure row-plan function exists in dependency crates"
+                    .to_string(),
+            );
+        }
+        "quest-drop" => {
+            return Outcome::Unsupported(
+                "quest.item_rewards quest-drop: questDropRate=1 and objectiveQuantity=authored*questDropRate are only encoded in Lean C4Spec/QuestState; no pure Rust constant/function exposes questDropRate or objective quantity (scripted/second_prof quest_drop_amount is a drop-quantity cap, not objective scaling)"
+                    .to_string(),
+            );
+        }
+        other => {
+            return Outcome::Unsupported(format!("quest.item_rewards: unsupported kind {other}"));
+        }
+    }
+    finish(diffs)
 }
 
 fn member_eligible(member: &Value, npc_z: f64) -> bool {
@@ -2811,6 +2953,211 @@ fn party_group_scope(vector: &Value) -> Outcome {
     match jbool(expected, "raidBossUsesPartyBonus") {
         Some(exp_val) => cmp_b("raidBossUsesPartyBonus", exp_val, true, &mut diffs),
         None => return Outcome::Unsupported("expected raidBossUsesPartyBonus missing".to_string()),
+    }
+    finish(diffs)
+}
+
+fn pet_reward_pipeline(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = inputs_expected(vector) else {
+        return Outcome::Unsupported("pet.reward_pipeline: missing inputs/expected".to_string());
+    };
+    let Some(pets) = arr(inputs, "pets") else {
+        return Outcome::Unsupported("pet.reward_pipeline: missing pets array".to_string());
+    };
+    if !pets.is_empty() {
+        return Outcome::Unsupported(
+            "pet.reward_pipeline: PetRuntime.rewardDamage pet-damage shares/level penalty and pet awards are pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no pet reward/damage pipeline (SummonState is servitor lifecycle only); only the no-pet control shape is executable"
+                .to_string(),
+        );
+    }
+    let Some(participants_v) = arr(inputs, "participants") else {
+        return Outcome::Unsupported("pet.reward_pipeline: missing participants".to_string());
+    };
+    let Some(participant_levels) = participants_v.iter().map(as_f64).collect::<Option<Vec<f64>>>()
+    else {
+        return Outcome::Unsupported(
+            "pet.reward_pipeline: non-numeric participant level".to_string(),
+        );
+    };
+    let Some(members) = arr(inputs, "members") else {
+        return Outcome::Unsupported("pet.reward_pipeline: missing members".to_string());
+    };
+    for member in members {
+        let owner_share = jf(member, "ownerShare").unwrap_or(0.0);
+        let penalty = jf(member, "servitorPenalty").unwrap_or(0.0);
+        if owner_share != 0.0 || penalty != 0.0 {
+            return Outcome::Unsupported(format!(
+                "pet.reward_pipeline: ownerShare={owner_share} / servitorPenalty={penalty} split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable"
+            ));
+        }
+    }
+    let (Some(base_exp), Some(base_sp), Some(npc_level), Some(killer_level)) = (
+        jf(inputs, "baseExp"),
+        jf(inputs, "baseSp"),
+        jf(inputs, "npcLevel"),
+        jf(inputs, "killerLevel"),
+    ) else {
+        return Outcome::Unsupported(
+            "pet.reward_pipeline: missing baseExp/baseSp/npcLevel/killerLevel".to_string(),
+        );
+    };
+    let reward_level = participant_levels
+        .iter()
+        .map(|&level| normalized_level(level))
+        .fold(normalized_level(killer_level), f64::max);
+    let overhit_v = inputs.get("overhit").unwrap_or(&Value::Null);
+    let overhit_input = OverhitInput {
+        eligible: jbool(overhit_v, "overHitEligible").unwrap_or(false),
+        overhit_damage: jf(overhit_v, "overhitDamage").unwrap_or(0.0),
+        target_max_hp: jf(overhit_v, "targetMaxHp").unwrap_or(0.0),
+    };
+    // Stage 1-2: level-gap base rewards and overhit bonus (pure cold-world core).
+    let (gap_exp, _mob_gap_sp) =
+        mob_experience_rewards(base_exp, base_sp, reward_level, npc_level);
+    let (adjusted_exp, gap_sp, overhit_outcome) = kill_base_rewards(
+        base_exp,
+        base_sp,
+        reward_level,
+        npc_level,
+        overhit_input,
+    );
+    // Stage 4: party shares over the no-pet base. The petDamage shape is the
+    // vacuous empty-pet identity below; stage 3 has no pure-core implementation.
+    let shares = shares_for_levels(&participant_levels, adjusted_exp, gap_sp);
+    let exp_rate = jf(inputs, "expRate").unwrap_or(1.0);
+    let sp_rate = jf(inputs, "spRate").unwrap_or(1.0);
+    let exp_mul = jf(inputs, "expMul").unwrap_or(1.0);
+    let mut diffs = Vec::new();
+
+    let Some(reward_level_expected) = expected.get("rewardLevel").and_then(as_f64) else {
+        return Outcome::Unsupported("expected rewardLevel missing".to_string());
+    };
+    cmp_f("rewardLevel", reward_level_expected, reward_level, &mut diffs);
+    let Some(gap_exp_expected) = expected.get("gapExp").and_then(as_f64) else {
+        return Outcome::Unsupported("expected gapExp missing".to_string());
+    };
+    cmp_f("gapExp", gap_exp_expected, gap_exp, &mut diffs);
+    let Some(gap_sp_expected) = expected.get("gapSp").and_then(as_f64) else {
+        return Outcome::Unsupported("expected gapSp missing".to_string());
+    };
+    cmp_f("gapSp", gap_sp_expected, gap_sp, &mut diffs);
+
+    let Some(overhit_expected) = expected.get("overhit").and_then(Value::as_object) else {
+        return Outcome::Unsupported("expected overhit missing".to_string());
+    };
+    let Some(exp) = overhit_expected.get("eligible").and_then(Value::as_bool) else {
+        return Outcome::Unsupported("expected overhit.eligible missing".to_string());
+    };
+    cmp_b("overhit.eligible", exp, overhit_outcome.eligible, &mut diffs);
+    for (key, actual) in [
+        ("baseExp", overhit_outcome.base_exp),
+        ("bonusRatio", overhit_outcome.bonus_ratio),
+        ("bonusExp", overhit_outcome.bonus_exp),
+        ("adjustedExp", overhit_outcome.adjusted_exp),
+    ] {
+        let Some(exp) = overhit_expected.get(key).and_then(as_f64) else {
+            return Outcome::Unsupported(format!("expected overhit.{key} missing"));
+        };
+        cmp_f(&format!("overhit.{key}"), exp, actual, &mut diffs);
+    }
+
+    // Stage 3: no pets passed this shape's gate, so rewardDamage is the empty-pet
+    // identity (used 0, remaining 1, no awards) and party bases are adjustedExp/gapSp.
+    let Some(pet_damage_expected) = expected.get("petDamage").and_then(Value::as_object) else {
+        return Outcome::Unsupported("expected petDamage missing".to_string());
+    };
+    for (key, actual) in [
+        ("used", 0.0_f64),
+        ("remaining", 1.0_f64),
+        ("partyExpBase", adjusted_exp),
+        ("partySpBase", gap_sp),
+    ] {
+        let Some(exp) = pet_damage_expected.get(key).and_then(as_f64) else {
+            return Outcome::Unsupported(format!("expected petDamage.{key} missing"));
+        };
+        cmp_f(&format!("petDamage.{key}"), exp, actual, &mut diffs);
+    }
+    match pet_damage_expected.get("awards") {
+        Some(Value::Array(items)) if items.is_empty() => {}
+        Some(Value::Array(items)) => diffs.push(format!(
+            "petDamage.awards: expected empty, actual {} entries",
+            items.len()
+        )),
+        Some(_) => diffs.push("petDamage.awards: expected array".to_string()),
+        None => return Outcome::Unsupported("expected petDamage.awards missing".to_string()),
+    }
+
+    match expected.get("shares") {
+        Some(exp_val) => cmp_val("shares", exp_val, &shares_json(&shares), &mut diffs),
+        None => return Outcome::Unsupported("expected shares missing".to_string()),
+    }
+
+    let Some(member_awards_expected) = expected.get("memberAwards").and_then(Value::as_array)
+    else {
+        return Outcome::Unsupported("expected memberAwards missing".to_string());
+    };
+    if member_awards_expected.len() != members.len() {
+        diffs.push(format!(
+            "memberAwards length: expected {}, actual {}",
+            member_awards_expected.len(),
+            members.len()
+        ));
+    } else {
+        for (exp_m, member) in member_awards_expected.iter().zip(members.iter()) {
+            let Some(exp_obj) = exp_m.as_object() else {
+                return Outcome::Unsupported("expected memberAwards entry not object".to_string());
+            };
+            let Some(index) = ji(member, "index") else {
+                return Outcome::Unsupported("member missing index".to_string());
+            };
+            let Ok(index_usize) = usize::try_from(index) else {
+                return Outcome::Unsupported("member index outside usize".to_string());
+            };
+            let Some(share) = shares.iter().find(|share| share.index == index_usize) else {
+                return Outcome::Unsupported(format!(
+                    "member index {index} absent from shares_for_levels (level cutoff)"
+                ));
+            };
+            let owner_share = jf(member, "ownerShare").unwrap_or(0.0);
+            let servitor_penalty = jf(member, "servitorPenalty").unwrap_or(0.0);
+            let (player_exp, player_sp) = scale_kill_reward(
+                share.exp as f64,
+                share.sp as f64,
+                exp_rate,
+                sp_rate,
+                exp_mul,
+            );
+            let Some(exp_index) = exp_obj.get("index").and_then(as_i64) else {
+                return Outcome::Unsupported("expected memberAwards.index missing".to_string());
+            };
+            cmp_i(&format!("memberAwards[index={index}].index"), exp_index, index, &mut diffs);
+            for (key, actual) in [("shareExp", share.exp), ("shareSp", share.sp)] {
+                let Some(exp) = exp_obj.get(key).and_then(as_i64) else {
+                    return Outcome::Unsupported(format!("expected memberAwards.{key} missing"));
+                };
+                cmp_i(&format!("memberAwards[index={index}].{key}"), exp, actual, &mut diffs);
+            }
+            for (key, actual) in [
+                ("ownerShare", owner_share),
+                ("servitorPenalty", servitor_penalty),
+            ] {
+                let Some(exp) = exp_obj.get(key).and_then(as_f64) else {
+                    return Outcome::Unsupported(format!("expected memberAwards.{key} missing"));
+                };
+                cmp_f(&format!("memberAwards[index={index}].{key}"), exp, actual, &mut diffs);
+            }
+            for (key, actual) in [
+                ("playerExp", player_exp),
+                ("playerSp", player_sp),
+                ("petExpGain", 0),
+                ("petSpGain", 0),
+            ] {
+                let Some(exp) = exp_obj.get(key).and_then(as_i64) else {
+                    return Outcome::Unsupported(format!("expected memberAwards.{key} missing"));
+                };
+                cmp_i(&format!("memberAwards[index={index}].{key}"), exp, actual, &mut diffs);
+            }
+        }
     }
     finish(diffs)
 }

@@ -37,12 +37,19 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
     match rule {
         "clan.member_limit" => Some(clan_member_limit),
         "clan.name_validation" => Some(clan_name_validation),
+        "clan.creation_requirements" => Some(clan_creation_requirements),
+        "clan.invite_conditions" => Some(clan_invite_conditions),
+        "clan.level_up_cost" => Some(clan_level_up_cost),
         "clan_war.declaration_requirements" => Some(clan_war_declaration_requirements),
         "clan_war.direction_and_state" => Some(clan_war_direction_and_state),
         "clan_war.quartering_input" => Some(clan_war_quartering_input),
+        "clan_war.relation_bits" => Some(clan_war_relation_bits),
         "siege.side_and_participant" => Some(siege_side_and_participant),
         "siege.zone_and_territory" => Some(siege_zone_and_territory),
         "siege.death_and_restart" => Some(siege_death_and_restart),
+        "siege.headquarters_and_siege_skills" => Some(siege_headquarters_and_siege_skills),
+        "siege.registration_eligibility" => Some(siege_registration_eligibility),
+        "siege.relation_bits" => Some(siege_relation_bits),
         "manor.seed_catalog" => Some(manor_seed_catalog),
         "manor.sow_chance" => Some(manor_sow_chance),
         "manor.harvest_chance_and_yield" => Some(manor_harvest_chance_and_yield),
@@ -864,6 +871,181 @@ fn seven_signs_strife_effects(vector: &Value) -> Outcome {
     Outcome::Unsupported(
         "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core".into(),
     )
+}
+
+// ---------------------------------------------------------------------------
+// clan.creation_requirements
+// ---------------------------------------------------------------------------
+
+fn clan_creation_requirements(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let raw = match inputs.get("name") {
+        Some(Value::String(x)) => x.clone(),
+        Some(Value::Null) | None => String::new(),
+        _ => return Outcome::Unsupported("name input is not a string".into()),
+    };
+    let normalized = normalize_name(&raw);
+    match validate_clan_name(&raw) {
+        // Pure name validation fully decides the name-failure shape: code is the
+        // Err string and name is the normalized input. Only execute this path
+        // when every expected key is one of those pure name outputs.
+        Err(code) => {
+            let Some(exp_obj) = expected.as_object() else {
+                return Outcome::Unsupported("expected is not an object".into());
+            };
+            for key in exp_obj.keys() {
+                if !matches!(key.as_str(), "ok" | "code" | "name") {
+                    return Outcome::Unsupported(format!(
+                        "name-invalid path is pure, but expected also contains {key:?}, which belongs to the runtime clan-creation gate/initial state"
+                    ));
+                }
+            }
+            let mut diffs = Vec::new();
+            if let Some(exp_ok) = expected.get("ok").and_then(Value::as_bool) {
+                cmp_b("ok", exp_ok, false, &mut diffs);
+            }
+            if let Some(exp_code) = expected.get("code").and_then(Value::as_str) {
+                cmp_s("code", exp_code, code, &mut diffs);
+            }
+            if let Some(exp_name) = expected.get("name").and_then(Value::as_str) {
+                cmp_s("name", exp_name, normalized, &mut diffs);
+            }
+            finish(diffs)
+        }
+        Ok(valid) => {
+            // Name normalization/validation is pure; report a mismatch if the
+            // expected normalized name disagrees, otherwise leave the runtime
+            // creation verdict/initial state Unsupported.
+            let mut diffs = Vec::new();
+            if let Some(exp_name) = expected.get("name").and_then(Value::as_str) {
+                cmp_s("name", exp_name, &valid, &mut diffs);
+            }
+            if !diffs.is_empty() {
+                return finish(diffs);
+            }
+            Outcome::Unsupported(format!(
+                "name {valid:?} passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation"
+            ))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// clan.invite_conditions
+// ---------------------------------------------------------------------------
+
+fn clan_invite_conditions(vector: &Value) -> Outcome {
+    let Some((inputs, _expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    // member_limit() is the only pure dependency-crate helper touching this gate,
+    // and it returns a capacity scalar. The vectors expect a full ordered verdict
+    // {ok, code}; capacity alone cannot decide it (the target-cooldown-before-
+    // capacity vector shows target cooldown ordering precedes the capacity check),
+    // so emitting ok/code from member_limit alone would be a reference-rule
+    // reimplementation rather than a pure-core call.
+    let capacity_note = match (i(inputs, "clanLevel"), i(inputs, "memberCount")) {
+        (Some(level), Some(count)) => {
+            let limit = member_limit(level as f64);
+            format!(" (member_limit({level})={limit}, memberCount={count})")
+        }
+        _ => String::new(),
+    };
+    Outcome::Unsupported(format!(
+        "clan.invite_conditions{capacity_note}: dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {{ok, code}} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
+    ))
+}
+
+// ---------------------------------------------------------------------------
+// clan.level_up_cost
+// ---------------------------------------------------------------------------
+
+fn clan_level_up_cost(vector: &Value) -> Outcome {
+    let Some((inputs, _expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if inputs.get("first").is_some() {
+        return Outcome::Unsupported(
+            "duplicate-serialization/atomic rollback for clan level-up is reference/modeled-invariant; dependency crates expose no clan level-up cost table or atomic apply function, and native persistence::set_clan_level only updates the level column (pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated)"
+                .into(),
+        );
+    }
+    let level = i(inputs, "level").map(|v| v.to_string()).unwrap_or_else(|| "<missing>".to_string());
+    Outcome::Unsupported(format!(
+        "clan.level_up_cost (level={level}): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
+    ))
+}
+
+// ---------------------------------------------------------------------------
+// clan_war.relation_bits
+// ---------------------------------------------------------------------------
+
+fn clan_war_relation_bits(vector: &Value) -> Outcome {
+    let Some((inputs, _expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let outgoing = flag(inputs, "outgoing");
+    let incoming = flag(inputs, "incoming");
+    Outcome::Unsupported(format!(
+        "clan_war.relation_bits (outgoing={outgoing}, incoming={incoming}): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)"
+    ))
+}
+
+// ---------------------------------------------------------------------------
+// siege.headquarters_and_siege_skills
+// ---------------------------------------------------------------------------
+
+fn siege_headquarters_and_siege_skills(vector: &Value) -> Outcome {
+    let Some((inputs, _expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let skill_id = i(inputs, "skillId");
+    let skill_label = skill_id.map(|v| v.to_string()).unwrap_or_else(|| "<missing>".to_string());
+    if inputs.get("inHqField").is_some() || inputs.get("existingHq").is_some() {
+        return Outcome::Unsupported(format!(
+            "siege HQ placement gate (skillId={skill_label}): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation"
+        ));
+    }
+    let constant_note = match skill_id {
+        Some(246) => "SEAL",
+        Some(247) => "HEADQUARTERS",
+        Some(13) | Some(299) => "SIEGE_SUMMONS",
+        _ => "not exposed as a pure l2-siege-core constant",
+    };
+    Outcome::Unsupported(format!(
+        "siege skill gate (skillId={skill_label}, {constant_note}): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)"
+    ))
+}
+
+// ---------------------------------------------------------------------------
+// siege.registration_eligibility
+// ---------------------------------------------------------------------------
+
+fn siege_registration_eligibility(vector: &Value) -> Outcome {
+    let Some((inputs, _expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let action = s(inputs, "action").unwrap_or("<missing>");
+    Outcome::Unsupported(format!(
+        "siege.registration_eligibility (action={action:?}): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{{first_window,next_start_at,settings}} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
+    ))
+}
+
+// ---------------------------------------------------------------------------
+// siege.relation_bits
+// ---------------------------------------------------------------------------
+
+fn siege_relation_bits(vector: &Value) -> Outcome {
+    let Some((inputs, _expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let active = flag(inputs, "active");
+    let participant = flag(inputs, "participant");
+    Outcome::Unsupported(format!(
+        "siege.relation_bits (active={active}, participant={participant}): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits"
+    ))
 }
 
 #[allow(dead_code)]

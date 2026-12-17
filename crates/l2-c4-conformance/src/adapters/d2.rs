@@ -10,6 +10,7 @@ use crate::{
     arr, as_f64, as_i64, as_u64, b, cmp_b, cmp_f, cmp_i, cmp_s, cmp_u, f, finish, i, s, u,
     AdapterFn, Outcome,
 };
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use l2_cold_world_core::rates::{
     deep_blue_highest_level, deep_blue_rule_for_levels, drop_item_base_chance,
     drop_item_selection_weight, group_rate, reward_group_roll, roll_drop_amount, roll_spoil_group,
@@ -30,6 +31,10 @@ use l2_items_core::paperdoll::{is_castle_regalia, is_drop_restricted, pickup_cap
 use l2_items_core::trade_capacity::{
     combine_trade_capacity_failures, project_trade_receiver_capacity, TradeBagRow,
     TradeCapacityFailure, TradeIncomingLine, TradeOutgoingLine, TradeReceiverProjection,
+};
+use l2_items_core::npc_shop_buy_lists_data::{
+    ALL_LISTS as SHOP_ALL_LISTS, FALLBACK_SHOPS as SHOP_FALLBACK_SHOPS,
+    NPC_SHOPS as SHOP_NPC_SHOPS,
 };
 use l2_siege_core::tax::{
     display_price, distribute_tax, purchase_charge, quote_changed, shop_tax_quote, tax_limit_pct,
@@ -64,6 +69,10 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "craft.recipe_data" => Some(craft_recipe_data),
         "item.stackable_semantics" => Some(item_stackable_semantics),
         "item.data_bounds" => Some(item_data_bounds),
+        "item.data_reference_integrity" => Some(item_data_reference_integrity),
+        "item.pet_locked_guards" => Some(item_pet_locked_guards),
+        "store.settlement_conservation" => Some(store_settlement_conservation),
+        "trade.settlement_conservation" => Some(trade_settlement_conservation),
         _ => None,
     }
 }
@@ -2004,4 +2013,1347 @@ fn item_data_bounds(vector: &Value) -> Outcome {
 fn template(vector: &serde_json::Value) -> Outcome {
     let _ = vector;
     Outcome::Unsupported("not implemented".to_string())
+}
+
+// ---------------------------------------------------------------------------
+// D2 data-integrity audits (item.data_reference_integrity)
+// ---------------------------------------------------------------------------
+// Oracle vectors for this rule are read-only data censuses over committed
+// repository data. These adapters re-read the data files and call existing
+// pure helpers (l2-items-core::recipe_items::parse_recipes_csv and the public
+// npc_shop_buy_lists_data constants); no expected value is transcribed here.
+
+const ITEM_SUBDIRS: [&str; 3] = ["Armors", "Weapons", "Others"];
+const ITEM_ROOT: &str = "data/Items";
+const GRAND_BOSS_DATA_PATH: &str = "data/RaidBoss/c4_grand_bosses.json";
+const RECIPES_DATA_PATH: &str = "data/Recipes/recipes.csv";
+const REWARD_DATA_DIR: &str = "data/Npcs/Rewards";
+const DATA_LOADER_SOURCE_PATH: &str = "crates/l2-server/src/data_loader.rs";
+const SHOP_DATA_SOURCE_PATH: &str = "crates/l2-items-core/src/npc_shop_buy_lists_data.rs";
+const QUEST_NPCS_DATA_PATH: &str = "data/Pets/c4-quest-npcs.json";
+
+fn data_repo_roots() -> Vec<std::path::PathBuf> {
+    let mut roots = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        roots.push(cwd);
+    }
+    roots.push(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."));
+    roots
+}
+
+fn data_repo_path(rel: &str) -> Result<std::path::PathBuf, String> {
+    for root in data_repo_roots() {
+        let candidate = root.join(rel);
+        if candidate.exists() {
+            return Ok(candidate);
+        }
+    }
+    Err(format!("cannot locate repository path {rel}"))
+}
+
+fn read_data_text(rel: &str) -> Result<String, String> {
+    let path = data_repo_path(rel)?;
+    std::fs::read_to_string(&path).map_err(|err| format!("cannot read {rel}: {err}"))
+}
+
+fn read_data_json(rel: &str) -> Result<Value, String> {
+    let text = read_data_text(rel)?;
+    serde_json::from_str(&text).map_err(|err| format!("cannot parse {rel}: {err}"))
+}
+
+fn json_integer_i64(v: &Value) -> Option<i64> {
+    if let Some(n) = v.as_i64() {
+        return Some(n);
+    }
+    if let Some(n) = v.as_u64() {
+        return i64::try_from(n).ok();
+    }
+    if let Some(f) = v.as_f64() {
+        if f.is_finite() && f.fract() == 0.0 && f >= i64::MIN as f64 && f <= i64::MAX as f64 {
+            return Some(f as i64);
+        }
+    }
+    None
+}
+
+fn json_integer_u32(v: &Value) -> Option<u32> {
+    let n = json_integer_i64(v)?;
+    u32::try_from(n).ok()
+}
+
+fn json_finite_nonneg(v: &Value) -> Option<f64> {
+    let Value::Number(n) = v else {
+        return None;
+    };
+    let f = n.as_f64()?;
+    (f.is_finite() && f >= 0.0).then_some(f)
+}
+
+fn json_chance_valid(v: &Value) -> bool {
+    json_finite_nonneg(v).is_some_and(|f| f <= 100.0)
+}
+
+fn json_number_for_f64(f: f64) -> Value {
+    if f.is_finite() && f.fract() == 0.0 && f.abs() <= 9_007_199_254_740_991.0 {
+        json!(f as i64)
+    } else if f.is_finite() {
+        json!(f)
+    } else {
+        Value::Null
+    }
+}
+
+#[derive(Clone)]
+struct DataRowEntry {
+    file: String,
+    row: Value,
+}
+
+struct ItemDataCatalog {
+    subdirectories: Vec<String>,
+    unexpected_subdirectories: Vec<String>,
+    missing_subdirectories: Vec<String>,
+    files: usize,
+    non_array_files: Vec<String>,
+    array_rows: usize,
+    rows_without_valid_self_id: usize,
+    occurrences: Vec<(u32, DataRowEntry)>,
+    first_by_self: BTreeMap<u32, usize>,
+    grand_entries: Vec<(u32, DataRowEntry)>,
+}
+
+impl ItemDataCatalog {
+    fn first_entries(&self) -> Vec<(u32, &DataRowEntry)> {
+        self.occurrences
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, (id, entry))| {
+                (self.first_by_self.get(id) == Some(&idx)).then_some((*id, entry))
+            })
+            .collect()
+    }
+
+    fn full_catalog_entries(&self) -> Vec<(u32, &DataRowEntry)> {
+        let mut out = self.first_entries();
+        let mut seen: HashSet<u32> = out.iter().map(|(id, _)| *id).collect();
+        for (id, entry) in &self.grand_entries {
+            if seen.insert(*id) {
+                out.push((*id, entry));
+            }
+        }
+        out
+    }
+
+    fn full_catalog_set(&self) -> HashSet<u32> {
+        let mut set: HashSet<u32> = self.first_by_self.keys().copied().collect();
+        for (id, _) in &self.grand_entries {
+            set.insert(*id);
+        }
+        set
+    }
+}
+
+fn load_item_data_catalog() -> Result<ItemDataCatalog, String> {
+    let item_root = data_repo_path(ITEM_ROOT)?;
+    let entries = std::fs::read_dir(&item_root)
+        .map_err(|err| format!("cannot read {ITEM_ROOT}: {err}"))?;
+    let mut subdirs_on_disk = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|err| format!("cannot read {ITEM_ROOT} entry: {err}"))?;
+        let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+        if is_dir {
+            if let Some(name) = entry.file_name().to_str() {
+                subdirs_on_disk.push(name.to_string());
+            }
+        }
+    }
+    subdirs_on_disk.sort();
+    let unexpected_subdirectories = subdirs_on_disk
+        .iter()
+        .filter(|name| !ITEM_SUBDIRS.contains(&name.as_str()))
+        .cloned()
+        .collect();
+    let missing_subdirectories = ITEM_SUBDIRS
+        .iter()
+        .filter(|sub| !subdirs_on_disk.iter().any(|name| name == *sub))
+        .map(|sub| sub.to_string())
+        .collect();
+    let mut files = 0usize;
+    let mut non_array_files = Vec::new();
+    let mut array_rows = 0usize;
+    let mut rows_without_valid_self_id = 0usize;
+    let mut occurrences: Vec<(u32, DataRowEntry)> = Vec::new();
+    let mut first_by_self: BTreeMap<u32, usize> = BTreeMap::new();
+    for sub in ITEM_SUBDIRS {
+        let dir_path = item_root.join(sub);
+        if !dir_path.exists() {
+            continue;
+        }
+        let entries = std::fs::read_dir(&dir_path)
+            .map_err(|err| format!("cannot read {ITEM_ROOT}/{sub}: {err}"))?;
+        let mut names: Vec<String> = Vec::new();
+        for entry in entries {
+            let entry = entry
+                .map_err(|err| format!("cannot read {ITEM_ROOT}/{sub} entry: {err}"))?;
+            let is_file = entry.file_type().map(|t| t.is_file()).unwrap_or(false);
+            let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+                continue;
+            };
+            if !is_file || name.starts_with(".") || !name.ends_with(".json") {
+                continue;
+            }
+            names.push(name);
+        }
+        names.sort_by(|a, b| {
+            a.starts_with("c4_")
+                .cmp(&b.starts_with("c4_"))
+                .then_with(|| a.cmp(b))
+        });
+        for name in names {
+            let rel = format!("{ITEM_ROOT}/{sub}/{name}");
+            files += 1;
+            let text = std::fs::read_to_string(dir_path.join(&name))
+                .map_err(|err| format!("cannot read {rel}: {err}"))?;
+            let doc: Value = serde_json::from_str(&text)
+                .map_err(|err| format!("cannot parse {rel}: {err}"))?;
+            let Some(rows) = doc.as_array() else {
+                non_array_files.push(rel);
+                continue;
+            };
+            for row in rows {
+                array_rows += 1;
+                let Some(self_id) =
+                    json_integer_u32(row.get("selfId").unwrap_or(&Value::Null))
+                else {
+                    rows_without_valid_self_id += 1;
+                    continue;
+                };
+                let idx = occurrences.len();
+                occurrences.push((
+                    self_id,
+                    DataRowEntry {
+                        file: rel.clone(),
+                        row: row.clone(),
+                    },
+                ));
+                first_by_self.entry(self_id).or_insert(idx);
+            }
+        }
+    }
+    let grand_doc = read_data_json(GRAND_BOSS_DATA_PATH)?;
+    let grand_rows = grand_doc
+        .get("items")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut grand_entries = Vec::new();
+    for row in grand_rows {
+        let Some(self_id) = json_integer_u32(row.get("selfId").unwrap_or(&Value::Null)) else {
+            rows_without_valid_self_id += 1;
+            continue;
+        };
+        grand_entries.push((
+            self_id,
+            DataRowEntry {
+                file: GRAND_BOSS_DATA_PATH.to_string(),
+                row,
+            },
+        ));
+    }
+    Ok(ItemDataCatalog {
+        subdirectories: ITEM_SUBDIRS.iter().map(|s| s.to_string()).collect(),
+        unexpected_subdirectories,
+        missing_subdirectories,
+        files,
+        non_array_files,
+        array_rows,
+        rows_without_valid_self_id,
+        occurrences,
+        first_by_self,
+        grand_entries,
+    })
+}
+
+fn flatten_leaf_paths(value: &Value, prefix: &str, out: &mut BTreeMap<String, String>) {
+    match value {
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {
+            out.insert(
+                prefix.to_string(),
+                serde_json::to_string(value).unwrap_or_default(),
+            );
+        }
+        Value::Array(_) => {
+            out.insert(
+                prefix.to_string(),
+                serde_json::to_string(value).unwrap_or_default(),
+            );
+        }
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            for key in keys {
+                let path = if prefix.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{prefix}.{key}")
+                };
+                flatten_leaf_paths(&map[key], &path, out);
+            }
+        }
+    }
+}
+
+fn item_catalog_census_json(catalog: &ItemDataCatalog) -> Value {
+    let grand_boss_item_ids: Vec<u32> = catalog.grand_entries.iter().map(|(id, _)| *id).collect();
+    let grand_boss_overlaps: Vec<u32> = grand_boss_item_ids
+        .iter()
+        .copied()
+        .filter(|id| catalog.first_by_self.contains_key(id))
+        .collect();
+    json!({
+        "subdirectories": catalog.subdirectories,
+        "unexpectedSubdirectories": catalog.unexpected_subdirectories,
+        "missingSubdirectories": catalog.missing_subdirectories,
+        "files": catalog.files,
+        "nonArrayFiles": catalog.non_array_files,
+        "arrayRows": catalog.array_rows,
+        "rowsWithoutValidSelfId": catalog.rows_without_valid_self_id,
+        "uniqueSelfIds": catalog.first_by_self.len(),
+        "fullCatalogSelfIds": catalog.full_catalog_set().len(),
+        "grandBossItemIds": grand_boss_item_ids,
+        "grandBossOverlapsCatalog": grand_boss_overlaps,
+    })
+}
+
+fn duplicate_self_ids_json(catalog: &ItemDataCatalog) -> Value {
+    let mut groups: BTreeMap<u32, Vec<&DataRowEntry>> = BTreeMap::new();
+    for (id, entry) in &catalog.occurrences {
+        groups.entry(*id).or_default().push(entry);
+    }
+    let mut entries = Vec::new();
+    for (self_id, occurrences) in groups {
+        if occurrences.len() < 2 {
+            continue;
+        }
+        let first = occurrences[0];
+        let mut first_leaf = BTreeMap::new();
+        flatten_leaf_paths(&first.row, "", &mut first_leaf);
+        let mut differing = BTreeSet::new();
+        for entry in occurrences.iter().skip(1) {
+            let mut leaf = BTreeMap::new();
+            flatten_leaf_paths(&entry.row, "", &mut leaf);
+            let mut keys: BTreeSet<&String> = first_leaf.keys().collect();
+            keys.extend(leaf.keys());
+            for key in keys {
+                if first_leaf.get(key) != leaf.get(key) {
+                    differing.insert(key.clone());
+                }
+            }
+        }
+        let name = first
+            .row
+            .get("template")
+            .and_then(|t| t.get("name"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let occurrence_json: Vec<Value> = occurrences
+            .iter()
+            .map(|entry| {
+                let class2 = entry
+                    .row
+                    .get("template")
+                    .and_then(|t| t.get("class2"))
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                let stackable = entry
+                    .row
+                    .get("etc")
+                    .and_then(|e| e.get("stackable"))
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                json!({
+                    "file": entry.file,
+                    "class2": class2,
+                    "stackable": stackable,
+                })
+            })
+            .collect();
+        entries.push(json!({
+            "selfId": self_id,
+            "name": name,
+            "occurrences": occurrence_json,
+            "differingPaths": differing.into_iter().collect::<Vec<String>>(),
+            "winnerFile": first.file,
+        }));
+    }
+    json!({ "count": entries.len(), "entries": entries })
+}
+
+fn item_stackable_census_json(catalog: &ItemDataCatalog) -> Value {
+    let mut explicit_true = 0u64;
+    let mut explicit_false = 0u64;
+    let mut missing_in_data_items = 0u64;
+    let mut bad_flag_values = 0u64;
+    let mut missing_by_kind: BTreeMap<String, u64> = BTreeMap::new();
+    for (_, entry) in catalog.first_entries() {
+        let etc = entry.row.get("etc");
+        let has_flag = etc
+            .and_then(Value::as_object)
+            .is_some_and(|map| map.contains_key("stackable"));
+        if !has_flag {
+            missing_in_data_items += 1;
+            let kind = entry
+                .row
+                .get("template")
+                .and_then(|t| t.get("kind"))
+                .and_then(Value::as_str)
+                .filter(|kind| !kind.is_empty())
+                .unwrap_or("(missing)");
+            *missing_by_kind.entry(kind.to_string()).or_insert(0) += 1;
+            continue;
+        }
+        match etc.and_then(|e| e.get("stackable")) {
+            Some(Value::Bool(true)) => explicit_true += 1,
+            Some(Value::Bool(false)) => explicit_false += 1,
+            _ => bad_flag_values += 1,
+        }
+    }
+    let mut grand_boss_missing = 0u64;
+    let mut grand_boss_bad_flags = 0u64;
+    for (_, entry) in &catalog.grand_entries {
+        let etc = entry.row.get("etc");
+        let has_flag = etc
+            .and_then(Value::as_object)
+            .is_some_and(|map| map.contains_key("stackable"));
+        if !has_flag {
+            grand_boss_missing += 1;
+            continue;
+        }
+        match etc.and_then(|e| e.get("stackable")) {
+            Some(Value::Bool(_)) => {}
+            _ => grand_boss_bad_flags += 1,
+        }
+    }
+    json!({
+        "explicitTrue": explicit_true,
+        "explicitFalse": explicit_false,
+        "missingInDataItems": missing_in_data_items,
+        "missingByKind": missing_by_kind,
+        "badFlagValues": bad_flag_values,
+        "grandBossMissing": grand_boss_missing,
+        "grandBossBadFlags": grand_boss_bad_flags,
+        "fullCatalogMissing": missing_in_data_items + grand_boss_missing,
+    })
+}
+
+fn item_price_mass_bounds_json(catalog: &ItemDataCatalog) -> Value {
+    let mut all_rows: Vec<&DataRowEntry> = catalog.occurrences.iter().map(|(_, e)| e).collect();
+    all_rows.extend(catalog.grand_entries.iter().map(|(_, e)| e));
+    let mut bad_prices = 0u64;
+    let mut bad_masses = 0u64;
+    for entry in &all_rows {
+        let template = entry.row.get("template");
+        if template.and_then(|t| t.get("price")).and_then(json_finite_nonneg).is_none() {
+            bad_prices += 1;
+        }
+        if template.and_then(|t| t.get("mass")).and_then(json_finite_nonneg).is_none() {
+            bad_masses += 1;
+        }
+    }
+    let mut max_price: Option<(f64, Value, u32, String)> = None;
+    let mut max_mass: Option<(f64, Value, u32, String)> = None;
+    for (self_id, entry) in catalog.full_catalog_entries() {
+        let template = entry.row.get("template");
+        if let Some(price_v) = template.and_then(|t| t.get("price")) {
+            if let Some(price) = json_finite_nonneg(price_v) {
+                if max_price.as_ref().is_none_or(|(current, _, _, _)| price > *current) {
+                    max_price = Some((price, price_v.clone(), self_id, entry.file.clone()));
+                }
+            }
+        }
+        if let Some(mass_v) = template.and_then(|t| t.get("mass")) {
+            if let Some(mass) = json_finite_nonneg(mass_v) {
+                if max_mass.as_ref().is_none_or(|(current, _, _, _)| mass > *current) {
+                    max_mass = Some((mass, mass_v.clone(), self_id, entry.file.clone()));
+                }
+            }
+        }
+    }
+    let max_json = |entry: Option<(f64, Value, u32, String)>| match entry {
+        Some((_, value, self_id, file)) => json!({
+            "value": value,
+            "selfId": self_id,
+            "file": file,
+        }),
+        None => json!({ "value": Value::Null, "selfId": Value::Null, "file": Value::Null }),
+    };
+    json!({
+        "badPrices": bad_prices,
+        "badMasses": bad_masses,
+        "maxPrice": max_json(max_price),
+        "maxMass": max_json(max_mass),
+    })
+}
+
+struct RefClosureState {
+    references: u64,
+    missing_references: u64,
+    invalid_references: u64,
+    missing_ids: BTreeSet<i64>,
+}
+
+impl RefClosureState {
+    fn new() -> Self {
+        Self {
+            references: 0,
+            missing_references: 0,
+            invalid_references: 0,
+            missing_ids: BTreeSet::new(),
+        }
+    }
+
+    fn record(&mut self, id: i64, full_catalog: &HashSet<u32>) -> bool {
+        self.references += 1;
+        if id <= 0 {
+            self.invalid_references += 1;
+        }
+        let present = u32::try_from(id)
+            .ok()
+            .is_some_and(|u| full_catalog.contains(&u));
+        if !present {
+            self.missing_references += 1;
+            self.missing_ids.insert(id);
+        }
+        !present
+    }
+
+    fn to_json(&self) -> Value {
+        json!({
+            "references": self.references,
+            "missingReferences": self.missing_references,
+            "distinctMissingIds": self.missing_ids.len(),
+            "missingIds": self.missing_ids.iter().copied().collect::<Vec<i64>>(),
+        })
+    }
+}
+
+fn recipe_closure_json(catalog: &ItemDataCatalog) -> Result<Value, String> {
+    let text = read_data_text(RECIPES_DATA_PATH)?;
+    let recipes = l2_items_core::recipe_items::parse_recipes_csv(&text);
+    let full_catalog = catalog.full_catalog_set();
+    let mut scroll = RefClosureState::new();
+    let mut material = RefClosureState::new();
+    let mut product = RefClosureState::new();
+    let mut npc_fee = RefClosureState::new();
+    let mut affected_recipes: BTreeSet<i64> = BTreeSet::new();
+    for recipe in &recipes {
+        let mut affected = false;
+        affected |= scroll.record(i64::from(recipe.recipe_item_id), &full_catalog);
+        for item in &recipe.materials {
+            affected |= material.record(i64::from(item.self_id), &full_catalog);
+        }
+        affected |= product.record(i64::from(recipe.product_id), &full_catalog);
+        for item in &recipe.npc_fee {
+            affected |= npc_fee.record(i64::from(item.self_id), &full_catalog);
+        }
+        if affected {
+            affected_recipes.insert(i64::from(recipe.recipe_id));
+        }
+    }
+    let mut missing_union: BTreeSet<i64> = BTreeSet::new();
+    for state in [&scroll, &material, &product, &npc_fee] {
+        missing_union.extend(state.missing_ids.iter().copied());
+    }
+    let total_references = scroll.references + material.references + product.references + npc_fee.references;
+    let missing_references = scroll.missing_references
+        + material.missing_references
+        + product.missing_references
+        + npc_fee.missing_references;
+    let invalid_reference_ids = scroll.invalid_references
+        + material.invalid_references
+        + product.invalid_references
+        + npc_fee.invalid_references;
+    Ok(json!({
+        "totalReferences": total_references,
+        "missingReferences": missing_references,
+        "distinctMissingIds": missing_union.len(),
+        "affectedRecipes": affected_recipes.len(),
+        "byCategory": {
+            "recipeScroll": scroll.to_json(),
+            "material": material.to_json(),
+            "product": product.to_json(),
+            "npcFee": npc_fee.to_json(),
+        },
+        "scrollAndNpcFeeMissingSetsEqual": scroll.missing_ids == npc_fee.missing_ids,
+        "invalidReferenceIds": invalid_reference_ids,
+        "missingIds": missing_union.into_iter().collect::<Vec<i64>>(),
+        "affectedRecipeIds": affected_recipes.into_iter().collect::<Vec<i64>>(),
+    }))
+}
+
+fn extract_rust_array_block<'a>(source: &'a str, marker: &str) -> Option<&'a str> {
+    let start = source.find(marker)? + marker.len();
+    let end_rel = source[start..].find("];")?;
+    Some(&source[start..start + end_rel])
+}
+
+fn extract_quoted_strings(block: &str) -> Vec<String> {
+    block
+        .split(|c: char| c as u32 == 34)
+        .skip(1)
+        .step_by(2)
+        .map(str::to_string)
+        .collect()
+}
+
+fn parse_reward_zone_files(source: &str) -> Result<Vec<String>, String> {
+    let marker = "const NPC_REWARD_ZONE_FILES: &[&str] = &[";
+    let block = extract_rust_array_block(source, marker)
+        .ok_or_else(|| format!("{DATA_LOADER_SOURCE_PATH}: NPC_REWARD_ZONE_FILES block not found"))?;
+    Ok(extract_quoted_strings(block))
+}
+
+fn parse_late_town_npc_ids(source: &str) -> Result<Vec<u32>, String> {
+    let marker = "const LATE_TOWN_NPC_SPAWNS: &[(u32, &str, &str, &str, i32, i32, i32, i32)] = &[";
+    let block = extract_rust_array_block(source, marker)
+        .ok_or_else(|| format!("{DATA_LOADER_SOURCE_PATH}: LATE_TOWN_NPC_SPAWNS block not found"))?;
+    let bytes = block.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == 40 {
+            let mut j = i + 1;
+            let mut digits = String::new();
+            while j < bytes.len() && bytes[j].is_ascii_digit() {
+                digits.push(char::from(bytes[j]));
+                j += 1;
+            }
+            if !digits.is_empty() && j < bytes.len() && bytes[j] == 44 {
+                if let Ok(id) = digits.parse::<u32>() {
+                    out.push(id);
+                }
+                i = j;
+            }
+        }
+        i += 1;
+    }
+    Ok(out)
+}
+
+struct RewardScanStats {
+    rows: u64,
+    rows_without_self_id: u64,
+    groups: u64,
+    reward_groups: u64,
+    spoil_groups: u64,
+    item_references: u64,
+    missing_item_references: u64,
+    empty_item_groups: u64,
+    bad_group_lists: u64,
+    bad_groups: u64,
+    bad_items_lists: u64,
+    bad_item_entries: u64,
+    missing_overall: u64,
+    bad_overall: u64,
+    bad_chance: u64,
+    bad_min: u64,
+    bad_max: u64,
+    min_greater_than_max: u64,
+    bad_item_self_ids: u64,
+    over100: Vec<(i64, String, f64, Value)>,
+    max_overall: Option<(i64, String, f64, Value)>,
+}
+
+impl RewardScanStats {
+    fn new() -> Self {
+        Self {
+            rows: 0,
+            rows_without_self_id: 0,
+            groups: 0,
+            reward_groups: 0,
+            spoil_groups: 0,
+            item_references: 0,
+            missing_item_references: 0,
+            empty_item_groups: 0,
+            bad_group_lists: 0,
+            bad_groups: 0,
+            bad_items_lists: 0,
+            bad_item_entries: 0,
+            missing_overall: 0,
+            bad_overall: 0,
+            bad_chance: 0,
+            bad_min: 0,
+            bad_max: 0,
+            min_greater_than_max: 0,
+            bad_item_self_ids: 0,
+            over100: Vec::new(),
+            max_overall: None,
+        }
+    }
+}
+
+fn scan_reward_rows(rows: &[Value], full_catalog: &HashSet<u32>) -> RewardScanStats {
+    let mut stats = RewardScanStats::new();
+    for row in rows {
+        stats.rows += 1;
+        let Some(obj) = row.as_object() else {
+            stats.rows_without_self_id += 1;
+            continue;
+        };
+        let Some(npc_id) = obj.get("selfId").and_then(json_integer_i64) else {
+            stats.rows_without_self_id += 1;
+            continue;
+        };
+        for (kind, is_spoil) in [("rewards", false), ("spoils", true)] {
+            let Some(groups_v) = obj.get(kind) else {
+                continue;
+            };
+            let Some(groups) = groups_v.as_array() else {
+                stats.bad_group_lists += 1;
+                continue;
+            };
+            for group in groups {
+                let Some(gobj) = group.as_object() else {
+                    stats.bad_groups += 1;
+                    continue;
+                };
+                stats.groups += 1;
+                if is_spoil {
+                    stats.spoil_groups += 1;
+                } else {
+                    stats.reward_groups += 1;
+                }
+                match gobj.get("overall") {
+                    None => stats.missing_overall += 1,
+                    Some(overall_v) => match json_finite_nonneg(overall_v) {
+                        None => stats.bad_overall += 1,
+                        Some(overall) => {
+                            if overall > 100.0 {
+                                stats.over100.push((
+                                    npc_id,
+                                    kind.to_string(),
+                                    overall,
+                                    overall_v.clone(),
+                                ));
+                            }
+                            if stats
+                                .max_overall
+                                .as_ref()
+                                .is_none_or(|(_, _, current, _)| overall > *current)
+                            {
+                                stats.max_overall = Some((
+                                    npc_id,
+                                    kind.to_string(),
+                                    overall,
+                                    overall_v.clone(),
+                                ));
+                            }
+                        }
+                    },
+                }
+                let Some(items) = gobj.get("items").and_then(Value::as_array) else {
+                    stats.bad_items_lists += 1;
+                    continue;
+                };
+                if items.is_empty() {
+                    stats.empty_item_groups += 1;
+                }
+                for item in items {
+                    let Some(iobj) = item.as_object() else {
+                        stats.bad_item_entries += 1;
+                        continue;
+                    };
+                    stats.item_references += 1;
+                    let self_id_v = iobj.get("selfId").unwrap_or(&Value::Null);
+                    let self_id = json_integer_i64(self_id_v);
+                    if self_id.filter(|&n| n > 0).is_none() {
+                        stats.bad_item_self_ids += 1;
+                    }
+                    let present = self_id
+                        .and_then(|n| u32::try_from(n).ok())
+                        .is_some_and(|u| full_catalog.contains(&u));
+                    if !present {
+                        stats.missing_item_references += 1;
+                    }
+                    if !json_chance_valid(iobj.get("chance").unwrap_or(&Value::Null)) {
+                        stats.bad_chance += 1;
+                    }
+                    let min_v = iobj.get("min").and_then(json_integer_i64).filter(|&n| n >= 0);
+                    let max_v = iobj.get("max").and_then(json_integer_i64).filter(|&n| n >= 0);
+                    if min_v.is_none() {
+                        stats.bad_min += 1;
+                    }
+                    if max_v.is_none() {
+                        stats.bad_max += 1;
+                    }
+                    if let (Some(min), Some(max)) = (min_v, max_v) {
+                        if min > max {
+                            stats.min_greater_than_max += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    stats
+}
+
+fn reward_stats_json(stats: &RewardScanStats) -> Value {
+    let mut over100 = stats.over100.clone();
+    over100.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| a.1.cmp(&b.1))
+            .then_with(|| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal))
+    });
+    let over_entries: Vec<Value> = over100
+        .iter()
+        .map(|(npc_id, kind, _overall, overall_v)| {
+            json!({
+                "npcId": npc_id,
+                "kind": kind,
+                "overall": overall_v,
+            })
+        })
+        .collect();
+    let over_max = over100
+        .iter()
+        .max_by(|a, b| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal))
+        .map(|(_, _, _, overall_v)| overall_v.clone())
+        .unwrap_or_else(|| json!(0));
+    let max_overall = match &stats.max_overall {
+        Some((npc_id, kind, _overall, overall_v)) => json!({
+            "overall": overall_v,
+            "npcId": npc_id,
+            "kind": kind,
+        }),
+        None => json!({ "overall": Value::Null, "npcId": Value::Null, "kind": Value::Null }),
+    };
+    json!({
+        "rows": stats.rows,
+        "rowsWithoutSelfId": stats.rows_without_self_id,
+        "groups": stats.groups,
+        "rewardGroups": stats.reward_groups,
+        "spoilGroups": stats.spoil_groups,
+        "itemReferences": stats.item_references,
+        "missingItemReferences": stats.missing_item_references,
+        "emptyItemGroups": stats.empty_item_groups,
+        "badGroupLists": stats.bad_group_lists,
+        "badGroups": stats.bad_groups,
+        "badItemsLists": stats.bad_items_lists,
+        "badItemEntries": stats.bad_item_entries,
+        "missingOverall": stats.missing_overall,
+        "badOverall": stats.bad_overall,
+        "badChance": stats.bad_chance,
+        "badMin": stats.bad_min,
+        "badMax": stats.bad_max,
+        "minGreaterThanMax": stats.min_greater_than_max,
+        "badItemSelfIds": stats.bad_item_self_ids,
+        "overallOver100": {
+            "groups": over100.len(),
+            "max": over_max,
+            "entries": over_entries,
+        },
+        "maxOverall": max_overall,
+    })
+}
+
+fn reward_closure_json(catalog: &ItemDataCatalog) -> Result<Value, String> {
+    let full_catalog = catalog.full_catalog_set();
+    let dir_path = data_repo_path(REWARD_DATA_DIR)?;
+    let entries = std::fs::read_dir(&dir_path)
+        .map_err(|err| format!("cannot read {REWARD_DATA_DIR}: {err}"))?;
+    let mut files: Vec<String> = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|err| format!("cannot read {REWARD_DATA_DIR} entry: {err}"))?;
+        let is_file = entry.file_type().map(|t| t.is_file()).unwrap_or(false);
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            continue;
+        };
+        if !is_file || name.starts_with(".") || !name.ends_with(".json") {
+            continue;
+        }
+        files.push(name);
+    }
+    files.sort();
+    let mut rows: Vec<Value> = Vec::new();
+    for name in &files {
+        let rel = format!("{REWARD_DATA_DIR}/{name}");
+        let root = read_data_json(&rel)?;
+        let Some(arr) = root.as_array() else {
+            return Err(format!("{rel}: expected top-level array of NPC reward rows"));
+        };
+        rows.extend(arr.iter().cloned());
+    }
+    let loader_src = read_data_text(DATA_LOADER_SOURCE_PATH)?;
+    let zone_files = parse_reward_zone_files(&loader_src)?;
+    let mut manifest = vec!["rewards.json".to_string()];
+    manifest.extend(zone_files);
+    let unlisted: Vec<String> = files
+        .iter()
+        .filter(|name| !manifest.contains(name))
+        .cloned()
+        .collect();
+    let missing_loader: Vec<String> = manifest
+        .iter()
+        .filter(|name| !files.contains(name))
+        .cloned()
+        .collect();
+    let stats = scan_reward_rows(&rows, &full_catalog);
+    let mut actual = reward_stats_json(&stats);
+    if let Value::Object(map) = &mut actual {
+        map.insert("directory".to_string(), json!(REWARD_DATA_DIR));
+        map.insert("files".to_string(), json!(files.len()));
+        map.insert("loaderManifestFiles".to_string(), json!(manifest.len()));
+        map.insert("unlistedRewardFiles".to_string(), json!(unlisted));
+        map.insert("missingLoaderFiles".to_string(), json!(missing_loader));
+    }
+    Ok(actual)
+}
+
+fn quest_reward_epic_drop_closure_json(catalog: &ItemDataCatalog) -> Result<Value, String> {
+    let full_catalog = catalog.full_catalog_set();
+    let quest_root = read_data_json(QUEST_NPCS_DATA_PATH)?;
+    let quest_rows = quest_root
+        .get("rewards")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let quest_stats = scan_reward_rows(&quest_rows, &full_catalog);
+    let mut quest_rewards = reward_stats_json(&quest_stats);
+    if let Value::Object(map) = &mut quest_rewards {
+        map.insert("file".to_string(), json!(QUEST_NPCS_DATA_PATH));
+    }
+    let grand_root = read_data_json(GRAND_BOSS_DATA_PATH)?;
+    let drops = grand_root
+        .get("epicDrops")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let count = drops.len();
+    let mut bad_bounds = 0u64;
+    let mut bad_npc_ids = 0u64;
+    let mut missing_item_references = 0u64;
+    let mut bad_chance = 0u64;
+    let mut bad_min_max = 0u64;
+    let mut entries = Vec::new();
+    for drop in &drops {
+        let Some(obj) = drop.as_object() else {
+            bad_bounds += 1;
+            continue;
+        };
+        let npc_raw = obj.get("npcId").cloned().unwrap_or(Value::Null);
+        let item_raw = obj.get("itemId").cloned().unwrap_or(Value::Null);
+        let min_raw = obj.get("min").cloned().unwrap_or(Value::Null);
+        let max_raw = obj.get("max").cloned().unwrap_or(Value::Null);
+        let chance_raw = obj.get("chance").cloned().unwrap_or(Value::Null);
+        let mut bad = false;
+        if json_integer_i64(&npc_raw).filter(|&n| n > 0).is_none() {
+            bad_npc_ids += 1;
+            bad = true;
+        }
+        let item_pos = json_integer_i64(&item_raw).filter(|&n| n > 0);
+        let item_ok = item_pos
+            .and_then(|n| u32::try_from(n).ok())
+            .is_some_and(|u| full_catalog.contains(&u));
+        if !item_ok {
+            missing_item_references += 1;
+            bad = true;
+        }
+        let min_v = json_integer_i64(&min_raw).filter(|&n| n >= 0);
+        let max_v = json_integer_i64(&max_raw).filter(|&n| n >= 0);
+        let bounds_ok = matches!((min_v, max_v), (Some(min), Some(max)) if min <= max);
+        if !bounds_ok {
+            bad_min_max += 1;
+            bad = true;
+        }
+        if !json_chance_valid(&chance_raw) {
+            bad_chance += 1;
+            bad = true;
+        }
+        if bad {
+            bad_bounds += 1;
+        }
+        entries.push(json!({
+            "npcId": npc_raw,
+            "itemId": item_raw,
+            "min": min_raw,
+            "max": max_raw,
+            "chance": chance_raw,
+        }));
+    }
+    Ok(json!({
+        "questRewards": quest_rewards,
+        "epicDrops": {
+            "count": count,
+            "badBounds": bad_bounds,
+            "badNpcIds": bad_npc_ids,
+            "missingItemReferences": missing_item_references,
+            "badChance": bad_chance,
+            "badMinMax": bad_min_max,
+            "entries": entries,
+        },
+    }))
+}
+
+fn parse_list_definitions(source: &str) -> Vec<u32> {
+    let needle = "const LIST_";
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    while let Some(rel) = source[pos..].find(needle) {
+        let start = pos + rel + needle.len();
+        let rest = &source[start..];
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if let Ok(value) = digits.parse::<u32>() {
+            out.push(value);
+        }
+        pos = start.max(pos + 1);
+    }
+    out
+}
+
+fn parse_all_list_refs(source: &str) -> Vec<u32> {
+    let marker = "pub const ALL_LISTS: &[&[RawShopEntry]] = &[";
+    let Some(block) = extract_rust_array_block(source, marker) else {
+        return Vec::new();
+    };
+    let needle = "LIST_";
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    while let Some(rel) = block[pos..].find(needle) {
+        let start = pos + rel + needle.len();
+        let rest = &block[start..];
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if let Ok(value) = digits.parse::<u32>() {
+            out.push(value);
+        }
+        pos = start.max(pos + 1);
+    }
+    out
+}
+
+fn raw_npc_data_scan() -> Result<(HashSet<i64>, usize), String> {
+    let dir_path = data_repo_path("data/Npcs")?;
+    let entries = std::fs::read_dir(&dir_path)
+        .map_err(|err| format!("cannot read data/Npcs: {err}"))?;
+    let mut files: Vec<String> = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|err| format!("cannot read data/Npcs entry: {err}"))?;
+        let is_file = entry.file_type().map(|t| t.is_file()).unwrap_or(false);
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            continue;
+        };
+        if !is_file || name.starts_with(".") || !name.ends_with(".json") {
+            continue;
+        }
+        files.push(name);
+    }
+    files.sort();
+    let mut ids: HashSet<i64> = HashSet::new();
+    for name in &files {
+        let rel = format!("data/Npcs/{name}");
+        let root = read_data_json(&rel)?;
+        match &root {
+            Value::Array(rows) => {
+                for row in rows {
+                    if let Some(id) = row.get("selfId").and_then(json_integer_i64) {
+                        ids.insert(id);
+                    }
+                }
+            }
+            Value::Object(map) => {
+                for key in ["npcs", "rows", "templates"] {
+                    if let Some(arr) = map.get(key).and_then(Value::as_array) {
+                        for row in arr {
+                            if let Some(id) = row.get("selfId").and_then(json_integer_i64) {
+                                ids.insert(id);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let quest_root = read_data_json(QUEST_NPCS_DATA_PATH)?;
+    if let Some(npcs) = quest_root.get("npcs").and_then(Value::as_array) {
+        for row in npcs {
+            if let Some(id) = row.get("selfId").and_then(json_integer_i64) {
+                ids.insert(id);
+            }
+        }
+    }
+    Ok((ids, files.len()))
+}
+
+fn shop_closure_json(catalog: &ItemDataCatalog) -> Result<Value, String> {
+    let full_catalog = catalog.full_catalog_set();
+    let shop_src = read_data_text(SHOP_DATA_SOURCE_PATH)?;
+    let mut list_defs = parse_list_definitions(&shop_src);
+    let mut has_duplicate_def = false;
+    let mut seen_defs = BTreeSet::new();
+    for def in &list_defs {
+        if !seen_defs.insert(*def) {
+            has_duplicate_def = true;
+        }
+    }
+    list_defs.sort_unstable();
+    let all_refs = parse_all_list_refs(&shop_src);
+    let all_lists_closed = !has_duplicate_def
+        && all_refs.len() == list_defs.len()
+        && all_refs
+            .iter()
+            .zip(list_defs.iter())
+            .all(|(reference, definition)| reference == definition);
+    let lists = SHOP_ALL_LISTS.len();
+    let npc_ids: Vec<i32> = SHOP_NPC_SHOPS.iter().map(|shop| shop.npc_id).collect();
+    let unique_npc_shops: HashSet<i32> = npc_ids.iter().copied().collect();
+    let mut duplicate_npc_ids = Vec::new();
+    for (index, npc_id) in npc_ids.iter().enumerate() {
+        if npc_ids[..index].contains(npc_id) {
+            duplicate_npc_ids.push(*npc_id);
+        }
+    }
+    duplicate_npc_ids.sort_unstable();
+    let npc_shops_sorted = npc_ids.windows(2).all(|window| window[0] < window[1]);
+    let fallback_keys: Vec<&str> = SHOP_FALLBACK_SHOPS.iter().map(|shop| shop.key).collect();
+    let fallback_keys_sorted = fallback_keys.windows(2).all(|window| window[0] < window[1]);
+    let mut entries_count = 0u64;
+    let mut unique_item_self_ids: HashSet<i32> = HashSet::new();
+    let mut bad_self_ids = 0u64;
+    let mut missing_item_templates = 0u64;
+    let mut base_price_some = 0u64;
+    let mut base_price_none = 0u64;
+    let mut bad_base_prices = 0u64;
+    let mut min_base_price: Option<(f64, usize, i32)> = None;
+    let mut max_base_price: Option<(f64, usize, i32)> = None;
+    for (list_index, entries) in SHOP_ALL_LISTS.iter().enumerate() {
+        for entry in *entries {
+            entries_count += 1;
+            unique_item_self_ids.insert(entry.self_id);
+            if entry.self_id <= 0 {
+                bad_self_ids += 1;
+            }
+            let present = u32::try_from(entry.self_id)
+                .ok()
+                .is_some_and(|id| full_catalog.contains(&id));
+            if !present {
+                missing_item_templates += 1;
+            }
+            match entry.base_price {
+                None => base_price_none += 1,
+                Some(price) => {
+                    base_price_some += 1;
+                    if !price.is_finite() || price < 0.0 {
+                        bad_base_prices += 1;
+                    } else {
+                        if min_base_price
+                            .as_ref()
+                            .is_none_or(|(current, _, _)| price < *current)
+                        {
+                            min_base_price = Some((price, list_index, entry.self_id));
+                        }
+                        if max_base_price
+                            .as_ref()
+                            .is_none_or(|(current, _, _)| price > *current)
+                        {
+                            max_base_price = Some((price, list_index, entry.self_id));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let price_json = |entry: Option<(f64, usize, i32)>| match entry {
+        Some((value, list_index, self_id)) => json!({
+            "value": json_number_for_f64(value),
+            "listIndex": list_index,
+            "selfId": self_id,
+        }),
+        None => json!({
+            "value": Value::Null,
+            "listIndex": Value::Null,
+            "selfId": Value::Null,
+        }),
+    };
+    let mut referenced_lists: HashSet<usize> = HashSet::new();
+    let mut bad_list_indices = 0u64;
+    let mut empty_list_refs = 0u64;
+    for shop in SHOP_NPC_SHOPS {
+        if shop.list_indices.is_empty() {
+            empty_list_refs += 1;
+        }
+        for &idx in shop.list_indices {
+            let list_index = idx as usize;
+            referenced_lists.insert(list_index);
+            if list_index >= lists {
+                bad_list_indices += 1;
+            }
+        }
+    }
+    for shop in SHOP_FALLBACK_SHOPS {
+        for &idx in shop.list_indices {
+            let list_index = idx as usize;
+            referenced_lists.insert(list_index);
+            if list_index >= lists {
+                bad_list_indices += 1;
+            }
+        }
+    }
+    let unreferenced_lists: Vec<usize> = (0..lists)
+        .filter(|list_index| !referenced_lists.contains(list_index))
+        .collect();
+    let (raw_npc_ids, npc_source_files) = raw_npc_data_scan()?;
+    let loader_src = read_data_text(DATA_LOADER_SOURCE_PATH)?;
+    let inline_late_town_npc_ids = parse_late_town_npc_ids(&loader_src)?;
+    let inline_set: HashSet<i64> = inline_late_town_npc_ids
+        .iter()
+        .map(|&id| i64::from(id))
+        .collect();
+    let mut resolved_npc_references_in_data = 0u64;
+    let mut resolved_npc_references_inline = 0u64;
+    let mut missing_npc_references = 0u64;
+    for &npc_id in &npc_ids {
+        let id = i64::from(npc_id);
+        if raw_npc_ids.contains(&id) {
+            resolved_npc_references_in_data += 1;
+        } else if inline_set.contains(&id) {
+            resolved_npc_references_inline += 1;
+        } else {
+            missing_npc_references += 1;
+        }
+    }
+    Ok(json!({
+        "source": SHOP_DATA_SOURCE_PATH,
+        "lists": lists,
+        "allListsClosed": all_lists_closed,
+        "npcShops": npc_ids.len(),
+        "uniqueNpcShops": unique_npc_shops.len(),
+        "duplicateNpcIds": duplicate_npc_ids,
+        "npcShopsSorted": npc_shops_sorted,
+        "fallbackShops": SHOP_FALLBACK_SHOPS.len(),
+        "fallbackKeys": fallback_keys,
+        "fallbackKeysSorted": fallback_keys_sorted,
+        "entries": entries_count,
+        "uniqueItemSelfIds": unique_item_self_ids.len(),
+        "badSelfIds": bad_self_ids,
+        "missingItemTemplates": missing_item_templates,
+        "basePriceSome": base_price_some,
+        "basePriceNone": base_price_none,
+        "badBasePrices": bad_base_prices,
+        "minBasePrice": price_json(min_base_price),
+        "maxBasePrice": price_json(max_base_price),
+        "badListIndices": bad_list_indices,
+        "emptyListRefs": empty_list_refs,
+        "unreferencedLists": unreferenced_lists,
+        "npcSourceFiles": npc_source_files,
+        "inlineLateTownNpcIds": inline_late_town_npc_ids,
+        "resolvedNpcReferencesInData": resolved_npc_references_in_data,
+        "resolvedNpcReferencesInline": resolved_npc_references_inline,
+        "missingNpcReferences": missing_npc_references,
+    }))
+}
+
+fn item_data_reference_integrity(vector: &Value) -> Outcome {
+    let full = vector;
+    let Some(inputs) = full.get("inputs") else {
+        return Outcome::Unsupported("item.data_reference_integrity: missing inputs".to_string());
+    };
+    let Some(expected) = full.get("expected") else {
+        return Outcome::Unsupported("item.data_reference_integrity: missing expected".to_string());
+    };
+    let Some(audit) = s(inputs, "audit") else {
+        return Outcome::Unsupported("item.data_reference_integrity: missing inputs.audit".to_string());
+    };
+    let catalog = match load_item_data_catalog() {
+        Ok(catalog) => catalog,
+        Err(err) => {
+            return Outcome::Unsupported(format!("item.data_reference_integrity: {err}"));
+        }
+    };
+    let actual = match audit {
+        "item_catalog_census" => item_catalog_census_json(&catalog),
+        "duplicate_item_self_ids" => duplicate_self_ids_json(&catalog),
+        "item_stackable_flag_census" => item_stackable_census_json(&catalog),
+        "item_price_mass_bounds" => item_price_mass_bounds_json(&catalog),
+        "recipe_item_reference_closure" => match recipe_closure_json(&catalog) {
+            Ok(value) => value,
+            Err(err) => return Outcome::Unsupported(format!("item.data_reference_integrity: {err}")),
+        },
+        "npc_reward_spoil_reference_closure" => match reward_closure_json(&catalog) {
+            Ok(value) => value,
+            Err(err) => return Outcome::Unsupported(format!("item.data_reference_integrity: {err}")),
+        },
+        "quest_reward_and_epic_drop_reference_closure" => {
+            match quest_reward_epic_drop_closure_json(&catalog) {
+                Ok(value) => value,
+                Err(err) => {
+                    return Outcome::Unsupported(format!("item.data_reference_integrity: {err}"))
+                }
+            }
+        }
+        "npc_shop_buy_list_reference_closure" => match shop_closure_json(&catalog) {
+            Ok(value) => value,
+            Err(err) => return Outcome::Unsupported(format!("item.data_reference_integrity: {err}")),
+        },
+        other => {
+            return Outcome::Unsupported(format!(
+                "item.data_reference_integrity: unsupported audit {other}"
+            ));
+        }
+    };
+    let mut diffs = Vec::new();
+    compare_expected_subset("data_audit", expected, &actual, &mut diffs);
+    finish(diffs)
+}
+
+fn item_pet_locked_guards(vector: &Value) -> Outcome {
+    let inputs = vector.get("inputs").unwrap_or(&Value::Null);
+    if inputs.get("inUse").is_some()
+        || inputs.get("dead").is_some()
+        || inputs.get("expired").is_some()
+    {
+        return Outcome::Unsupported(
+            "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)"
+                .to_string(),
+        );
+    }
+    if inputs.get("boundary").is_some() {
+        return Outcome::Unsupported(
+            "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
+                .to_string(),
+        );
+    }
+    Outcome::Unsupported(
+        "item.pet_locked_guards: unsupported vector shape (expected inUse/dead/expired state or boundary guard inputs)".to_string(),
+    )
+}
+
+fn store_settlement_conservation(vector: &Value) -> Outcome {
+    let expected = vector.get("expected").unwrap_or(&Value::Null);
+    if expected.get("conserved").is_some() || expected.get("adenaConserved").is_some() {
+        Outcome::Unsupported(
+            "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration"
+                .to_string(),
+        )
+    } else {
+        Outcome::Unsupported(
+            "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision"
+                .to_string(),
+        )
+    }
+}
+
+fn trade_settlement_conservation(vector: &Value) -> Outcome {
+    let expected = vector.get("expected").unwrap_or(&Value::Null);
+    if expected.get("conserved").is_some() || expected.get("adenaConserved").is_some() {
+        Outcome::Unsupported(
+            "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration"
+                .to_string(),
+        )
+    } else {
+        Outcome::Unsupported(
+            "trade.settlement_conservation: rejection outcome/reason (offer-not-owned, stack-overflow) needs private l2-server trade settlement validation/rollback order; l2-items-core::trade_capacity::project_trade_receiver_capacity can project receiver stack capacity and split_stack can check offer counts, but no public pure API decides the settlement outcome/reason or delivers after-maps"
+                .to_string(),
+        )
+    }
 }

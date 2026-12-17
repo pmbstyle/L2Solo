@@ -8,7 +8,7 @@
 use serde_json::{json, Value};
 
 use super::d4::cmp_value;
-use crate::{arr, b, f, finish, i, s, AdapterFn, Outcome};
+use crate::{arr, b, cmp_i, f, finish, i, s, AdapterFn, Outcome};
 
 fn inputs_of<'a>(vector: &'a Value) -> Option<&'a Value> {
     vector.get("inputs")
@@ -29,6 +29,8 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "pvp.flag_trigger" => Some(pvp_flag_trigger),
         "pvp.kill_credit" => Some(pvp_kill_credit),
         "pvp.zone_suppression" => Some(pvp_zone_suppression),
+        "pvp.config_defaults" => Some(pvp_config_defaults),
+        "pvp.flag_state" => Some(pvp_flag_state),
         "karma.pk_state" => Some(karma_pk_state),
         "karma.town_travel_bot" => Some(karma_town_travel_bot),
         "party.membership_invariants" => Some(party_membership_invariants),
@@ -594,4 +596,116 @@ fn party_distribution_mode(vector: &Value) -> Outcome {
         }
         other => Outcome::Unsupported(format!("unknown distribution scenario {other:?}")),
     }
+}
+
+// ---------------------------------------------------------------------------
+// pvp.config_defaults (reference-vs-native config audit)
+// ---------------------------------------------------------------------------
+
+fn cmp_expected_i64(
+    parent: Option<&Value>,
+    key: &str,
+    label: &str,
+    actual: i64,
+    diffs: &mut Vec<String>,
+    verified: &mut Vec<String>,
+) {
+    let Some(exp) = parent.and_then(|p| i(p, key)) else {
+        return;
+    };
+    verified.push(label.to_string());
+    cmp_i(label, exp, actual, diffs);
+}
+
+fn pvp_config_defaults(vector: &Value) -> Outcome {
+    use l2_c4_rules_core::pvp::{PK_KILL_MAX_KARMA, PK_KILL_MIN_KARMA, PVP_FLAG_MS};
+    use l2_cold_world_core::karma::KARMA_XP_DIVIDER;
+    use l2_cold_world_core::pk_drop::{
+        pk_drop_item_chance, PK_DROP_DEFAULT_CHANCE, PK_DROP_MAX_DROPS, PK_DROP_MIN_PK,
+    };
+    use l2_party_core::PARTY_REWARD_RADIUS;
+
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if !expected.is_object() {
+        return Outcome::Unsupported("expected is not an object".to_string());
+    }
+    // The audit expects reference config values (Lisvus PVP/Rates/AltSettings/
+    // Other properties, request timeout) plus native constants. Dependency crates
+    // expose only the native constants/rates checked below. Reference-only keys,
+    // notes and audit annotations (`nativeVsReference.exposedConfig`, `hardCoded`,
+    // `partyCutoffDefault`, `flagMs.reference`, `partyRewardRadius.reference`) have
+    // no public pure Rust source and are therefore not compared; the vector is
+    // reported Unsupported rather than Pass while any output key stays unverified.
+    let mut diffs = Vec::new();
+    let mut verified: Vec<String> = Vec::new();
+
+    let pvp = expected.get("pvpProperties");
+    cmp_expected_i64(pvp, "MinKarma", "pvpProperties.MinKarma", PK_KILL_MIN_KARMA as i64, &mut diffs, &mut verified);
+    cmp_expected_i64(pvp, "MaxKarma", "pvpProperties.MaxKarma", PK_KILL_MAX_KARMA as i64, &mut diffs, &mut verified);
+    cmp_expected_i64(pvp, "XPDivider", "pvpProperties.XPDivider", KARMA_XP_DIVIDER, &mut diffs, &mut verified);
+    cmp_expected_i64(pvp, "MinimumPKRequiredToDrop", "pvpProperties.MinimumPKRequiredToDrop", PK_DROP_MIN_PK as i64, &mut diffs, &mut verified);
+
+    // Rates.properties carries integer percentages; the pure pk_drop helpers
+    // return the same probabilities as fractions (KarmaRateDrop 70% == 0.7).
+    let to_pct = |rate: f64| (rate * 100.0).round() as i64;
+    let rates = expected.get("ratesProperties");
+    cmp_expected_i64(rates, "KarmaDropLimit", "ratesProperties.KarmaDropLimit", PK_DROP_MAX_DROPS as i64, &mut diffs, &mut verified);
+    cmp_expected_i64(rates, "KarmaRateDrop", "ratesProperties.KarmaRateDrop", to_pct(PK_DROP_DEFAULT_CHANCE), &mut diffs, &mut verified);
+    cmp_expected_i64(rates, "KarmaRateDropItem", "ratesProperties.KarmaRateDropItem", to_pct(pk_drop_item_chance(false, false)), &mut diffs, &mut verified);
+    cmp_expected_i64(rates, "KarmaRateDropEquip", "ratesProperties.KarmaRateDropEquip", to_pct(pk_drop_item_chance(true, false)), &mut diffs, &mut verified);
+    cmp_expected_i64(rates, "KarmaRateDropEquipWeapon", "ratesProperties.KarmaRateDropEquipWeapon", to_pct(pk_drop_item_chance(true, true)), &mut diffs, &mut verified);
+
+    let native = expected.get("nativeVsReference");
+    cmp_expected_i64(native.and_then(|n| n.get("flagMs")), "native", "nativeVsReference.flagMs.native", PVP_FLAG_MS as i64, &mut diffs, &mut verified);
+    cmp_expected_i64(native.and_then(|n| n.get("partyRewardRadius")), "native", "nativeVsReference.partyRewardRadius.native", PARTY_REWARD_RADIUS.round() as i64, &mut diffs, &mut verified);
+
+    if !diffs.is_empty() {
+        return finish(diffs);
+    }
+    Outcome::Unsupported(format!(
+        "config-default audit: pure dependency constants verified for [{}], but reference/runtime config fields are unverified (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime/PvPVsPvPTime, altSettings.*, otherProperties.{{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}}, requestTimeoutSeconds, nativeVsReference reference values/notes); no public pure Rust functions/constants expose them, so full vector execution is blocked",
+        verified.join(", ")
+    ))
+}
+
+// ---------------------------------------------------------------------------
+// pvp.flag_state (native 15 s parity vs C4 40/20 s blink reference)
+// ---------------------------------------------------------------------------
+
+fn pvp_flag_state(vector: &Value) -> Outcome {
+    use l2_c4_rules_core::pvp::PVP_FLAG_MS;
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+
+    if inputs.get("creditedPlayableKill").is_some() {
+        return Outcome::Unsupported(
+            "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; dependency crates expose only PVP_FLAG_MS (and kill_outcome/tally, which do not model flag clearing), so there is no pure flag-clear predicate to execute"
+                .to_string(),
+        );
+    }
+    if inputs.get("restoreUntilMs").is_some() || inputs.get("nativeRelogin").is_some() {
+        return Outcome::Unsupported(
+            "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime; dependency crates expose only PVP_FLAG_MS (15000 ms) and no restore/reset pure function"
+                .to_string(),
+        );
+    }
+    if let (Some(_now), Some(_mark_at), Some(duration_ms), Some(blink)) = (
+        i(inputs, "now"),
+        i(inputs, "markAt"),
+        i(inputs, "durationMs"),
+        b(inputs, "blink"),
+    ) {
+        if blink || duration_ms != PVP_FLAG_MS as i64 {
+            return Outcome::Unsupported(format!(
+                "C4 reference flag-state shape (durationMs={duration_ms}, blink={blink}): dependency crates expose only native PVP_FLAG_MS={PVP_FLAG_MS} and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)"
+            ));
+        }
+        return Outcome::Unsupported(format!(
+            "l2solo 15 s parity flag-state shape (durationMs={duration_ms} equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition"
+        ));
+    }
+    Outcome::Unsupported("unrecognized pvp.flag_state shape".to_string())
 }
