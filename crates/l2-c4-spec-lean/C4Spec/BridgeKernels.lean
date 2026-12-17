@@ -138,7 +138,12 @@ def warehouseDepositThenWithdraw (st : WarehouseLedger) (depCount wdCount fee : 
   | some st1 => warehouseWithdraw st1 wdCount
 
 /-- Effective enchant maximum: `0` selects the hard limit, otherwise the
-configured value (which may exceed the hard limit and invalidate the attempt). -/
+configured value (which may exceed the hard limit and invalidate the attempt).
+Caller bound: the hot path derives the maximum through `maxEnchantFor`
+(`l2-items-core::max_enchant_for`, modeled by `C4Spec.Enchant.maxEnchantFor`),
+which clamps configured values to `C4Spec.Enchant.maxEnchantHardLimit`; the
+`max_level > 32767` rejection in `enchantOutcome` is therefore a defensive
+raw-kernel guard and is unreachable from the hot caller. -/
 def effectiveEnchantMax (maxLevel : Nat) : Nat :=
   if maxLevel = 0 then C4Spec.Enchant.maxEnchantHardLimit else maxLevel
 
@@ -147,7 +152,11 @@ is invalid (effective max above the hard limit or the item already at/above
 the effective max). `maxLevel = 0` selects the hard limit 32767; safe attempts
 (`level < safeLevel`) and successful attempts increment without breaking;
 non-safe failures reset to `+0` and break unless a blessed scroll was used.
-Mirrors `apply_enchant`. -/
+Mirrors `apply_enchant`. The `maxLevel > 32767` rejection is a defensive
+raw-kernel guard: the hot caller passes `maxEnchantFor` output, which is at most
+`maxEnchantHardLimit` (32767), so this branch is unreachable from the hot path
+(see `C4Spec.Enchant.maxEnchantFor_le_hard_limit` and
+`C4Refinement.Enchant.apply_enchant_refines`). -/
 def enchantOutcome (level safeLevel maxLevel : Nat) (success blessed : Bool) :
     Option (Nat × Bool) :=
   let effectiveMax := effectiveEnchantMax maxLevel
