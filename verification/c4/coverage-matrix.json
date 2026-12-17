@@ -35,6 +35,8 @@
     "leanStatus": [
       "proven",
       "proven-component",
+      "math-model",
+      "data-invariant",
       "modeled-invariant",
       "not-modeled",
       "not-applicable"
@@ -67,6 +69,8 @@
     "leanStatus": {
       "proven": "Lean definitions and proofs are build/audit clean in the named module.",
       "proven-component": "A verified component is proven (for example level resolution/award capping) while the data table itself is reference-compared.",
+      "math-model": "f64/continuous/RNG rule formalized as a Lean exact-rational or abstract mathematical model with proven bounds, monotonicity, rounding, clamp and known-value properties; bit-exact double/RNG behaviour stays tested-only under oracle vectors and is never claimed as proven.",
+      "data-invariant": "Reference data/record/content rule formalized as Lean schema or integrity predicates with proven invariants plus data-audit evidence; individual data rows are not formalized in Lean.",
       "modeled-invariant": "Clean-room Lean model/invariant exists with proven model properties but no Aeneas refinement or runtime consumer; runtime behaviour remains tested-only/open.",
       "not-modeled": "No Lean model yet.",
       "not-applicable": "Out-of-scope boundary or non-Lean process control; no Lean model applies."

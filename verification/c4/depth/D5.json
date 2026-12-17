@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "shard": "D5",
+  "notes": "PvP, karma, arena, party, command channel (20 rules).",
+  "rules": {
+    "pvp.flag_state": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "pvp.flag_trigger": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "pvp.kill_credit": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "pvp.relation_state": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (19 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "pvp.zone_suppression": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (14 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "karma.pk_state": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "karma.guard_engagement": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "karma.access_restrictions": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "pvp.config_defaults": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Config defaults table (flagMs, partyRewardRadius, hard-coded settings) with native-vs-reference divergences; Lean data-invariant record predicate + dataEvidence; issue 332.",
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+    },
+    "karma.town_travel_bot": {
+      "formalizability": "exact",
+      "targetLevel": "B",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
+      "limit": "L2Solo bot/sim extension; no C4 authority for bot town-travel karma state (issue 332)."
+    },
+    "arena.giran_zone": {
+      "formalizability": "exact",
+      "targetLevel": "B",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
+      "limit": "L2Solo extension (no C4 formal duel); open product decision (issue 332)."
+    },
+    "arena.duel_state_machine": {
+      "formalizability": "exact",
+      "targetLevel": "B",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
+      "limit": "No C4 formal duel authority (L2Solo extension); open product decision (issue 332)."
+    },
+    "arena.combat_isolation": {
+      "formalizability": "exact",
+      "targetLevel": "B",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
+      "limit": "No C4 formal duel authority (L2Solo extension); open product decision (issue 332)."
+    },
+    "arena.buff_eligibility": {
+      "formalizability": "exact",
+      "targetLevel": "B",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
+      "limit": "No C4 formal duel authority (L2Solo extension); open product decision (issue 332)."
+    },
+    "party.membership_invariants": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Membership invariants are C4/Lisvus-backed; command-channel/raid-group reward scope is a documented negative rule (DEC-5)."
+    },
+    "party.non_hostility": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "party.reward_scope": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Decision-dependent (DEC-13/R4): current vectors encode the 2500 2-D / 400-height radius while Lisvus 1600/1400 is recorded; ownership decision open under issue 363; the model proves the recorded radius/scope invariants."
+    },
+    "party.distribution_mode": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+    },
+    "party.loot_allocation": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Loot recipient order follows the documented L2Solo/JS party policy; party-scope decisions are referenced in DEC-5/DEC-13."
+    },
+    "command_channel.membership_invariants": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d4d5",
+      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Command-channel invariants are C4/Lisvus-backed; command-channel rewards are a documented negative scope rule (DEC-5)."
+    }
+  }
+}

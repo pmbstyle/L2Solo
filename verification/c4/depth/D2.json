@@ -1,0 +1,297 @@
+{
+  "schemaVersion": 1,
+  "shard": "D2",
+  "notes": "Economy, drops, inventory, items, craft, trade, warehouse (40 rules).",
+  "rules": {
+    "drop.deep_blue": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Drops.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+    },
+    "drop.group_rate": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d1d2d8",
+      "justification": "Deterministic group classification to rate kind (epic drop / adena item 57 / spoil / drop); exhaustive selector spec with case theorems."
+    },
+    "drop.chance_roll": {
+      "formalizability": "rng-roll",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d1d2d8",
+      "justification": "Chance clamp min(100,max(minimumChance,scaled)) and inclusive group roll u*100<=chance; rational model bounds/monotonicity/known values; f64 rate and RNG draw vectors.",
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
+    },
+    "drop.item_selection": {
+      "formalizability": "rng-roll",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d1d2d8",
+      "justification": "Weighted partition item selection (weight formula, zero-weight exclusion, total<=0 no draw, first cumulative>roll else last positive); rational model of weights/partition/tie rules; RNG vectors.",
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
+    },
+    "drop.amount_roll": {
+      "formalizability": "rng-roll",
+      "targetLevel": "C",
+      "priority": "P1",
+      "owner": "spec-d1d2d8",
+      "justification": "Guaranteed/remainder split, repeat count and per-repeat integer range; rational model of floor/remainder and amount>=1 invariant; RNG draw counts pinned by vectors.",
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
+    },
+    "spoil.chance_and_amount": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (23 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Drops.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "adena.wire_cap": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "stack.split_merge_cap": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "warehouse.deposit_fee": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (4 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "warehouse.deposit_withdraw_conservation": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (4 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "warehouse.capacity": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (40 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Warehouse.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "inventory.capacity": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d1d2d8",
+      "justification": "capacity=(race==4?100:80)+clamp(expandLevel,0,8)*6, MAX 148; full integer spec with bounds/known values and ExStorageMaxCount relation (Warehouse)."
+    },
+    "shop.sell_price_and_guards": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (1 claimed theorems in crates/l2-c4-rules-lean/C4Lean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "trade.capacity_guards": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 21 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Trade.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+    },
+    "shop.castle_tax": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (29 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Economy.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "item.data_reference_integrity": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Data inventory/reference closure: Lean integrity predicate (catalog id disjointness, referenced item ids exist, stackable census) + data-audit evidence; canonical data audit open (issue 318); no row-by-row Lean.",
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+    },
+    "craft.recipe_data": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Recipe CSV parse/census/lookup collision rule: Lean schema + parser predicate (field count, numeric columns, [id(amount)] tokens, first-row lookup) + data-audit evidence; issue 318 open.",
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+    },
+    "item.stackable_semantics": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Items.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "item.data_bounds": {
+      "formalizability": "data-schema",
+      "targetLevel": "D",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Numeric/structural bound predicates over item/recipe/reward/shop data (price/mass>=0 finite, chance 0..100, min<=max, recipe levels); Lean predicates + data-audit baseline evidence.",
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+    },
+    "item.drop_restrictions_and_pet_metadata": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Items.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "inventory.slot_accounting": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Inventory.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "inventory.weight_limit_and_penalty": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Inventory.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "inventory.pickup_capacity": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Inventory.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "drop.ground_scatter_and_instances": {
+      "formalizability": "f64-rational-rounding",
+      "targetLevel": "C",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Instance counts exact (stackable/amount split); scatter geometry angle/radius bounds modeled rationally with abstract trig; f64/RNG and geodata landing pinned by vectors.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+    },
+    "shop.price_resolution": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Economy.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "shop.buy_guards": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (11 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Economy.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "warehouse.item_eligibility": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d1d2d8",
+      "justification": "Boolean deposit/withdraw guard table plus blocked-state conditions; full predicate spec with truth-table/known cases; runtime wiring open (issue 337)."
+    },
+    "trade.item_eligibility": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P1",
+      "owner": "spec-d1d2d8",
+      "justification": "Boolean tradable/offerAllowed guard table (excluded ids, amount bounds, stackable/line limits); full predicate spec + boundary cases; issue 337."
+    },
+    "trade.escrow_lifecycle": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Trade.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "trade.settlement_conservation": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Integer item/Adena conservation in trade settlement is fully expressible and modelled in C4Spec/Trade; target A for the integer conservation core.",
+      "limit": "Runtime settlement/packet wiring and SQLite persistence remain tested-only; only the integer conservation invariants are proved."
+    },
+    "craft.craft_level_and_learning": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Craft.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "craft.material_and_limits": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Craft.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "craft.manufacture_station": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Craft.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "enchant.valid_target": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (13 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Enchant.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "enchant.chance_and_safe": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Enchant.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "enchant.outcome_and_break": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (1 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "enchant.crystal_yield": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Enchant.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "store.limits_and_restrictions": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Store.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "store.settlement_conservation": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Store.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    },
+    "item.pet_locked_guards": {
+      "formalizability": "exact",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d1d2d8",
+      "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Items.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+    }
+  }
+}

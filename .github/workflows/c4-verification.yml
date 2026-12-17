@@ -79,6 +79,12 @@ jobs:
       - name: Coverage matrix, registry schema and requirements catalog closure check
         run: python3 verification/c4/check-coverage.py --check
 
+      - name: Lean depth matrix drift check
+        run: node verification/c4/gen-depth-matrix.mjs --check
+
+      - name: Lean formalization depth taxonomy and closure check
+        run: python3 verification/c4/check-depth.py --check
+
       - name: D2 item/recipe/reward/shop data-invariant baseline check
         run: node verification/c4/data-audit/check_item_inventory_integrity.mjs --check
 

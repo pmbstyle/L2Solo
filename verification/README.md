@@ -274,7 +274,19 @@ bash verification/check-proofs.sh c4-refinement
 node verification/c4/gen-oracle-vectors.mjs --check
 node verification/c4/gen-crosscutting-catalog.mjs --check
 python3 verification/c4/check-citations.py --check
+# Lean formalization depth matrix (v2.0) drift and taxonomy/closure check
+node verification/c4/gen-depth-matrix.mjs --check
+python3 verification/c4/check-depth.py --check
 ```
+
+The v2.0 reference model adds a per-rule **Lean formalization depth** layer on top of the v1.0
+coverage closure: `verification/c4/lean-depth-matrix.{json,md}` classifies all 316 rules by
+level A-E (`proven-full`, `proven-component`, `math-model`, `data-invariant`,
+`vector-only/out-of-scope`), current `leanStatus`, formalizability, target level, priority,
+owner and gap/issue, generated from the per-shard `verification/c4/depth/*.json` annotations.
+The new additive `leanStatus` values `math-model` and `data-invariant` require Lean
+modules/theorems plus oracle vectors (and `dataEvidence` for data invariants). See
+`verification/c4/README.md` "Lean formalization depth (Reference Model v2.0)".
 
 `verification/check-proofs.sh all` still covers only the three original canonical Aeneas-verified
 cores; `all-promoted` adds the five promoted prototypes, and `verification/check-proofs.sh c4` runs

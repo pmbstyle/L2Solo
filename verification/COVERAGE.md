@@ -537,6 +537,28 @@ Remaining gaps recorded in `verification/c4/gap-report.md`: runtime death no-pen
 eight promoted proof pairs is in `verification/c4/lean-assets.md` (three canonical, five promoted
 prototypes now covered by `verify.sh` and `lean-verification.yml`).
 
+### 8.4 Lean formalization depth (Reference Model v2.0)
+
+The v1.0 coverage closure records which rules exist and what evidence exists; the v2.0 layer
+records an explicit **Lean formalization depth** level per rule and its target:
+
+| Level | Name | `leanStatus` | Meaning |
+| --- | --- | --- | --- |
+| A | proven-full | `proven` | Exact/deterministic semantics; Lean definition plus theorems establish full functional correspondence (spec/identity/known value/rounding/edge cases) with an explicit scope. |
+| B | proven-component | `proven`, `proven-component`, `modeled-invariant` | Only invariants, properties or part of the function are proven; the limit is recorded explicitly. |
+| C | math-model | `math-model` | f64/continuous/RNG rules: exact-rational or abstract model with proven bounds, monotonicity, rounding, clamp and known-value properties; bit-exact double/RNG behaviour stays tested-only under oracle vectors and is never claimed as proven. |
+| D | data-invariant | `data-invariant` | Data/record/content rules: Lean schema or integrity predicates + data-audit evidence; rows are not formalized. |
+| E | vector-only/out-of-scope | `not-applicable` | Explicitly approved (DEC/issue `approvalRef`) boundary with no Lean model. |
+
+`leanStatus` is additive over v1.0 (`math-model`, `data-invariant`); `math-model` requires a
+Lean module, non-empty theorem evidence and oracle vectors, and `data-invariant` also requires
+`dataEvidence`. Baseline (develop `576a2e9de`): 316/316 rules annotated; current A 5 / B 177 /
+C 0 / D 0 / E 0 / none 134; targets A 174 / B 36 / C 79 / D 27 / E 0; not-modeled 134 (exact 9,
+f64-rational-rounding 33, rng-roll 13, data-schema 27, state-pipeline 52). The generated matrix
+and the independent checker live at `verification/c4/lean-depth-matrix.{json,md}` and
+`verification/c4/check-depth.py`; `--strict` requires 0 not-modeled rules and every rule at its
+target level. The enforced target mapping is exact/state-pipeline -> A or B, f64-rational-rounding/rng-roll -> C, data-schema -> D, external-out-of-scope -> E or B; target B/C/D rules carry an explicit `limit` and target E requires `approvalRef`. Completion metrics move in the final v2.0 report.
+
 ## 9. Promoted prototype pairs — combat, stat, geodata, planner, wish
 
 These five pairs were previously runtime-wired prototypes outside `verify.sh`, `check-proofs.sh`,

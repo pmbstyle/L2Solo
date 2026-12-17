@@ -20,7 +20,7 @@ REQUIREMENTS_MD_PATH = HERE / 'coverage-requirements.md'
 
 DOMAIN_IDS = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8']
 CLASSIFICATIONS = ['proven', 'refined', 'tested-only', 'modeled-invariant', 'data-verified', 'out-of-scope', 'open-gap']
-LEAN_STATUSES = ['proven', 'proven-component', 'modeled-invariant', 'not-modeled', 'not-applicable']
+LEAN_STATUSES = ['proven', 'proven-component', 'math-model', 'data-invariant', 'modeled-invariant', 'not-modeled', 'not-applicable']
 REFINEMENT_STATUSES = ['proven', 'partial', 'none', 'open', 'not-applicable']
 GAP_STATUSES = ['closed', 'partial', 'open', 'planned', 'not-applicable']
 VOCABULARY = {
@@ -445,11 +445,23 @@ def validate_registry_rule(rule, rule_id, citation_ids, recorded, declarations, 
             if lean_module != expected:
                 errors.append(f'{where}: leanSpecModule {lean_module!r} does not match leanSpec crate/module {expected!r}')
     theorems = lean_spec.get('theorems') if isinstance(lean_spec.get('theorems'), list) else []
-    if lean_status in {'proven', 'proven-component'}:
+    if lean_status in {'proven', 'proven-component', 'math-model'}:
         if not is_text(lean_module):
             errors.append(f'{where}: leanStatus {lean_status} requires leanSpecModule')
         if not theorems:
             errors.append(f'{where}: leanStatus {lean_status} requires non-empty leanSpec.theorems')
+        if lean_status == 'math-model' and not rule.get('oracleVectors'):
+            errors.append(f'{where}: leanStatus math-model requires non-empty oracleVectors to pin f64/RNG behaviour')
+    elif lean_status == 'data-invariant':
+        if not is_text(lean_module):
+            errors.append(f'{where}: leanStatus data-invariant requires leanSpecModule')
+        if not theorems:
+            errors.append(f'{where}: leanStatus data-invariant requires non-empty leanSpec.theorems')
+        if not is_text(rule.get('dataAudit')):
+            errors.append(f'{where}: leanStatus data-invariant requires non-empty dataAudit')
+        evidence = rule.get('dataEvidence')
+        if not isinstance(evidence, list) or not evidence:
+            errors.append(f'{where}: leanStatus data-invariant requires non-empty dataEvidence')
     elif lean_status == 'modeled-invariant':
         if not is_text(lean_module):
             errors.append(f'{where}: leanStatus modeled-invariant requires leanSpecModule')
@@ -815,9 +827,19 @@ def validate_matrix(matrix, registry_by_id, citation_ids, recorded, declarations
             errors.append(f'{rwhere}: refinementStatus {refinement_status!r} not allowed')
         if gap_status not in GAP_STATUSES:
             errors.append(f'{rwhere}: gapStatus {gap_status!r} not allowed')
-        if lean_status in {'proven', 'proven-component'}:
+        if lean_status in {'proven', 'proven-component', 'math-model'}:
             if not is_text(lean_module) or not lean_theorems:
                 errors.append(f'{rwhere}: leanStatus {lean_status} requires leanSpecModule and non-empty leanTheorems')
+            if lean_status == 'math-model' and not vectors:
+                errors.append(f'{rwhere}: leanStatus math-model requires non-empty oracleVectors to pin f64/RNG behaviour')
+        elif lean_status == 'data-invariant':
+            if not is_text(lean_module) or not lean_theorems:
+                errors.append(f'{rwhere}: leanStatus data-invariant requires leanSpecModule and non-empty leanTheorems')
+            if not is_text(row.get('dataAudit')):
+                errors.append(f'{rwhere}: leanStatus data-invariant requires non-empty dataAudit')
+            evidence = row.get('dataEvidence')
+            if not isinstance(evidence, list) or not evidence:
+                errors.append(f'{rwhere}: leanStatus data-invariant requires non-empty dataEvidence')
         elif lean_status in {'not-modeled', 'not-applicable'}:
             if lean_module is not None or lean_theorems:
                 errors.append(f'{rwhere}: leanStatus {lean_status} requires null leanSpecModule and empty leanTheorems')
@@ -1072,11 +1094,11 @@ def validate_conventions(registry_by_id, matrix, divergences, errors):
         scope = entry.get('provenScope')
         if 'provenScope' in entry and scope not in PROVEN_SCOPES:
             errors.append(f'{where}: provenScope must be one of {PROVEN_SCOPES}, got {scope!r}')
-        if classification == 'proven':
+        if classification in {'proven', 'refined'}:
             if scope not in PROVEN_SCOPES:
-                errors.append(f'{where}: proven rule/row requires provenScope in {PROVEN_SCOPES}')
+                errors.append(f'{where}: proven/refined rule/row requires provenScope in {PROVEN_SCOPES}')
         elif 'provenScope' in entry:
-            errors.append(f'{where}: provenScope is only allowed on proven rules/rows (classification is {classification!r})')
+            errors.append(f'{where}: provenScope is only allowed on proven/refined rules/rows (classification is {classification!r})')
 
     def check_native_ref(entry, where):
         if 'nativeRef' not in entry:
