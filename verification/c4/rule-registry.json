@@ -5962,7 +5962,8 @@
         "definitions": [
           "C4Spec.Karma.karmaWashForExperience",
           "C4Spec.Karma.karmaLostForExperience",
-          "C4Spec.Karma.xpDivider"
+          "C4Spec.Karma.karmaApplied",
+          "C4Spec.Karma.karmaAfter"
         ],
         "theorems": [
           "C4Spec.Proofs.Karma.karmaWashForExperience_spec",
@@ -5973,10 +5974,17 @@
           "C4Spec.Proofs.Karma.karmaLostForExperience_le_wash",
           "C4Spec.Proofs.Karma.karmaLostForExperience_zero_held",
           "C4Spec.Proofs.Karma.karmaLostForExperience_eq_held_of_wash_ge",
-          "C4Spec.Proofs.Karma.karmaLostForExperience_eq_wash_of_wash_le"
+          "C4Spec.Proofs.Karma.karmaLostForExperience_eq_wash_of_wash_le",
+          "C4Spec.Proofs.Karma.karmaApplied_pvpZone",
+          "C4Spec.Proofs.Karma.karmaApplied_expLoss",
+          "C4Spec.Proofs.Karma.karmaAfter_le_held",
+          "C4Spec.Proofs.Karma.karmaAfter_zero",
+          "C4Spec.Proofs.Karma.karmaAfter_eq_zero_of_ge",
+          "C4Spec.Proofs.Karma.karmaAfter_loss_le_held",
+          "C4Spec.Proofs.Karma.karmaAfter_loss_of_pvpZone"
         ],
         "status": "proven",
-        "notes": "C4Spec/Karma.lean proves the integer wash/lost bounds over Nat; C4Spec/CheckAxioms.lean audits them. No Aeneas bridge exists for Karma, so runtime i32/i64 edges, PvP-zone caller suppression and cold-path use remain tested-only."
+        "notes": "M5 A upgrade: added PvP-zone suppression (karmaApplied) and karmaAfter=max(0, held-applied) with le/zero/pvp-zone theorems alongside the exact wash/lost floor specification."
       },
       "knownDivergences": [
         {
@@ -6017,7 +6025,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (karma) + l2-server progression/death runtime",
       "c4Authority": "C4/Lisvus karma wash (PcStat.addExp; PVP.properties MinKarma/MaxKarma/XPDivider/BaseKarmaLost) > pre-cutover L2Solo JS (Karma.js, DeathExperience.karmaLost, ExperienceReward)",
-      "model": "C4Spec.Karma karmaWashForExperience/karmaLostForExperience integer model plus caller PvP-zone suppression; discovered in D1 as C2.",
+      "model": "C4Spec.Karma.karmaWashForExperience/karmaLostForExperience/karmaApplied/karmaAfter: exact floor wash, held/wash cap, PvP-zone suppression and remaining karma; runtime f64 EXP magnitude and death wiring tested-only.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/karma.rs::karma_wash_for_experience",

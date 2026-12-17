@@ -95,10 +95,11 @@
     },
     "death.lucky_protection": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Lucky protection predicate iff and level-4/no-skill cases proven, and lucky no-penalty branches are proven only under explicit/arena/event/duel-clear premises; full priority interaction and runtime caller wiring remain tested-only.",
+      "limit": "Lucky protection predicate iff and level-4/no-skill cases proven, and lucky no-penalty branches are proven only under explicit/arena/event/duel-clear premises; full priority interaction and runtime caller wiring remain tested-only."
     },
     "death.no_penalty_contexts": {
       "formalizability": "exact",
@@ -174,10 +175,11 @@
     },
     "resurrect.entitlement_lifecycle": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Resurrect.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Entitlement pending/once/le-lost/after-clear transitions are component invariants; full store/session persistence and runtime wiring remain tested-only.",
+      "limit": "Entitlement pending/once/le-lost/after-clear transitions are component invariants; full store/session persistence and runtime wiring remain tested-only."
     },
     "exp.experience_table": {
       "formalizability": "exact",
@@ -249,15 +251,16 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Karma.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Full karma wash model: exact floor spec, monotonicity/known values, held/wash cap plus PvP-zone suppression (karmaApplied) and karmaAfter=max(0,held-applied) bounds; runtime EXP magnitude/death wiring tested-only.",
+      "currentLevel": "A"
     },
     "pvp.kill_tally": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (16 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pvp.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
-      "limit": "Exact pkKillKarma formula and tally transitions proven; general killOutcome matrix characterization is not yet proven (spot-check + case lemmas only), so current level stays B."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Exact pkKillKarma formula/known values/tally transitions proven, but the general killOutcome matrix characterization is not yet proven (case lemmas only); B is the honest ceiling pending a full matrix spec.",
+      "limit": "Exact pkKillKarma formula/known values/tally transitions proven, but the general killOutcome matrix characterization is not yet proven (case lemmas only); B is the honest ceiling pending a full matrix spec."
     },
     "servitor.exp_penalty": {
       "formalizability": "exact",
@@ -293,10 +296,11 @@
     },
     "sp.give_sp_skill": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (13 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Sp.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Honest B ceiling (audit A upgrade not completed): SP award clamp/rounding and known values proven; petSpCap_eq is unclaimed and the full SP-cap composition/runtime wiring is tested-only.",
+      "limit": "SP award clamp/rounding and known values proven; petSpCap_eq is unclaimed and the full SP-cap composition/runtime wiring is tested-only."
     },
     "party.group_scope": {
       "formalizability": "exact",
@@ -316,10 +320,11 @@
     },
     "quest.state_machine": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (14 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestState.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Honest B ceiling (audit A upgrade not completed): applyCas/exitQuest/canStart transitions are largely characterized, but the 'save writes only when loaded actor id = session actor id' invariant and runtime persistence wiring remain unproven.",
+      "limit": "applyCas/exitQuest/canStart transitions are largely characterized, but the 'save writes only when loaded actor id = session actor id' invariant and runtime persistence wiring remain unproven."
     },
     "quest.item_rewards": {
       "formalizability": "exact",
@@ -331,10 +336,11 @@
     },
     "quest.kill_credit": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (16 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Eligibility.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Quest height and 2500-radius checks are spot-checked; eligible-party filtering and full radius general spec are not yet proven.",
+      "limit": "Quest height and 2500-radius checks are spot-checked; eligible-party filtering and full radius general spec are not yet proven."
     },
     "quest.beginner_reward_policy": {
       "formalizability": "exact",

@@ -2899,7 +2899,7 @@
       "title": "EXP-driven karma wash and death-loss karma reduction",
       "inScope": true,
       "formula": "wash = max(0, floor(|exp| / 260)); lost = min(max(0, karmaHeld), wash); applied = (path = death_exp_loss and pvpZone) ? 0 : lost; karmaAfter = max(0, karmaHeld - applied)",
-      "model": "C4Spec.Karma karmaWashForExperience/karmaLostForExperience integer model plus caller PvP-zone suppression; discovered in D1 as C2.",
+      "model": "C4Spec.Karma.karmaWashForExperience/karmaLostForExperience/karmaApplied/karmaAfter: exact floor wash, held/wash cap, PvP-zone suppression and remaining karma; runtime f64 EXP magnitude and death wiring tested-only.",
       "c4Authority": "C4/Lisvus karma wash (PcStat.addExp; PVP.properties MinKarma/MaxKarma/XPDivider/BaseKarmaLost) > pre-cutover L2Solo JS (Karma.js, DeathExperience.karmaLost, ExperienceReward)",
       "semanticOwner": "l2-cold-world-core (karma) + l2-server progression/death runtime",
       "publicCitations": [
@@ -2921,7 +2921,14 @@
         "C4Spec.Proofs.Karma.karmaLostForExperience_le_wash",
         "C4Spec.Proofs.Karma.karmaLostForExperience_zero_held",
         "C4Spec.Proofs.Karma.karmaLostForExperience_eq_held_of_wash_ge",
-        "C4Spec.Proofs.Karma.karmaLostForExperience_eq_wash_of_wash_le"
+        "C4Spec.Proofs.Karma.karmaLostForExperience_eq_wash_of_wash_le",
+        "C4Spec.Proofs.Karma.karmaApplied_pvpZone",
+        "C4Spec.Proofs.Karma.karmaApplied_expLoss",
+        "C4Spec.Proofs.Karma.karmaAfter_le_held",
+        "C4Spec.Proofs.Karma.karmaAfter_zero",
+        "C4Spec.Proofs.Karma.karmaAfter_eq_zero_of_ge",
+        "C4Spec.Proofs.Karma.karmaAfter_loss_le_held",
+        "C4Spec.Proofs.Karma.karmaAfter_loss_of_pvpZone"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -2968,7 +2975,37 @@
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "crossDomains": [
         "D5"
-      ]
+      ],
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Karma.lean",
+        "definitions": [
+          "C4Spec.Karma.karmaWashForExperience",
+          "C4Spec.Karma.karmaLostForExperience",
+          "C4Spec.Karma.karmaApplied",
+          "C4Spec.Karma.karmaAfter"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Karma.karmaWashForExperience_spec",
+          "C4Spec.Proofs.Karma.karmaWashForExperience_mono",
+          "C4Spec.Proofs.Karma.karmaWashForExperience_zero",
+          "C4Spec.Proofs.Karma.karmaWashForExperience_known_values",
+          "C4Spec.Proofs.Karma.karmaLostForExperience_le_held",
+          "C4Spec.Proofs.Karma.karmaLostForExperience_le_wash",
+          "C4Spec.Proofs.Karma.karmaLostForExperience_zero_held",
+          "C4Spec.Proofs.Karma.karmaLostForExperience_eq_held_of_wash_ge",
+          "C4Spec.Proofs.Karma.karmaLostForExperience_eq_wash_of_wash_le",
+          "C4Spec.Proofs.Karma.karmaApplied_pvpZone",
+          "C4Spec.Proofs.Karma.karmaApplied_expLoss",
+          "C4Spec.Proofs.Karma.karmaAfter_le_held",
+          "C4Spec.Proofs.Karma.karmaAfter_zero",
+          "C4Spec.Proofs.Karma.karmaAfter_eq_zero_of_ge",
+          "C4Spec.Proofs.Karma.karmaAfter_loss_le_held",
+          "C4Spec.Proofs.Karma.karmaAfter_loss_of_pvpZone"
+        ],
+        "status": "proven",
+        "notes": "M5 A upgrade: added PvP-zone suppression (karmaApplied) and karmaAfter=max(0, held-applied) with le/zero/pvp-zone theorems alongside the exact wash/lost floor specification."
+      }
     },
     {
       "rowId": "pvp.kill_tally",

@@ -125,4 +125,27 @@ theorem karmaLostForExperience_eq_wash_of_wash_le {held m : Nat}
   unfold karmaLostForExperience
   exact Nat.min_eq_right h
 
+-- Karma suppression and karmaAfter (audit M5 A upgrade for karma.exp_wash)
+theorem karmaApplied_pvpZone (wash : Nat) : karmaApplied true wash = 0 := rfl
+
+theorem karmaApplied_expLoss (wash : Nat) : karmaApplied false wash = wash := rfl
+
+theorem karmaAfter_le_held (held applied : Nat) : karmaAfter held applied ≤ held :=
+  Nat.sub_le _ _
+
+theorem karmaAfter_zero (held : Nat) : karmaAfter held 0 = held := by
+  unfold karmaAfter; simp
+
+theorem karmaAfter_eq_zero_of_ge (held applied : Nat) (h : held ≤ applied) :
+    karmaAfter held applied = 0 :=
+  Nat.sub_eq_zero_of_le h
+
+theorem karmaAfter_loss_le_held (held expMagnitude : Nat) (pvpZone : Bool) :
+    karmaAfter held (karmaApplied pvpZone (karmaLostForExperience held expMagnitude)) ≤ held :=
+  karmaAfter_le_held held _
+
+theorem karmaAfter_loss_of_pvpZone (held expMagnitude : Nat) :
+    karmaAfter held (karmaApplied true (karmaLostForExperience held expMagnitude)) = held := by
+  unfold karmaApplied karmaAfter; simp
+
 end C4Spec.Proofs.Karma

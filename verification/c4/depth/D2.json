@@ -53,42 +53,43 @@
     },
     "adena.wire_cap": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
-      "limit": "Adena wire-cap contract proven; runtime DB/SQLite transfer wiring tested-only."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Aeneas transfer_adena_spec proves conservation/progress/caps; exact valid/refusal iff and a C4Spec transfer state model + bridge are not yet added.",
+      "limit": "Aeneas transfer_adena_spec proves conservation/progress/caps; exact valid/refusal iff and a C4Spec transfer state model + bridge are not yet added."
     },
     "stack.split_merge_cap": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
-      "limit": "Stack split/merge cap contract proven; runtime DB/SQLite stack rows tested-only."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Aeneas split/merge specs prove conservation/progress/stack caps; exact output values/iff and a C4Spec split/merge model + bridge are not yet added.",
+      "limit": "Aeneas split/merge specs prove conservation/progress/stack caps; exact output values/iff and a C4Spec split/merge model + bridge are not yet added."
     },
     "warehouse.deposit_fee": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (4 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
-      "limit": "Deposit fee spec proven; runtime warehouse wiring/UI tested-only."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Aeneas fee spec proves fee = slot_count*30 and MAX_ADENA bounds on success; overflow-refusal iff, batch preconditions and C4Spec deposit state model/bridge are unproven.",
+      "limit": "Aeneas fee spec proves fee = slot_count*30 and MAX_ADENA bounds on success; overflow-refusal iff, batch preconditions and C4Spec deposit state model/bridge are unproven."
     },
     "warehouse.deposit_withdraw_conservation": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (4 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
-      "limit": "Deposit/withdraw round-trip conservation proven; runtime warehouse wiring/UI tested-only."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Aeneas deposit/withdraw/round-trip conservation proven; exact state transitions, validity iff and C4Spec state model/bridge are unproven.",
+      "limit": "Aeneas deposit/withdraw/round-trip conservation proven; exact state transitions, validity iff and C4Spec state model/bridge are unproven."
     },
     "warehouse.capacity": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (40 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Warehouse.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "40 exact integer theorems: capacity formula/bounds/known/monotone/step, legacy override, deposit/withdraw fits iff, inventory/clan limits and ExStorage fields; runtime f64 duplicate gap tested-only (audit FULL).",
+      "currentLevel": "A"
     },
     "inventory.capacity": {
       "formalizability": "exact",
@@ -100,10 +101,11 @@
     },
     "shop.sell_price_and_guards": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (1 claimed theorems in crates/l2-c4-rules-lean/C4Lean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Honest B ceiling (audit A upgrade not completed): C4Lean npc_buy_price_spec proves bounds only (base<=0 -> 0; base>0 -> 1<=price<=base); no C4Spec model and full sell-price/guard functional spec are absent.",
+      "limit": "C4Lean npc_buy_price_spec proves bounds only (base<=0 -> 0; base>0 -> 1<=price<=base); no C4Spec model and full sell-price/guard functional spec are absent."
     },
     "trade.capacity_guards": {
       "formalizability": "f64-rational-rounding",
@@ -115,10 +117,11 @@
     },
     "shop.castle_tax": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (29 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Economy.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Honest B ceiling (audit A upgrade not completed): 29 tax/treasury/tribute/distribution invariants proven, but the exact taxQuote quotient and a general quoteChanged spec are not yet proven; runtime tax wiring tested-only.",
+      "limit": "29 tax/treasury/tribute/distribution invariants proven, but the exact taxQuote quotient and a general quoteChanged spec are not yet proven; runtime tax wiring tested-only."
     },
     "item.data_reference_integrity": {
       "formalizability": "data-schema",
@@ -138,11 +141,11 @@
     },
     "item.stackable_semantics": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Items.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
-      "limit": "Stackable default semantics (effective/hot/cold/permissive, missing-flag) proven; row-amount and dropped-enchant contracts proven; merge/stack-cap covered by stack.split_merge_cap; runtime loader flags tested-only."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Stackable default semantics (effective/hot/cold/permissive, missing-flag), row-amount and dropped-enchant contracts proven; permissiveStackable/mergeCompatible merge semantics are not yet modeled (merge/stack-cap handled by stack.split_merge_cap).",
+      "limit": "Stackable default semantics (effective/hot/cold/permissive, missing-flag), row-amount and dropped-enchant contracts proven; permissiveStackable/mergeCompatible merge semantics are not yet modeled (merge/stack-cap handled by stack.split_merge_cap)."
     },
     "item.data_bounds": {
       "formalizability": "data-schema",
@@ -173,14 +176,16 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Inventory.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Grade 0..4 threshold spec with known/bound lemmas matches the verified C4Lean weight_penalty_grade_thresholds full iff; regen/wire run-speed/combat/move effects proven; runtime f64 duplicate load gap tested-only.",
+      "currentLevel": "A"
     },
     "inventory.pickup_capacity": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Inventory.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Pickup refusal order and slot/weight cases proven, but the weight case is conditional on finite maxLoad and the full amount/finite guard model is runtime-tested; B is the honest ceiling.",
+      "limit": "Pickup refusal order and slot/weight cases proven, but the weight case is conditional on finite maxLoad and the full amount/finite guard model is runtime-tested; B is the honest ceiling."
     },
     "drop.ground_scatter_and_instances": {
       "formalizability": "f64-rational-rounding",
@@ -200,10 +205,11 @@
     },
     "shop.buy_guards": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (11 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Economy.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Line/basket/cost/adena admission invariants proven; full guard functional spec and runtime shop wiring remain tested-only.",
+      "limit": "Line/basket/cost/adena admission invariants proven; full guard functional spec and runtime shop wiring remain tested-only."
     },
     "warehouse.item_eligibility": {
       "formalizability": "exact",
@@ -226,15 +232,16 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Trade.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Full escrow lifecycle: readyToSettle iff both confirmed, confirm A/B idempotence and confirm->ready, cancel resets, settleIfReady none/some; runtime trade session wiring tested-only.",
+      "currentLevel": "A"
     },
     "trade.settlement_conservation": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Integer item/Adena conservation in trade settlement is fully expressible and modelled in C4Spec/Trade; target A for the integer conservation core.",
-      "limit": "Runtime settlement/packet wiring and SQLite persistence remain tested-only; only the integer conservation invariants are proved."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Conservation for all item keys/Adena, no item creation and A-side stack cap proven; exact A/B_after settlement update spec is not yet proven.",
+      "limit": "Conservation for all item keys/Adena, no item creation and A-side stack cap proven; exact A/B_after settlement update spec is not yet proven."
     },
     "craft.craft_level_and_learning": {
       "formalizability": "exact",
@@ -262,31 +269,35 @@
     },
     "enchant.valid_target": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (13 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Enchant.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Scroll/target matching, grade/rod/hero/stack and max-enchant checks are spot-checked with known values; full valid-target functional spec and enchant_rules.rs bridge are unproven.",
+      "limit": "Scroll/target matching, grade/rod/hero/stack and max-enchant checks are spot-checked with known values; full valid-target functional spec and enchant_rules.rs bridge are unproven."
     },
     "enchant.chance_and_safe": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Enchant.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Base chance known values and safe=100/non-safe bounds proven; default chance spec is unclaimed and enchant_rules.rs is not extracted, so B is the ceiling.",
+      "limit": "Base chance known values and safe=100/non-safe bounds proven; default chance spec is unclaimed and enchant_rules.rs is not extracted, so B is the ceiling."
     },
     "enchant.outcome_and_break": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (1 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Aeneas apply_enchant_spec proves no u16 overflow, safe-success/no-break, blessed never breaks and broken reset; C4Spec outcome state model + bridge are not yet added.",
+      "limit": "Aeneas apply_enchant_spec proves no u16 overflow, safe-success/no-break, blessed never breaks and broken reset; C4Spec outcome state model + bridge are not yet added."
     },
     "enchant.crystal_yield": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Enchant.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Honest B ceiling (audit A upgrade not completed): Crystal id/grade counts and one<=yield<=count bounds proven; full yield formula/break interaction and runtime bridge remain tested-only.",
+      "limit": "Crystal id/grade counts and one<=yield<=count bounds proven; full yield formula/break interaction and runtime bridge remain tested-only."
     },
     "store.limits_and_restrictions": {
       "formalizability": "exact",
