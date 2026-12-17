@@ -313,21 +313,8 @@
     "modelCorrections": {
       "decisions": 11,
       "rulesWithDecision": 26,
-      "pendingModelCorrection": [
-        "death.exp_loss_brackets",
-        "death.karma_item_drop",
-        "death.level_interval_rounding",
-        "death.lucky_protection",
-        "death.no_penalty_contexts",
-        "death.penalty_context_derivation",
-        "death.quarter_penalty",
-        "exp.party_bonus_table",
-        "exp.party_shares",
-        "exp.party_valid_cutoff",
-        "party.group_scope",
-        "party.reward_scope"
-      ],
-      "pendingModelCorrectionCount": 12,
+      "pendingModelCorrection": [],
+      "pendingModelCorrectionCount": 0,
       "open": [
         "clan_hall.auction_and_rent",
         "clan_war.period_and_cooldown",
@@ -346,12 +333,25 @@
       "followUpCount": 2,
       "noChange": [
         "clan_war.declaration_requirements",
+        "death.exp_loss_brackets",
+        "death.karma_item_drop",
+        "death.level_interval_rounding",
+        "death.lucky_protection",
+        "death.no_penalty_contexts",
+        "death.penalty_context_derivation",
+        "death.quarter_penalty",
+        "exp.party_bonus_table",
+        "exp.party_shares",
+        "exp.party_valid_cutoff",
         "exp.strong_type_reward",
         "manor.order_and_trade",
-        "npc.strong_type_max_hp"
+        "npc.strong_type_max_hp",
+        "party.group_scope",
+        "party.reward_scope"
       ],
-      "noChangeCount": 4,
+      "noChangeCount": 16,
       "byStatus": {
+        "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)": 12,
         "no change (publicly resolved; model retained)": 2,
         "no model change": 2,
         "no model change (5-day public C4 rule; enforcement open)": 1,
@@ -359,7 +359,6 @@
         "no model change (rent schedule resolved at data level; edge details open)": 1,
         "parity follow-up / model wording check": 1,
         "partially resolved (public); remaining items open": 7,
-        "pending model correction": 12,
         "verify model/vector consistency (rounding/order open)": 1
       },
       "byDecision": {
@@ -395,10 +394,10 @@
           "D-01"
         ],
         "statuses": [
-          "pending model correction"
+          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
         ],
-        "doNotTreatAsFinal": true,
-        "summary": "pending model correction - do not treat current model as final. D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
+        "doNotTreatAsFinal": false,
+        "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
       },
       "rustImpl": {
         "pureCore": [
@@ -454,10 +453,10 @@
           "D-01"
         ],
         "statuses": [
-          "pending model correction"
+          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
         ],
-        "doNotTreatAsFinal": true,
-        "summary": "pending model correction - do not treat current model as final. D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
+        "doNotTreatAsFinal": false,
+        "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
       },
       "rustImpl": {
         "pureCore": [
@@ -521,10 +520,10 @@
           "D-01"
         ],
         "statuses": [
-          "pending model correction"
+          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
         ],
-        "doNotTreatAsFinal": true,
-        "summary": "pending model correction - do not treat current model as final. D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
+        "doNotTreatAsFinal": false,
+        "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
       },
       "rustImpl": {
         "pureCore": [
@@ -582,11 +581,11 @@
           "D-06"
         ],
         "statuses": [
-          "pending model correction",
+          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)",
           "no model change"
         ],
-        "doNotTreatAsFinal": true,
-        "summary": "pending model correction - do not treat current model as final. D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors); D-06: death.lucky_protection"
+        "doNotTreatAsFinal": false,
+        "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors); D-06: death.lucky_protection"
       },
       "rustImpl": {
         "pureCore": [
@@ -641,10 +640,10 @@
           "D-01"
         ],
         "statuses": [
-          "pending model correction"
+          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
         ],
-        "doNotTreatAsFinal": true,
-        "summary": "pending model correction - do not treat current model as final. D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
+        "doNotTreatAsFinal": false,
+        "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
       },
       "rustImpl": {
         "pureCore": [
@@ -745,10 +744,10 @@
           "D-01"
         ],
         "statuses": [
-          "pending model correction"
+          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
         ],
-        "doNotTreatAsFinal": true,
-        "summary": "pending model correction - do not treat current model as final. D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
+        "doNotTreatAsFinal": false,
+        "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
       },
       "rustImpl": {
         "pureCore": [
@@ -807,10 +806,10 @@
           "D-01"
         ],
         "statuses": [
-          "pending model correction"
+          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
         ],
-        "doNotTreatAsFinal": true,
-        "summary": "pending model correction - do not treat current model as final. D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
+        "doNotTreatAsFinal": false,
+        "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
       },
       "rustImpl": {
         "pureCore": [
@@ -1308,10 +1307,10 @@
           "D-08"
         ],
         "statuses": [
-          "pending model correction"
+          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
         ],
-        "doNotTreatAsFinal": true,
-        "summary": "pending model correction - do not treat current model as final. D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
+        "doNotTreatAsFinal": false,
+        "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
       },
       "rustImpl": {
         "pureCore": [
@@ -1365,10 +1364,10 @@
           "D-08"
         ],
         "statuses": [
-          "pending model correction"
+          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
         ],
-        "doNotTreatAsFinal": true,
-        "summary": "pending model correction - do not treat current model as final. D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
+        "doNotTreatAsFinal": false,
+        "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
       },
       "rustImpl": {
         "pureCore": [
@@ -1422,10 +1421,10 @@
           "D-08"
         ],
         "statuses": [
-          "pending model correction"
+          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
         ],
-        "doNotTreatAsFinal": true,
-        "summary": "pending model correction - do not treat current model as final. D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
+        "doNotTreatAsFinal": false,
+        "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
       },
       "rustImpl": {
         "pureCore": [
@@ -1597,10 +1596,10 @@
           "D-08"
         ],
         "statuses": [
-          "pending model correction"
+          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
         ],
-        "doNotTreatAsFinal": true,
-        "summary": "pending model correction - do not treat current model as final. D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
+        "doNotTreatAsFinal": false,
+        "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
       },
       "rustImpl": {
         "pureCore": [
@@ -12156,10 +12155,10 @@
           "D-08"
         ],
         "statuses": [
-          "pending model correction"
+          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
         ],
-        "doNotTreatAsFinal": true,
-        "summary": "pending model correction - do not treat current model as final. D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
+        "doNotTreatAsFinal": false,
+        "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
       },
       "rustImpl": {
         "pureCore": [

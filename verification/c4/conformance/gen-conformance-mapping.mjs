@@ -3,7 +3,7 @@
 //
 // Inputs (all repo-root relative):
 //   verification/c4/rule-registry.json                 registry rules (id/domain/title/.../gapStatus/issue)
-//   verification/c4/oracle-vectors/*.json              oracle vectors (102 files / 7207 vectors)
+//   verification/c4/oracle-vectors/*.json              oracle vectors (counts derived from disk/registry; current baseline 102 files / 7,243 vectors)
 //   verification/c4/conformance/existing-test-coverage.json   curated Rust test -> rule mapping
 //   verification/c4/conformance/model-corrections.json       lead decisions D-01..D-11 + ruleIndex
 //   adapter list (see resolution below; adapter-results shape carries per-rule counts used for
@@ -36,7 +36,7 @@
 // ruleIndex/decision mismatches, missing coverage, or inconsistent pending flags exit 1.
 // Pending state is data-driven: a decision is pending iff its status says "pending model
 // correction" AND doNotTreatAsFinal=true (both must agree; no hardcoded decision ids), so the
-// model-correction PR can flip D-01/D-08 to final by editing model-corrections.json only.
+// a conformance refresh can flip decisions such as D-01/D-08 to final by editing model-corrections.json only.
 // `modelCorrection` is emitted per rule and `totals.modelCorrections` carries
 // pendingModelCorrection/open/followUp/noChange + counts.
 //

@@ -7,8 +7,8 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "3b23bae3fd65eee23878c818b3f503a2967bd38be22f9843461537ae1f8c4aeb",
-        "bytes": 632119
+        "sha256": "9443b805bbd363f86f1ae7fa1c98c177698c0a8b227e5d4ddc01a47da60effae",
+        "bytes": 632488
       },
       "adapter-results.json": {
         "sha256": "57d5b98af349fad1d4cc272ecdb720dbe1e7b2c40de44699013938d069787674",
@@ -19,12 +19,12 @@
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "59bd700544d98a696e72b029e180c7abbc680a2821e17633033be7ee3f32214a",
-        "bytes": 4141
+        "sha256": "2000c91e0792137973ff23be6548dd9be16c96d9f47bf9912b3971ea0839d73f",
+        "bytes": 4386
       },
       "handoff-notes.md": {
-        "sha256": "d9b7cf63cc80d5edc22ac042ddb9a4f72d59454d96b133ecc3c1b7f3de863a0d",
-        "bytes": 20687
+        "sha256": "3b3545133dade5955c42845dd6dbff19d8113997d3535db41c942a51f5c4c2f9",
+        "bytes": 22744
       },
       "verification/c4/reference-divergences.json": {
         "sha256": "af8655561390de8924e23149b89371a43572b77c6b748f86eb667ff103ec6bdb",
@@ -35,8 +35,8 @@
         "bytes": 10662
       },
       "model-corrections.json": {
-        "sha256": "a17b81499d1a82f40127490b948889388db83afd641284a9126e3ad74317eb6a",
-        "bytes": 14147
+        "sha256": "64b20b19d97f3392cd1d2499278342cabf8732a7c467c005a00a4d6aa027930c",
+        "bytes": 15241
       }
     }
   },
@@ -145,7 +145,7 @@
     "modelCorrections": {
       "present": true,
       "decisions": 11,
-      "pendingModelCorrectionRules": 12,
+      "pendingModelCorrectionRules": 0,
       "followUpRules": 2,
       "openRules": 8
     },
@@ -169,7 +169,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 79,
+      "rules": 80,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0
@@ -178,11 +178,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 237
+      "ruleCount": 236
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 79,
+      "ruleCount": 80,
       "rules": [
         "adena.wire_cap",
         "aggro.spawn_grace",
@@ -192,6 +192,7 @@
         "craft.recipe_data",
         "damage.reflection",
         "data.c4_table_schema",
+        "death.karma_item_drop",
         "drop.chance_roll",
         "drop.deep_blue",
         "drop.group_rate",
@@ -4584,15 +4585,15 @@
             "crates/l2-server/src/game_server/death.rs::on_player_died"
           ]
         },
-        "issue": null,
+        "issue": "https://github.com/TON14/L2Solo/issues/295",
         "knownDivergences": 2,
         "modelCorrection": {
-          "level": "pending",
-          "label": "pending model correction — do not treat current model as final",
+          "level": null,
+          "label": null,
           "decisionIds": [
             "D-01"
           ],
-          "doNotTreatAsFinal": true
+          "doNotTreatAsFinal": false
         }
       },
       {
@@ -4638,15 +4639,15 @@
             "crates/l2-cold-world-core/src/death.rs::death_penalty"
           ]
         },
-        "issue": null,
+        "issue": "https://github.com/TON14/L2Solo/issues/295",
         "knownDivergences": 1,
         "modelCorrection": {
-          "level": "pending",
-          "label": "pending model correction — do not treat current model as final",
+          "level": null,
+          "label": null,
           "decisionIds": [
             "D-01"
           ],
-          "doNotTreatAsFinal": true
+          "doNotTreatAsFinal": false
         }
       },
       {
@@ -4689,15 +4690,16 @@
             "crates/l2-server/src/game_server/death.rs::LUCKY_SKILL_ID"
           ]
         },
-        "issue": null,
+        "issue": "https://github.com/TON14/L2Solo/issues/295",
         "knownDivergences": 1,
         "modelCorrection": {
-          "level": "pending",
-          "label": "pending model correction — do not treat current model as final",
+          "level": null,
+          "label": null,
           "decisionIds": [
-            "D-01"
+            "D-01",
+            "D-06"
           ],
-          "doNotTreatAsFinal": true
+          "doNotTreatAsFinal": false
         }
       },
       {
@@ -4752,12 +4754,12 @@
         "issue": "https://github.com/TON14/L2Solo/issues/295",
         "knownDivergences": 2,
         "modelCorrection": {
-          "level": "pending",
-          "label": "pending model correction — do not treat current model as final",
+          "level": null,
+          "label": null,
           "decisionIds": [
             "D-01"
           ],
-          "doNotTreatAsFinal": true
+          "doNotTreatAsFinal": false
         }
       },
       {
@@ -4862,12 +4864,12 @@
         "issue": "https://github.com/TON14/L2Solo/issues/295",
         "knownDivergences": 3,
         "modelCorrection": {
-          "level": "pending",
-          "label": "pending model correction — do not treat current model as final",
+          "level": null,
+          "label": null,
           "decisionIds": [
             "D-01"
           ],
-          "doNotTreatAsFinal": true
+          "doNotTreatAsFinal": false
         }
       },
       {
@@ -4911,15 +4913,15 @@
             "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
           ]
         },
-        "issue": null,
+        "issue": "https://github.com/TON14/L2Solo/issues/291",
         "knownDivergences": 1,
         "modelCorrection": {
-          "level": "pending",
-          "label": "pending model correction — do not treat current model as final",
+          "level": null,
+          "label": null,
           "decisionIds": [
             "D-08"
           ],
-          "doNotTreatAsFinal": true
+          "doNotTreatAsFinal": false
         }
       },
       {
@@ -5247,12 +5249,12 @@
         "issue": "https://github.com/TON14/L2Solo/issues/291",
         "knownDivergences": 1,
         "modelCorrection": {
-          "level": "pending",
-          "label": "pending model correction — do not treat current model as final",
+          "level": null,
+          "label": null,
           "decisionIds": [
             "D-08"
           ],
-          "doNotTreatAsFinal": true
+          "doNotTreatAsFinal": false
         }
       }
     ],
@@ -5491,7 +5493,7 @@
             "crates/l2-server/src/game_server/quests.rs::on_quest_abort"
           ]
         },
-        "issue": null,
+        "issue": "https://github.com/TON14/L2Solo/issues/371",
         "knownDivergences": 0,
         "modelCorrection": {
           "level": null,
@@ -5528,7 +5530,7 @@
             "crates/l2-server/src/game_server/quests.rs::on_talk"
           ]
         },
-        "issue": null,
+        "issue": "https://github.com/TON14/L2Solo/issues/369",
         "knownDivergences": 0,
         "modelCorrection": {
           "level": null,
@@ -5770,14 +5772,14 @@
   "modelCorrections": {
     "source": "model-corrections.json",
     "present": true,
-    "baselineNote": "Baseline: PR-B v2.1 model correction on develop ec09f0d59 (post-PR #480/#481): D-01/D-08 C4Spec/vectors/registry/depth applied in PR-B; D-01/D-08 remain pending until the PR-C conformance refresh flips status/flags and re-triages mismatches.",
-    "doNotTreatAsFinalNote": "Rules marked pending model correction are provisional: v2.1 model/vectors are applied in PR-B, but D-01/D-08 stay pending until the PR-C conformance refresh flips them and regenerates mapping/report/handoff.",
+    "baselineNote": "Baseline: PR-C conformance refresh (post-PR #480/#481/#482; PR-B merge c413ee33a): D-01/D-08 v2.1 models/vectors (internal provisional canonical) are final in conformance; pending count 0; D-07/D-09 follow-up and D-03/D-04/D-11 open limitations remain advisory.",
+    "doNotTreatAsFinalNote": "",
     "decisions": [
       {
         "id": "D-01",
         "topic": "Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)",
-        "status": "pending model correction",
-        "doNotTreatAsFinal": true,
+        "status": "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)",
+        "doNotTreatAsFinal": false,
         "rules": [
           "death.exp_loss_brackets",
           "death.quarter_penalty",
@@ -5788,7 +5790,7 @@
           "death.karma_item_drop"
         ],
         "ruleCount": 7,
-        "summary": "v2.1 internal provisional canonical death model applied in C4Spec/vectors/registry (internal reference review; not a public citation; four-build cross-check): linear taper percent=max(4, 10-(level-1)/8) with integer truncation normal floor(span*halfBps/20000) and quarter floor(span*halfBps/80000); enemy/war relation in either direction (outgoing || incoming || real-enemy || victim flags) or festival quarters to 25%, same pledge/alliance is friendly and not quartered; gated enemy peaceCell zero only when enemy relation && peaceCell; special-zone rational multiplier; global [event] dontDecexp skip; Lucky level<5 && knowsLuckySkill (second user-info counter info+0x1cc meaning open); retired 10/7/4 brackets. Frozen runtime/context wiring still keeps the legacy model; D-01 remains pending model correction until the PR-C conformance refresh. D-06 note: Lucky<5 supersedes the earlier level<=4 wording."
+        "summary": "v2.1 internal provisional canonical death model applied in C4Spec/vectors/registry (internal reference review; not a public citation; four-build cross-check): linear taper percent=max(4, 10-(level-1)/8) with integer truncation normal floor(span*halfBps/20000) and quarter floor(span*halfBps/80000); enemy/war relation in either direction (outgoing || incoming || real-enemy || victim flags) or festival quarters to 25%, same pledge/alliance is friendly and not quartered; gated enemy peaceCell zero only when enemy relation && peaceCell; special-zone rational multiplier; global [event] dontDecexp skip; Lucky level<5 && knowsLuckySkill (second user-info counter info+0x1cc meaning open); retired 10/7/4 brackets. Frozen runtime/context wiring still keeps the legacy model; the v2.1 model is final in conformance after the PR-C refresh and the clean-core runtime update is tracked separately. D-06 note: Lucky<5 supersedes the earlier level<=4 wording."
       },
       {
         "id": "D-02",
@@ -5843,7 +5845,7 @@
           "death.lucky_protection"
         ],
         "ruleCount": 1,
-        "summary": "Lucky protection level<5 when skill 194 is known (second user-info counter info+0x1cc meaning open) accepted; the v2.1 D-01 model keeps this rule in the pending PR-C conformance refresh (D-06 itself records no additional model change beyond the Lucky<5 wording)."
+        "summary": "Lucky protection level<5 when skill 194 is known (second user-info counter info+0x1cc meaning open) accepted; the v2.1 D-01 model is final in conformance after the PR-C refresh; D-06 itself records no additional model change beyond the Lucky<5 wording."
       },
       {
         "id": "D-07",
@@ -5859,8 +5861,8 @@
       {
         "id": "D-08",
         "topic": "Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)",
-        "status": "pending model correction",
-        "doNotTreatAsFinal": true,
+        "status": "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)",
+        "doNotTreatAsFinal": false,
         "rules": [
           "exp.party_bonus_table",
           "exp.party_valid_cutoff",
@@ -5869,7 +5871,7 @@
           "party.group_scope"
         ],
         "ruleCount": 5,
-        "summary": "v2.1 internal provisional canonical party model applied in C4Spec/vectors/registry (internal reference review; not a public citation; four-build cross-check): 10-entry bonus table index 0..9 = [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; empty or eligibleCount>9 falls back to exactly 1.0 without partyexprate; lowLevelCount = eligible members with maxLevel-level>=20 excluded from bonus count only; low-level members remain in level^2 weights, shares and remainder; no marginal/sqLevel cutoff; strict 3-D reward range dx^2+dy^2+dz^2 < 1500^2; pool=(partyDamage/totalDamage)*base with bonus NOT in pool; per-member trunc(raw) with remainder=max(0, trunc(pool before bonus)-sum(trunc)) distributed one unit at a time to rand()%eligibleCount (EXP/SP independently); bonus>1 may yield remainder 0 and total>pool; post-share per-member gap -> EXP-only overhit -> expRate/spRate -> expMul nested truncations. Quest kill-credit 2500/400 and pet reward radius 2500 kept separate. Frozen runtime still keeps 1.71/2500 2-D/cutoff/round; D-08 remains pending model correction until the PR-C conformance refresh."
+        "summary": "v2.1 internal provisional canonical party model applied in C4Spec/vectors/registry (internal reference review; not a public citation; four-build cross-check): 10-entry bonus table index 0..9 = [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; empty or eligibleCount>9 falls back to exactly 1.0 without partyexprate; lowLevelCount = eligible members with maxLevel-level>=20 excluded from bonus count only; low-level members remain in level^2 weights, shares and remainder; no marginal/sqLevel cutoff; strict 3-D reward range dx^2+dy^2+dz^2 < 1500^2; pool=(partyDamage/totalDamage)*base with bonus NOT in pool; per-member trunc(raw) with remainder=max(0, trunc(pool before bonus)-sum(trunc)) distributed one unit at a time to rand()%eligibleCount (EXP/SP independently); bonus>1 may yield remainder 0 and total>pool; post-share per-member gap -> EXP-only overhit -> expRate/spRate -> expMul nested truncations. Quest kill-credit 2500/400 and pet reward radius 2500 kept separate. Frozen runtime still keeps 1.71/2500 2-D/cutoff/round; the v2.1 model is final in conformance after the PR-C refresh and the clean-core runtime update is tracked separately."
       },
       {
         "id": "D-09",
@@ -5913,25 +5915,9 @@
       }
     ],
     "pendingModelCorrection": {
-      "decisionIds": [
-        "D-01",
-        "D-08"
-      ],
-      "ruleIds": [
-        "death.exp_loss_brackets",
-        "death.karma_item_drop",
-        "death.level_interval_rounding",
-        "death.lucky_protection",
-        "death.no_penalty_contexts",
-        "death.penalty_context_derivation",
-        "death.quarter_penalty",
-        "exp.party_bonus_table",
-        "exp.party_shares",
-        "exp.party_valid_cutoff",
-        "party.group_scope",
-        "party.reward_scope"
-      ],
-      "count": 12,
+      "decisionIds": [],
+      "ruleIds": [],
+      "count": 0,
       "label": "pending model correction — do not treat current model as final"
     },
     "followUp": {
@@ -13634,12 +13620,12 @@
         },
         "knownDivergences": 1,
         "modelCorrection": {
-          "level": "pending",
-          "label": "pending model correction — do not treat current model as final",
+          "level": null,
+          "label": null,
           "decisionIds": [
             "D-08"
           ],
-          "doNotTreatAsFinal": true
+          "doNotTreatAsFinal": false
         }
       },
       {
@@ -18384,12 +18370,12 @@
         },
         "knownDivergences": 1,
         "modelCorrection": {
-          "level": "pending",
-          "label": "pending model correction — do not treat current model as final",
+          "level": null,
+          "label": null,
           "decisionIds": [
             "D-08"
           ],
-          "doNotTreatAsFinal": true
+          "doNotTreatAsFinal": false
         }
       },
       {
@@ -18508,6 +18494,7 @@
       "craft.recipe_data",
       "damage.reflection",
       "data.c4_table_schema",
+      "death.karma_item_drop",
       "drop.chance_roll",
       "drop.deep_blue",
       "drop.group_rate",
@@ -18618,6 +18605,11 @@
       },
       {
         "ruleId": "data.c4_table_schema",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "death.karma_item_drop",
         "status": "pass",
         "reasons": []
       },
@@ -19076,12 +19068,12 @@
         ]
       },
       "modelCorrection": {
-        "level": "pending",
-        "label": "pending model correction — do not treat current model as final",
+        "level": null,
+        "label": null,
         "decisionIds": [
           "D-01"
         ],
-        "doNotTreatAsFinal": true
+        "doNotTreatAsFinal": false
       },
       "adapter": {
         "expected": true,
@@ -19154,7 +19146,7 @@
           "crates/l2-server/src/game_server/death.rs::on_player_died"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -19180,12 +19172,12 @@
       ],
       "divergenceAssessment": null,
       "modelCorrection": {
-        "level": "pending",
-        "label": "pending model correction — do not treat current model as final",
+        "level": null,
+        "label": null,
         "decisionIds": [
           "D-01"
         ],
-        "doNotTreatAsFinal": true
+        "doNotTreatAsFinal": false
       },
       "adapter": {
         "expected": true,
@@ -19296,12 +19288,12 @@
         ]
       },
       "modelCorrection": {
-        "level": "pending",
-        "label": "pending model correction — do not treat current model as final",
+        "level": null,
+        "label": null,
         "decisionIds": [
           "D-01"
         ],
-        "doNotTreatAsFinal": true
+        "doNotTreatAsFinal": false
       },
       "adapter": {
         "expected": true,
@@ -19404,12 +19396,13 @@
         ]
       },
       "modelCorrection": {
-        "level": "pending",
-        "label": "pending model correction — do not treat current model as final",
+        "level": null,
+        "label": null,
         "decisionIds": [
-          "D-01"
+          "D-01",
+          "D-06"
         ],
-        "doNotTreatAsFinal": true
+        "doNotTreatAsFinal": false
       },
       "adapter": {
         "expected": true,
@@ -19512,12 +19505,12 @@
         ]
       },
       "modelCorrection": {
-        "level": "pending",
-        "label": "pending model correction — do not treat current model as final",
+        "level": null,
+        "label": null,
         "decisionIds": [
           "D-01"
         ],
-        "doNotTreatAsFinal": true
+        "doNotTreatAsFinal": false
       },
       "adapter": {
         "expected": true,
@@ -19730,12 +19723,12 @@
         ]
       },
       "modelCorrection": {
-        "level": "pending",
-        "label": "pending model correction — do not treat current model as final",
+        "level": null,
+        "label": null,
         "decisionIds": [
           "D-01"
         ],
-        "doNotTreatAsFinal": true
+        "doNotTreatAsFinal": false
       },
       "adapter": {
         "expected": true,
@@ -19839,12 +19832,12 @@
         ]
       },
       "modelCorrection": {
-        "level": "pending",
-        "label": "pending model correction — do not treat current model as final",
+        "level": null,
+        "label": null,
         "decisionIds": [
           "D-01"
         ],
-        "doNotTreatAsFinal": true
+        "doNotTreatAsFinal": false
       },
       "adapter": {
         "expected": true,
@@ -20698,12 +20691,12 @@
         ]
       },
       "modelCorrection": {
-        "level": "pending",
-        "label": "pending model correction — do not treat current model as final",
+        "level": null,
+        "label": null,
         "decisionIds": [
           "D-08"
         ],
-        "doNotTreatAsFinal": true
+        "doNotTreatAsFinal": false
       },
       "adapter": {
         "expected": true,
@@ -20807,12 +20800,12 @@
         ]
       },
       "modelCorrection": {
-        "level": "pending",
-        "label": "pending model correction — do not treat current model as final",
+        "level": null,
+        "label": null,
         "decisionIds": [
           "D-08"
         ],
-        "doNotTreatAsFinal": true
+        "doNotTreatAsFinal": false
       },
       "adapter": {
         "expected": true,
@@ -20907,12 +20900,12 @@
         ]
       },
       "modelCorrection": {
-        "level": "pending",
-        "label": "pending model correction — do not treat current model as final",
+        "level": null,
+        "label": null,
         "decisionIds": [
           "D-08"
         ],
-        "doNotTreatAsFinal": true
+        "doNotTreatAsFinal": false
       },
       "adapter": {
         "expected": true,
@@ -21248,12 +21241,12 @@
         ]
       },
       "modelCorrection": {
-        "level": "pending",
-        "label": "pending model correction — do not treat current model as final",
+        "level": null,
+        "label": null,
         "decisionIds": [
           "D-08"
         ],
-        "doNotTreatAsFinal": true
+        "doNotTreatAsFinal": false
       },
       "adapter": {
         "expected": true,
@@ -37420,12 +37413,12 @@
         ]
       },
       "modelCorrection": {
-        "level": "pending",
-        "label": "pending model correction — do not treat current model as final",
+        "level": null,
+        "label": null,
         "decisionIds": [
           "D-08"
         ],
-        "doNotTreatAsFinal": true
+        "doNotTreatAsFinal": false
       },
       "adapter": {
         "expected": true,
