@@ -5,255 +5,273 @@
   "rules": {
     "shot.item_grade_compatibility": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Shots.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Finite-table known-value evidence; no general iff and runtime rank/data lookup pinned.",
+      "limit": "B",
+      "currentLevel": "B"
     },
     "shot.loading_consumption": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Existing Lean evidence (18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Shots.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Complete transition iff/characterization; SQLite/packets/auto-set/relogin pinned.",
+      "limit": "A",
+      "currentLevel": "A"
     },
     "shot.damage_heal_multipliers": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Shots.lean (current proven); migrate leanStatus to math-model for target C.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "justification": "Exact rational multipliers; f64/sqrt/floor/effect-land/cooldown and hot heal gap pinned.",
+      "limit": "C"
     },
     "skill.cast_timeline": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Cast hit/reuse/MP timeline formulas (speed scaling, spiritshot 0.70, min-500, floor MP cost); rational model with floor/min/ordering theorems; vectors.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "justification": "Exact rational/floor model; f64 last bits for speed 333, cast-break/queued actions pinned.",
+      "limit": "C"
     },
     "skill.area_and_party_targets": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Target resolution (party/ally/clan membership, area/front_area/aura distance and 120-degree cone, enemy-only constraints); rational geometry model with distance/cone bounds; vectors.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "justification": "Target resolution geometry (party/ally/clan membership, area/front_area/aura distance and 120-degree cone, enemy-only, dedupe) not yet modelled; target a rational geometry model; runtime fanout absent (issue 331).",
+      "limit": "C"
     },
     "skill.heal": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Heal amount rounding with shot multipliers 3/2 and 13/10, healPercent/healStatic and maxHp clamp; exact rational round model + clamp/known-value invariants; vectors.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "justification": "Exact rational round/clamp model; f64 and missing hot heal handler/potions pinned (issue 331).",
+      "limit": "C"
     },
     "skill.mana_restore": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "manaRecharge level-diff reduction, manaHeal/manaHealPercent rounding and maxMp clamp; rational model with nonneg/clamp/known values; no runtime impl (issue 331).",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "justification": "Exact rational recharge/round/clamp model; f64 and missing hot handler/issue 192 data pinned.",
+      "limit": "C"
     },
     "skill.cp_and_balance": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "CP heal/damage rounding and balanceLife party-average floor; rational model of clamp/mean/known values; no runtime impl (issue 331).",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "justification": "Exact rational round/clamp/floor model; multi-member average arithmetic and missing hot handlers pinned.",
+      "limit": "C"
     },
     "skill.hot_mana_hot": {
       "formalizability": "state-pipeline",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Integer tick schedule (count/interval/nextAt, expiry tick, stop at death) and clamped amounts; full schedule spec + invariants; vectors."
+      "justification": "Schedule/amount/clamp proved; party fanout, potion reachability, tick persistence and healHot immediate part pinned.",
+      "limit": "B"
     },
     "skill.item_skill_use": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Item-skill catalog resolution and execute/consume/failure state machine; model catalog mapping and consume-on-success invariant; runtime dispatch open (issue 331).",
-      "limit": "Runtime item-skill dispatch/packets absent (issue 331); the model covers catalog resolution and consume-on-success invariants only."
+      "justification": "Item-skill catalog resolution and execute/consume/failure state machine not yet modelled; target catalog mapping + consume-on-success invariant; runtime dispatch absent (issue 331).",
+      "limit": "B"
     },
     "skill.cleanse_cancel_bane": {
       "formalizability": "state-pipeline",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Cleanse/negate/cancel/bane effect-selection predicates over skillId/category/level/dispellable; full selection spec + invariants; vectors."
+      "justification": "Cleanse/negate selection and cancel/bane rates/guards/roll thresholds proved; multi-effect roll loop/maxCancelled and runtime branches pinned.",
+      "limit": "B"
     },
     "skill.aggro_effects": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Aggro skill classification and hate formula floor(150*points/(npcLevel+7)); model formula and add/remove/reduce transitions; full hate table is D4-owned (aggro.hate_table).",
-      "limit": "Hate-table transitions are owned by D4 aggro.hate_table; this rule models the skill hate formula and effect classification only (hot hate wiring open)."
+      "justification": "Aggro skill classification and hate formula not yet modelled; target formula/transitions; full hate table D4-owned; runtime branches absent (issue 331).",
+      "limit": "B"
     },
     "skill.recall_escape": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Recall/escape gate predicates and destination selection; model gates and selection; teleport tables D4-owned (restart.town_destination).",
-      "limit": "Destination coordinate tables and teleport runtime are D4-owned (restart.town_destination); this rule models gate predicates and destination selection only."
+      "justification": "Recall/escape gates and destination selection not yet modelled; teleport coordinate tables D4-owned; runtime branch absent (issue 331).",
+      "limit": "B"
     },
     "skill.lethal_strike": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Lethal application branches (sourceFormula/killChance/halfKillChance, guarded/maxHp<=1/hp<=1 guards) and resulting HP/CP outcomes; model branch outcomes; vectors.",
-      "limit": "Hot lethal-application consumer absent (issue 293); the model covers branch guards and resulting HP/CP outcomes with RNG thresholds pinned by vectors."
+      "justification": "Lethal application branches and guards not yet modelled; hot consumer absent (issue 293 item 5).",
+      "limit": "B"
     },
     "skill.toggle_lifecycle": {
       "formalizability": "state-pipeline",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Toggle activation/upkeep/stop state machine with HP/MP drain arithmetic and seat/hp conditions; full transition spec + invariants; vectors."
+      "justification": "Drain/stop/activation gates proved; full toggle state machine, Fake Death/equipment/packets/tick state pinned.",
+      "limit": "B"
     },
     "skill.npc_skill_execution": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "NPC cast pipeline composition (AI schedule -> target -> timeline -> dispatch -> land); model stage contract and invariants; no hot NPC active-skill runner (issue 343).",
-      "limit": "No hot NPC active-skill runner exists (issue 343); only the stage contract/composition invariants are modelled."
+      "justification": "NPC cast pipeline composition not yet modelled; no hot NPC active-skill runner (issue 343).",
+      "limit": "B"
     },
     "summon.servitor_lifecycle": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Servitor validation, placement, control action mapping and lifetime; model lifecycle state machine and control transitions; runtime wiring open (issue 344).",
-      "limit": "Servitor lifecycle runtime wiring open (issue 344); the model covers validation/control transitions, not packet/timer scheduling."
+      "justification": "Servitor validation/placement/control/lifetime state machine not yet modelled; runtime wiring open (issue 344).",
+      "limit": "B"
     },
     "summon.pet_cubic": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Cubic slot count max(1,mastery+1), skill table, action timer and expiry; abstract state model for slots/timers; no native pet/cubic impl (issue 344).",
-      "limit": "No native pet/cubic implementation (issue 344); only abstract slot/timer state is modelled."
+      "justification": "Cubic slot count and pet/cubic lifecycle not yet modelled; no native pet/cubic implementation (issue 344).",
+      "limit": "B"
     },
     "effect.stack_displacement": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Stack family/key displacement transitions (order, debuff level rules, same-family removal); full state-transition spec + invariants."
+      "justification": "Full displacement/order model; store overwrite edge and packet refresh are runtime-tested.",
+      "limit": "A",
+      "currentLevel": "A"
     },
     "effect.buff_slot_limits": {
       "formalizability": "state-pipeline",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Buff slot counting (counted/debuff/exempt families), 20-10 capacity and oldest-first eviction; full integer spec + eviction invariants."
+      "justification": "Capacity/classification/eviction prefix/exclusion and packet-limit length proved; oldest-first across groups and UI packets vector/runtime-pinned.",
+      "limit": "B"
     },
     "effect.expiry_persistence": {
       "formalizability": "state-pipeline",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Persistence schema (fields, expiresAt/sequence), restore filtering and re-apply displacement; model schema + prune invariant."
+      "justification": "Persist/prune/restore predicates and schema proved; restore stack re-application, packets, SQLite/JSON and DoT/toggle gaps pinned.",
+      "limit": "B"
     },
     "effect.periodic_ticks": {
       "formalizability": "state-pipeline",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Periodic tick schedule (interval/remaining/nextAt, stalled tick once) and DoT/HoT clamping; full schedule spec + invariants; vectors."
+      "justification": "Schedule/floor/clamp proved; player DoT CP/receivedHit/Fake Death routing, sleep wake and tick persistence pinned.",
+      "limit": "B"
     },
     "effect.impairment_gates": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Boolean impairment predicates (stun/sleep/paralyze/fear/root/silence/mute/immobile) and canAttack/canMove/canCast; full truth-table spec."
+      "justification": "Full boolean impairment/gate/mask model and known values; fake-death/interrupt/fear movement are runtime-tested.",
+      "limit": "A",
+      "currentLevel": "A"
     },
     "effect.damage_reflection": {
       "formalizability": "rng-roll",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Reflection split plus skill reflection RNG thresholds; target C math-model (split bounds proven, roll semantics modeled) with f64/RNG pinned by vectors; 1 theorem in crates/l2-combat-lean/CombatLean/Proofs.lean.",
-      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
+      "justification": "Effect-side melee split/bow/conservation, strict roll boundary and redirect gates modelled; f64 stat assembly/RNG stream and unwired hot path pinned.",
+      "limit": "C"
     },
     "shot.cost_modifiers": {
       "formalizability": "rng-roll",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "CheapShot/Miser chance rolls and min-cost selection; rational model of roll thresholds and cost bounds/expectation; no runtime consumer (issue 329).",
-      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
+      "justification": "Strict roll/min/expectation model; RNG stream and missing native consumer pinned (issue 329).",
+      "limit": "C"
     },
     "regen.tick_formula": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Revitalize curve x levelMod x CON/MEN x reg multipliers + add; rational model with nonneg, monotonicity and known-value theorems; f64 pinned by vectors.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "justification": "Exact rational formula/tables proved; f64 last bits, hall/castle runtime and weight helper pinned.",
+      "limit": "C"
     },
     "regen.posture_residence": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Posture multipliers (seated 3/2, moving 7/10, idle 11/10) and residence add-on; rational model with ordering/known values and clamp; vectors.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "justification": "Posture/residence arithmetic and clamp proved; f64 last bits and hall/castle/Relax/packet runtime pinned.",
+      "limit": "C"
     },
     "sa.weapon_passives": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "SA passive stat merge (inline override) and conditional HP%/enchant gating + HP_DRAIN absorb; model merge precedence and gating predicates; catalog pinned by vectors (issue 329).",
-      "limit": "SA catalog rows and conditional stat gating are data/vector-pinned (issue 329); only merge precedence and gating predicates are modelled."
+      "justification": "SA passive stat merge/conditional gating/HP_DRAIN not yet modelled; catalog vector-pinned and hot collector gaps (issue 329).",
+      "limit": "B"
     },
     "sa.weapon_procs": {
       "formalizability": "rng-roll",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "RNG-driven rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 0 claimed theorems in n/a (current not-modeled); migrate leanStatus to math-model for target C.",
-      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
+      "justification": "Active SA procs/drains/Critical Anger/Critical Drain/oncast and RNG thresholds not yet modelled; no native proc runner (issue 329).",
+      "limit": "C"
     },
     "sa.attack_angle": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "SA attack-angle fanout (default 120, maxTargets=4+add, facing cone); rational geometry model + bounds; no runtime fanout (issue 329).",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "justification": "Integer-degree cone/cap model; f64 trig/heading, loader/fanout unwired and stale expectedFacing label pinned.",
+      "limit": "C"
     },
     "sets.armor_set_bonus": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Armor-set activation predicate (chest + required parts), shield skill and wornSetKind selection; model activation and gating; catalog pinned by vectors.",
-      "limit": "Armor-set catalog data is vector-pinned; only the activation predicate and shield/wornSetKind selection are modelled (no runtime set-stat refinement)."
+      "justification": "Armor-set activation/shield/wornSetKind not yet modelled; catalog vector-pinned and hardcoded (issue 329).",
+      "limit": "B"
     },
     "enchant.stat_scaling": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Existing Lean evidence (18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Enchant.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Scaling equations/known/zero/saturation/monotonicity proved; class/magic classification, negative levels, bridge and packets pinned.",
+      "limit": "B",
+      "currentLevel": "B"
     },
     "skillreq.conditions_and_reagents": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Ordered pre-cast checks (HP cost, mounted, summon, reagents, charges, weaponsAllowed, shield, conditions); full ordered spec + failure ordering invariants."
+      "justification": "Full ordered requirement/charge/reagent/createItem model; runtime summon/siege/seed and packet ordering tested-only.",
+      "limit": "A",
+      "currentLevel": "A"
     }
   }
 }
