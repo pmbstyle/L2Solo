@@ -24,6 +24,7 @@ import C4Spec.Proofs.Warehouse
 import C4Spec.Proofs.Inventory
 import C4Spec.Proofs.Items
 import C4Spec.Proofs.Enchant
+import C4Spec.Proofs.Requirements
 import C4Spec.Proofs.Craft
 import C4Spec.Proofs.Store
 import C4Spec.Proofs.LevelUp
@@ -1576,3 +1577,47 @@ import C4Spec.Proofs.Pet
 #print axioms C4Spec.Proofs.PvpParty.canAddPartyToChannel_full_false
 #print axioms C4Spec.Proofs.PvpParty.channelDisbands_boundary
 #print axioms C4Spec.Proofs.PvpParty.channelLeaderFollowsParty_known
+#print axioms C4Spec.Proofs.Requirements.weaponMask_known_values
+#print axioms C4Spec.Proofs.Requirements.shieldMask_eq
+#print axioms C4Spec.Proofs.Requirements.weaponType_blunt_slot14
+#print axioms C4Spec.Proofs.Requirements.weaponType_blunt_other_slot
+#print axioms C4Spec.Proofs.Requirements.weaponType_sword_slot14
+#print axioms C4Spec.Proofs.Requirements.computeWeaponMask_known_values
+#print axioms C4Spec.Proofs.Requirements.computeWeaponMask_shield_bit
+#print axioms C4Spec.Proofs.Requirements.computeWeaponMask_no_shield
+#print axioms C4Spec.Proofs.Requirements.bitmask_zero_true
+#print axioms C4Spec.Proofs.Requirements.bitmask_flagWeapon_iff
+#print axioms C4Spec.Proofs.Requirements.bitmask_flagArmorAll_iff
+#print axioms C4Spec.Proofs.Requirements.bitmask_flagArmorAny_iff
+#print axioms C4Spec.Proofs.Requirements.bitmask_flagExclArmor_iff
+#print axioms C4Spec.Proofs.Requirements.bitmask_flagSet_iff
+#print axioms C4Spec.Proofs.Requirements.bitmask_flagExclSet_iff
+#print axioms C4Spec.Proofs.Requirements.bitmask_shield_required
+#print axioms C4Spec.Proofs.Requirements.bitmask_weapon_and_shield
+#print axioms C4Spec.Proofs.Requirements.bitmask_known_values
+#print axioms C4Spec.Proofs.Requirements.condition_zero_true
+#print axioms C4Spec.Proofs.Requirements.condition_always_false
+#print axioms C4Spec.Proofs.Requirements.condition_seated_true
+#print axioms C4Spec.Proofs.Requirements.condition_seated_false
+#print axioms C4Spec.Proofs.Requirements.condition_night_true
+#print axioms C4Spec.Proofs.Requirements.condition_moving_true
+#print axioms C4Spec.Proofs.Requirements.condition_hp_at_most
+#print axioms C4Spec.Proofs.Requirements.condition_combined_known_values
+#print axioms C4Spec.Proofs.Enchant.i32Max_eq
+#print axioms C4Spec.Proofs.Enchant.enchantSteps_known_values
+#print axioms C4Spec.Proofs.Enchant.weaponPatkPerStep_known_values
+#print axioms C4Spec.Proofs.Enchant.weaponMatkPerStep_known_values
+#print axioms C4Spec.Proofs.Enchant.weaponEnchantPatkBonus_known_values
+#print axioms C4Spec.Proofs.Enchant.weaponEnchantMatkBonus_known_values
+#print axioms C4Spec.Proofs.Enchant.armorEnchantDefBonus_known_values
+#print axioms C4Spec.Proofs.Enchant.weaponEnchantPatkBonus_zero
+#print axioms C4Spec.Proofs.Enchant.weaponEnchantMatkBonus_zero
+#print axioms C4Spec.Proofs.Enchant.armorEnchantDefBonus_zero
+#print axioms C4Spec.Proofs.Enchant.weaponEnchantPatkBonus_le_max
+#print axioms C4Spec.Proofs.Enchant.weaponEnchantMatkBonus_le_max
+#print axioms C4Spec.Proofs.Enchant.armorEnchantDefBonus_le_max
+#print axioms C4Spec.Proofs.Enchant.enchantSteps_mono_two
+#print axioms C4Spec.Proofs.Enchant.enchantSteps_mono_three
+#print axioms C4Spec.Proofs.Enchant.weaponEnchantPatkBonus_mono_level
+#print axioms C4Spec.Proofs.Enchant.weaponEnchantMatkBonus_mono_level
+#print axioms C4Spec.Proofs.Enchant.armorEnchantDefBonus_mono_level

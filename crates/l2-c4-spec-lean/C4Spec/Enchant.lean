@@ -188,4 +188,40 @@ def breakCrystalYield (base : Nat) (grade : EnchantGrade) (isWeapon : Bool)
     (level : Nat) : Nat :=
   max 1 (crystalCount base grade isWeapon level - (base + 1) / 2)
 
+
+/-- Signed 32-bit integer maximum (i32::MAX), the runtime clamp bound. -/
+def i32Max : Nat := 2147483647
+
+/-- Enchant step count: linear below +3, over-enchant step multiplier above +3. -/
+def enchantSteps (level over : Nat) : Nat :=
+  if level < 3 then level else 3 + (level - 3) * over
+
+/-- Per-step weapon P.Atk bonus for a grade id (0 none, 1 D, 2 C, 3 B, 4 A, 5 S)
+    and scaling class (0 one-hand/staff, 1 two-hand/dual/fist/dual-fist/pole, 2 bow). -/
+def weaponPatkPerStep (grade cls : Nat) : Nat :=
+  let base :=
+    if grade = 5 then 5
+    else if grade = 4 then 4
+    else if grade = 2 ∨ grade = 3 then 3
+    else 2
+  if cls = 2 then base * 2 else if cls = 1 then base + 1 else base
+
+/-- Per-step weapon M.Atk bonus for a grade id. -/
+def weaponMatkPerStep (grade : Nat) : Nat :=
+  if grade = 5 then 4
+  else if grade = 2 ∨ grade = 3 ∨ grade = 4 then 3
+  else 2
+
+/-- Weapon P.Atk enchant bonus: min(i32::MAX, steps * per-step). -/
+def weaponEnchantPatkBonus (grade cls level : Nat) : Nat :=
+  min i32Max (enchantSteps level 2 * weaponPatkPerStep grade cls)
+
+/-- Weapon M.Atk enchant bonus: min(i32::MAX, steps * per-step). -/
+def weaponEnchantMatkBonus (grade level : Nat) : Nat :=
+  min i32Max (enchantSteps level 2 * weaponMatkPerStep grade)
+
+/-- Armor/accessory P.Def/M.Def enchant bonus: min(i32::MAX, steps). -/
+def armorEnchantDefBonus (level : Nat) : Nat :=
+  min i32Max (enchantSteps level 3)
+
 end C4Spec.Enchant

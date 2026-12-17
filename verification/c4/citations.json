@@ -2591,10 +2591,16 @@
         "isSafe",
         "validTarget",
         "maxFor",
-        "crystalCount"
+        "crystalCount",
+        "enchantStatBonus",
+        "weaponEnchantClass",
+        "isMagicWeapon",
+        "weaponEnchantPatkBonus",
+        "weaponEnchantMatkBonus",
+        "armorEnchantDefBonus"
       ],
       "contentSha256": "818aabbd5cbbd17df961713723751b3480d31098a2fa1eaa1bdd7985e382b3b5",
-      "notes": "Pre-cutover JS enchant rules: chances, safe thresholds, target/grade checks, crystal ids/bonuses and crystal count."
+      "notes": "Pre-cutover JS enchant rules: chances, safe thresholds, target/grade checks, crystal ids/bonuses and crystal count; Pre-cutover C4 enchant stat scaling: +1..+3 linear, weapon over-enchant steps double above +3, armor over-enchant steps add 3 above +3, grade per-step tables, magic-weapon classification and weapon class mapping."
     },
     "l2solo-js-c4-enchant-scrolls": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4EnchantScrolls.js",
@@ -5809,6 +5815,259 @@
       ],
       "contentSha256": "a603158acd322ce6665b44a82077b69fb27123e0db734ac33b33ac08a05624e8",
       "notes": "Pre-cutover town/peace zone containment: bbox prefilter; underground requires a known Z; known Z must be in [minZ,maxZ]; missing Z on a non-underground zone skips the Z range; odd ray-cast insideOutline; townZoneAt/peaceZoneAt and utils.isInPeaceZone/isInTownZone."
+    },
+    "l2solo-js-c4-skill-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Skills/C4SkillRules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Skills/C4SkillRules.js",
+      "symbols": [
+        "hitsArea",
+        "provokesNpc",
+        "resolveCached",
+        "mapRequires",
+        "BLOW",
+        "DAMAGE",
+        "HEAL",
+        "MANA_RECHARGE",
+        "HOT",
+        "MANA_HOT",
+        "AGGRO_REMOVE",
+        "AGGRO_REDUCE_CHAR"
+      ],
+      "contentSha256": "9e26d312a3f826dfd8dbe5cd3a939229faf02047a70ff787db2f186e6cc20b9a",
+      "notes": "Pre-cutover C4 skill rule resolver: skill-type constants, target/source-target mapping, area predicate, NPC provoke classification, stack/tick/lethal metadata and requirement mapping used by the skill/effect slices."
+    },
+    "l2solo-js-skill-requirements": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Skills/SkillRequirements.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Skills/SkillRequirements.js",
+      "symbols": [
+        "requirementsMet",
+        "conditionMet",
+        "passiveStats",
+        "wornSetKind",
+        "weaponKinds",
+        "armorKinds",
+        "armorSetKind",
+        "excludedArmorSetKinds",
+        "shield"
+      ],
+      "contentSha256": "8eb2542d5d7be7f4ea9cf2ad73dbc228b83989230c89c3adf635c66842575346",
+      "notes": "Pre-cutover passive/conditional gear and situation requirement gating: weapon kinds, armor kinds/sets, shields, HP%/night/moving/walking/seated conditions and armor-set kind matching."
+    },
+    "l2solo-js-weapon-mask": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Skills/WeaponMask.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Skills/WeaponMask.js",
+      "symbols": [
+        "MASK_BY_KIND",
+        "weaponMaskFor",
+        "weaponType"
+      ],
+      "contentSha256": "01ccf64edb9b8bf24b14b166f85bd6032e1e5540f98e6a21fec89b2f7b7836b6",
+      "notes": "Pre-cutover L2WeaponType mask mapping: Sword 4, Blunt 8, Knife 16, Bow 32, Pole 64, Fist 256, Dual 512, DualFist 1024, GreatSword 2048, BigBlunt 16384, shield bit 1048576; raw Blunt on slot 14 maps to BigBlunt."
+    },
+    "l2solo-js-toggle-skills": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Skills/ToggleSkills.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Skills/ToggleSkills.js",
+      "symbols": [
+        "matchesRequirements",
+        "activateToggle",
+        "deactivateToggle",
+        "startFakeDeath",
+        "stopFakeDeath",
+        "isRelaxing"
+      ],
+      "contentSha256": "1e6820e095f9183df0cac26ac4fb0f9d3ffd29ce7cc8ea0d3632f96603c384cb",
+      "notes": "Pre-cutover toggle lifecycle: requirement gating (weapon mask + shield), activation/deactivation state, Relax/Fake Death/Silent Move toggles, upkeep drains and stop conditions."
+    },
+    "l2solo-js-effect-store": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Effects/EffectStore.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Effects/EffectStore.js",
+      "symbols": [
+        "BUFF_LIMIT",
+        "DEBUFF_RESERVED_SLOTS",
+        "displacedBy",
+        "resolveStackOrder",
+        "enforceSlotLimits",
+        "orderedEffects",
+        "includedInBuffCount",
+        "limitPacketEffects",
+        "normalize"
+      ],
+      "contentSha256": "f647a70440d16ec2929e8989d05e46f0acd8eea5fd2bf4a78bb2fec4b9d068d9",
+      "notes": "Pre-cutover effect store: CancelLesserEffect stack displacement, stack order resolution, 20-buff/10-reserved-debuff slot limits, ordered eviction and packet effect limits."
+    },
+    "l2solo-js-automation": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Automation.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Automation.js",
+      "symbols": [
+        "replenishVitalsTick",
+        "fetchRevHpAmount",
+        "fetchRevMpAmount",
+        "fetchRevCpAmount",
+        "fetchPlayerRegenBase",
+        "fetchRegenStateMultiplier"
+      ],
+      "contentSha256": "176fcde4a46fdddfc968a913e43d29b1a5d7bc69a089a2ecdf84cbe5bc0aeda4",
+      "notes": "Pre-cutover 3-second renewal tick: revitalize base x levelMod x CON/MEN modifier x reg multipliers, posture state multiplier (seated 1.5 / moving 0.7 / idle 1.1), CP reusing HP base and CON."
+    },
+    "l2solo-js-c4-armor-sets": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4ArmorSets.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Items/C4ArmorSets.js",
+      "symbols": [
+        "activeSetsFor",
+        "setForItem",
+        "skillsForSet",
+        "ARMOR_SETS"
+      ],
+      "contentSha256": "9ad489290f19501eef217f7823bd3af8532a208e10d0621ae46bc2b575aeb033",
+      "notes": "Pre-cutover armor-set catalog activation: full set detection by chest/legs/head/gloves/feet, shield-piece bonus, set skill stats and weapon-kind conditional bonuses."
+    },
+    "l2solo-js-c4-item-skills": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4ItemSkills.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Items/C4ItemSkills.js",
+      "symbols": [
+        "resolve",
+        "ITEM_SKILLS",
+        "itemSkill"
+      ],
+      "contentSha256": "1547c0aada85497712f19e2027d89eba2b8b1ee90fa14c8882b9f7c5417fdb65",
+      "notes": "Pre-cutover consumable/scroll item-skill catalog wrapper mapping item selfId to skill id/level/consume/handler/teleport/food/grade."
+    },
+    "l2solo-js-cubic-control": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Skills/CubicControl.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Skills/CubicControl.js",
+      "symbols": [
+        "CubicSkills",
+        "slotCount",
+        "onTick",
+        "cubicFor"
+      ],
+      "contentSha256": "24b769840d145bfa4ba4486a9dacff0be2e3ed0abd52c15b4b22086ff14f03fe",
+      "notes": "Pre-cutover cubic control: cubic slot count from mastery skill 143, cubic skill table 1..8 (drain/heal/poison/stat decrease/paralysis/icy/shock), 10-15s action timers and expiry."
+    },
+    "l2solo-js-armor-sets-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-items-core/src/armor_sets.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-items-core/src/armor_sets.rs",
+      "symbols": [
+        "ARMOR_SETS",
+        "SET_SKILLS",
+        "resolve_skill",
+        "active_set_indices"
+      ],
+      "contentSha256": "436b5cce4792cd4b78d92ad84c86ef8db51fbcaf99d15c6c05bfdeb26d070d5b",
+      "notes": "Embedded C4 armor-set catalog (45 sets, 55 set skills) used by the native stat-source path and set activation; audited by the armor-set vectors."
+    },
+    "l2solo-js-item-skills-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-items-core/src/item_skills.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-items-core/src/item_skills.rs",
+      "symbols": [
+        "resolve",
+        "ITEM_SKILLS"
+      ],
+      "contentSha256": "2f317ba877102dfae5744cfc840de56037522b3a70d1bb6e008fd66a6ff7466b",
+      "notes": "Embedded consumable/scroll item-skill catalog (432 entries) resolved by binary search; currently has no hot runtime caller."
+    },
+    "l2solo-data-class-vitals": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Templates/class-vitals.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Templates/class-vitals.json",
+      "symbols": [
+        "classes",
+        "hp",
+        "mp",
+        "cp"
+      ],
+      "contentSha256": "904135b3ea44d4a7a40430775cd4f970554f1f1fe3cf369af43f2500ad7008a9",
+      "notes": "C4 class vital tables per class and level: base max HP, MP and CP before CON/MEN bonus; levels past the table use the last row and unknown classes use class 0."
+    },
+    "l2solo-js-switch-skills-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Skills/Switch/switch.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Skills/Switch/switch.json",
+      "symbols": [
+        "toggle skills",
+        "operateType"
+      ],
+      "contentSha256": "f1b1ee3d628cf46d2e341dfc132b13db240c3d073a9dd08d0ac138fd40fc54a5",
+      "notes": "C4 toggle/switch skill data (24 toggle entries) used for toggle requirements, effect keys and upkeep drains."
+    },
+    "l2solo-js-skill-item-requirements": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Skills/SkillItemRequirements.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Skills/SkillItemRequirements.js",
+      "symbols": [
+        "shouldConsumeSkillItems",
+        "consumeSkillItems",
+        "itemRequirementsMet"
+      ],
+      "contentSha256": "c2d69cd00aea35c1845a038a39aa05ce2d350f4c6facb242d1db2cea78739ade",
+      "notes": "Pre-cutover skill reagent/item requirement helper: generic reagent consumption restricted to damage/effect/healPercent/siegeFlag and createItem material validation."
+    },
+    "l2solo-js-charge-lifecycle": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Skills/ChargeLifecycle.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Skills/ChargeLifecycle.js",
+      "symbols": [
+        "chargeOnUse",
+        "consumeCharges",
+        "expireCharges",
+        "maxCharges"
+      ],
+      "contentSha256": "c3466cd609a835c851e0b8202152b43f5f92c8026d8bfdad526c56cac8e14008",
+      "notes": "Pre-cutover skill charge lifecycle: +chargeOnUse with maxCharges cap, consume-on-cast, 10-minute expiry EtcStatusUpdate and death clearing."
+    },
+    "l2solo-data-revitalize": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Templates/Revitalize/revitalize.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Templates/Revitalize/revitalize.json",
+      "symbols": [
+        "hp",
+        "mp"
+      ],
+      "contentSha256": "a07b602b2fe707b9efb02fcf46d59749b8f6585f990dcf7ca44c06834e47b5f7",
+      "notes": "C4 per-level HP/MP revitalize regeneration base tables (1-indexed); CP reuses the HP base."
     }
   },
   "oracleVectorFiles": {
@@ -6056,6 +6315,29 @@
         "l2solo-rust-wish-lean"
       ]
     },
+    "oracle-vectors/damage-formulas.json": {
+      "sha256": "d71cb6d6d1809eba1633111a28e03d0c3a55d79ce28e40bdd3814983235e1113",
+      "rules": [
+        "damage.physical_formula",
+        "damage.physical_skill_resolution",
+        "damage.blow_formula",
+        "damage.magic_formula",
+        "damage.reflection",
+        "damage.life_steal",
+        "damage.overhit_capture",
+        "damage.rounding_and_minimum"
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-overhit",
+        "l2solo-js-skill-rules-data",
+        "lisvus-formulas-combat"
+      ]
+    },
     "oracle-vectors/damage-modifiers.json": {
       "sha256": "c4020585bbb679f67cf09504ee99a313dc771ed6f04dbdaedf94ad1cc4b71abc",
       "rules": [
@@ -6184,6 +6466,28 @@
         "l2solo-js-database-player-warehouse",
         "l2solo-js-economy-native",
         "l2solo-rust-economy-verified"
+      ]
+    },
+    "oracle-vectors/effects.json": {
+      "sha256": "72015e77379bbf83933899bf07b64e80a37fd480850dc0976f3781da3f9b0913",
+      "rules": [
+        "effect.stack_displacement",
+        "effect.buff_slot_limits",
+        "effect.expiry_persistence",
+        "effect.periodic_ticks",
+        "effect.impairment_gates",
+        "effect.damage_reflection"
+      ],
+      "citationIds": [
+        "l2solo-js-c4-armor-sets",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-effect-restrictions",
+        "l2solo-js-effect-store",
+        "l2solo-js-effect-ticker",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-received-hit",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-toggle-skills"
       ]
     },
     "oracle-vectors/enchant-rules.json": {
@@ -6388,6 +6692,29 @@
         "l2solo-js-skill-rules-data",
         "l2solo-js-weapon-sa-data",
         "l2solo-rust-c4-rules-verified"
+      ]
+    },
+    "oracle-vectors/hit-land.json": {
+      "sha256": "1f33488f82c16886842b7e23d57da6448565701a58bf76812a05edc2a1af413d",
+      "rules": [
+        "hit.physical",
+        "hit.attack_timing",
+        "hit.shield_block",
+        "hit.blow_land",
+        "magic.success_rate",
+        "magic.resist_outcome",
+        "hit.effect_land",
+        "hit.lethal_strike",
+        "hit.cast_break"
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-formulas",
+        "l2solo-js-game-time",
+        "l2solo-js-hit-rules",
+        "lisvus-formulas-combat"
       ]
     },
     "oracle-vectors/inventory-capacity.json": {
@@ -7092,6 +7419,38 @@
         "lisvus-rates-properties"
       ]
     },
+    "oracle-vectors/regen.json": {
+      "sha256": "8e01421161f73f45279ac657422eb9b72db55d90caf8eab95b08e0ef098059de",
+      "rules": [
+        "regen.tick_formula",
+        "regen.posture_residence"
+      ],
+      "citationIds": [
+        "l2solo-data-class-vitals",
+        "l2solo-data-revitalize",
+        "l2solo-js-automation",
+        "l2solo-js-formulas",
+        "l2solo-js-npc",
+        "l2solo-js-toggle-skills"
+      ]
+    },
+    "oracle-vectors/requirements.json": {
+      "sha256": "f2cf140499c91ea5b4a82dc7582ebf5cbcc57c06a675f933ae44a43d19d07ed3",
+      "rules": [
+        "req.gear_requirements",
+        "req.bitmask_evaluator",
+        "req.condition_flags"
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-rules",
+        "l2solo-js-effect-stats",
+        "l2solo-js-skill-requirements",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-toggle-skills",
+        "l2solo-js-weapon-mask"
+      ]
+    },
     "oracle-vectors/restart-destination.json": {
       "sha256": "4e8ae5945090fd033b78df15ffe5889cc7c8e81b419ded8be8838beba61c6a4c",
       "rules": [
@@ -7199,6 +7558,26 @@
         "l2solo-rust-hot-combat-core"
       ]
     },
+    "oracle-vectors/sa-sets-enchant.json": {
+      "sha256": "dd86a750b6e85fca3b56c34dfead24cd392ee3a0ad9357ff403de1672065c0a6",
+      "rules": [
+        "sa.weapon_passives",
+        "sa.weapon_procs",
+        "sa.attack_angle",
+        "sets.armor_set_bonus",
+        "enchant.stat_scaling"
+      ],
+      "citationIds": [
+        "l2solo-js-armor-sets-data",
+        "l2solo-js-c4-armor-sets",
+        "l2solo-js-c4-enchant-rules",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-effect-stats",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-formulas",
+        "l2solo-js-weapon-sa-data"
+      ]
+    },
     "oracle-vectors/servitor-exp-penalty.json": {
       "sha256": "23ae527c17a430e3f00fc3812f4caab763bf04ebc9dcb2db047a417be6b54988",
       "rules": [
@@ -7303,21 +7682,24 @@
       ]
     },
     "oracle-vectors/shots.json": {
-      "sha256": "397a7c58124fe7c71bd486a059314faa84e951b081ef16813578490af2800612",
+      "sha256": "8a5054dfd8a1604907cbb5f54b4ab1c77a5eda828c1c2cff0f788dc66c76bdbe",
       "rules": [
         "shot.item_grade_compatibility",
         "shot.loading_consumption",
-        "shot.damage_heal_multipliers"
+        "shot.damage_heal_multipliers",
+        "shot.cost_modifiers"
       ],
       "citationIds": [
         "l2solo-js-attack",
         "l2solo-js-auto-soulshot",
         "l2solo-js-backpack",
         "l2solo-js-c4-skill-effects",
+        "l2solo-js-c4-weapon-sa",
         "l2solo-js-formulas",
         "l2solo-js-hit-rules",
         "l2solo-js-response-index",
         "l2solo-js-shot-stock",
+        "l2solo-js-weapon-sa-data",
         "lisvus-formulas-combat"
       ]
     },
@@ -7347,6 +7729,72 @@
         "l2solo-js-siege-rules",
         "l2solo-js-siege-runtime",
         "l2solo-rust-economy-verified"
+      ]
+    },
+    "oracle-vectors/skill-restore.json": {
+      "sha256": "83c0140122aa6eb6e5bca821cce54cbe3fdd9485f2616c87075a4bf50b93ee4a",
+      "rules": [
+        "skill.cast_timeline",
+        "skill.heal",
+        "skill.mana_restore",
+        "skill.cp_and_balance",
+        "skill.hot_mana_hot",
+        "skill.item_skill_use",
+        "skill.cleanse_cancel_bane",
+        "skill.lethal_strike",
+        "skill.toggle_lifecycle"
+      ],
+      "citationIds": [
+        "l2solo-js-active-skills-data",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-charge-lifecycle",
+        "l2solo-js-effect-ticker",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-item-skills-data",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-toggle-skills",
+        "lisvus-formulas-combat"
+      ]
+    },
+    "oracle-vectors/skill-targets-summon.json": {
+      "sha256": "cf83d5d7c4954bba762f41a48797fdc4e5bf62114a78a1c84356bfbf84d6437f",
+      "rules": [
+        "skill.area_and_party_targets",
+        "skill.aggro_effects",
+        "skill.recall_escape",
+        "skill.npc_skill_execution",
+        "summon.servitor_lifecycle",
+        "summon.pet_cubic"
+      ],
+      "citationIds": [
+        "l2solo-js-active-skills-data",
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-c4-skill-rules",
+        "l2solo-js-cubic-control",
+        "l2solo-js-npc-skills",
+        "l2solo-js-pet-runtime",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-summon-control"
+      ]
+    },
+    "oracle-vectors/skillreq.json": {
+      "sha256": "08874447eb4978d62924a190e0d9b4d06677698dad9491bff5c7ab8bd53ed003",
+      "rules": [
+        "skillreq.weapon_mask_and_weapons_allowed",
+        "skillreq.conditions_and_reagents"
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-charge-lifecycle",
+        "l2solo-js-skill-item-requirements",
+        "l2solo-js-skill-requirements",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-toggle-skills",
+        "l2solo-js-weapon-mask"
       ]
     },
     "oracle-vectors/sp-give-sp.json": {
@@ -7398,6 +7846,28 @@
         "l2solo-js-progression-rates",
         "l2solo-js-spoil-sweep",
         "lisvus-attackable"
+      ]
+    },
+    "oracle-vectors/stats-base.json": {
+      "sha256": "c63f6c4ee6f204d832a651940390a1b8996f4ee098b983b46b6262753b91a68c",
+      "rules": [
+        "stats.base_stat_tables",
+        "stats.base_stat_composition",
+        "stats.hard_caps",
+        "stats.attack_defense_formulas",
+        "stats.accuracy_evasion_crit_speed",
+        "stats.vitals_and_load",
+        "stats.conditional_stat_gating",
+        "stats.situational_stat_multipliers"
+      ],
+      "citationIds": [
+        "l2solo-data-class-vitals",
+        "l2solo-js-c4-rules-native",
+        "l2solo-js-effect-stats",
+        "l2solo-js-formulas",
+        "l2solo-rust-c4-rules-verified",
+        "lisvus-basestats-wit",
+        "lisvus-basestats-xml"
       ]
     },
     "oracle-vectors/store.json": {
@@ -7487,6 +7957,19 @@
         "l2solo-js-database-player-warehouse",
         "l2solo-js-economy-native",
         "l2solo-rust-economy-verified"
+      ]
+    },
+    "oracle-vectors/weight-penalty.json": {
+      "sha256": "2280a1f448ed6adccc08d8c85da9cc186dcb1233ceef8bb998c65eef7867bba3",
+      "rules": [
+        "weight.penalty_grade_and_effects"
+      ],
+      "citationIds": [
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-formulas",
+        "l2solo-js-inventory-limits",
+        "l2solo-js-weight-penalty",
+        "l2solo-rust-c4-rules-verified"
       ]
     },
     "oracle-vectors/zones-water.json": {

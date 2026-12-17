@@ -1,0 +1,843 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "regen.tick_formula",
+    "regen.posture_residence"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison",
+      "data_scan"
+    ],
+    "citationIds": [
+      "l2solo-data-class-vitals",
+      "l2solo-data-revitalize",
+      "l2solo-js-automation",
+      "l2solo-js-formulas",
+      "l2solo-js-npc",
+      "l2solo-js-toggle-skills"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "tick-level-1",
+      "ruleId": "regen.tick_formula",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 1,
+        "effCon": 20,
+        "effMen": 20,
+        "reg": {}
+      },
+      "expected": {
+        "hp": 1.4400000000000002,
+        "mp": 0.9882000000000001,
+        "cp": 1.4400000000000002,
+        "hpPerSecond": 0.48000000000000004,
+        "mpPerSecond": 0.3294,
+        "cpPerSecond": 0.48000000000000004
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "tick-level-20",
+      "ruleId": "regen.tick_formula",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 20,
+        "effCon": 30,
+        "effMen": 20,
+        "reg": {}
+      },
+      "expected": {
+        "hp": 3.9654200000000004,
+        "mp": 1.59576,
+        "cp": 3.9654200000000004,
+        "hpPerSecond": 1.3218066666666668,
+        "mpPerSecond": 0.5319200000000001,
+        "cpPerSecond": 1.3218066666666668
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "tick-level-40",
+      "ruleId": "regen.tick_formula",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 40,
+        "effCon": 43,
+        "effMen": 20,
+        "reg": {}
+      },
+      "expected": {
+        "hp": 11.006280000000002,
+        "mp": 2.83284,
+        "cp": 11.006280000000002,
+        "hpPerSecond": 3.6687600000000007,
+        "mpPerSecond": 0.94428,
+        "cpPerSecond": 3.6687600000000007
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "tick-level-78",
+      "ruleId": "regen.tick_formula",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 78,
+        "effCon": 43,
+        "effMen": 43,
+        "reg": {}
+      },
+      "expected": {
+        "hp": 24.27512,
+        "mp": 7.6653,
+        "cp": 24.27512,
+        "hpPerSecond": 8.091706666666667,
+        "mpPerSecond": 2.5551,
+        "cpPerSecond": 8.091706666666667
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "tick-con-1",
+      "ruleId": "regen.tick_formula",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 40,
+        "effCon": 1,
+        "effMen": 20,
+        "reg": {}
+      },
+      "expected": {
+        "hp": 3.2043600000000008,
+        "mp": 2.83284,
+        "cp": 3.2043600000000008,
+        "hpPerSecond": 1.0681200000000002,
+        "mpPerSecond": 0.94428,
+        "cpPerSecond": 1.0681200000000002
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "tick-con-99",
+      "ruleId": "regen.tick_formula",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 40,
+        "effCon": 99,
+        "effMen": 20,
+        "reg": {}
+      },
+      "expected": {
+        "hp": 57.39984000000001,
+        "mp": 2.83284,
+        "cp": 57.39984000000001,
+        "hpPerSecond": 19.133280000000003,
+        "mpPerSecond": 0.94428,
+        "cpPerSecond": 19.133280000000003
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "tick-men-99",
+      "ruleId": "regen.tick_formula",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 40,
+        "effCon": 20,
+        "effMen": 99,
+        "reg": {}
+      },
+      "expected": {
+        "hp": 5.572800000000001,
+        "mp": 6.2229600000000005,
+        "cp": 5.572800000000001,
+        "hpPerSecond": 1.8576000000000004,
+        "mpPerSecond": 2.07432,
+        "cpPerSecond": 1.8576000000000004
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "tick-reg-mul-add",
+      "ruleId": "regen.tick_formula",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 40,
+        "effCon": 43,
+        "effMen": 20,
+        "reg": {
+          "regHpMul": 2,
+          "regHpAdd": 5,
+          "regMpMul": 1.5,
+          "regMpAdd": 3,
+          "regCpMul": 0.5
+        }
+      },
+      "expected": {
+        "hp": 27.012560000000004,
+        "mp": 7.24926,
+        "cp": 5.503140000000001,
+        "hpPerSecond": 9.004186666666667,
+        "mpPerSecond": 2.41642,
+        "cpPerSecond": 1.8343800000000003
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "tick-reg-zero",
+      "ruleId": "regen.tick_formula",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 40,
+        "effCon": 43,
+        "effMen": 20,
+        "reg": {
+          "regHpMul": 0,
+          "regCpMul": 0
+        }
+      },
+      "expected": {
+        "hp": 0,
+        "mp": 2.83284,
+        "cp": 0,
+        "hpPerSecond": 0,
+        "mpPerSecond": 0.94428,
+        "cpPerSecond": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "tick-level-0",
+      "ruleId": "regen.tick_formula",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 0,
+        "effCon": 40,
+        "effMen": 20,
+        "reg": {}
+      },
+      "expected": {
+        "hp": 2.592,
+        "mp": 0.9882000000000001,
+        "cp": 2.592,
+        "hpPerSecond": 0.864,
+        "mpPerSecond": 0.3294,
+        "cpPerSecond": 0.864
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "tick-level-999",
+      "ruleId": "regen.tick_formula",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 999,
+        "effCon": 40,
+        "effMen": 20,
+        "reg": {}
+      },
+      "expected": {
+        "hp": 0,
+        "mp": 0,
+        "cp": 0,
+        "hpPerSecond": 0,
+        "mpPerSecond": 0,
+        "cpPerSecond": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "weight-grade-0-1",
+      "ruleId": "regen.tick_formula",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 40,
+        "effCon": 43,
+        "effMen": 20,
+        "reg": {
+          "regHpMul": 1,
+          "regMpMul": 1,
+          "regCpMul": 1
+        }
+      },
+      "expected": {
+        "hp": 11.006280000000002,
+        "mp": 2.83284,
+        "cp": 11.006280000000002
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "weight-grade-2-3",
+      "ruleId": "regen.tick_formula",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 40,
+        "effCon": 43,
+        "effMen": 20,
+        "reg": {
+          "regHpMul": 0.5,
+          "regMpMul": 0.5,
+          "regCpMul": 0.5
+        }
+      },
+      "expected": {
+        "hp": 5.503140000000001,
+        "mp": 1.41642,
+        "cp": 5.503140000000001
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "weight-grade-4",
+      "ruleId": "regen.tick_formula",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 40,
+        "effCon": 43,
+        "effMen": 20,
+        "reg": {
+          "regHpMul": 0.1,
+          "regMpMul": 0.1,
+          "regCpMul": 0.1
+        }
+      },
+      "expected": {
+        "hp": 1.1006280000000002,
+        "mp": 0.28328400000000004,
+        "cp": 1.1006280000000002
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "posture-seated",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "seated": true,
+        "moving": false
+      },
+      "expected": {
+        "multiplier": 1.5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "posture-moving",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "seated": false,
+        "moving": true
+      },
+      "expected": {
+        "multiplier": 0.7
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "posture-idle",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "seated": false,
+        "moving": false
+      },
+      "expected": {
+        "multiplier": 1.1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "residence-no-residence",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseRate": 10,
+        "hallPct": 0,
+        "castlePct": 0
+      },
+      "expected": {
+        "rate": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "residence-hall-20",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseRate": 10,
+        "hallPct": 20,
+        "castlePct": 0
+      },
+      "expected": {
+        "rate": 12
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "residence-castle-30",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseRate": 10,
+        "hallPct": 0,
+        "castlePct": 30
+      },
+      "expected": {
+        "rate": 13
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "residence-hall-castle",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseRate": 10,
+        "hallPct": 20,
+        "castlePct": 30
+      },
+      "expected": {
+        "rate": 15
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "apply-seated-cap",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "seated": true,
+        "moving": false,
+        "hp": 990,
+        "maxHp": 1000,
+        "baseRate": 10,
+        "dt": 1
+      },
+      "expected": {
+        "newHp": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "apply-moving-no-cap",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "seated": false,
+        "moving": true,
+        "hp": 500,
+        "maxHp": 1000,
+        "baseRate": 10,
+        "dt": 1
+      },
+      "expected": {
+        "newHp": 507
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "apply-already-full",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "seated": false,
+        "moving": false,
+        "hp": 1000,
+        "maxHp": 1000,
+        "baseRate": 10,
+        "dt": 1
+      },
+      "expected": {
+        "newHp": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "revitalize-hp-40",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "hp",
+        "level": 40
+      },
+      "expected": {
+        "value": 5.4
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "revitalize-mp-40",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "mp",
+        "level": 40
+      },
+      "expected": {
+        "value": 1.8
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "revitalize-hp-1",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "hp",
+        "level": 1
+      },
+      "expected": {
+        "value": 2
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "revitalize-hp-invalid",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "hp",
+        "level": 1.5
+      },
+      "expected": {
+        "value": 0
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "revitalize-hp-oob",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "hp",
+        "level": 99
+      },
+      "expected": {
+        "value": 0
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "npc-unscaled-audit",
+      "ruleId": "regen.posture_residence",
+      "arithmetic": "f64",
+      "inputs": {
+        "audit": "NPC/summon regen"
+      },
+      "expected": {
+        "npcStateMultiplier": 1,
+        "npcUsesRevPerSecond": true,
+        "hallCastleRuntimeAbsent": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-automation",
+          "l2solo-js-formulas",
+          "l2solo-data-revitalize",
+          "l2solo-data-class-vitals",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    }
+  ]
+}

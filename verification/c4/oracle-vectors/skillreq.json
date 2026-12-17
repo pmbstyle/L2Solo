@@ -1,0 +1,2426 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "skillreq.weapon_mask_and_weapons_allowed",
+    "skillreq.conditions_and_reagents"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-attack",
+      "l2solo-js-c4-skill-effects",
+      "l2solo-js-charge-lifecycle",
+      "l2solo-js-skill-item-requirements",
+      "l2solo-js-skill-requirements",
+      "l2solo-js-skill-rules-data",
+      "l2solo-js-toggle-skills",
+      "l2solo-js-weapon-mask"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "mask-Weapon.Sword-7-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Sword",
+        "slot": 7,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Sword-7-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Sword",
+        "slot": 7,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048580
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Sword-14-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Sword",
+        "slot": 14,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Sword-14-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Sword",
+        "slot": 14,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048580
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Blunt-7-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Blunt",
+        "slot": 7,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Blunt-7-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Blunt",
+        "slot": 7,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048584
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Blunt-14-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Blunt",
+        "slot": 14,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 16384
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Blunt-14-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Blunt",
+        "slot": 14,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1064960
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Knife-7-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Knife",
+        "slot": 7,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 16
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Knife-7-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Knife",
+        "slot": 7,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048592
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Knife-14-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Knife",
+        "slot": 14,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 16
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Knife-14-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Knife",
+        "slot": 14,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048592
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Bow-7-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Bow",
+        "slot": 7,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 32
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Bow-7-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Bow",
+        "slot": 7,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048608
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Bow-14-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Bow",
+        "slot": 14,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 32
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Bow-14-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Bow",
+        "slot": 14,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048608
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Pole-7-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Pole",
+        "slot": 7,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 64
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Pole-7-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Pole",
+        "slot": 7,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048640
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Pole-14-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Pole",
+        "slot": 14,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 64
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Pole-14-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Pole",
+        "slot": 14,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048640
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Fist-7-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Fist",
+        "slot": 7,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 256
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Fist-7-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Fist",
+        "slot": 7,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048832
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Fist-14-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Fist",
+        "slot": 14,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 256
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Fist-14-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Fist",
+        "slot": 14,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048832
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Dual-7-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Dual",
+        "slot": 7,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 512
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Dual-7-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Dual",
+        "slot": 7,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1049088
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Dual-14-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Dual",
+        "slot": 14,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 512
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Dual-14-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Dual",
+        "slot": 14,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1049088
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.DualFist-7-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.DualFist",
+        "slot": 7,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 1024
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.DualFist-7-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.DualFist",
+        "slot": 7,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1049600
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.DualFist-14-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.DualFist",
+        "slot": 14,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 1024
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.DualFist-14-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.DualFist",
+        "slot": 14,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1049600
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.GreatSword-7-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.GreatSword",
+        "slot": 7,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 2048
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.GreatSword-7-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.GreatSword",
+        "slot": 7,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1050624
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.GreatSword-14-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.GreatSword",
+        "slot": 14,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 2048
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.GreatSword-14-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.GreatSword",
+        "slot": 14,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1050624
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.BigBlunt-7-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.BigBlunt",
+        "slot": 7,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 16384
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.BigBlunt-7-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.BigBlunt",
+        "slot": 7,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1064960
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.BigBlunt-14-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.BigBlunt",
+        "slot": 14,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 16384
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.BigBlunt-14-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.BigBlunt",
+        "slot": 14,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1064960
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Etc-7-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Etc",
+        "slot": 7,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Etc-7-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Etc",
+        "slot": 7,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048576
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Etc-14-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Etc",
+        "slot": 14,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-Weapon.Etc-14-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "Weapon.Etc",
+        "slot": 14,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048576
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-unarmed-7-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "",
+        "slot": 7,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-unarmed-7-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "",
+        "slot": 7,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048576
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-unarmed-14-nosheld",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "",
+        "slot": 14,
+        "hasShield": false
+      },
+      "expected": {
+        "mask": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "mask-unarmed-14-shield",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "",
+        "slot": 14,
+        "hasShield": true
+      },
+      "expected": {
+        "mask": 1048576
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "allowed-sword-allowed",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Weapon.Sword",
+        "slot": 7,
+        "hasShield": false,
+        "weaponsAllowed": 4
+      },
+      "expected": {
+        "mask": 4,
+        "allowed": true,
+        "expectedAllowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "allowed-sword-denied-bow-mask",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Weapon.Sword",
+        "slot": 7,
+        "hasShield": false,
+        "weaponsAllowed": 32
+      },
+      "expected": {
+        "mask": 4,
+        "allowed": false,
+        "expectedAllowed": false,
+        "reason": "Incorrect weapon."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "allowed-unrestricted-zero",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Weapon.Bow",
+        "slot": 7,
+        "hasShield": false,
+        "weaponsAllowed": 0
+      },
+      "expected": {
+        "mask": 32,
+        "allowed": true,
+        "expectedAllowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "allowed-bigblunt-mask",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Weapon.Blunt",
+        "slot": 14,
+        "hasShield": false,
+        "weaponsAllowed": 16384
+      },
+      "expected": {
+        "mask": 16384,
+        "allowed": true,
+        "expectedAllowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "allowed-bigblunt-not-blunt-mask",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Weapon.Blunt",
+        "slot": 14,
+        "hasShield": false,
+        "weaponsAllowed": 8
+      },
+      "expected": {
+        "mask": 16384,
+        "allowed": false,
+        "expectedAllowed": false,
+        "reason": "Incorrect weapon."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "allowed-shield-bit-allowed",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Weapon.Sword",
+        "slot": 7,
+        "hasShield": true,
+        "weaponsAllowed": 1048576
+      },
+      "expected": {
+        "mask": 1048580,
+        "allowed": true,
+        "expectedAllowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "allowed-shield-bit-missing",
+      "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "Weapon.Sword",
+        "slot": 7,
+        "hasShield": false,
+        "weaponsAllowed": 1048576
+      },
+      "expected": {
+        "mask": 4,
+        "allowed": false,
+        "expectedAllowed": false,
+        "reason": "Incorrect weapon."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-pass",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {},
+        "requirements": {}
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "message": null,
+        "weaponMask": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-hp-cost-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 100,
+          "mounted": false
+        },
+        "requirements": {
+          "hpCost": 100
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "hp_cost"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-mounted-physical-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "mounted": true,
+          "weaponKind": "Weapon.Sword",
+          "hasShield": false
+        },
+        "requirements": {
+          "physicalSkill": true
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "mounted"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-mounted-spell-pass",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "mounted": true
+        },
+        "requirements": {
+          "physicalSkill": true,
+          "spell": true
+        }
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "message": null,
+        "weaponMask": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-summon-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "summonValid": false
+        },
+        "requirements": {
+          "summon": true
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "summon"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-generic-reagent-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "itemCount": 2
+        },
+        "requirements": {
+          "genericReagent": true,
+          "itemCount": 3
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "items",
+        "message": "Not enough required items."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-create-item-material-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "materialCount": 0
+        },
+        "requirements": {
+          "createItemMaterial": true,
+          "materialCount": 1
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "material",
+        "message": "Not enough required items."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-charges-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "charges": 0
+        },
+        "requirements": {
+          "charges": 1
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "charges",
+        "message": "Not enough charges."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-weapons-allowed-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "weaponKind": "Weapon.Bow",
+          "hasShield": false
+        },
+        "requirements": {
+          "weaponsAllowed": 4
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "weapon",
+        "message": "Incorrect weapon.",
+        "weaponMask": 32
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-shield-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "weaponKind": "Weapon.Sword",
+          "hasShield": false
+        },
+        "requirements": {
+          "shield": true
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "shield",
+        "message": "A shield must be equipped."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-standing-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "seated": true
+        },
+        "requirements": {
+          "standing": true
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "standing",
+        "message": "Cannot use while sitting."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-hp-percent-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 60,
+          "maxHp": 100
+        },
+        "requirements": {
+          "hpPercentAtMost": 50
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "hp_percent",
+        "message": "Can only be used when one's own remaining HP is 50% or less."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-hp-percent-pass",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 50,
+          "maxHp": 100
+        },
+        "requirements": {
+          "hpPercentAtMost": 50
+        }
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "message": null,
+        "weaponMask": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-clan-leader-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "clanLeader": false
+        },
+        "requirements": {
+          "clanLeader": true
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "clan_leader"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-elemental-seeds-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "elementalSeeds": false
+        },
+        "requirements": {
+          "elementalSeeds": true
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "elemental_seeds"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-night-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "isNight": false
+        },
+        "requirements": {
+          "night": true
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "night"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-siege-attacker-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "siegeAttacker": false
+        },
+        "requirements": {
+          "siegeAttacker": true
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "siege_attacker"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-order-items-before-weapon",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "itemCount": 0,
+          "weaponKind": "Weapon.Bow",
+          "hasShield": false
+        },
+        "requirements": {
+          "genericReagent": true,
+          "itemCount": 1,
+          "weaponsAllowed": 4
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "items",
+        "message": "Not enough required items."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "charge-charge-add-0-to-1",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "op": "add",
+        "current": 0,
+        "max": 0
+      },
+      "expected": {
+        "charges": 1,
+        "expiryMs": 600000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "charge-charge-add-cap-3",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "op": "add",
+        "current": 3,
+        "max": 5
+      },
+      "expected": {
+        "charges": 4,
+        "expiryMs": 600000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "charge-charge-add-uncapped",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "op": "add",
+        "current": 5,
+        "max": 0
+      },
+      "expected": {
+        "charges": 6,
+        "expiryMs": 600000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "charge-charge-consume-pass",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "op": "consume",
+        "current": 3,
+        "need": 2
+      },
+      "expected": {
+        "allowed": true,
+        "charges": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "charge-charge-consume-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "op": "consume",
+        "current": 1,
+        "need": 2
+      },
+      "expected": {
+        "allowed": false,
+        "charges": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "charge-charge-expire",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "op": "expire",
+        "current": 3
+      },
+      "expected": {
+        "charges": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "charge-charge-death-clear",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "op": "death",
+        "current": 3
+      },
+      "expected": {
+        "charges": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "item-reagent-consumed-on-success",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "skillType": "damage",
+        "success": true,
+        "itemCount": 7,
+        "required": 3,
+        "shouldConsume": true
+      },
+      "expected": {
+        "itemConsumed": 3,
+        "remaining": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "item-reagent-not-consumed-on-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "skillType": "damage",
+        "success": false,
+        "itemCount": 7,
+        "required": 3,
+        "shouldConsume": true
+      },
+      "expected": {
+        "itemConsumed": 0,
+        "remaining": 7
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "item-heal-no-generic-reagent",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "skillType": "heal",
+        "success": true,
+        "itemCount": 7,
+        "required": 0,
+        "shouldConsume": false
+      },
+      "expected": {
+        "itemConsumed": 0,
+        "remaining": 7
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "item-healpercent-consumes-reagent",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "skillType": "healPercent",
+        "success": true,
+        "itemCount": 7,
+        "required": 3,
+        "shouldConsume": true
+      },
+      "expected": {
+        "itemConsumed": 3,
+        "remaining": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "item-create-item-material-success",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "createItem": true,
+        "success": true,
+        "materialCount": 5,
+        "materialRequired": 3,
+        "productCount": 10
+      },
+      "expected": {
+        "allowed": true,
+        "materialConsumed": 3,
+        "productsCreated": 10,
+        "itemConsumed": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "item-create-item-material-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "createItem": true,
+        "success": false,
+        "materialCount": 2,
+        "materialRequired": 3,
+        "productCount": 10
+      },
+      "expected": {
+        "allowed": false,
+        "materialConsumed": 0,
+        "productsCreated": 0,
+        "itemConsumed": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    }
+  ]
+}

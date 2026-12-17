@@ -1,0 +1,3149 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "damage.physical_formula",
+    "damage.physical_skill_resolution",
+    "damage.blow_formula",
+    "damage.magic_formula",
+    "damage.reflection",
+    "damage.life_steal",
+    "damage.overhit_capture",
+    "damage.rounding_and_minimum"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-attack",
+      "l2solo-js-c4-skill-effects",
+      "l2solo-js-c4-weapon-sa",
+      "l2solo-js-formulas",
+      "l2solo-js-hit-rules",
+      "l2solo-js-overhit",
+      "l2solo-js-skill-rules-data",
+      "lisvus-formulas-combat"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "melee-base-noncrit",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "raw": 140,
+        "rounded": 140,
+        "nativeDamage": 140,
+        "c4MinDamage": 140
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-crit-base",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "critical": true,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "raw": 280,
+        "rounded": 280,
+        "nativeDamage": 280,
+        "c4MinDamage": 280
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-crit-mul-add",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "critical": true,
+        "critDamageMul": 1.5,
+        "critDamageAdd": 609,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "raw": 1272.6,
+        "rounded": 1273,
+        "nativeDamage": 1273,
+        "c4MinDamage": 1273
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-soulshot",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "soulshot": true,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "raw": 280,
+        "rounded": 280,
+        "nativeDamage": 280,
+        "c4MinDamage": 280
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-soulshot-crit",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "soulshot": true,
+        "critical": true,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "raw": 560,
+        "rounded": 560,
+        "nativeDamage": 560,
+        "c4MinDamage": 560
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-spread-0",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "spreadRoll": 0
+      },
+      "expected": {
+        "raw": 70,
+        "rounded": 70,
+        "nativeDamage": 70,
+        "c4MinDamage": 70
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-spread-0.25",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "spreadRoll": 0.25
+      },
+      "expected": {
+        "raw": 78.75,
+        "rounded": 79,
+        "nativeDamage": 79,
+        "c4MinDamage": 79
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-spread-0.5",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "raw": 87.5,
+        "rounded": 88,
+        "nativeDamage": 88,
+        "c4MinDamage": 88
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-spread-0.75",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "spreadRoll": 0.75
+      },
+      "expected": {
+        "raw": 96.25000000000001,
+        "rounded": 96,
+        "nativeDamage": 96,
+        "c4MinDamage": 96
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-spread-1",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "spreadRoll": 0.999999
+      },
+      "expected": {
+        "raw": 105,
+        "rounded": 105,
+        "nativeDamage": 105,
+        "c4MinDamage": 105
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-pdef-zero",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 0,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "raw": 7000,
+        "rounded": 7000,
+        "nativeDamage": 7000,
+        "c4MinDamage": 7000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Native-guard expectation: pDef <= 0 or non-finite -> 1 (hot/cold guard); pre-cutover JS Formulas.calcMeleeDamage divides by raw pDef and would yield Infinity/NaN on this input."
+    },
+    {
+      "id": "melee-pdef-negative",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": -20,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "raw": 7000,
+        "rounded": 7000,
+        "nativeDamage": 7000,
+        "c4MinDamage": 7000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Native-guard expectation: pDef <= 0 or non-finite -> 1 (hot/cold guard); pre-cutover JS Formulas.calcMeleeDamage divides by raw pDef and would yield Infinity/NaN on this input."
+    },
+    {
+      "id": "melee-skill-power-negative",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "skillPower": -50,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "raw": 140,
+        "rounded": 140,
+        "nativeDamage": 140,
+        "c4MinDamage": 140
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-skill-power",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "skillPower": 80,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "raw": 252,
+        "rounded": 252,
+        "nativeDamage": 252,
+        "c4MinDamage": 252
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-min-edge-raw0.4",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 1,
+        "pAtkRnd": 0,
+        "pDef": 100,
+        "skillPower": 0,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "raw": 0.7,
+        "rounded": 1,
+        "nativeDamage": 1,
+        "c4MinDamage": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-round-tie",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 50,
+        "pAtkRnd": 0,
+        "pDef": 70,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "raw": 50,
+        "rounded": 50,
+        "nativeDamage": 50,
+        "c4MinDamage": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-qa-16",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": false,
+        "soulshot": false,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.5,
+        "expected": 87.5
+      },
+      "expected": {
+        "raw": 87.5,
+        "damage": 88
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-qa-17",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": true,
+        "soulshot": false,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.5,
+        "expected": 175
+      },
+      "expected": {
+        "raw": 175,
+        "damage": 175
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-qa-18",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": false,
+        "soulshot": true,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.5,
+        "expected": 175
+      },
+      "expected": {
+        "raw": 175,
+        "damage": 175
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-qa-19",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": false,
+        "soulshot": false,
+        "skillPower": 50,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.5,
+        "expected": 131.25
+      },
+      "expected": {
+        "raw": 131.25,
+        "damage": 131
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-qa-20",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": true,
+        "soulshot": false,
+        "skillPower": 50,
+        "critMul": 1.5,
+        "critAdd": 10,
+        "spreadRoll": 0.5,
+        "expected": 402.5
+      },
+      "expected": {
+        "raw": 402.5,
+        "damage": 403
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-qa-21",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": false,
+        "soulshot": false,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0,
+        "expected": 70
+      },
+      "expected": {
+        "raw": 70,
+        "damage": 70
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-qa-22",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": false,
+        "soulshot": false,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.25,
+        "expected": 78.75
+      },
+      "expected": {
+        "raw": 78.75,
+        "damage": 79
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-qa-23",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": false,
+        "soulshot": false,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.99,
+        "expected": 105
+      },
+      "expected": {
+        "raw": 105,
+        "damage": 105
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-qa-24",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 4,
+        "pAtkRnd": 30,
+        "pDef": 39,
+        "critical": false,
+        "soulshot": false,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.5,
+        "expected": 7.17948717948718
+      },
+      "expected": {
+        "raw": 7.17948717948718,
+        "damage": 7
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-qa-25",
+      "ruleId": "damage.physical_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 0,
+        "pDef": 80,
+        "critical": false,
+        "soulshot": false,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.5,
+        "expected": 87.5
+      },
+      "expected": {
+        "raw": 87.5,
+        "damage": 88
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "physical-skill-physical-no-shield",
+      "ruleId": "damage.physical_skill_resolution",
+      "arithmetic": "f64+integer+boolean",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "pDef": 80,
+          "shieldRate": 0,
+          "shieldPDef": 0
+        },
+        "options": {
+          "power": 50,
+          "modifier": 1,
+          "baseCritRate": 15
+        },
+        "rolls": [
+          0.99,
+          0.99,
+          0.5,
+          0.5
+        ]
+      },
+      "expected": {
+        "damage": 131,
+        "critical": false,
+        "shield": "failed",
+        "effectivePDef": 80,
+        "skillCritRate": 88.5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "physical-skill-physical-shield-succeed",
+      "ruleId": "damage.physical_skill_resolution",
+      "arithmetic": "f64+integer+boolean",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "pDef": 80,
+          "shieldRate": 20,
+          "shieldPDef": 40,
+          "dex": 20
+        },
+        "options": {
+          "power": 50,
+          "modifier": 1,
+          "baseCritRate": 0
+        },
+        "rolls": [
+          0.94,
+          0.1,
+          0.5,
+          0.5
+        ]
+      },
+      "expected": {
+        "damage": 88,
+        "critical": false,
+        "shield": "succeed",
+        "effectivePDef": 120,
+        "skillCritRate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "physical-skill-physical-perfect-block",
+      "ruleId": "damage.physical_skill_resolution",
+      "arithmetic": "f64+integer+boolean",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "pDef": 80,
+          "shieldRate": 20,
+          "shieldPDef": 40,
+          "dex": 20
+        },
+        "options": {
+          "power": 50,
+          "modifier": 1,
+          "baseCritRate": 15
+        },
+        "rolls": [
+          0.96,
+          0,
+          0.5,
+          0.5
+        ]
+      },
+      "expected": {
+        "damage": 1,
+        "critical": false,
+        "shield": "perfect",
+        "effectivePDef": 80
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "physical-skill-physical-modifier-pvp",
+      "ruleId": "damage.physical_skill_resolution",
+      "arithmetic": "f64+integer+boolean",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "pDef": 80,
+          "shieldRate": 0,
+          "shieldPDef": 0
+        },
+        "options": {
+          "power": 50,
+          "modifier": 1.05,
+          "baseCritRate": 0
+        },
+        "rolls": [
+          0.99,
+          0.99,
+          0.5,
+          0.5
+        ]
+      },
+      "expected": {
+        "damage": 138,
+        "critical": false,
+        "shield": "failed",
+        "effectivePDef": 80,
+        "skillCritRate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "physical-skill-physical-crit-base15",
+      "ruleId": "damage.physical_skill_resolution",
+      "arithmetic": "f64+integer+boolean",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 40
+        },
+        "defender": {
+          "pDef": 80,
+          "shieldRate": 0,
+          "shieldPDef": 0
+        },
+        "options": {
+          "power": 50,
+          "modifier": 1,
+          "baseCritRate": 15
+        },
+        "rolls": [
+          0.99,
+          0.99,
+          0.5,
+          0.01
+        ]
+      },
+      "expected": {
+        "damage": 262,
+        "critical": true,
+        "shield": "failed",
+        "effectivePDef": 80,
+        "skillCritRate": 180
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "physical-skill-blow-crit-stats",
+      "ruleId": "damage.physical_skill_resolution",
+      "arithmetic": "f64+integer+boolean",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20,
+          "critDamageMul": 1.5,
+          "critDamageAdd": 100
+        },
+        "defender": {
+          "pDef": 80,
+          "shieldRate": 0,
+          "shieldPDef": 0
+        },
+        "options": {
+          "power": 100,
+          "blow": true,
+          "modifier": 1,
+          "baseCritRate": 0
+        },
+        "rolls": [
+          0.99,
+          0.99,
+          0.5,
+          0.5
+        ]
+      },
+      "expected": {
+        "damage": 836,
+        "critical": false,
+        "shield": "failed",
+        "effectivePDef": 80,
+        "skillCritRate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "physical-skill-physical-not-facing",
+      "ruleId": "damage.physical_skill_resolution",
+      "arithmetic": "f64+integer+boolean",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "pDef": 80,
+          "shieldRate": 80,
+          "shieldPDef": 40,
+          "dex": 30
+        },
+        "options": {
+          "power": 50,
+          "facing": false,
+          "modifier": 1,
+          "baseCritRate": 0
+        },
+        "rolls": [
+          0.94,
+          0.1,
+          0.5,
+          0.5
+        ]
+      },
+      "expected": {
+        "damage": 131,
+        "critical": false,
+        "shield": "failed",
+        "effectivePDef": 80,
+        "skillCritRate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-base",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "raw": 215,
+        "rounded": 215,
+        "nativeDamage": 215,
+        "c4MinDamage": 215
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-crit-stats",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "critDamageMul": 1.5,
+        "critDamageAdd": 100,
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "raw": 1230,
+        "rounded": 1230,
+        "nativeDamage": 1230,
+        "c4MinDamage": 1230
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-stacked",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "critDamageMul": 1.15,
+        "critDamageAdd": 857,
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "raw": 8045.2,
+        "rounded": 8045,
+        "nativeDamage": 8045,
+        "c4MinDamage": 8045
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-soulshot",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "soulshot": true,
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "raw": 355,
+        "rounded": 355,
+        "nativeDamage": 355,
+        "c4MinDamage": 355
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-soulshot-crit",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "soulshot": true,
+        "critDamageMul": 1.5,
+        "critDamageAdd": 100,
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "raw": 1440,
+        "rounded": 1440,
+        "nativeDamage": 1440,
+        "c4MinDamage": 1440
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-spread-0",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "rngRoll": 0
+      },
+      "expected": {
+        "raw": 210,
+        "rounded": 210,
+        "nativeDamage": 210,
+        "c4MinDamage": 210
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-spread-1",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "rngRoll": 1
+      },
+      "expected": {
+        "raw": 220,
+        "rounded": 220,
+        "nativeDamage": 220,
+        "c4MinDamage": 220
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-pdef-zero",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 0,
+        "power": 50,
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "raw": 10505,
+        "rounded": 10505,
+        "nativeDamage": 10505,
+        "c4MinDamage": 10505
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "pDef <= 0 guard max(1,pDef) is present in both pre-cutover JS Formulas.calcBlowDamage and native/hot; this vector pins the shared guard."
+    },
+    {
+      "id": "blow-power-zero",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 0,
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "raw": 145,
+        "rounded": 145,
+        "nativeDamage": 145,
+        "c4MinDamage": 145
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-power-200",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 200,
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "raw": 425,
+        "rounded": 425,
+        "nativeDamage": 425,
+        "c4MinDamage": 425
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-qa-10",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "power": 0,
+        "soulshot": false,
+        "critMul": 1,
+        "critAdd": 0,
+        "rngRoll": 0.5,
+        "expected": 97.5
+      },
+      "expected": {
+        "raw": 97.5,
+        "damage": 98
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-qa-11",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "power": 40,
+        "soulshot": false,
+        "critMul": 1.5,
+        "critAdd": 10,
+        "rngRoll": 0.25,
+        "expected": 245.625
+      },
+      "expected": {
+        "raw": 245.625,
+        "damage": 246
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-qa-12",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "power": 40,
+        "soulshot": true,
+        "critMul": 1.5,
+        "critAdd": 10,
+        "rngRoll": 0.99,
+        "expected": 391.675
+      },
+      "expected": {
+        "raw": 391.675,
+        "damage": 392
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-qa-13",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 50,
+        "pAtkRnd": 0,
+        "pDef": 40,
+        "power": 10,
+        "soulshot": false,
+        "critMul": 1,
+        "critAdd": 0,
+        "rngRoll": 0,
+        "expected": 105
+      },
+      "expected": {
+        "raw": 105,
+        "damage": 105
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-qa-14",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "power": 0,
+        "soulshot": false,
+        "critMul": 1,
+        "critAdd": 0,
+        "rngRoll": 0.75,
+        "expected": 102.5
+      },
+      "expected": {
+        "raw": 102.5,
+        "damage": 103
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-base",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 100,
+        "power": 10,
+        "mDef": 50
+      },
+      "expected": {
+        "raw": 182,
+        "rounded": 182,
+        "nativeDamage": 182
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-spiritshot",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 100,
+        "power": 10,
+        "mDef": 50,
+        "spiritshot": true
+      },
+      "expected": {
+        "raw": 257.3868683519033,
+        "rounded": 257,
+        "nativeDamage": 257
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-blessed",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 100,
+        "power": 10,
+        "mDef": 50,
+        "blessedSpiritshot": true
+      },
+      "expected": {
+        "raw": 364,
+        "rounded": 364,
+        "nativeDamage": 364
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-mcrit",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 100,
+        "power": 10,
+        "mDef": 50,
+        "magicCritical": true
+      },
+      "expected": {
+        "raw": 728,
+        "rounded": 728,
+        "nativeDamage": 728
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-blessed-mcrit",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 100,
+        "power": 10,
+        "mDef": 50,
+        "blessedSpiritshot": true,
+        "magicCritical": true
+      },
+      "expected": {
+        "raw": 1456,
+        "rounded": 1456,
+        "nativeDamage": 1456
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-spiritshot-mcrit",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 100,
+        "power": 10,
+        "mDef": 50,
+        "spiritshot": true,
+        "magicCritical": true
+      },
+      "expected": {
+        "raw": 1029.547473407613,
+        "rounded": 1030,
+        "nativeDamage": 1030
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-power-zero",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 100,
+        "power": 0,
+        "mDef": 50
+      },
+      "expected": {
+        "raw": 0,
+        "rounded": 0,
+        "nativeDamage": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-mdef-zero",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 100,
+        "power": 10,
+        "mDef": 0
+      },
+      "expected": {
+        "raw": 9100,
+        "rounded": 9100,
+        "nativeDamage": 9100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Native-guard expectation: mDef <= 0 or non-finite -> 1 (hot/cold guard); pre-cutover JS Formulas.calcMagicDamage divides by raw mDef and would yield Infinity/NaN on this input."
+    },
+    {
+      "id": "magic-mdef-negative",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 100,
+        "power": 10,
+        "mDef": -10
+      },
+      "expected": {
+        "raw": 9100,
+        "rounded": 9100,
+        "nativeDamage": 9100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Native-guard expectation: mDef <= 0 or non-finite -> 1 (hot/cold guard); pre-cutover JS Formulas.calcMagicDamage divides by raw mDef and would yield Infinity/NaN on this input."
+    },
+    {
+      "id": "magic-mAtk-zero",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 0,
+        "power": 10,
+        "mDef": 50
+      },
+      "expected": {
+        "raw": 0,
+        "rounded": 0,
+        "nativeDamage": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-qa-10",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 100,
+        "power": 30,
+        "mDef": 50,
+        "spiritshot": false,
+        "blessedSpiritshot": false,
+        "magicCritical": false,
+        "expected": 546
+      },
+      "expected": {
+        "raw": 546,
+        "damage": 546
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-qa-11",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 100,
+        "power": 30,
+        "mDef": 50,
+        "spiritshot": true,
+        "blessedSpiritshot": false,
+        "magicCritical": false,
+        "expected": 772.1606050557099
+      },
+      "expected": {
+        "raw": 772.1606050557099,
+        "damage": 772
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-qa-12",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 100,
+        "power": 30,
+        "mDef": 50,
+        "spiritshot": false,
+        "blessedSpiritshot": true,
+        "magicCritical": false,
+        "expected": 1092
+      },
+      "expected": {
+        "raw": 1092,
+        "damage": 1092
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-qa-13",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 100,
+        "power": 30,
+        "mDef": 50,
+        "spiritshot": false,
+        "blessedSpiritshot": false,
+        "magicCritical": true,
+        "expected": 2184
+      },
+      "expected": {
+        "raw": 2184,
+        "damage": 2184
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-qa-14",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 50,
+        "power": 100,
+        "mDef": 80,
+        "spiritshot": true,
+        "blessedSpiritshot": false,
+        "magicCritical": true,
+        "expected": 4550
+      },
+      "expected": {
+        "raw": 4550,
+        "damage": 4550
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-qa-15",
+      "ruleId": "damage.magic_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mAtk": 0,
+        "power": 30,
+        "mDef": 50,
+        "spiritshot": false,
+        "blessedSpiritshot": false,
+        "magicCritical": false,
+        "expected": 0
+      },
+      "expected": {
+        "raw": 0,
+        "damage": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "reflect-base",
+      "ruleId": "damage.reflection",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "damage": 100,
+        "percent": 20,
+        "maxHp": 1000,
+        "bow": false
+      },
+      "expected": {
+        "outDamage": 80,
+        "reflected": 20
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "reflect-bow-none",
+      "ruleId": "damage.reflection",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "damage": 100,
+        "percent": 20,
+        "maxHp": 1000,
+        "bow": true
+      },
+      "expected": {
+        "outDamage": 100,
+        "reflected": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "reflect-percent-zero",
+      "ruleId": "damage.reflection",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "damage": 100,
+        "percent": 0,
+        "maxHp": 1000,
+        "bow": false
+      },
+      "expected": {
+        "outDamage": 100,
+        "reflected": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "reflect-damage-zero",
+      "ruleId": "damage.reflection",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "damage": 0,
+        "percent": 20,
+        "maxHp": 1000,
+        "bow": false
+      },
+      "expected": {
+        "outDamage": 0,
+        "reflected": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "reflect-maxhp-cap",
+      "ruleId": "damage.reflection",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "damage": 100,
+        "percent": 100,
+        "maxHp": 30,
+        "bow": false
+      },
+      "expected": {
+        "outDamage": 0,
+        "reflected": 30
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "reflect-fraction-floor",
+      "ruleId": "damage.reflection",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "damage": 99,
+        "percent": 9,
+        "maxHp": 1000,
+        "bow": false
+      },
+      "expected": {
+        "outDamage": 91,
+        "reflected": 8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "reflect-maxhp-zero",
+      "ruleId": "damage.reflection",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "damage": 100,
+        "percent": 20,
+        "maxHp": 0,
+        "bow": false
+      },
+      "expected": {
+        "outDamage": 80,
+        "reflected": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "reflect-negative-percent",
+      "ruleId": "damage.reflection",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "damage": 100,
+        "percent": -5,
+        "maxHp": 1000,
+        "bow": false
+      },
+      "expected": {
+        "outDamage": 100,
+        "reflected": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "life-steal-base",
+      "ruleId": "damage.life_steal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "percent": 10,
+        "hpDamage": 100,
+        "hp": 500,
+        "maxHp": 1000
+      },
+      "expected": {
+        "heal": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "life-steal-missing-hp-cap",
+      "ruleId": "damage.life_steal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "percent": 10,
+        "hpDamage": 100,
+        "hp": 950,
+        "maxHp": 1000
+      },
+      "expected": {
+        "heal": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "life-steal-full-hp",
+      "ruleId": "damage.life_steal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "percent": 10,
+        "hpDamage": 100,
+        "hp": 1000,
+        "maxHp": 1000
+      },
+      "expected": {
+        "heal": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "life-steal-overkill",
+      "ruleId": "damage.life_steal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "percent": 100,
+        "hpDamage": 200,
+        "hp": 500,
+        "maxHp": 1000
+      },
+      "expected": {
+        "heal": 200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "life-steal-percent-zero",
+      "ruleId": "damage.life_steal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "percent": 0,
+        "hpDamage": 100,
+        "hp": 500,
+        "maxHp": 1000
+      },
+      "expected": {
+        "heal": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "life-steal-negative-percent",
+      "ruleId": "damage.life_steal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "percent": -5,
+        "hpDamage": 100,
+        "hp": 500,
+        "maxHp": 1000
+      },
+      "expected": {
+        "heal": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "life-steal-hp-damage-zero",
+      "ruleId": "damage.life_steal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "percent": 10,
+        "hpDamage": 0,
+        "hp": 500,
+        "maxHp": 1000
+      },
+      "expected": {
+        "heal": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "overhit-overhit-kill",
+      "ruleId": "damage.overhit_capture",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "overHit": true,
+        "damage": 1500,
+        "hpBefore": 1000,
+        "maxHp": 1000,
+        "attackerId": 2000001,
+        "targetId": 794
+      },
+      "expected": {
+        "context": {
+          "attackerId": 2000001,
+          "targetId": 794,
+          "overhitDamage": 500,
+          "targetMaxHp": 1000
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "overhit-non-overhit-kill",
+      "ruleId": "damage.overhit_capture",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "overHit": true,
+        "damage": 1000,
+        "hpBefore": 1000,
+        "maxHp": 1000,
+        "attackerId": 2000001,
+        "targetId": 794
+      },
+      "expected": {
+        "context": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "overhit-non-overhit-skill",
+      "ruleId": "damage.overhit_capture",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "overHit": false,
+        "damage": 1500,
+        "hpBefore": 1000,
+        "maxHp": 1000,
+        "attackerId": 2000001,
+        "targetId": 794
+      },
+      "expected": {
+        "context": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "overhit-strong-type-denominator",
+      "ruleId": "damage.overhit_capture",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "overHit": true,
+        "damage": 4000,
+        "hpBefore": 3000,
+        "maxHp": 3186,
+        "attackerId": 2000001,
+        "targetId": 794
+      },
+      "expected": {
+        "context": {
+          "attackerId": 2000001,
+          "targetId": 794,
+          "overhitDamage": 1000,
+          "targetMaxHp": 3186
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "overhit-half-strong-type-denominator",
+      "ruleId": "damage.overhit_capture",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "overHit": true,
+        "damage": 700,
+        "hpBefore": 600,
+        "maxHp": 640,
+        "attackerId": 2000001,
+        "targetId": 784
+      },
+      "expected": {
+        "context": {
+          "attackerId": 2000001,
+          "targetId": 784,
+          "overhitDamage": 100,
+          "targetMaxHp": 640
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "overhit-tiny-overhit",
+      "ruleId": "damage.overhit_capture",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "overHit": true,
+        "damage": 1001,
+        "hpBefore": 1000,
+        "maxHp": 1,
+        "attackerId": 2000001,
+        "targetId": 100
+      },
+      "expected": {
+        "context": {
+          "attackerId": 2000001,
+          "targetId": 100,
+          "overhitDamage": 1,
+          "targetMaxHp": 1
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "overhit-bonus-bonus-25pct-cap",
+      "ruleId": "damage.overhit_capture",
+      "arithmetic": "f64",
+      "inputs": {
+        "hpBefore": 1000,
+        "maxHp": 1000,
+        "overhitDamage": 500
+      },
+      "expected": {
+        "ratio": 0.25
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "overhit-bonus-bonus-half",
+      "ruleId": "damage.overhit_capture",
+      "arithmetic": "f64",
+      "inputs": {
+        "hpBefore": 1000,
+        "maxHp": 1000,
+        "overhitDamage": 500
+      },
+      "expected": {
+        "ratio": 0.25
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "overhit-bonus-bonus-tiny",
+      "ruleId": "damage.overhit_capture",
+      "arithmetic": "f64",
+      "inputs": {
+        "hpBefore": 1000,
+        "maxHp": 1000,
+        "overhitDamage": 100
+      },
+      "expected": {
+        "ratio": 0.1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "round-round-0.4",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "raw": 0.4,
+        "rule": "physical"
+      },
+      "expected": {
+        "jsRounded": 0,
+        "nativeDamage": 0,
+        "c4MinDamage": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "round-round-0.49",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "raw": 0.49,
+        "rule": "physical"
+      },
+      "expected": {
+        "jsRounded": 0,
+        "nativeDamage": 0,
+        "c4MinDamage": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "round-round-0.5",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "raw": 0.5,
+        "rule": "physical"
+      },
+      "expected": {
+        "jsRounded": 1,
+        "nativeDamage": 1,
+        "c4MinDamage": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "round-round-0.51",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "raw": 0.51,
+        "rule": "physical"
+      },
+      "expected": {
+        "jsRounded": 1,
+        "nativeDamage": 1,
+        "c4MinDamage": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "round-round-1.5",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "raw": 1.5,
+        "rule": "physical"
+      },
+      "expected": {
+        "jsRounded": 2,
+        "nativeDamage": 2,
+        "c4MinDamage": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "round-round-2.5",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "raw": 2.5,
+        "rule": "physical"
+      },
+      "expected": {
+        "jsRounded": 3,
+        "nativeDamage": 3,
+        "c4MinDamage": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "round-round-0.6",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "raw": 0.6,
+        "rule": "physical"
+      },
+      "expected": {
+        "jsRounded": 1,
+        "nativeDamage": 1,
+        "c4MinDamage": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "round-round-negative",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "raw": -0.6,
+        "rule": "physical"
+      },
+      "expected": {
+        "jsRounded": -1,
+        "nativeDamage": 0,
+        "c4MinDamage": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "edge-perfect-block",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "integer",
+      "inputs": {
+        "raw": 0,
+        "kind": "perfectBlock"
+      },
+      "expected": {
+        "nativeDamage": 1,
+        "c4MagicFailureDamage": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "edge-magic-half-0.5",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "integer",
+      "inputs": {
+        "raw": 0.5,
+        "kind": "magicHalf"
+      },
+      "expected": {
+        "nativeDamage": 1,
+        "c4MagicFailureDamage": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "edge-magic-half-1.5",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "integer",
+      "inputs": {
+        "raw": 1.5,
+        "kind": "magicHalf"
+      },
+      "expected": {
+        "nativeDamage": 1,
+        "c4MagicFailureDamage": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "edge-magic-half-2.4",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "integer",
+      "inputs": {
+        "raw": 2.4,
+        "kind": "magicHalf"
+      },
+      "expected": {
+        "nativeDamage": 1,
+        "c4MagicFailureDamage": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "edge-magic-full-resist",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "integer",
+      "inputs": {
+        "raw": 100,
+        "kind": "magicResist"
+      },
+      "expected": {
+        "nativeDamage": 0,
+        "c4MagicFailureDamage": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      }
+    }
+  ]
+}

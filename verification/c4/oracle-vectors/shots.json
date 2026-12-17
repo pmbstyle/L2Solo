@@ -3,7 +3,8 @@
   "rules": [
     "shot.item_grade_compatibility",
     "shot.loading_consumption",
-    "shot.damage_heal_multipliers"
+    "shot.damage_heal_multipliers",
+    "shot.cost_modifiers"
   ],
   "provenance": {
     "generator": "verification/c4/gen-oracle-vectors.mjs",
@@ -11,17 +12,20 @@
     "methods": [
       "reference_formula",
       "reference_formula_checked_against_js",
-      "data_scan"
+      "data_scan",
+      "reference_data_comparison"
     ],
     "citationIds": [
       "l2solo-js-attack",
       "l2solo-js-auto-soulshot",
       "l2solo-js-backpack",
       "l2solo-js-c4-skill-effects",
+      "l2solo-js-c4-weapon-sa",
       "l2solo-js-formulas",
       "l2solo-js-hit-rules",
       "l2solo-js-response-index",
       "l2solo-js-shot-stock",
+      "l2solo-js-weapon-sa-data",
       "lisvus-formulas-combat"
     ],
     "shotWeaponAudit": {
@@ -2969,6 +2973,584 @@
         "method": "reference_formula",
         "citationIds": [
           "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "cheap-shot-mp-cheap-miss",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer",
+      "inputs": {
+        "cheapShot": {
+          "mp": 1,
+          "chance": 34
+        },
+        "normalMp": 10,
+        "roll": 0.5
+      },
+      "expected": {
+        "bowMpCost": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "cheap-shot-mp-cheap-hit",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer",
+      "inputs": {
+        "cheapShot": {
+          "mp": 1,
+          "chance": 34
+        },
+        "normalMp": 10,
+        "roll": 0.1
+      },
+      "expected": {
+        "bowMpCost": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "cheap-shot-mp-cheap-boundary-below",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer",
+      "inputs": {
+        "cheapShot": {
+          "mp": 1,
+          "chance": 34
+        },
+        "normalMp": 10,
+        "roll": 0.3399
+      },
+      "expected": {
+        "bowMpCost": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "cheap-shot-mp-cheap-boundary-above",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer",
+      "inputs": {
+        "cheapShot": {
+          "mp": 1,
+          "chance": 34
+        },
+        "normalMp": 10,
+        "roll": 0.3401
+      },
+      "expected": {
+        "bowMpCost": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "cheap-shot-mp-cheap-cap-normal-smaller",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer",
+      "inputs": {
+        "cheapShot": {
+          "mp": 5,
+          "chance": 34
+        },
+        "normalMp": 2,
+        "roll": 0.1
+      },
+      "expected": {
+        "bowMpCost": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "cheap-shot-mp-cheap-zero-chance",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer",
+      "inputs": {
+        "cheapShot": {
+          "mp": 1,
+          "chance": 0
+        },
+        "normalMp": 10,
+        "roll": 0
+      },
+      "expected": {
+        "bowMpCost": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "cheap-shot-mp-cheap-full-chance",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer",
+      "inputs": {
+        "cheapShot": {
+          "mp": 1,
+          "chance": 100
+        },
+        "normalMp": 10,
+        "roll": 0.9999
+      },
+      "expected": {
+        "bowMpCost": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "miser-soulshot-miser-miss",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer",
+      "inputs": {
+        "miser": {
+          "count": 1,
+          "chance": 20
+        },
+        "normalShots": 3,
+        "roll": 0.5
+      },
+      "expected": {
+        "soulshotCost": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "miser-soulshot-miser-hit",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer",
+      "inputs": {
+        "miser": {
+          "count": 1,
+          "chance": 20
+        },
+        "normalShots": 3,
+        "roll": 0.1
+      },
+      "expected": {
+        "soulshotCost": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "miser-soulshot-miser-boundary-below",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer",
+      "inputs": {
+        "miser": {
+          "count": 1,
+          "chance": 20
+        },
+        "normalShots": 3,
+        "roll": 0.1999
+      },
+      "expected": {
+        "soulshotCost": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "miser-soulshot-miser-boundary-above",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer",
+      "inputs": {
+        "miser": {
+          "count": 1,
+          "chance": 20
+        },
+        "normalShots": 3,
+        "roll": 0.2001
+      },
+      "expected": {
+        "soulshotCost": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "miser-soulshot-miser-cap-normal-smaller",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer",
+      "inputs": {
+        "miser": {
+          "count": 5,
+          "chance": 20
+        },
+        "normalShots": 2,
+        "roll": 0.1
+      },
+      "expected": {
+        "soulshotCost": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "miser-soulshot-miser-zero-chance",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer",
+      "inputs": {
+        "miser": {
+          "count": 1,
+          "chance": 0
+        },
+        "normalShots": 3,
+        "roll": 0
+      },
+      "expected": {
+        "soulshotCost": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "miser-soulshot-miser-full-chance",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer",
+      "inputs": {
+        "miser": {
+          "count": 1,
+          "chance": 100
+        },
+        "normalShots": 3,
+        "roll": 0.9999
+      },
+      "expected": {
+        "soulshotCost": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "miser-expected-mp-10-1-34",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "normalMp": 10,
+        "cheapShot": {
+          "mp": 1,
+          "chance": 34
+        }
+      },
+      "expected": {
+        "expectedBowMp": 6.9399999999999995
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "miser-expected-mp-10-20-50",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "normalMp": 10,
+        "cheapShot": {
+          "mp": 20,
+          "chance": 50
+        }
+      },
+      "expected": {
+        "expectedBowMp": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "miser-expected-mp-5-1-100",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "normalMp": 5,
+        "cheapShot": {
+          "mp": 1,
+          "chance": 100
+        }
+      },
+      "expected": {
+        "expectedBowMp": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "miser-expected-mp-10-1-0",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "f64",
+      "inputs": {
+        "normalMp": 10,
+        "cheapShot": {
+          "mp": 1,
+          "chance": 0
+        }
+      },
+      "expected": {
+        "expectedBowMp": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "shot-cost-audit",
+      "ruleId": "shot.cost_modifiers",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "audit": "weapon_sa cost fields"
+      },
+      "expected": {
+        "cheapShotEntries": [
+          {
+            "selfId": 4818,
+            "name": "Elven Bow of Nobility - Cheap Shot",
+            "cheapShot": {
+              "mp": 2,
+              "chance": 46
+            }
+          },
+          {
+            "selfId": 4824,
+            "name": "Eminence Bow - Cheap Shot",
+            "cheapShot": {
+              "mp": 1,
+              "chance": 34
+            }
+          },
+          {
+            "selfId": 4830,
+            "name": "Bow of Peril - Cheap Shot",
+            "cheapShot": {
+              "mp": 2,
+              "chance": 42
+            }
+          },
+          {
+            "selfId": 5611,
+            "name": "Soul Bow - Cheap Shot",
+            "cheapShot": {
+              "mp": 2,
+              "chance": 38
+            }
+          },
+          {
+            "selfId": 6593,
+            "name": "Shining Bow - Cheap Shot",
+            "cheapShot": {
+              "mp": 1,
+              "chance": 26
+            }
+          },
+          {
+            "selfId": 7576,
+            "name": "Draconic Bow - Cheap Shot",
+            "cheapShot": {
+              "mp": 1,
+              "chance": 26
+            }
+          }
+        ],
+        "miserEntries": [
+          {
+            "selfId": 4814,
+            "name": "Elemental Bow - Miser",
+            "miser": {
+              "count": 7,
+              "chance": 30
+            }
+          },
+          {
+            "selfId": 4817,
+            "name": "Elven Bow of Nobility - Miser",
+            "miser": {
+              "count": 7,
+              "chance": 30
+            }
+          },
+          {
+            "selfId": 4821,
+            "name": "Akat Long Bow - Miser",
+            "miser": {
+              "count": 8,
+              "chance": 30
+            }
+          },
+          {
+            "selfId": 4823,
+            "name": "Eminence Bow - Miser",
+            "miser": {
+              "count": 9,
+              "chance": 30
+            }
+          },
+          {
+            "selfId": 4827,
+            "name": "Dark Elven Long Bow - Miser",
+            "miser": {
+              "count": 2,
+              "chance": 30
+            }
+          }
+        ],
+        "cheapShotCount": 6,
+        "miserCount": 5
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-attack",
+          "l2solo-js-backpack",
+          "l2solo-js-shot-stock"
         ]
       }
     }
