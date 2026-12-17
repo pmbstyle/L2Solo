@@ -116,3 +116,7 @@ import C4Spec.WeaponSets
 import C4Spec.Proofs.SkillTargets
 import C4Spec.Proofs.Summons
 import C4Spec.Proofs.WeaponSets
+import C4Spec.Modifiers
+import C4Spec.Timing
+import C4Spec.Proofs.Modifiers
+import C4Spec.Proofs.Timing
