@@ -122,9 +122,3 @@ jobs:
 
       - name: C4 refinement Lean build and axiom audit
         run: bash verification/check-proofs.sh c4-refinement
-
-      - name: Canonical Aeneas core axiom audits cited by C4 rules
-        run: |
-          bash verification/check-proofs.sh progression
-          bash verification/check-proofs.sh c4-rules
-          bash verification/check-proofs.sh economy

@@ -135,49 +135,23 @@ for key in $TARGETS; do
   fi
 
   if [ "$DYNAMIC_REQUIRED" = "1" ]; then
-    # Derive the required list from the checked-in CheckAxioms file and make
-    # sure every theorem declared in the proof modules is audited there.
+    # Derive the required list from declared theorem/lemma names (robust Lean
+    # parser: comments/strings/attributes/private/section/multi-open aware) and
+    # make sure every declared theorem is audited in CheckAxioms.lean.
     AXIOMS_FILE="$LEAN_DIR/$MODULE/CheckAxioms.lean"
     REQUIRED_FULL=""
-    for proof_file in "$PROOFS_DIR"/*.lean; do
-      [ -f "$proof_file" ] || continue
-      base="$(basename "$proof_file" .lean)"
-      if [ "$key" = "c4-spec" ]; then
-        ns="C4Spec.Proofs.$base"
-      else
-        ns="C4Refinement.$base"
-      fi
-      while read -r name; do
-        [ -n "$name" ] || continue
-        full="$ns.$name"
-        if ! grep -Fqx "#print axioms $full" "$AXIOMS_FILE"; then
-          echo "error: theorem $full is not listed in $AXIOMS_FILE" >&2
-          exit 1
-        fi
-        REQUIRED_FULL="$REQUIRED_FULL $full"
-      done < <(sed -nE "s/^(private )?(theorem|lemma) ([A-Za-z0-9_!?']+).*/\3/p" "$proof_file")
-    done
-    # clean-room C4Spec model modules declare a few public theorems outside
-    # C4Spec/Proofs (for example C4Spec/Rounding.jsRound_eq_roundHalfUp); audit
-    # them as well. Model modules are expected to keep the file-name namespace
-    # pattern C4Spec.<Module>.
-    if [ "$key" = "c4-spec" ] && [ -d "$LEAN_DIR/$MODULE" ]; then
-      for model_file in "$LEAN_DIR/$MODULE"/*.lean; do
-        [ -f "$model_file" ] || continue
-        base="$(basename "$model_file" .lean)"
-        if [ "$base" = "CheckAxioms" ]; then continue; fi
-        ns="$MODULE.$base"
-        while read -r name; do
-          [ -n "$name" ] || continue
-          full="$ns.$name"
-          if ! grep -Fqx "#print axioms $full" "$AXIOMS_FILE"; then
-            echo "error: theorem $full is not listed in $AXIOMS_FILE" >&2
-            exit 1
-          fi
-          REQUIRED_FULL="$REQUIRED_FULL $full"
-        done < <(sed -nE "s/^(private )?(theorem|lemma) ([A-Za-z0-9_!?']+).*/\3/p" "$model_file")
-      done
+    if ! DECL_LIST="$(python3 "$HERE/c4/check-theorem-audits.py" --list-declared "$key")"; then
+      echo "error: cannot enumerate declared theorems for $key" >&2
+      exit 1
     fi
+    while read -r full; do
+      [ -n "$full" ] || continue
+      if ! grep -Fqx "#print axioms $full" "$AXIOMS_FILE"; then
+        echo "error: theorem $full is not listed in $AXIOMS_FILE" >&2
+        exit 1
+      fi
+      REQUIRED_FULL="$REQUIRED_FULL $full"
+    done <<< "$DECL_LIST"
     if [ -z "$REQUIRED_FULL" ]; then
       echo "error: no theorems found for $key" >&2
       exit 1
