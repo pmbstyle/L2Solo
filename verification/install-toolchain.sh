@@ -5,6 +5,7 @@
 # Defaults (override with env):
 #   AENEAS_VERSION=nightly-2026.12.11-0a8562f
 #   AENEAS_TOOLCHAIN_DIR=$HOME/.local/opt/aeneas-toolchain/aeneas
+#   EXPECTED_CHARON_COMMIT=3f69bd9f4c823f77943875ae377a43b7e2c3117a
 #
 # The Aeneas release tarball bundles:
 #   aeneas, charon, charon-driver, rust-toolchain and backends/lean (with prebuilt .lake/build).
@@ -23,7 +24,7 @@ set -euo pipefail
 AENEAS_TOOLCHAIN_DIR="${AENEAS_TOOLCHAIN_DIR:-$HOME/.local/opt/aeneas-toolchain/aeneas}"
 AENEAS_VERSION="${AENEAS_VERSION:-nightly-2026.12.11-0a8562f}"
 AENEAS_BASE="https://github.com/AeneasVerif/aeneas/releases/download/$AENEAS_VERSION"
-EXPECTED_CHARON_COMMIT="3f69bd9f4c823f77943875ae377a43b7e2c3117a"
+EXPECTED_CHARON_COMMIT="${EXPECTED_CHARON_COMMIT:-3f69bd9f4c823f77943875ae377a43b7e2c3117a}"
 
 toolchain_matches_pins() {
   [ -x "$AENEAS_TOOLCHAIN_DIR/aeneas" ] || return 1

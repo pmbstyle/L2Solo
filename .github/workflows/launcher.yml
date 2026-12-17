@@ -1,5 +1,10 @@
 name: Desktop launcher checks
 
+# Launcher/package tests on Linux, Windows and macOS. Node.js is pinned via
+# .github/actions/setup-node (from .node-version 22.23.0) with npm cache for
+# launcher/package-lock.json. Shallow checkout is sufficient (no history used).
+# Path filter includes .github/actions/** so toolchain-pin changes re-run this workflow.
+
 on:
   pull_request:
     paths:
@@ -19,12 +24,17 @@ on:
       - 'database/**'
       - 'src/WorldObserver/public/**'
       - 'release-notes/**'
+      - '.github/actions/**'
       - '.github/workflows/launcher.yml'
       - '.github/workflows/release.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: launcher-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   launcher:
@@ -39,10 +49,9 @@ jobs:
         working-directory: launcher
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: '22.23.0'
-          cache: npm
+          cache: 'true'
           cache-dependency-path: launcher/package-lock.json
       - run: npm ci
       - run: npm test

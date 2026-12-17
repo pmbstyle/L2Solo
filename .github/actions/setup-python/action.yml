@@ -1,0 +1,20 @@
+name: Setup Python (pinned)
+description: >-
+  Install the pinned Python 3.14 runtime used by the C4 reference checks and
+  theorem-audit scripts. Workflows must use this action instead of
+  actions/setup-python directly so the minor version is single-sourced.
+inputs:
+  python-version:
+    description: Python version to install (pinned to 3.14).
+    required: false
+    default: '3.14'
+runs:
+  using: composite
+  steps:
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Show Python version
+      shell: bash
+      run: python3 --version

@@ -1,0 +1,36 @@
+name: Setup Node.js (single-source pin)
+description: >-
+  Install the pinned Node.js runtime from the repo .node-version file
+  (22.23.0). Workflows must use this action instead of actions/setup-node
+  directly so the runtime version stays single-sourced with package.json
+  l2soloRelease.runtimeVersion / launcher.serverRuntimeVersion.
+inputs:
+  node-version:
+    description: Optional explicit Node version override (defaults to .node-version).
+    required: false
+    default: ''
+  cache:
+    description: Set to 'true' to cache the npm store (uses cache-dependency-path).
+    required: false
+    default: 'false'
+  cache-dependency-path:
+    description: Lockfile path used when cache is 'true'.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js from .node-version
+      if: inputs.node-version == ''
+      uses: actions/setup-node@v4
+      with:
+        node-version-file: .node-version
+        cache: ${{ inputs.cache == 'true' && 'npm' || '' }}
+        cache-dependency-path: ${{ inputs.cache-dependency-path }}
+    - name: Setup Node.js (explicit version)
+      if: inputs.node-version != ''
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: ${{ inputs.cache == 'true' && 'npm' || '' }}
+        cache-dependency-path: ${{ inputs.cache-dependency-path }}

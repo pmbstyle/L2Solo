@@ -1,5 +1,11 @@
 name: Component release
 
+# Tag-driven component release (server-v* / launcher-v*). Releases intentionally
+# re-run the workspace tests per target and never cancel an in-flight release
+# (cancel-in-progress: false). Toolchains come from .github/actions composites:
+# Node from .node-version unless the release plan's tested runtime overrides it,
+# and pinned Rust stable 1.100.1 with Swatinem/rust-cache per target.
+
 on:
   push:
     tags: ['server-v*', 'launcher-v*', '!*-preview.*']
@@ -15,6 +21,7 @@ jobs:
   plan:
     if: github.event.created
     runs-on: ubuntu-22.04
+    timeout-minutes: 10
     outputs:
       component: ${{ steps.plan.outputs.component }}
       version: ${{ steps.plan.outputs.version }}
@@ -27,9 +34,7 @@ jobs:
         run: |
           git fetch origin main
           git merge-base --is-ancestor HEAD origin/main
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.23.0'
+      - uses: ./.github/actions/setup-node
       - id: plan
         run: node launcher/scripts/release-plan.cjs
         env:
@@ -55,19 +60,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
+      - name: Setup Rust toolchain and cache
+        uses: ./.github/actions/setup-rust
         with:
-          node-version: '22.23.0'
-      - name: Ensure Rust toolchain
-        shell: bash
-        run: |
-          if ! (rustc -vV >/dev/null 2>&1 && cargo --version >/dev/null 2>&1); then
-            rustup toolchain install stable --profile minimal --no-self-update
-            rustup default stable
-          fi
-          rustc -vV
-          cargo --version
-      - uses: Swatinem/rust-cache@v2
+          cache-key: release-${{ matrix.target }}
       - name: Run Rust workspace tests
         run: cargo test --workspace --locked
       - name: Build native server binary
@@ -94,10 +91,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: '22.23.0'
-          cache: npm
+          cache: 'true'
           cache-dependency-path: launcher/package-lock.json
       - uses: actions/download-artifact@v4
         with:
@@ -149,10 +145,10 @@ jobs:
         working-directory: launcher
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
           node-version: ${{ needs.plan.outputs.runtime }}
-          cache: npm
+          cache: 'true'
           cache-dependency-path: launcher/package-lock.json
       - run: npm ci
       - run: npm test
@@ -200,10 +196,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: '22.23.0'
-          cache: npm
+          cache: 'true'
           cache-dependency-path: launcher/package-lock.json
       - run: npm ci --ignore-scripts
         working-directory: launcher

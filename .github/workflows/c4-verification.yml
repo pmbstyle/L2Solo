@@ -4,11 +4,18 @@ name: C4 verification (reference spec, registry and refinement)
 #   - l2-c4-spec-lean: hand-written Lean 4.36 spec (no Aeneas, no Mathlib)
 #   - l2-c4-refinement-lean: Aeneas bridge to the generated verified models
 #   - verification/c4: rule registry, public citations, oracle-vector drift,
-#     coverage matrix / registry schema drift and requirements-catalog closure
+#     coverage matrix / registry schema drift, requirements-catalog closure,
+#     stale-reference status guard and Lean formalization depth.
 #
 # Kept separate from pr-checks.yml (Cargo/JS) and lean-verification.yml
 # (Aeneas extraction drift of the original verified cores) so the new
 # reference-model layer is checked without changing the existing pipelines.
+#
+# Toolchains come from .github/actions composites: Node from .node-version
+# (22.23.0), Python 3.14, Lean 4.36.0, and the pinned Aeneas/Charon release
+# (nightly-2026.12.11-0a8562f, bundled Charon commit 3f69bd9f4c823f77943875ae377a43b7e2c3117a).
+# Both jobs use fetch-depth: 0 so generated-artifact/commit provenance stays reproducible.
+# Path filter includes .github/actions/** so toolchain-pin changes re-run this workflow.
 
 on:
   pull_request:
@@ -37,11 +44,16 @@ on:
       - 'crates/l2-items-core/src/npc_shop_buy_lists_data.rs'
       - 'crates/l2-items-core/src/recipe_items.rs'
       - 'crates/l2-server/src/data_loader.rs'
+      - '.github/actions/**'
       - '.github/workflows/c4-verification.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: c4-verification-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   c4-spec:
@@ -55,16 +67,21 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
+        uses: ./.github/actions/setup-node
 
-      - name: Install Lean 4.36.0 (elan)
-        shell: bash
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
-          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain leanprover/lean4:v4.36.0
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Setup Python
+        uses: ./.github/actions/setup-python
+
+      - name: Setup Lean 4.36.0 (elan, cached)
+        uses: ./.github/actions/setup-lean
+
+      # Cheap stale-reference guard runs before the Lean build so stale status text
+      # fails fast without waiting for the Lean toolchain build.
+      - name: Reference status stale-wording and current-vs-frozen guard
+        run: node verification/c4/check-reference-status.mjs --check
+
+      - name: Reference status guard selftest (positive/negative fixtures)
+        run: node verification/c4/check-reference-status.mjs --selftest
 
       - name: C4 spec Lean build, sorry scan and axiom audit
         run: bash verification/check-proofs.sh c4-spec
@@ -106,21 +123,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Cache pinned Aeneas/Charon toolchain (bundled)
-        uses: actions/cache@v4
-        with:
-          path: ~/.local/opt/aeneas-toolchain
-          key: aeneas-nightly-2026.12.11-0a8562f-${{ runner.os }}
+      - name: Setup Python
+        uses: ./.github/actions/setup-python
 
-      - name: Install pinned Aeneas toolchain (bundles matching Charon)
-        run: bash verification/install-toolchain.sh
+      - name: Setup pinned Aeneas/Charon toolchain (cached)
+        uses: ./.github/actions/setup-aeneas
 
-      - name: Install Lean 4.36.0 (elan)
-        shell: bash
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
-          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain leanprover/lean4:v4.36.0
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Setup Lean 4.36.0 (elan, cached)
+        uses: ./.github/actions/setup-lean
 
       - name: C4 refinement Lean build and axiom audit
         run: bash verification/check-proofs.sh c4-refinement
