@@ -163,7 +163,7 @@ positive quantity requires a positive price; crop reward type must be 1 or 2. -/
 def manorConfigureAllowed (isCrop : Bool) (quantity price rewardType : Nat)
     (quota : Nat) : Bool :=
   decide (quantity ≤ quota ∧ price ≤ 1000000 ∧ (quantity = 0 ∨ price ≠ 0) ∧
-    (isCrop → rewardType = 1 ∨ rewardType = 2))
+    (isCrop = false ∨ rewardType = 1 ∨ rewardType = 2))
 
 /-- Tick one pending order row at `now`: before `starts` it stays pending; from `starts`
 an order with positive quantity becomes active and a zero-quantity order is deleted. -/
@@ -313,14 +313,28 @@ structure DiamondExchangeRequest where
 /-- Diamond exchange gate: catalog NPC, nearby talking NPC, not busy, recipe exists,
 enough unequipped diamonds, reward-slot requirement, stack cap and weight gate
 (`currentLoad + scrollMass - diamondMass <= maxLoad` when the delta is positive). -/
+def diamondCostOk (req : DiamondExchangeRequest) : Bool :=
+  match diamondCost req.scrollItemId with
+  | some cost => decide (cost ≤ req.diamondCount)
+  | none => false
+
+/-- Propositional specification of the diamond exchange gate. -/
+def diamondExchangeSpec (req : DiamondExchangeRequest) : Prop :=
+  req.npcId ∈ diamondNpcs ∧
+  (∃ cost, diamondCost req.scrollItemId = some cost ∧ cost ≤ req.diamondCount) ∧
+  req.nearbyTalkingNpc = true ∧ req.actorBusy = false ∧
+  (req.scrollStackExists = true ∨ req.freeSlotAvailable = true) ∧
+  (req.scrollStackExists = true → req.currentScrollAmount + 1 ≤ 2147483647) ∧
+  ((req.scrollMass : Int) - (req.diamondMass : Int) ≤ 0 ∨
+    (req.currentLoad : Int) + ((req.scrollMass : Int) - (req.diamondMass : Int)) ≤ (req.maxLoad : Int))
+
 def diamondExchangeAllowed (req : DiamondExchangeRequest) : Bool :=
-  diamondNpcs.contains req.npcId &&
-  (match diamondCost req.scrollItemId with | some cost => cost ≤ req.diamondCount | none => false) &&
-  req.nearbyTalkingNpc && !req.actorBusy &&
-  (req.scrollStackExists || req.freeSlotAvailable) &&
-  (if req.scrollStackExists then req.currentScrollAmount + 1 ≤ 2147483647 else true) &&
-  (let delta := (req.scrollMass : Int) - (req.diamondMass : Int)
-   delta ≤ 0 || (req.currentLoad : Int) + delta ≤ (req.maxLoad : Int))
+  decide (req.npcId ∈ diamondNpcs) && diamondCostOk req &&
+  decide (req.nearbyTalkingNpc = true) && decide (req.actorBusy = false) &&
+  decide (req.scrollStackExists = true ∨ req.freeSlotAvailable = true) &&
+  decide (req.scrollStackExists = true → req.currentScrollAmount + 1 ≤ 2147483647) &&
+  decide (((req.scrollMass : Int) - (req.diamondMass : Int) ≤ 0) ∨
+    ((req.currentLoad : Int) + ((req.scrollMass : Int) - (req.diamondMass : Int)) ≤ (req.maxLoad : Int)))
 
 structure DiamondExchangeOutcome where
   ok : Bool
