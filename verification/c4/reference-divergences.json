@@ -174,10 +174,10 @@
   "counts": {
     "rules": 316,
     "rulesWithDivergences": 220,
-    "divergences": 400,
+    "divergences": 401,
     "byClassification": {
       "f64_tested_only": 26,
-      "reference_divergence": 84,
+      "reference_divergence": 85,
       "implementation_bug": 16,
       "runtime_gap": 31,
       "implementation_detail": 1,
@@ -3424,6 +3424,24 @@
       "citations": [
         "l2solo-js-restart-point",
         "l2solo-js-revive"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/restart-destination.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/323"
+    },
+    {
+      "id": "restart.revive_state#4",
+      "ruleId": "restart.revive_state",
+      "domain": "D4",
+      "classification": "reference_divergence",
+      "severity": "medium",
+      "summary": "Runtime-vs-model revive HP divergence: runtime JS and both Rust helpers (l2-world-data::restart::respawn_hp and the stacked l2-cold-world-core::resurrect::respawn_hp) evaluate max(1, Math.round(maxHp * 0.7)) in IEEE-754 f64 (e.g. 45 -> 31, 85 -> 59, 165 -> 115, 175 -> 122, 325 -> 227), while the C4Spec exact-rational respawnHp model uses round-half-up max(1, floor((maxHp * 7 + 5) / 10)) (45 -> 32, 85 -> 60, 165 -> 116, 175 -> 123, 325 -> 228). 36 mismatches in maxHp 1..2000 at binary half boundaries. Oracle vectors are restricted to values where runtime/Rust f64 and the rational model agree (maxHp 1, 5, 10, 15, 100, 101, 1000); the runtime f64 fix is out of model scope.",
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-revive",
+        "l2solo-js-restart-point"
       ],
       "canonicalOutcome": [
         "oracle-vectors/restart-destination.json"
