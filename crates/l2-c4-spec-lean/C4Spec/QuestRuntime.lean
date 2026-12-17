@@ -209,10 +209,20 @@ def bypassEventAllowed (c : BypassContext) : Bool :=
   c.npcInQuest && c.eventPermitted && c.showTalkCandidate && c.personalAllowed &&
     c.spawnOwned
 
-/-- Native current gate without the full `talkQuests`/personal/spawn checks
-(documented D7-G7 divergence for `show_quest` at a non-start NPC). -/
-def nativeBypassAllowed (c : BypassContext) : Bool :=
-  c.npcInQuest && c.eventPermitted && c.personalAllowed && c.spawnOwned
+/-- Native `handle_bypass_quest` gate (quests.rs:1197-1245): requires an active
+NPC talk and the quest handler's npc list to contain the NPC; `show_quest` is
+checked with the handler `can_talk` predicate, all other events with
+`event_permits_npc`, and the `show_quest` branch is taken before the eventNpc
+check. Native checks neither `personalNpcs` nor quest-spawn ownership (the
+documented D7-G7 divergence). -/
+def nativeBypassAllowed (npcInQuest : Bool) (isShowQuest canTalk eventPermitted : Bool) : Bool :=
+  npcInQuest && (if isShowQuest then canTalk else eventPermitted)
+
+/-- Bypass context whose `show_quest` talk candidate is derived from the full
+`showQuestAllowed` talk gate (talk candidate set at the NPC). -/
+def bypassCtxFromTalk (isStartNpc : Bool) (status : QStatus) (npcBound : Bool)
+    (c : BypassContext) : BypassContext :=
+  { c with showTalkCandidate := showQuestAllowed isStartNpc status npcBound }
 
 /-- `start` additionally requires the start eligibility predicate. -/
 def bypassStartAllowed (c : BypassContext) (identity prerequisite : Bool) : Bool :=
@@ -352,10 +362,17 @@ def classAllowed (classId : Nat) (allowedClasses : Option (List Nat)) : Bool :=
   | none => true
   | some cs => decide (classId ∈ cs)
 
-/-- Start identity: level gate plus race/class restrictions. -/
+/-- Optional race list restriction (`races: Vec<i32>`): empty list means no
+restriction, otherwise the character race must be listed. -/
+def racesAllowed (race : Nat) (allowedRaces : List Nat) : Bool :=
+  allowedRaces.isEmpty || decide (race ∈ allowedRaces)
+
+/-- Start identity (Rust `identity`): level gate, optional exact race, optional
+race list and optional class list restrictions. -/
 def identityOk (level minLevel race classId : Nat) (allowedRace : Option Nat)
-    (allowedClasses : Option (List Nat)) : Bool :=
-  decide (minLevel ≤ level) && raceAllowed race allowedRace && classAllowed classId allowedClasses
+    (allowedRaces : List Nat) (allowedClasses : Option (List Nat)) : Bool :=
+  decide (minLevel ≤ level) && raceAllowed race allowedRace &&
+    racesAllowed race allowedRaces && classAllowed classId allowedClasses
 
 /-- Prerequisite items: no required item, or at least one `required_any` id is
 held. -/
@@ -371,38 +388,48 @@ items are not required to open the talk page). -/
 def canTalkAt (status : QStatus) (identity : Bool) : Bool :=
   decide (status = .started) || decide (status = .completed) || identity
 
-/-- Talk outcome classification: started/completed quest page, Accept offer,
-"required items" page (identity holds, prerequisite missing), or refusal page. -/
+/-- Talk outcome classification (Rust `on_talk`): NPC not in the quest's npc
+list (no page); already-completed page; started-stage page; Accept offer (only
+when allowed **and** the NPC is the start NPC); "required items" page (identity
+holds, prerequisite missing); or level/race/class refusal page. -/
 inductive TalkDecision
-  | startedOrCompleted
+  | npcNotInQuest
+  | completedPage
+  | startedPage
   | accept
   | requiredItems
   | refusal
   deriving DecidableEq, Repr
 
-def talkDecision (status : QStatus) (identity prerequisite : Bool) : TalkDecision :=
-  if status = .started ∨ status = .completed then .startedOrCompleted
-  else if identity && prerequisite then .accept
-  else if identity then .requiredItems
+def talkDecision (npcInQuest npcIsStart : Bool) (status : QStatus)
+    (identity prerequisite : Bool) : TalkDecision :=
+  if !npcInQuest then .npcNotInQuest
+  else if status = .completed then .completedPage
+  else if status = .started then .startedPage
+  else if identity && prerequisite && npcIsStart then .accept
+  else if identity && !prerequisite then .requiredItems
   else .refusal
 
 /-- Observable result of a declarative `start` step. -/
 structure StartStep where
   accepted : Bool
+  status : QStatus
   cond : Nat
   startItems : List (Nat × Nat)
   sound : String
   deriving Repr, DecidableEq
 
-/-- Start step: accepted only when `canStart` holds; on accept it sets cond=1,
-gives the authored start items and emits `ItemSound.quest_accept`; otherwise it
-gives nothing and leaves cond 0. -/
+/-- Start step: accepted only when `canStart` holds; on accept it moves the
+quest to started, sets cond=1, gives the authored start items and emits
+`ItemSound.quest_accept`; otherwise it leaves status unchanged, gives nothing
+and leaves cond 0. -/
 def startStep (status : QStatus) (identity prerequisite : Bool)
     (startItems : List (Nat × Nat)) : StartStep :=
   if canStart status identity prerequisite then
-    { accepted := true, cond := 1, startItems := startItems, sound := "ItemSound.quest_accept" }
+    { accepted := true, status := .started, cond := 1, startItems := startItems,
+      sound := "ItemSound.quest_accept" }
   else
-    { accepted := false, cond := 0, startItems := [], sound := "" }
+    { accepted := false, status := status, cond := 0, startItems := [], sound := "" }
 
 /-! ## Declarative cashout/choice helpers (cashout bonus and reward choice) -/
 

@@ -686,42 +686,77 @@ theorem deliverNextCond_advance (cond advance : Nat) :
 
 /-! ## quest.declarative_exchange_convert -/
 
+theorem effectiveExchangeTakes_hasField (exTakes : List (Nat × Nat)) (ids : List Nat)
+    (held : Nat → Nat) :
+    effectiveExchangeTakes true exTakes ids held = exTakes := rfl
+
+theorem effectiveExchangeTakes_consumeAll (ids : List Nat) (held : Nat → Nat) :
+    effectiveExchangeTakes false [] ids held =
+      ids.filterMap (fun id => if 0 < held id then some (id, held id) else none) := rfl
+
+theorem not_empty_isEmpty_false {takes : List (Nat × Nat)} (hne : takes ≠ []) :
+    (!takes.isEmpty) = true := by
+  cases takes with
+  | nil => exact absurd rfl hne
+  | cons p rest => rfl
+
 theorem exchangeStep_ok (held : Nat → Nat) (cond nextCondValue : Nat)
-    (takes gives consumeAll : List (Nat × Nat)) (h : takesAffordable held takes = true) :
-    (exchangeStep held cond nextCondValue takes gives consumeAll).ok = true ∧
-      (exchangeStep held cond nextCondValue takes gives consumeAll).code = none ∧
-      (exchangeStep held cond nextCondValue takes gives consumeAll).held =
-        giveAll (applyTakesUnchecked (applyTakesUnchecked held consumeAll) takes) gives ∧
-      (exchangeStep held cond nextCondValue takes gives consumeAll).cond = nextCondValue := by
+    (takes gives : List (Nat × Nat)) (hne : takes ≠ [])
+    (h : takesAffordable held takes = true) :
+    (exchangeStep held cond nextCondValue takes gives).ok = true ∧
+      (exchangeStep held cond nextCondValue takes gives).code = none ∧
+      (exchangeStep held cond nextCondValue takes gives).held =
+        giveAll (applyTakesUnchecked held takes) gives ∧
+      (exchangeStep held cond nextCondValue takes gives).cond = nextCondValue := by
   unfold exchangeStep
-  simp [h]
+  have hne' := not_empty_isEmpty_false hne
+  simp [hne', h]
+
+theorem exchangeStep_emptyTakes (held : Nat → Nat) (cond nextCondValue : Nat)
+    (gives : List (Nat × Nat)) :
+    (exchangeStep held cond nextCondValue [] gives).ok = false ∧
+      (exchangeStep held cond nextCondValue [] gives).code = some "empty_takes" ∧
+      (exchangeStep held cond nextCondValue [] gives).held = held ∧
+      (exchangeStep held cond nextCondValue [] gives).cond = cond := by
+  unfold exchangeStep
+  simp
 
 theorem exchangeStep_missingTake (held : Nat → Nat) (cond nextCondValue : Nat)
-    (takes gives consumeAll : List (Nat × Nat)) (h : takesAffordable held takes = false) :
-    (exchangeStep held cond nextCondValue takes gives consumeAll).ok = false ∧
-      (exchangeStep held cond nextCondValue takes gives consumeAll).code = some "missing_take" ∧
-      (exchangeStep held cond nextCondValue takes gives consumeAll).held = held ∧
-      (exchangeStep held cond nextCondValue takes gives consumeAll).cond = cond := by
+    (takes gives : List (Nat × Nat)) (hne : takes ≠ [])
+    (h : takesAffordable held takes = false) :
+    (exchangeStep held cond nextCondValue takes gives).ok = false ∧
+      (exchangeStep held cond nextCondValue takes gives).code = some "missing_take" ∧
+      (exchangeStep held cond nextCondValue takes gives).held = held ∧
+      (exchangeStep held cond nextCondValue takes gives).cond = cond := by
   unfold exchangeStep
-  simp [h]
+  have hne' := not_empty_isEmpty_false hne
+  have hni : takes.isEmpty = false := by cases takes with | nil => exact absurd rfl hne | cons p rest => rfl
+  simp [hne', h, hni]
 
 theorem exchangeStep_ok_iff (held : Nat → Nat) (cond nextCondValue : Nat)
-    (takes gives consumeAll : List (Nat × Nat)) :
-    (exchangeStep held cond nextCondValue takes gives consumeAll).ok = true ↔
-      takesAffordable held takes = true := by
+    (takes gives : List (Nat × Nat)) :
+    (exchangeStep held cond nextCondValue takes gives).ok = true ↔
+      takes ≠ [] ∧ takesAffordable held takes = true := by
   unfold exchangeStep
-  by_cases h : takesAffordable held takes = true
-  · simp [h]
-  · simp [h]
+  by_cases hne : takes = []
+  · subst hne
+    simp
+  · have hne' := not_empty_isEmpty_false hne
+    by_cases h : takesAffordable held takes = true
+    · simp [hne', h, hne]
+    · simp [hne', h, hne]
 
 theorem exchangeStep_failure_unchanged (held : Nat → Nat) (cond nextCondValue : Nat)
-    (takes gives consumeAll : List (Nat × Nat))
-    (h : (exchangeStep held cond nextCondValue takes gives consumeAll).ok = false) :
-    (exchangeStep held cond nextCondValue takes gives consumeAll).held = held := by
-  cases ha : takesAffordable held takes with
-  | false => simp [exchangeStep, ha]
-  | true =>
-    simp [exchangeStep, ha] at h
+    (takes gives : List (Nat × Nat))
+    (h : (exchangeStep held cond nextCondValue takes gives).ok = false) :
+    (exchangeStep held cond nextCondValue takes gives).held = held := by
+  cases takes with
+  | nil => simp [exchangeStep]
+  | cons p rest =>
+    have hne' : (!(p :: rest).isEmpty) = true := rfl
+    cases ha : takesAffordable held (p :: rest) with
+    | false => simp [exchangeStep, hne', ha]
+    | true => simp [exchangeStep, hne', ha] at h
 
 theorem convertFactor_at_least_min (roll : Rat) (min max : Nat) :
     min ≤ convertFactor roll min max := by
@@ -761,6 +796,36 @@ theorem floorClamped_eq_of_bounds {x : Rat} {n : Nat}
   rw [show Rat.floor x = (n : Int) from hfloor]
   rw [Int.max_eq_right (Int.natCast_nonneg n)]
   exact Int.toNat_natCast n
+
+/-- General `convert_all` factor bounds: for any roll in [0, 1) and `min <= max`,
+the factor stays in `[min, max]`. -/
+theorem convertFactor_bounds {roll : Rat} {min max : Nat} (hmin : min ≤ max)
+    (h0 : 0 ≤ roll) (h1 : roll < 1) :
+    min ≤ convertFactor roll min max ∧ convertFactor roll min max ≤ max := by
+  unfold convertFactor
+  constructor
+  · exact Nat.le_add_right min _
+  · have hNpos : (0 : Rat) < ((max - min + 1 : Nat) : Rat) :=
+      Rat.natCast_pos.mpr (by omega)
+    have hx0 : 0 ≤ roll * ((max - min + 1 : Nat) : Rat) :=
+      Rat.mul_nonneg h0 (Rat.natCast_nonneg)
+    have hxlt : roll * ((max - min + 1 : Nat) : Rat) < ((max - min + 1 : Nat) : Rat) := by
+      have := Rat.mul_lt_mul_of_pos_right h1 hNpos
+      simpa using this
+    have hspec := C4Spec.Proofs.Quest.floorClamped_spec_of_nonneg hx0
+    have hfl_lt : C4Spec.Quest.floorClamped (roll * ((max - min + 1 : Nat) : Rat)) <
+        max - min + 1 := by
+      by_cases hlt : C4Spec.Quest.floorClamped (roll * ((max - min + 1 : Nat) : Rat)) < max - min + 1
+      · exact hlt
+      · have hge : max - min + 1 ≤ C4Spec.Quest.floorClamped (roll * ((max - min + 1 : Nat) : Rat)) :=
+          Nat.le_of_not_gt hlt
+        have hleR : ((max - min + 1 : Nat) : Rat) ≤ (C4Spec.Quest.floorClamped (roll * ((max - min + 1 : Nat) : Rat)) : Nat) :=
+          Rat.natCast_le_natCast.mpr hge
+        have hltR : (C4Spec.Quest.floorClamped (roll * ((max - min + 1 : Nat) : Rat)) : Nat) < ((max - min + 1 : Nat) : Rat) := by
+          have hle := hspec.1
+          grind
+        grind
+    omega
 
 theorem convertFactor_known_max : convertFactor (999 / 1000) 1 3 = 3 := by
   unfold convertFactor
@@ -819,92 +884,123 @@ theorem convertAllStep_credit (held : Nat → Nat) (cond src dst amount min max 
 
 /-! ## quest.definition_integrity -/
 
-def dropHalf : DropSpec := { chance := some (1 / 2), extraChances := [] }
-def dropZero : DropSpec := { chance := some 0, extraChances := [] }
-def dropOver : DropSpec := { chance := some (11 / 10), extraChances := [] }
+def dropScalarHalf : DropSpec :=
+  { chance := some (1 / 2), itemChances := [], cascadeChances := [] }
+def dropScalarZero : DropSpec :=
+  { chance := some 0, itemChances := [], cascadeChances := [] }
+def dropScalarOver : DropSpec :=
+  { chance := some (11 / 10), itemChances := [], cascadeChances := [] }
+def dropItemsOnly : DropSpec :=
+  { chance := none, itemChances := [1 / 2], cascadeChances := [] }
+def dropCascadeOnly : DropSpec :=
+  { chance := some (11 / 10), itemChances := [], cascadeChances := [1 / 2] }
+def dropItemsAndBadScalar : DropSpec :=
+  { chance := some 2, itemChances := [1 / 2], cascadeChances := [] }
+def dropItemsBad : DropSpec :=
+  { chance := none, itemChances := [0], cascadeChances := [] }
+def dropCascadeBad : DropSpec :=
+  { chance := none, itemChances := [], cascadeChances := [3 / 2] }
 
-theorem dropValid_half : dropValid dropHalf = true := by
-  unfold dropValid dropHalf
-  simp [decide_eq_true_eq]
+theorem dropValid_scalar_half : dropValid dropScalarHalf = true := by
+  unfold dropValid dropScalarHalf
+  simp [chancesValid, decide_eq_true_eq]
   grind
 
-theorem dropValid_zero : dropValid dropZero = false := by
-  unfold dropValid dropZero
-  simp [decide_eq_true_eq]
+theorem dropValid_scalar_zero : dropValid dropScalarZero = false := by
+  unfold dropValid dropScalarZero
+  simp [chancesValid, decide_eq_true_eq]
 
-theorem dropValid_overOne : dropValid dropOver = false := by
-  unfold dropValid dropOver
-  simp [decide_eq_true_eq]
+theorem dropValid_scalar_over : dropValid dropScalarOver = false := by
+  unfold dropValid dropScalarOver
+  simp [chancesValid, decide_eq_true_eq]
   grind
 
-def stageKillValid : StageSpec :=
-  { kind := .killCollect, drops := [dropHalf], objectiveCounts := [5], choiceCount := 0,
-    events := [], nextIndices := [], prices := [], npc := 0, sources := [], takes := [] }
+theorem dropValid_items_only : dropValid dropItemsOnly = true := by
+  unfold dropValid dropItemsOnly
+  simp [chancesValid, decide_eq_true_eq]
+  grind
 
-def stageChoiceNoChoices : StageSpec :=
-  { kind := .choice, drops := [], objectiveCounts := [], choiceCount := 0, events := ["a"],
-    nextIndices := [1], prices := [], npc := 0, sources := [], takes := [] }
+theorem dropValid_cascade_only : dropValid dropCascadeOnly = true := by
+  unfold dropValid dropCascadeOnly
+  simp [chancesValid, decide_eq_true_eq]
+  grind
 
-def stageChoiceNextOut : StageSpec :=
-  { kind := .choice, drops := [], objectiveCounts := [], choiceCount := 1, events := ["a"],
-    nextIndices := [2], prices := [], npc := 0, sources := [], takes := [] }
+theorem dropValid_scalar_ignored_with_items : dropValid dropItemsAndBadScalar = true := by
+  unfold dropValid dropItemsAndBadScalar
+  simp [chancesValid, decide_eq_true_eq]
+  grind
 
-def stageChoiceNextOk : StageSpec :=
-  { kind := .choice, drops := [], objectiveCounts := [], choiceCount := 1, events := ["a"],
-    nextIndices := [1], prices := [], npc := 0, sources := [], takes := [] }
+theorem dropValid_items_bad : dropValid dropItemsBad = false := by
+  unfold dropValid dropItemsBad
+  simp [chancesValid, decide_eq_true_eq]
 
-def stageKillNoDrops : StageSpec :=
-  { kind := .killCollect, drops := [], objectiveCounts := [1], choiceCount := 0,
-    events := [], nextIndices := [], prices := [], npc := 0, sources := [], takes := [] }
+theorem dropValid_cascade_bad : dropValid dropCascadeBad = false := by
+  unfold dropValid dropCascadeBad
+  simp [chancesValid, decide_eq_true_eq]
+  grind
 
-def stageKillZeroObjective : StageSpec :=
-  { kind := .killCollect, drops := [dropHalf], objectiveCounts := [0], choiceCount := 0,
-    events := [], nextIndices := [], prices := [], npc := 0, sources := [], takes := [] }
+/-- General drop rule: with only a scalar chance it must be in (0, 1]; with a
+non-empty items/cascade list only those lists' chances are checked. -/
+theorem dropValid_iff (d : DropSpec) :
+    dropValid d = true ↔
+      (d.itemChances = [] ∧ d.cascadeChances = [] →
+          ∃ c, d.chance = some c ∧ (0 : Rat) < c ∧ c ≤ 1) ∧
+        (¬ (d.itemChances = [] ∧ d.cascadeChances = []) →
+          (∀ c, c ∈ d.itemChances → (0 : Rat) < c ∧ c ≤ 1) ∧
+            (∀ c, c ∈ d.cascadeChances → (0 : Rat) < c ∧ c ≤ 1)) := by
+  unfold dropValid chancesValid
+  by_cases h : d.itemChances = [] ∧ d.cascadeChances = []
+  · rw [if_pos h]
+    cases hc : d.chance with
+    | none => simp [h, hc]
+    | some c => simp [h, hc, decide_eq_true_eq]
+  · rw [if_neg h]
+    simp [h, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
 
-def stageCollectNoNpc : StageSpec :=
-  { kind := .collect, drops := [dropHalf], objectiveCounts := [], choiceCount := 0,
-    events := [], nextIndices := [], prices := [1], npc := 0, sources := [], takes := [] }
+def chOk : ChoiceSpec := { event := "a", finish := false, next := some 1 }
+def chOut : ChoiceSpec := { event := "a", finish := false, next := some 2 }
+def chFinishNoNext : ChoiceSpec := { event := "a", finish := true, next := none }
+def chFinishOut : ChoiceSpec := { event := "a", finish := true, next := some 9 }
+def chNoEvent : ChoiceSpec := { event := "", finish := false, next := some 1 }
 
-def stageGatherNoSources : StageSpec :=
-  { kind := .gather, drops := [], objectiveCounts := [1], choiceCount := 0,
-    events := [], nextIndices := [], prices := [], npc := 0, sources := [], takes := [] }
+theorem choiceValid_iff (totalStages : Nat) (c : ChoiceSpec) :
+    choiceValid totalStages c = true ↔
+      0 < c.event.length ∧
+        (c.finish = true ∨ ∃ n, c.next = some n ∧ 1 ≤ n ∧ n ≤ totalStages) := by
+  unfold choiceValid
+  cases hf : c.finish with
+  | false =>
+    cases hn : c.next with
+    | none => simp [hf, hn, decide_eq_true_eq]
+    | some n => simp [hf, hn, decide_eq_true_eq]
+  | true => simp [hf, decide_eq_true_eq]
 
-def stageDeliverNoTakes : StageSpec :=
-  { kind := .deliver, drops := [], objectiveCounts := [1], choiceCount := 0,
-    events := [], nextIndices := [], prices := [], npc := 0, sources := [], takes := [] }
-
-def stageKillChanceZero : StageSpec := { stageKillValid with drops := [dropZero] }
-
-def stageKillChanceOver : StageSpec := { stageKillValid with drops := [dropOver] }
-
-def defValid : DefSpec := { name := "Q", stages := [stageKillValid] }
-def defEmptyName : DefSpec := { defValid with name := "" }
-def defEmptyStages : DefSpec := { defValid with stages := [] }
-def defChoiceNoChoices : DefSpec := { defValid with stages := [stageChoiceNoChoices] }
-def defChoiceNextOut : DefSpec := { defValid with stages := [stageChoiceNextOut] }
-def defKillNoDrops : DefSpec := { defValid with stages := [stageKillNoDrops] }
-def defKillZeroObjective : DefSpec := { defValid with stages := [stageKillZeroObjective] }
-def defCollectNoNpc : DefSpec := { defValid with stages := [stageCollectNoNpc] }
-def defGatherNoSources : DefSpec := { defValid with stages := [stageGatherNoSources] }
-def defDeliverNoTakes : DefSpec := { defValid with stages := [stageDeliverNoTakes] }
-def defChanceZero : DefSpec := { defValid with stages := [stageKillChanceZero] }
-def defChanceOver : DefSpec := { defValid with stages := [stageKillChanceOver] }
+theorem choiceValid_finish_ignores_next (totalStages : Nat) (c : ChoiceSpec)
+    (hf : c.finish = true) (he : 0 < c.event.length) :
+    choiceValid totalStages c = true := by
+  rw [choiceValid_iff]
+  exact ⟨he, Or.inl hf⟩
 
 theorem stageValid_iff (totalStages : Nat) (st : StageSpec) :
     stageValid totalStages st = true ↔
       (match st.kind with
-       | .choice => (0 < st.choiceCount ∧ st.events ≠ []) ∧
-           ∀ n, n ∈ st.nextIndices → 1 ≤ n ∧ n ≤ totalStages
-       | .killCollect => (st.drops ≠ [] ∧ st.objectiveCounts ≠ []) ∧
+       | .choice => st.choices ≠ [] ∧
+           ∀ c, c ∈ st.choices → 0 < c.event.length ∧
+             (c.finish = true ∨ ∃ n, c.next = some n ∧ 1 ≤ n ∧ n ≤ totalStages)
+       | .killCollect => st.drops ≠ [] ∧ st.objectiveCounts ≠ [] ∧
            ∀ n, n ∈ st.objectiveCounts → 0 < n
-       | .collect => (st.drops ≠ [] ∧ st.prices ≠ []) ∧ 0 < st.npc
-       | .gather => (st.sources ≠ [] ∧ st.objectiveCounts ≠ []) ∧
+       | .collect => st.drops ≠ [] ∧ st.prices ≠ [] ∧ 0 < st.npc
+       | .gather => st.sources ≠ [] ∧ st.objectiveCounts ≠ [] ∧
            ∀ s, s ∈ st.sources → s ≠ []
-       | .deliver => st.takes ≠ [] ∧ st.objectiveCounts ≠ []
+       | .deliver => True
        | .other => True) ∧
+        (st.hasDeliveriesField = false ∨
+          (st.kind = .deliver ∧ st.deliveries ≠ [] ∧ st.objectiveCounts ≠ [] ∧
+            ∀ d, d ∈ st.deliveries → d ≠ [])) ∧
         (∀ d, d ∈ st.drops → dropValid d = true) := by
-  unfold stageValid
-  cases st.kind <;> simp [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, and_assoc]
+  unfold stageValid deliveriesValid
+  cases st.kind <;> simp [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+    choiceValid_iff, and_assoc]
 
 theorem definitionValid_iff (d : DefSpec) :
     definitionValid d = true ↔
@@ -918,6 +1014,71 @@ theorem definitionValid_iff (d : DefSpec) :
   · intro h
     exact ⟨⟨h.1, h.2.1⟩, h.2.2⟩
 
+def stageKillValid : StageSpec :=
+  { kind := .killCollect, drops := [dropScalarHalf], objectiveCounts := [5],
+    choices := [], prices := [], npc := 0, sources := [], takes := [],
+    hasDeliveriesField := false, deliveries := [] }
+def stageChoiceNoChoices : StageSpec :=
+  { kind := .choice, drops := [], objectiveCounts := [], choices := [],
+    prices := [], npc := 0, sources := [], takes := [],
+    hasDeliveriesField := false, deliveries := [] }
+def stageChoiceNextOut : StageSpec :=
+  { stageChoiceNoChoices with choices := [chOut] }
+def stageChoiceNextOk : StageSpec :=
+  { stageChoiceNoChoices with choices := [chOk] }
+def stageChoiceFinishOut : StageSpec :=
+  { stageChoiceNoChoices with choices := [chFinishOut] }
+def stageChoiceNoEvent : StageSpec :=
+  { stageChoiceNoChoices with choices := [chNoEvent] }
+def stageKillNoDrops : StageSpec := { stageKillValid with drops := [] }
+def stageKillZeroObjective : StageSpec := { stageKillValid with objectiveCounts := [0] }
+def stageCollectNoNpc : StageSpec :=
+  { kind := .collect, drops := [dropScalarHalf], objectiveCounts := [], choices := [],
+    prices := [1], npc := 0, sources := [], takes := [],
+    hasDeliveriesField := false, deliveries := [] }
+def stageGatherNoSources : StageSpec :=
+  { kind := .gather, drops := [], objectiveCounts := [1], choices := [],
+    prices := [], npc := 0, sources := [], takes := [],
+    hasDeliveriesField := false, deliveries := [] }
+def stageDeliverFieldBadTakes : StageSpec :=
+  { kind := .deliver, drops := [], objectiveCounts := [1], choices := [],
+    prices := [], npc := 0, sources := [], takes := [],
+    hasDeliveriesField := true, deliveries := [[]] }
+def stageDeliverFieldOk : StageSpec :=
+  { stageDeliverFieldBadTakes with deliveries := [[500]] }
+def stageDeliverNoFieldEmptyTakes : StageSpec :=
+  { stageDeliverFieldBadTakes with hasDeliveriesField := false, deliveries := [] }
+def stageDeliverFieldNotDeliver : StageSpec :=
+  { stageDeliverFieldOk with kind := .other }
+def stageDeliverFieldNoObjectives : StageSpec :=
+  { stageDeliverFieldOk with objectiveCounts := [] }
+def stageKillChanceZero : StageSpec := { stageKillValid with drops := [dropScalarZero] }
+def stageKillChanceOver : StageSpec := { stageKillValid with drops := [dropScalarOver] }
+def stageKillItemsOnly : StageSpec := { stageKillValid with drops := [dropItemsOnly] }
+def stageKillCascadeOnly : StageSpec := { stageKillValid with drops := [dropCascadeOnly] }
+
+def defValid : DefSpec := { name := "Q", stages := [stageKillValid] }
+def defEmptyName : DefSpec := { defValid with name := "" }
+def defEmptyStages : DefSpec := { defValid with stages := [] }
+def defChoiceNoChoices : DefSpec := { defValid with stages := [stageChoiceNoChoices] }
+def defChoiceNextOut : DefSpec := { defValid with stages := [stageChoiceNextOut] }
+def defChoiceFinishOut : DefSpec := { defValid with stages := [stageChoiceFinishOut] }
+def defChoiceNoEvent : DefSpec := { defValid with stages := [stageChoiceNoEvent] }
+def defKillNoDrops : DefSpec := { defValid with stages := [stageKillNoDrops] }
+def defKillZeroObjective : DefSpec := { defValid with stages := [stageKillZeroObjective] }
+def defCollectNoNpc : DefSpec := { defValid with stages := [stageCollectNoNpc] }
+def defGatherNoSources : DefSpec := { defValid with stages := [stageGatherNoSources] }
+def defDeliverBadDeliveries : DefSpec := { defValid with stages := [stageDeliverFieldBadTakes] }
+def defDeliverFieldOk : DefSpec := { defValid with stages := [stageDeliverFieldOk] }
+def defDeliverNoFieldEmptyTakes : DefSpec :=
+  { defValid with stages := [stageDeliverNoFieldEmptyTakes] }
+def defDeliverNotDeliver : DefSpec := { defValid with stages := [stageDeliverFieldNotDeliver] }
+def defDeliverNoObjectives : DefSpec := { defValid with stages := [stageDeliverFieldNoObjectives] }
+def defChanceZero : DefSpec := { defValid with stages := [stageKillChanceZero] }
+def defChanceOver : DefSpec := { defValid with stages := [stageKillChanceOver] }
+def defItemsOnly : DefSpec := { defValid with stages := [stageKillItemsOnly] }
+def defCascadeOnly : DefSpec := { defValid with stages := [stageKillCascadeOnly] }
+
 theorem definitionValid_valid : definitionValid defValid = true := by
   have hQ : 0 < "Q".length := by decide
   unfold definitionValid defValid
@@ -926,8 +1087,8 @@ theorem definitionValid_valid : definitionValid defValid = true := by
   refine ⟨⟨hQ, by decide⟩, ?_⟩
   intro st hst
   subst hst
-  unfold stageValid stageKillValid
-  simp [dropValid_half, decide_eq_true_eq]
+  unfold stageValid stageKillValid deliveriesValid
+  simp [dropValid_scalar_half, decide_eq_true_eq]
 
 theorem definitionValid_empty_name : definitionValid defEmptyName = false := by
   unfold definitionValid defEmptyName defValid
@@ -939,39 +1100,116 @@ theorem definitionValid_empty_stages : definitionValid defEmptyStages = false :=
 
 theorem definitionValid_choice_no_choices : definitionValid defChoiceNoChoices = false := by
   unfold definitionValid defChoiceNoChoices defValid
-  simp [stageValid, stageChoiceNoChoices]
+  simp [stageValid, stageChoiceNoChoices, deliveriesValid]
 
 theorem definitionValid_choice_next_out_of_range : definitionValid defChoiceNextOut = false := by
   unfold definitionValid defChoiceNextOut defValid
-  simp [stageValid, stageChoiceNextOut]
+  simp [stageValid, stageChoiceNextOut, stageChoiceNoChoices, deliveriesValid,
+    choiceValid, chOut, decide_eq_true_eq]
+
+theorem definitionValid_choice_finish_ignores_next :
+    definitionValid defChoiceFinishOut = true := by
+  have hQ : 0 < "Q".length := by decide
+  unfold definitionValid defChoiceFinishOut defValid
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+    List.length_cons, List.length_nil, List.mem_singleton]
+  refine ⟨⟨hQ, by decide⟩, ?_⟩
+  intro st hst
+  subst hst
+  have ha : 0 < "a".length := by decide
+  unfold stageValid stageChoiceFinishOut stageChoiceNoChoices deliveriesValid
+  simp [choiceValid, chFinishOut, decide_eq_true_eq, ha]
+
+theorem definitionValid_choice_no_event : definitionValid defChoiceNoEvent = false := by
+  unfold definitionValid defChoiceNoEvent defValid
+  simp [stageValid, stageChoiceNoEvent, stageChoiceNoChoices, deliveriesValid,
+    choiceValid, chNoEvent, decide_eq_true_eq]
 
 theorem definitionValid_kill_no_drops : definitionValid defKillNoDrops = false := by
   unfold definitionValid defKillNoDrops defValid
-  simp [stageValid, stageKillNoDrops]
+  simp [stageValid, stageKillNoDrops, stageKillValid, deliveriesValid]
 
 theorem definitionValid_kill_zero_objective : definitionValid defKillZeroObjective = false := by
   unfold definitionValid defKillZeroObjective defValid
-  simp [stageValid, stageKillZeroObjective, dropValid_half]
+  simp [stageValid, stageKillZeroObjective, stageKillValid, deliveriesValid, dropValid_scalar_half]
 
 theorem definitionValid_collect_no_npc : definitionValid defCollectNoNpc = false := by
   unfold definitionValid defCollectNoNpc defValid
-  simp [stageValid, stageCollectNoNpc]
+  simp [stageValid, stageCollectNoNpc, deliveriesValid]
 
 theorem definitionValid_gather_no_sources : definitionValid defGatherNoSources = false := by
   unfold definitionValid defGatherNoSources defValid
-  simp [stageValid, stageGatherNoSources]
+  simp [stageValid, stageGatherNoSources, deliveriesValid]
 
-theorem definitionValid_deliver_no_takes : definitionValid defDeliverNoTakes = false := by
-  unfold definitionValid defDeliverNoTakes defValid
-  simp [stageValid, stageDeliverNoTakes]
+theorem definitionValid_deliver_bad_deliveries : definitionValid defDeliverBadDeliveries = false := by
+  unfold definitionValid defDeliverBadDeliveries defValid
+  simp [stageValid, stageDeliverFieldBadTakes, deliveriesValid]
+
+theorem definitionValid_deliver_field_ok : definitionValid defDeliverFieldOk = true := by
+  have hQ : 0 < "Q".length := by decide
+  unfold definitionValid defDeliverFieldOk defValid
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+    List.length_cons, List.length_nil, List.mem_singleton]
+  refine ⟨⟨hQ, by decide⟩, ?_⟩
+  intro st hst
+  subst hst
+  unfold stageValid stageDeliverFieldOk stageDeliverFieldBadTakes deliveriesValid
+  simp [decide_eq_true_eq]
+
+/-- Rust `validate` skips the delivery check when the definition has no
+deliveries field, so a Deliver stage with empty takes and no deliveries field
+is accepted (reference-model vector pins the opposite and is documented). -/
+theorem definitionValid_deliver_no_field_empty_takes :
+    definitionValid defDeliverNoFieldEmptyTakes = true := by
+  have hQ : 0 < "Q".length := by decide
+  unfold definitionValid defDeliverNoFieldEmptyTakes defValid
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+    List.length_cons, List.length_nil, List.mem_singleton]
+  refine ⟨⟨hQ, by decide⟩, ?_⟩
+  intro st hst
+  subst hst
+  unfold stageValid stageDeliverNoFieldEmptyTakes stageDeliverFieldBadTakes deliveriesValid
+  simp [decide_eq_true_eq]
+
+theorem definitionValid_deliver_not_deliver : definitionValid defDeliverNotDeliver = false := by
+  unfold definitionValid defDeliverNotDeliver defValid
+  simp [stageValid, stageDeliverFieldNotDeliver, stageDeliverFieldOk,
+    stageDeliverFieldBadTakes, deliveriesValid]
+
+theorem definitionValid_deliver_no_objectives : definitionValid defDeliverNoObjectives = false := by
+  unfold definitionValid defDeliverNoObjectives defValid
+  simp [stageValid, stageDeliverFieldNoObjectives, stageDeliverFieldOk,
+    stageDeliverFieldBadTakes, deliveriesValid]
 
 theorem definitionValid_chance_zero : definitionValid defChanceZero = false := by
-  unfold definitionValid defChanceZero defValid stageKillChanceZero
-  simp [stageValid, stageKillValid, dropValid_zero]
+  unfold definitionValid defChanceZero defValid
+  simp [stageValid, stageKillChanceZero, stageKillValid, deliveriesValid, dropValid_scalar_zero]
 
 theorem definitionValid_chance_over_one : definitionValid defChanceOver = false := by
-  unfold definitionValid defChanceOver defValid stageKillChanceOver
-  simp [stageValid, stageKillValid, dropValid_overOne]
+  unfold definitionValid defChanceOver defValid
+  simp [stageValid, stageKillChanceOver, stageKillValid, deliveriesValid, dropValid_scalar_over]
+
+theorem definitionValid_items_only_drop : definitionValid defItemsOnly = true := by
+  have hQ : 0 < "Q".length := by decide
+  unfold definitionValid defItemsOnly defValid
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+    List.length_cons, List.length_nil, List.mem_singleton]
+  refine ⟨⟨hQ, by decide⟩, ?_⟩
+  intro st hst
+  subst hst
+  unfold stageValid stageKillItemsOnly stageKillValid deliveriesValid
+  simp [dropValid_items_only, decide_eq_true_eq]
+
+theorem definitionValid_cascade_only_drop : definitionValid defCascadeOnly = true := by
+  have hQ : 0 < "Q".length := by decide
+  unfold definitionValid defCascadeOnly defValid
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+    List.length_cons, List.length_nil, List.mem_singleton]
+  refine ⟨⟨hQ, by decide⟩, ?_⟩
+  intro st hst
+  subst hst
+  unfold stageValid stageKillCascadeOnly stageKillValid deliveriesValid
+  simp [dropValid_cascade_only, decide_eq_true_eq]
 
 theorem definitionValid_invalid_cases :
     definitionValid defEmptyName = false ∧
@@ -982,19 +1220,25 @@ theorem definitionValid_invalid_cases :
       definitionValid defKillZeroObjective = false ∧
       definitionValid defCollectNoNpc = false ∧
       definitionValid defGatherNoSources = false ∧
-      definitionValid defDeliverNoTakes = false ∧
+      definitionValid defDeliverBadDeliveries = false ∧
+      definitionValid defDeliverNotDeliver = false ∧
+      definitionValid defDeliverNoObjectives = false ∧
       definitionValid defChanceZero = false ∧
       definitionValid defChanceOver = false := by
   exact ⟨definitionValid_empty_name, definitionValid_empty_stages,
     definitionValid_choice_no_choices, definitionValid_choice_next_out_of_range,
     definitionValid_kill_no_drops, definitionValid_kill_zero_objective,
     definitionValid_collect_no_npc, definitionValid_gather_no_sources,
-    definitionValid_deliver_no_takes, definitionValid_chance_zero,
+    definitionValid_deliver_bad_deliveries, definitionValid_deliver_not_deliver,
+    definitionValid_deliver_no_objectives, definitionValid_chance_zero,
     definitionValid_chance_over_one⟩
 
 theorem stageValid_choice_next_bounds :
     stageValid 1 stageChoiceNextOut = false ∧ stageValid 1 stageChoiceNextOk = true := by
-  constructor <;> simp [stageValid, stageChoiceNextOut, stageChoiceNextOk]
+  have ha : 0 < "a".length := by decide
+  constructor <;> simp [stageValid, stageChoiceNextOut, stageChoiceNextOk,
+    stageChoiceNoChoices, chOut, chOk, deliveriesValid, choiceValid, decide_eq_true_eq, ha]
+
 /-! ## quest.forest_watch_chain -/
 
 theorem forestWatchQuests_audit :

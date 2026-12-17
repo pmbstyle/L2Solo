@@ -1926,9 +1926,6 @@ import C4Spec.Proofs.Pet
 #print axioms C4Spec.Proofs.QuestFlow.convertAllStep_ok_iff
 #print axioms C4Spec.Proofs.QuestFlow.convertAllStep_consumes_all
 #print axioms C4Spec.Proofs.QuestFlow.convertAllStep_credit
-#print axioms C4Spec.Proofs.QuestFlow.dropValid_half
-#print axioms C4Spec.Proofs.QuestFlow.dropValid_zero
-#print axioms C4Spec.Proofs.QuestFlow.dropValid_overOne
 #print axioms C4Spec.Proofs.QuestFlow.stageValid_iff
 #print axioms C4Spec.Proofs.QuestFlow.definitionValid_iff
 #print axioms C4Spec.Proofs.QuestFlow.definitionValid_valid
@@ -1940,7 +1937,6 @@ import C4Spec.Proofs.Pet
 #print axioms C4Spec.Proofs.QuestFlow.definitionValid_kill_zero_objective
 #print axioms C4Spec.Proofs.QuestFlow.definitionValid_collect_no_npc
 #print axioms C4Spec.Proofs.QuestFlow.definitionValid_gather_no_sources
-#print axioms C4Spec.Proofs.QuestFlow.definitionValid_deliver_no_takes
 #print axioms C4Spec.Proofs.QuestFlow.definitionValid_chance_zero
 #print axioms C4Spec.Proofs.QuestFlow.definitionValid_chance_over_one
 #print axioms C4Spec.Proofs.QuestFlow.definitionValid_invalid_cases
@@ -2101,3 +2097,48 @@ import C4Spec.Proofs.Pet
 #print axioms C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_cons_lt
 #print axioms C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_cons_ge
 #print axioms C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_spec
+
+-- D7 review fixes: new/replacement theorem audits
+#print axioms C4Spec.Proofs.QuestFlow.choiceValid_finish_ignores_next
+#print axioms C4Spec.Proofs.QuestFlow.choiceValid_iff
+#print axioms C4Spec.Proofs.QuestFlow.convertFactor_bounds
+#print axioms C4Spec.Proofs.QuestFlow.definitionValid_cascade_only_drop
+#print axioms C4Spec.Proofs.QuestFlow.definitionValid_choice_finish_ignores_next
+#print axioms C4Spec.Proofs.QuestFlow.definitionValid_choice_no_event
+#print axioms C4Spec.Proofs.QuestFlow.definitionValid_deliver_bad_deliveries
+#print axioms C4Spec.Proofs.QuestFlow.definitionValid_deliver_field_ok
+#print axioms C4Spec.Proofs.QuestFlow.definitionValid_deliver_no_field_empty_takes
+#print axioms C4Spec.Proofs.QuestFlow.definitionValid_deliver_no_objectives
+#print axioms C4Spec.Proofs.QuestFlow.definitionValid_deliver_not_deliver
+#print axioms C4Spec.Proofs.QuestFlow.definitionValid_items_only_drop
+#print axioms C4Spec.Proofs.QuestFlow.dropValid_cascade_bad
+#print axioms C4Spec.Proofs.QuestFlow.dropValid_cascade_only
+#print axioms C4Spec.Proofs.QuestFlow.dropValid_iff
+#print axioms C4Spec.Proofs.QuestFlow.dropValid_items_bad
+#print axioms C4Spec.Proofs.QuestFlow.dropValid_items_only
+#print axioms C4Spec.Proofs.QuestFlow.dropValid_scalar_half
+#print axioms C4Spec.Proofs.QuestFlow.dropValid_scalar_ignored_with_items
+#print axioms C4Spec.Proofs.QuestFlow.dropValid_scalar_over
+#print axioms C4Spec.Proofs.QuestFlow.dropValid_scalar_zero
+#print axioms C4Spec.Proofs.QuestFlow.exchangeStep_emptyTakes
+#print axioms C4Spec.Proofs.QuestFlow.not_empty_isEmpty_false
+#print axioms C4Spec.Proofs.QuestRuntime.bypassCtxFromTalk_show
+#print axioms C4Spec.Proofs.QuestRuntime.bypassEventAllowed_fromTalk_iff
+#print axioms C4Spec.Proofs.QuestRuntime.nativeBypassAllowed_event
+#print axioms C4Spec.Proofs.QuestRuntime.nativeBypassAllowed_event_ignores_canTalk
+#print axioms C4Spec.Proofs.QuestRuntime.nativeBypassAllowed_show_ignores_event
+#print axioms C4Spec.Proofs.QuestRuntime.nativeBypassAllowed_show_quest
+#print axioms C4Spec.Proofs.QuestRuntime.native_bypass_npc_not_in_quest
+#print axioms C4Spec.Proofs.QuestRuntime.native_bypass_other_event_requires_eventPermitted
+#print axioms C4Spec.Proofs.QuestRuntime.native_bypass_show_quest_requires_canTalk
+#print axioms C4Spec.Proofs.QuestRuntime.racesAllowed_iff
+#print axioms C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_fallback
+#print axioms C4Spec.Proofs.QuestRuntime.talkDecision_pages_known
+
+-- D7 review fixes round 2
+#print axioms C4Spec.Proofs.QuestRuntime.startStep_status_of_accept
+#print axioms C4Spec.Proofs.QuestRuntime.startStep_status_unchanged_of_refusal
+
+-- D7 review fixes round 3
+#print axioms C4Spec.Proofs.QuestFlow.effectiveExchangeTakes_consumeAll
+#print axioms C4Spec.Proofs.QuestFlow.effectiveExchangeTakes_hasField

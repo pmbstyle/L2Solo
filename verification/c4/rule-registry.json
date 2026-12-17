@@ -27163,7 +27163,7 @@
           "C4Spec.Proofs.QuestRuntime.talk_hasTalk_readonly"
         ],
         "status": "proven",
-        "notes": "full clean-room spec of talk candidate filtering, started > non-completed > first ordering, alternatives-page condition, read-only hasTalk and selected-id mapping (C4Spec/QuestRuntime.lean, 24 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
+        "notes": "talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition (selected not started and >1 non-completed candi (24 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -27186,7 +27186,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (24 audited theorems): full clean-room spec of talk candidate filtering, started > non-completed > first ordering, alternatives-page condition, read-only hasTalk and selected-id mapping. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
+      "model": "C4Spec QuestRuntime clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (24 audited theorems): talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition (selected not started and >1 non-completed candidates), selected-id mapping, read-only hasTalk and stateAdvanced=false. Start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime not modelled here.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -27215,7 +27215,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Declarative selection matches; native can_talk ignores npc_id for non-declarative families (D7-G7) and personalNpcs/questSpawn gating is absent (issue 327). Lean depth: full rule-level model proven in C4Spec/QuestRuntime.lean (24 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
+      "gapNotes": "Declarative selection matches; native can_talk ignores npc_id for non-declarative families (D7-G7) and personalNpcs/questSpawn gating is absent (issue 327). Lean depth: talk candidate filter, selection order, alternatives-shown condition, selected mapping and read-only hasTalk proven generally in C4Spec/QuestRuntime.lean (24 theorems audited in CheckAxioms); depth target B because start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime (limit in depth/D7.json); native can_talk gaps D7-G7/issue 327 remain.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Add vectors/table tests for 0/1/multiple candidates and started/completed/created; add NPC-specific canTalk hook when non-declarative families land.",
@@ -27358,13 +27358,19 @@
           "C4Spec.QuestRuntime.bypassEventAllowed",
           "C4Spec.QuestRuntime.nativeBypassAllowed",
           "C4Spec.QuestRuntime.bypassStartAllowed",
-          "C4Spec.QuestRuntime.showQuestAllowed",
-          "C4Spec.QuestRuntime.talkCandidate"
+          "C4Spec.QuestRuntime.bypassCtxFromTalk",
+          "C4Spec.QuestRuntime.showQuestAllowed"
         ],
         "theorems": [
           "C4Spec.Proofs.QuestRuntime.showQuestAllowed_iff",
           "C4Spec.Proofs.QuestRuntime.bypassEventAllowed_iff",
           "C4Spec.Proofs.QuestRuntime.nativeBypassAllowed_iff",
+          "C4Spec.Proofs.QuestRuntime.nativeBypassAllowed_show_quest",
+          "C4Spec.Proofs.QuestRuntime.nativeBypassAllowed_event",
+          "C4Spec.Proofs.QuestRuntime.nativeBypassAllowed_show_ignores_event",
+          "C4Spec.Proofs.QuestRuntime.nativeBypassAllowed_event_ignores_canTalk",
+          "C4Spec.Proofs.QuestRuntime.bypassCtxFromTalk_show",
+          "C4Spec.Proofs.QuestRuntime.bypassEventAllowed_fromTalk_iff",
           "C4Spec.Proofs.QuestRuntime.bypassEventAllowed_false_of_npc",
           "C4Spec.Proofs.QuestRuntime.bypassEventAllowed_false_of_event",
           "C4Spec.Proofs.QuestRuntime.bypassEventAllowed_false_of_talk",
@@ -27372,6 +27378,9 @@
           "C4Spec.Proofs.QuestRuntime.bypassEventAllowed_false_of_spawn",
           "C4Spec.Proofs.QuestRuntime.bypass_valid_start",
           "C4Spec.Proofs.QuestRuntime.bypass_forged_show_quest_nonstart",
+          "C4Spec.Proofs.QuestRuntime.native_bypass_show_quest_requires_canTalk",
+          "C4Spec.Proofs.QuestRuntime.native_bypass_other_event_requires_eventPermitted",
+          "C4Spec.Proofs.QuestRuntime.native_bypass_npc_not_in_quest",
           "C4Spec.Proofs.QuestRuntime.bypass_npc_not_bound",
           "C4Spec.Proofs.QuestRuntime.bypass_event_not_permitted",
           "C4Spec.Proofs.QuestRuntime.bypass_personal_npc_disallowed",
@@ -27380,7 +27389,7 @@
           "C4Spec.Proofs.QuestRuntime.bypass_start_requires_gate"
         ],
         "status": "proven",
-        "notes": "bypass-specific general gate + native divergence + start composition; trimmed old talk point theorems and no longer shares the talk_selection evidence set (16 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
+        "notes": "full pre-cutover gate conjunction over BypassContext (quest npcs binding, eventNpc permission, show_quest talk candidate, personalNpcs allowance, quest-spawn ownership) with every condition proven necessary; show_quest talk candidate linked to showQuestAllowed (25 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -27403,7 +27412,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (16 audited theorems): bypass-specific gate conjunction over BypassContext — quest npcs binding, eventNpc permission, show_quest talk candidate, personalNpcs allowance and quest-spawn ownership — with every condition proven necessary, native gate divergence modelled (show_quest at non-start NPC accepted natively), start identity/prerequisite composition and vector cases. The talk-selection helpers are no longer cross-claimed; per-family personalNpcs/eventNpc data remains vector-pinned. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
+      "model": "C4Spec QuestRuntime clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (25 audited theorems): full pre-cutover gate conjunction over BypassContext (quest npcs binding, eventNpc permission, show_quest talk candidate, personalNpcs allowance, quest-spawn ownership) with every condition proven necessary; show_quest talk candidate linked to showQuestAllowed via bypassCtxFromTalk; start identity/prerequisite composition; and the Rust native handle_bypass_quest order modelled (npc in handler npcs; show_quest -> handler can_talk, else event_permits_npc; show_quest branch taken before eventNpc; native checks neither personalNpcs nor quest-spawn ownership — the D7-G7 forged-show_quest divergence). Active-talk existence, eventNpc stage-global resolution, personalNpcs and live quest-spawn ownership are input facts (opaque booleans), not derived here.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -27431,7 +27440,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Confirmed static divergence: native accepts show_quest for Q325 at non-start NPC 7434 where pre-cutover talkQuests rejects it (D7-G7); personalNpcs and quest-spawn ownership checks are absent (issue 327). Lean depth: bypass-specific general gate (quest npcs binding, eventNpc permission, show_quest talk candidate, personalNpcs allowance, quest-spawn ownership; every condition necessary), native show_quest divergence and start identity/prerequisite composition proven in C4Spec/QuestRuntime.lean (16 theorems audited in CheckAxioms); per-family personalNpcs/eventNpc data remains vector-pinned. Old shared talk point theorems removed.",
+      "gapNotes": "Confirmed static divergence: native accepts show_quest for Q325 at non-start NPC 7434 where pre-cutover talkQuests rejects it (D7-G7); personalNpcs and quest-spawn ownership checks are absent (issue 327). Lean depth: bypass-specific general gate conjunction (npcInQuest/eventPermitted/showQuestCandidate/personalAllowed/spawnOwned, all necessary), showQuestAllowed link, start composition and Rust native order (npc in npcs; show_quest -> can_talk else event_permits_npc; no personalNpcs/spawn check) proven in C4Spec/QuestRuntime.lean (25 theorems audited in CheckAxioms); depth target B because active-talk existence, eventNpc stage-global resolution, personalNpcs and live quest-spawn ownership are opaque input facts (limit in depth/D7.json).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Gate show_quest by talkQuests/start-NPC ownership; add personalNpcs/questSpawn checks and negative tests (issue 327).",
@@ -27571,7 +27580,7 @@
           "C4Spec.Proofs.QuestFlow.hook_partyKillCredit_recipient_iff"
         ],
         "status": "proven",
-        "notes": "full dispatch-gate spec for kill/partyKill/attack/skillSee/summonDeath (started gate, actor/spawn ownership, bot exclusion, 2500/400 party boundaries, pre-death attack resolution, landed alive Spoil, owner active quest), strict dispatch order, and rewarded-set partyKillCredit opt-in (C4Spec/QuestFlow.lean, 31 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
+        "notes": "dispatch gates for kill/partyKill/attack/skillSee/summonDeath over HookFacts (started gate, living actor/owner/spawn-owner, bot exclusion, 2500 2-D + |z|<=400 party boundaries, pre-death attack resolution with foreign redirect, landed alive Spoil from actor, o (31 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -27585,7 +27594,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestFlow clean-room level A (proven-full) model (31 audited theorems): full dispatch-gate spec for kill/partyKill/attack/skillSee/summonDeath (started gate, actor/spawn ownership, bot exclusion, 2500/400 party boundaries, pre-death attack resolution, landed alive Spoil, owner active quest), strict dispatch order, and rewarded-set partyKillCredit opt-in. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
+      "model": "C4Spec QuestFlow clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (31 audited theorems): dispatch gates for kill/partyKill/attack/skillSee/summonDeath over HookFacts (started gate, living actor/owner/spawn-owner, bot exclusion, 2500 2-D + |z|<=400 party boundaries, pre-death attack resolution with foreign redirect, landed alive Spoil from actor, owner active quest), strict dispatch order and the rewarded-set partyKillCredit opt-in. Party-recipient eligibility (alive/online/in-world/leaving/height) is supplied as the partyEligible fact (C4Spec.Eligibility.partyQuestEligible owns it), the rewarded set (EXP>0 || SP>0) as the rewarded fact, and QuestList sync after hooks is not modelled.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -27616,7 +27625,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hook infrastructure has production callers but only the cfg(test) hook exposes attack/skill/summon paths; no live non-declarative family uses them, and rewarded-set/partyKillCredit/bot-exclusion/quest-spawn ownership are incomplete (issue 327/292; D1 E4 #298). Lean depth: full rule-level model proven in C4Spec/QuestFlow.lean (31 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
+      "gapNotes": "Hook infrastructure has production callers but only the cfg(test) hook exposes attack/skill/summon paths; no live non-declarative family uses them, and rewarded-set/partyKillCredit/bot-exclusion/quest-spawn ownership are incomplete (issue 327/292; D1 E4 #298). Lean depth: five hook dispatch gates, strict order and rewarded-set partyKillCredit opt-in proven over HookFacts in C4Spec/QuestFlow.lean (31 theorems audited in CheckAxioms); depth target B because party-recipient eligibility facts (Eligibility.partyQuestEligible), the rewarded set (EXP>0 || SP>0), actor-redirect/Spoil facts and QuestList sync after hooks are opaque inputs/unmodelled (limit in depth/D7.json).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Coordinate with D1 quest.kill_credit; implement the rewarded/partyKillCredit filter and quest-spawn ownership; add live tests for Q216/Q230/Q421 once registered.",
@@ -27879,7 +27888,7 @@
           "C4Spec.Proofs.QuestRuntime.rewardGranted_present"
         ],
         "status": "proven",
-        "notes": "general abort transition spec (missing/not-started/CAS-fail/success, exact vars/counters, equipped retention, QuestList/ActionFailed flags); SQLite atomicity and non-declarative family paths vector/runtime-pinned (25 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
+        "notes": "total abortStep transition over arbitrary AbortState — missing/not-started/CAS-failure identity with ActionFailed and no QuestList, success takes all unequipped items, retains equipped items, keeps exactly the non-empty reward:* receipt variables and counters  (25 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -27894,7 +27903,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (25 audited theorems): total abortStep transition over arbitrary AbortState — missing/not-started/CAS-failure identity with ActionFailed and no QuestList, success takes all unequipped items, retains equipped items, keeps exactly the non-empty reward:* receipt variables and counters for custom onAbort (exact vars/counters formula), fallback clears receipts/counters, resets status to created and sends a fresh QuestList. SQLite CAS/transaction atomicity and non-declarative family abort paths remain runtime/vector-pinned. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
+      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (25 audited theorems): total abortStep transition over arbitrary AbortState — missing/not-started/CAS-failure identity with ActionFailed and no QuestList, success takes all unequipped items, retains equipped items, keeps exactly the non-empty reward:* receipt variables and counters for custom onAbort (exact state.vars/keptVars/completions/cashouts formula), fallback clears receipts/counters, resets status to created and sends a fresh QuestList. Scope: the caller passes the pre-filtered unequipped held items (equipped inventory is a separate field) and receipt variables whose keys follow the reward:* convention with non-empty values; SQLite CAS/transaction atomicity and non-declarative family abort paths remain runtime/vector-pinned.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::on_abort"
@@ -27922,7 +27931,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Declarative abort/reclaim matches; no test for kept receipt/counter variables or equipped-item exclusion beyond Q258, and non-declarative family abort paths are unregistered (issue 327/292). Vectors now encode QuestList only after a successful abort; CAS failure sends ActionFailed only. Lean depth: general abortStep transition spec (missing/not-started/CAS-failure identity with ActionFailed and no QuestList; success takes unequipped items, retains equipped items, exact receipt/counter contents for custom vs fallback onAbort, status created and fresh QuestList) proven in C4Spec/QuestRuntime.lean (25 theorems audited in CheckAxioms); SQLite CAS/transaction atomicity and non-declarative family abort paths remain runtime/vector-pinned.",
+      "gapNotes": "Declarative abort/reclaim matches; no test for kept receipt/counter variables or equipped-item exclusion beyond Q258, and non-declarative family abort paths are unregistered (issue 327/292). Vectors now encode QuestList only after a successful abort; CAS failure sends ActionFailed only. Lean depth: general abortStep transition spec (missing/not-started/CAS-failure identity with ActionFailed and no QuestList; success takes unequipped items, retains equipped items, exact receipt/counter contents for custom vs fallback onAbort, status created and fresh QuestList) proven in C4Spec/QuestRuntime.lean (25 theorems audited in CheckAxioms); scope: heldUnequipped is supplied pre-filtered by the caller (equipped inventory is a separate field) and receipt keys are reward:* with non-empty values; SQLite CAS/transaction atomicity and non-declarative family abort paths remain runtime/vector-pinned.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Add abort vectors for receipt/counter retention and equipped-item exclusion; coordinate D1 quest.state_machine; add family abort tests (Q325/Q226/Q414/Q501/Q503).",
@@ -28014,7 +28023,7 @@
           "C4Spec.Proofs.QuestFlow.firstProfessionTransfer_level_boundary"
         ],
         "status": "proven",
-        "notes": "full first-profession transfer eligibility (level >= 20, valid target map) and atomic outcome spec: success commits class change + quest completion + refresh together, persistence failure restores the old class and commits nothing, ineligible requests do nothing (C4Spec/QuestFlow.lean, 10 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
+        "notes": "first-profession eligibility (level >= 20 and a first-profession target-class map flag) and atomic transfer outcome — success commits class change + quest completion + refresh together; a failed persistence restores the old class and commits nothing; ineligibl (10 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -28026,7 +28035,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestFlow clean-room level A (proven-full) model (10 audited theorems): full first-profession transfer eligibility (level >= 20, valid target map) and atomic outcome spec: success commits class change + quest completion + refresh together, persistence failure restores the old class and commits nothing, ineligible requests do nothing. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
+      "model": "C4Spec QuestFlow clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (10 audited theorems): first-profession eligibility (level >= 20 and a first-profession target-class map flag) and atomic transfer outcome — success commits class change + quest completion + refresh together; a failed persistence restores the old class and commits nothing; ineligible requests do nothing. The scripted AwardFirstProfession trigger (verified final hand-in only), failure HTML for level/other reasons, the route map keyed by current class, dead/eligibility reason ordering, skill/stat/vital refresh and packet broadcasts are unmodelled caller/runtime clauses.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -28051,7 +28060,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Native admin change-class covers level/eligibility/refresh, but there is no quest transfer action and no scripted family runtime; quest completion ordering is unimplemented (D7-G1, issue 327). Lean depth: full rule-level model proven in C4Spec/QuestFlow.lean (10 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
+      "gapNotes": "Native admin change-class covers level/eligibility/refresh, but there is no quest transfer action and no scripted family runtime; quest completion ordering is unimplemented (D7-G1, issue 327). Lean depth: eligibility (level >= 20 + target map flag) and atomic transfer outcome (commit/rollback, old-class restore, no quest commit on persistence failure) proven in C4Spec/QuestFlow.lean (10 theorems audited in CheckAxioms); depth target B because AwardFirstProfession final-hand-in trigger, failure HTML, route map keyed by current class, dead/eligibility reason, refresh and packet broadcasts are unmodelled (limit in depth/D7.json).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Expose a first-profession-only transfer entry point reusable from quests; test level<20, wrong-class, persistence rollback and quest completion ordering; keep admin bypass parity.",
@@ -28311,12 +28320,15 @@
         "definitions": [
           "C4Spec.QuestRuntime.canStart",
           "C4Spec.QuestRuntime.raceAllowed",
+          "C4Spec.QuestRuntime.racesAllowed",
           "C4Spec.QuestRuntime.classAllowed",
           "C4Spec.QuestRuntime.identityOk",
           "C4Spec.QuestRuntime.prerequisiteOk",
           "C4Spec.QuestRuntime.questStartAllowed",
           "C4Spec.QuestRuntime.canTalkAt",
+          "C4Spec.QuestRuntime.TalkDecision",
           "C4Spec.QuestRuntime.talkDecision",
+          "C4Spec.QuestRuntime.StartStep",
           "C4Spec.QuestRuntime.startStep"
         ],
         "theorems": [
@@ -28327,6 +28339,7 @@
           "C4Spec.Proofs.QuestRuntime.canStart_identity_missing",
           "C4Spec.Proofs.QuestRuntime.canStart_iff",
           "C4Spec.Proofs.QuestRuntime.raceAllowed_iff",
+          "C4Spec.Proofs.QuestRuntime.racesAllowed_iff",
           "C4Spec.Proofs.QuestRuntime.classAllowed_iff",
           "C4Spec.Proofs.QuestRuntime.identityOk_iff",
           "C4Spec.Proofs.QuestRuntime.prerequisiteOk_iff",
@@ -28342,16 +28355,19 @@
           "C4Spec.Proofs.QuestRuntime.talkDecision_accept_iff",
           "C4Spec.Proofs.QuestRuntime.talkDecision_requiredItems_iff",
           "C4Spec.Proofs.QuestRuntime.talkDecision_refusal_iff",
+          "C4Spec.Proofs.QuestRuntime.talkDecision_pages_known",
           "C4Spec.Proofs.QuestRuntime.startStep_accept_iff",
           "C4Spec.Proofs.QuestRuntime.startStep_accept_iff_spec",
           "C4Spec.Proofs.QuestRuntime.startStep_cond_of_accept",
           "C4Spec.Proofs.QuestRuntime.startStep_items_of_accept",
           "C4Spec.Proofs.QuestRuntime.startStep_sound_of_accept",
           "C4Spec.Proofs.QuestRuntime.startStep_refusal_no_items",
-          "C4Spec.Proofs.QuestRuntime.startStep_refusal_cond_zero"
+          "C4Spec.Proofs.QuestRuntime.startStep_refusal_cond_zero",
+          "C4Spec.Proofs.QuestRuntime.startStep_status_of_accept",
+          "C4Spec.Proofs.QuestRuntime.startStep_status_unchanged_of_refusal"
         ],
         "status": "proven",
-        "notes": "general predicates plus talkDecision/startStep full functional spec (Accept vs required-items vs refusal page, start cond/items/sound); vectors pin the concrete inputs (29 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
+        "notes": "identity (level >= min_level, optional exact race, optional race list, optional class list), any-of prerequisite gate, allowed start gate, talk visibility, full Rust on_talk page classification (NPC not in quest npcs -> no page; completed page; started page; A (33 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -28367,7 +28383,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (29 audited theorems): identity (level/race/class), any-of prerequisite gate, start gate and talk visibility, full talk-page classification (started/completed page, Accept, required-items page, level/race/class refusal page) and the start step (cond=1, authored start items, ItemSound.quest_accept on accept; nothing on refusal). Runtime DB/state persistence and family config data remain vector-pinned. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
+      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (33 audited theorems): identity (level >= min_level, optional exact race, optional race list, optional class list), any-of prerequisite gate, allowed start gate, talk visibility, full Rust on_talk page classification (NPC not in quest npcs -> no page; completed page; started page; Accept only when allowed AND npc is the start NPC; required-items page when identity holds without prerequisites; else level/race/class refusal page) and startStep (status started, cond=1, authored start items, ItemSound.quest_accept on accept; status/cond unchanged, no items, no sound on refusal). Refusal-page HTML text and family config remain vector-pinned.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::can_talk",
@@ -28396,7 +28412,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "All 41 live declarative quests use the shared engine; boundary vectors added (including any-of two-item required_any cases). Event gating divergence is tracked under quest.bypass_event_gating. Lean depth: general identity (level/race/class), any-of prerequisite, start/talk predicates plus talkDecision page classification (Accept / required-items / level-race-class refusal) and startStep (cond=1, authored start items, ItemSound.quest_accept) proven in C4Spec/QuestRuntime.lean (29 theorems audited in CheckAxioms); runtime DB persistence, refusal-page HTML and family config remain vector-pinned.",
+      "gapNotes": "All 41 live declarative quests use the shared engine; boundary vectors added (including any-of two-item required_any cases). Event gating divergence is tracked under quest.bypass_event_gating. Lean depth: general identity (level, exact race, race list, class list), any-of prerequisite, start/talk predicates, Rust on_talk page classification (NPC-not-in-quest / completed / started / Accept only at start NPC / required-items / refusal) and startStep (status started, cond=1, start items, ItemSound.quest_accept; unchanged on refusal) proven in C4Spec/QuestRuntime.lean (33 theorems audited in CheckAxioms); refusal-page HTML text and family config remain vector-pinned.",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Keep boundary vectors with the declarative engine and add cases when new families are ported; no runtime fix needed for the requirement paths.",
@@ -28520,7 +28536,7 @@
           "C4Spec.Proofs.QuestRuntime.outcomeSelect_some_lt_length"
         ],
         "status": "math-model",
-        "notes": "exact-rational model of the drop roll (strict rng < chance, equal roll misses), clamped amount min(amount, cap - held) with cap/remaining invariance, sequential probability-mass outcome selection with no-drop and length bound (C4Spec/QuestRuntime.lean, 16 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
+        "notes": "drop roll strict rng < chance (equal misses), clamped amount min(amount, cap - held) with cap/remaining invariants and monotonicity, sequential probability-mass outcome selection (first negative remainder; no-drop when the roll falls outside total mass) and ou (16 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -28536,7 +28552,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestRuntime clean-room level C (math-model) model (16 audited theorems): exact-rational model of the drop roll (strict rng < chance, equal roll misses), clamped amount min(amount, cap - held) with cap/remaining invariance, sequential probability-mass outcome selection with no-drop and length bound. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
+      "model": "C4Spec QuestRuntime clean-room level C (math-model; exact-rational, rng-roll) model (16 audited theorems): drop roll strict rng < chance (equal misses), clamped amount min(amount, cap - held) with cap/remaining invariants and monotonicity, sequential probability-mass outcome selection (first negative remainder; no-drop when the roll falls outside total mass) and outcome index bound. The f64 RNG stream, amount-mass selection (per-chance subtraction with last-amount fallback), side-drop/cascade/transform composition and stage ordering are not modelled and remain pinned by oracle vectors (limit in depth/D7.json).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::on_kill"
@@ -28564,7 +28580,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Declarative drop paths are live for 41 quests; vectors pin deterministic RNG sequences, no-drop boundaries, mass-based outcomes/amounts and caps. Inventory capacity/slot checks are not part of the drop roll (D1 item rules own takes/capacity). Lean depth: exact-rational model in C4Spec/QuestRuntime.lean (16 theorems); f64 RNG stream and non-modelled drop composition remain vector-pinned (depth/D7.json limit).",
+      "gapNotes": "Declarative drop paths are live for 41 quests; vectors pin deterministic RNG sequences, no-drop boundaries, mass-based outcomes/amounts and caps. Inventory capacity/slot checks are not part of the drop roll (D1 item rules own takes/capacity). Lean depth: exact-rational roll/clamp/outcome model in C4Spec/QuestRuntime.lean (16 theorems); depth target C, but amount-mass selection (subtract-until-negative with last-amount fallback), side-drop/cascade/transform ordering, stage selection and the f64 RNG stream/domain remain vector-pinned (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Keep deterministic RNG vectors and extend them when new drop branches/content are added; audit representative drop tables against public references.",
@@ -28726,7 +28742,7 @@
           "C4Spec.Proofs.QuestFlow.deliverNextCond_advance"
         ],
         "status": "proven",
-        "notes": "full deliver/gather/once-reward/reissue spec: sequential affordable take, give grants, non-finish and finish results (givesOnFinish + rewards + once-reward receipt first/already, repeatable/non-repeatable status, cond reset, completions bump), gather already-held/missing-take/ok branches and reissue recovery (C4Spec/QuestFlow.lean, 36 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
+        "notes": "take/give state helpers (sequential affordable take, give grants, no-increase/unchanged-item lemmas), deliver non-finish and finish results (givesOnFinish + rewards + once-reward on absent non-empty receipt key, repeatable created vs completed, cond=0, complet (36 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -28741,7 +28757,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestFlow clean-room level A (proven-full) model (36 audited theorems): full deliver/gather/once-reward/reissue spec: sequential affordable take, give grants, non-finish and finish results (givesOnFinish + rewards + once-reward receipt first/already, repeatable/non-repeatable status, cond reset, completions bump), gather already-held/missing-take/ok branches and reissue recovery. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
+      "model": "C4Spec QuestFlow clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (36 audited theorems): take/give state helpers (sequential affordable take, give grants, no-increase/unchanged-item lemmas), deliver non-finish and finish results (givesOnFinish + rewards + once-reward on absent non-empty receipt key, repeatable created vs completed, cond=0, completions+1), gather already-held/missing-take/ok branches and reissue recovery. consume_all merged into takes, intermediate objectives-based cond advance, beginner_reward on finish, offer.gives on intermediate deliveries, gather cond increment/sound/page and all sounds/HTML are unmodelled caller/runtime clauses.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::on_talk",
@@ -28773,7 +28789,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Live for declarative quests; native apply_quest_step takes only unequipped items and has no capacity check (D1 item rules own those edges); no confirmed declarative logic bug in the discovery pass. Lean depth: full rule-level model proven in C4Spec/QuestFlow.lean (36 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
+      "gapNotes": "Live for declarative quests; native apply_quest_step takes only unequipped items and has no capacity check (D1 item rules own those edges); no confirmed declarative logic bug in the discovery pass. Lean depth: take/give helpers, deliver non-finish/finish (gives/rewards/once-reward/repeatable/cond/completions), gather branches and reissue recovery proven in C4Spec/QuestFlow.lean (36 theorems audited in CheckAxioms); depth target B because consume_all merge, intermediate objectives-based cond advance, beginner_reward on finish, offer.gives, gather cond increment/sound/page and sounds/HTML are unmodelled (limit in depth/D7.json).",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Keep deliver/gather/once/recovery vectors; coordinate capacity/trial-weapon with D1 quest.item_rewards; add repeatable completion + receipt retention tests.",
@@ -28888,24 +28904,27 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/QuestFlow.lean",
         "definitions": [
-          "C4Spec.QuestFlow.subItem",
+          "C4Spec.QuestFlow.effectiveExchangeTakes",
           "C4Spec.QuestFlow.applyTakesUnchecked",
-          "C4Spec.QuestFlow.ExchangeResult",
           "C4Spec.QuestFlow.exchangeStep",
           "C4Spec.QuestFlow.convertFactor",
-          "C4Spec.QuestFlow.ConvertResult",
           "C4Spec.QuestFlow.convertAllStep"
         ],
         "theorems": [
+          "C4Spec.Proofs.QuestFlow.not_empty_isEmpty_false",
+          "C4Spec.Proofs.QuestFlow.effectiveExchangeTakes_hasField",
+          "C4Spec.Proofs.QuestFlow.effectiveExchangeTakes_consumeAll",
           "C4Spec.Proofs.QuestFlow.exchangeStep_ok",
+          "C4Spec.Proofs.QuestFlow.exchangeStep_emptyTakes",
           "C4Spec.Proofs.QuestFlow.exchangeStep_missingTake",
           "C4Spec.Proofs.QuestFlow.exchangeStep_ok_iff",
           "C4Spec.Proofs.QuestFlow.exchangeStep_failure_unchanged",
           "C4Spec.Proofs.QuestFlow.convertFactor_at_least_min",
           "C4Spec.Proofs.QuestFlow.convertFactor_roll_zero",
           "C4Spec.Proofs.QuestFlow.convertFactor_known_min",
-          "C4Spec.Proofs.QuestFlow.convertFactor_known_max",
           "C4Spec.Proofs.QuestFlow.floorClamped_eq_of_bounds",
+          "C4Spec.Proofs.QuestFlow.convertFactor_bounds",
+          "C4Spec.Proofs.QuestFlow.convertFactor_known_max",
           "C4Spec.Proofs.QuestFlow.convertAllStep_missingFrom",
           "C4Spec.Proofs.QuestFlow.convertAllStep_ok",
           "C4Spec.Proofs.QuestFlow.convertAllStep_ok_iff",
@@ -28913,7 +28932,7 @@
           "C4Spec.Proofs.QuestFlow.convertAllStep_credit"
         ],
         "status": "proven",
-        "notes": "full exchange and convert_all transition spec: take check then consumeAll/takes/gives, failure leaves inventory unchanged, bounded factor roll min + floor(roll*(max-min+1)), whole-source consumption and destination credit, cond advance (C4Spec/QuestFlow.lean, 14 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
+        "notes": "effective exchange takes (explicit takes when has_takes_field, else held quantities of consume_all ids), exchange step behaviour (reject empty effective takes or unaffordable takes; on ok apply takes and grant gives, advance cond), and convert_all (missing sou (19 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -28928,7 +28947,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestFlow clean-room level A (proven-full) model (14 audited theorems): full exchange and convert_all transition spec: take check then consumeAll/takes/gives, failure leaves inventory unchanged, bounded factor roll min + floor(roll*(max-min+1)), whole-source consumption and destination credit, cond advance. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
+      "model": "C4Spec QuestFlow clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (19 audited theorems): effective exchange takes (explicit takes when has_takes_field, else held quantities of consume_all ids), exchange step behaviour (reject empty effective takes or unaffordable takes; on ok apply takes and grant gives, advance cond), and convert_all (missing source -> reject; else consume whole source stack and grant amount*factor) with the general convertFactor bounds min <= factor <= max for 0 <= roll < 1 and known min/max factors. The started/cond==exchange.cond/event usability gate, exchange.reward vs direct gives, and the f64 RNG stream/NaN-Inf domain are caller/runtime clauses.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::on_event",
@@ -28955,7 +28974,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Live for declarative quests; Adena rate and takes/capacity edges belong to D1; no confirmed logic mismatch in the discovery pass. Lean depth: full rule-level model proven in C4Spec/QuestFlow.lean (14 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
+      "gapNotes": "Live for declarative quests; Adena rate and takes/capacity edges belong to D1; no confirmed logic mismatch in the discovery pass. Lean depth: effective takes selection, exchange step (empty-takes rejection, missing-take rejection, ok apply/give/cond) and convert_all with general factor bounds min <= factor <= max for 0 <= roll < 1 proven in C4Spec/QuestFlow.lean (19 theorems audited in CheckAxioms); depth target B because the started/cond/event usability gate, exchange.reward vs direct gives and the f64 RNG stream/NaN-Inf domain are unmodelled (limit in depth/D7.json).",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Keep exchange/convert_all factor/consume-all/next-cond vectors; data-audit representative exchange quests.",
@@ -29275,6 +29294,7 @@
           "C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_cons_lt",
           "C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_cons_ge",
           "C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_spec",
+          "C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_fallback",
           "C4Spec.Proofs.QuestRuntime.ifOwnedBranch_zero",
           "C4Spec.Proofs.QuestRuntime.ifOwnedBranch_one",
           "C4Spec.Proofs.QuestRuntime.ifOwnedBranch_positive",
@@ -29297,7 +29317,7 @@
           "C4Spec.Proofs.QuestRuntime.rewardAdena_integer_rate"
         ],
         "status": "proven",
-        "notes": "general choice-walk (cumulative interval + falls back last), if_owned, per-item Adena structural, authored EXP/SP precedence, Adena floor; f64 RNG/D1 caps vector-pinned (28 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
+        "notes": "weighted choice roll rng*totalWeight, general subtract-until-negative walk with cumulative-interval selection (rewardChoiceSelect_spec), general last-choice fallback (rewardChoiceSelect_fallback), if_owned branch, per-item owned*unit Adena sum with structural  (29 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -29313,7 +29333,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (28 audited theorems): full weighted reward-choice spec — one roll rng*totalWeight, general subtract-until-negative walk with last fallback and cumulative-interval selection theorem (rewardChoiceSelect_spec), if_owned branch, per-item owned*unit Adena sum (structural cons/self/other/empty proofs), authored EXP/SP non-zero precedence and Adena rate floor. The f64 RNG stream and D1 rate/cap composition remain vector-pinned. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
+      "model": "C4Spec QuestRuntime clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (29 audited theorems): weighted choice roll rng*totalWeight, general subtract-until-negative walk with cumulative-interval selection (rewardChoiceSelect_spec), general last-choice fallback (rewardChoiceSelect_fallback), if_owned branch, per-item owned*unit Adena sum with structural cons/self/other/empty lemmas, authored EXP/SP non-zero precedence and Adena rate floor. The composed computeRewards pipeline (if_owned branch selection over items/Adena/per-item Adena/EXP/SP, floor added only when > 0, authored EXP/SP flow-through through D1 scaling/caps) and the f64 RNG stream are unmodelled caller/D1 clauses.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::on_event",
@@ -29343,7 +29363,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Live for declarative quests; D1 owns rate scaling and caps; vectors pin roll boundaries, fallback, if_owned, per-item Adena, authored EXP/SP precedence and fractional rate floor. Lean depth: general reward-choice walk with last fallback and cumulative-interval theorem (rewardChoiceSelect_spec), if_owned, per-item owned*unit Adena structure, authored EXP/SP precedence and Adena floor proven in C4Spec/QuestRuntime.lean (28 theorems audited in CheckAxioms); f64 RNG stream and D1 rate/cap composition remain vector-pinned. Evidence set is de-duplicated from quest.declarative_cashout_bonus.",
+      "gapNotes": "Live for declarative quests; D1 owns rate scaling and caps; vectors pin roll boundaries, fallback, if_owned, per-item Adena, authored EXP/SP precedence and fractional rate floor. Lean depth: general choice-walk (cumulative interval + last fallback), if_owned, per-item Adena structure, authored EXP/SP precedence and Adena floor proven in C4Spec/QuestRuntime.lean (29 theorems audited in CheckAxioms); depth target B because the composed computeRewards pipeline (branch selection, floor-only-when->0, D1 flow-through/caps) and f64 RNG stream are unmodelled (limit in depth/D7.json).",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Keep choice vectors; audit authored reward rows across families (quest.authored_reward_data) and record reference divergences (issue 335).",
@@ -29687,18 +29707,28 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/QuestFlow.lean",
         "definitions": [
-          "C4Spec.QuestFlow.StageKind",
+          "C4Spec.QuestFlow.ChoiceSpec",
           "C4Spec.QuestFlow.DropSpec",
           "C4Spec.QuestFlow.StageSpec",
           "C4Spec.QuestFlow.DefSpec",
           "C4Spec.QuestFlow.dropValid",
+          "C4Spec.QuestFlow.choiceValid",
+          "C4Spec.QuestFlow.deliveriesValid",
           "C4Spec.QuestFlow.stageValid",
           "C4Spec.QuestFlow.definitionValid"
         ],
         "theorems": [
-          "C4Spec.Proofs.QuestFlow.dropValid_half",
-          "C4Spec.Proofs.QuestFlow.dropValid_zero",
-          "C4Spec.Proofs.QuestFlow.dropValid_overOne",
+          "C4Spec.Proofs.QuestFlow.dropValid_iff",
+          "C4Spec.Proofs.QuestFlow.dropValid_scalar_half",
+          "C4Spec.Proofs.QuestFlow.dropValid_scalar_zero",
+          "C4Spec.Proofs.QuestFlow.dropValid_scalar_over",
+          "C4Spec.Proofs.QuestFlow.dropValid_items_only",
+          "C4Spec.Proofs.QuestFlow.dropValid_cascade_only",
+          "C4Spec.Proofs.QuestFlow.dropValid_scalar_ignored_with_items",
+          "C4Spec.Proofs.QuestFlow.dropValid_items_bad",
+          "C4Spec.Proofs.QuestFlow.dropValid_cascade_bad",
+          "C4Spec.Proofs.QuestFlow.choiceValid_iff",
+          "C4Spec.Proofs.QuestFlow.choiceValid_finish_ignores_next",
           "C4Spec.Proofs.QuestFlow.stageValid_iff",
           "C4Spec.Proofs.QuestFlow.definitionValid_iff",
           "C4Spec.Proofs.QuestFlow.definitionValid_valid",
@@ -29706,18 +29736,26 @@
           "C4Spec.Proofs.QuestFlow.definitionValid_empty_stages",
           "C4Spec.Proofs.QuestFlow.definitionValid_choice_no_choices",
           "C4Spec.Proofs.QuestFlow.definitionValid_choice_next_out_of_range",
+          "C4Spec.Proofs.QuestFlow.definitionValid_choice_finish_ignores_next",
+          "C4Spec.Proofs.QuestFlow.definitionValid_choice_no_event",
           "C4Spec.Proofs.QuestFlow.definitionValid_kill_no_drops",
           "C4Spec.Proofs.QuestFlow.definitionValid_kill_zero_objective",
           "C4Spec.Proofs.QuestFlow.definitionValid_collect_no_npc",
           "C4Spec.Proofs.QuestFlow.definitionValid_gather_no_sources",
-          "C4Spec.Proofs.QuestFlow.definitionValid_deliver_no_takes",
+          "C4Spec.Proofs.QuestFlow.definitionValid_deliver_bad_deliveries",
+          "C4Spec.Proofs.QuestFlow.definitionValid_deliver_field_ok",
+          "C4Spec.Proofs.QuestFlow.definitionValid_deliver_no_field_empty_takes",
+          "C4Spec.Proofs.QuestFlow.definitionValid_deliver_not_deliver",
+          "C4Spec.Proofs.QuestFlow.definitionValid_deliver_no_objectives",
           "C4Spec.Proofs.QuestFlow.definitionValid_chance_zero",
           "C4Spec.Proofs.QuestFlow.definitionValid_chance_over_one",
+          "C4Spec.Proofs.QuestFlow.definitionValid_items_only_drop",
+          "C4Spec.Proofs.QuestFlow.definitionValid_cascade_only_drop",
           "C4Spec.Proofs.QuestFlow.definitionValid_invalid_cases",
           "C4Spec.Proofs.QuestFlow.stageValid_choice_next_bounds"
         ],
         "status": "proven",
-        "notes": "full structural validator predicate: non-empty name/stages, per-kind stage requirements (choice events/choices/1-based next index within stage count, kill/collect drops+objectives, collect prices+npc, gather sources+objectives, deliver takes+objectives) and drop chance in (0,1]; all 12 oracle-vector cases proven (C4Spec/QuestFlow.lean, 19 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
+        "notes": "non-empty name/stages; drop rule (scalar chance required only when items and cascade are both empty; otherwise only item/cascade list chances checked in (0,1]); Choice stages need non-empty choices, non-empty events and for non-finish choices a next index in 1 (35 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -29731,7 +29769,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestFlow clean-room level A (proven-full) model (19 audited theorems): full structural validator predicate: non-empty name/stages, per-kind stage requirements (choice events/choices/1-based next index within stage count, kill/collect drops+objectives, collect prices+npc, gather sources+objectives, deliver takes+objectives) and drop chance in (0,1]; all 12 oracle-vector cases proven. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
+      "model": "C4Spec QuestFlow clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (35 audited theorems) aligned with Rust declarative.rs validate: non-empty name/stages; drop rule (scalar chance required only when items and cascade are both empty; otherwise only item/cascade list chances checked in (0,1]); Choice stages need non-empty choices, non-empty events and for non-finish choices a next index in 1..=stages.len (finish choices skip the next check); KillCollect drops+positive objectives; Collect drops+prices+NPC; Gather non-empty sources with gives+objectives; delivery rule applied only when has_deliveries_field is set (must be Deliver with non-empty deliveries, objectives and per-delivery takes); drops checked in (0,1] for every stage. JSON parse/round-trip, composite-field shapes, unsupported stage types, per-family unique IDs and metadata non-empty checks are unmodelled parser/data clauses.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::validate",
@@ -29753,14 +29791,14 @@
           "validateDeclarativeJson"
         ]
       },
-      "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
+      "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files. Rust alignment (declarative.rs:477-545): scalar chance is skipped when items/cascade is non-empty, finish choices skip the next-index check, and the delivery rule applies only when has_deliveries_field is set; the reference-model vector validate-deliver-no-takes (no deliveries field) is a documented reference divergence and the Rust-accepted case is proven as definitionValid_deliver_no_field_empty_takes.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean",
       "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Declarative validator and JSON round-trip are tested; scripted/mid/second/forest/third/recipe content rely on structural meta checks only; validation alone is not content closure (missing items in recipe catalog are tracked under content.cross_reference_integrity). Lean depth: full rule-level model proven in C4Spec/QuestFlow.lean (19 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
+      "gapNotes": "Declarative validator and JSON round-trip are tested; scripted/mid/second/forest/third/recipe content rely on structural meta checks only; validation alone is not content closure (missing items in recipe catalog are tracked under content.cross_reference_integrity). Lean depth: Rust-aligned structural validator (drop scalar-vs-items/cascade rule, choice finish-skip and next range, per-kind stage rules, has_deliveries_field delivery rule, name/stages) proven in C4Spec/QuestFlow.lean (35 theorems audited in CheckAxioms); depth target B because JSON parse/round-trip, composite-field shapes, unsupported stage types, unique IDs and metadata non-empty checks are unmodelled parser/data clauses (limit in depth/D7.json). Note the reference-model deliver-no-takes vector is a documented reference divergence from Rust has_deliveries_field handling.",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Add a single validate_all_definitions audit covering every family metadata/ranges and referenced IDs; keep it in l2-quest-core or a data audit.",

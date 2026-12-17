@@ -341,6 +341,14 @@ def applyTakesUnchecked (held : Nat → Nat) : List (Nat × Nat) → Nat → Nat
   | [] => held
   | (id, amt) :: rest => applyTakesUnchecked (subItem held id amt) rest
 
+/-- Effective exchange takes (Rust `on_event` exchange branch): the explicit
+`exchange.takes` when the definition has a takes field, otherwise the held
+quantities of every `consume_all` id (only ids with a positive count). -/
+def effectiveExchangeTakes (hasTakesField : Bool) (exTakes : List (Nat × Nat))
+    (consumeAllIds : List Nat) (held : Nat → Nat) : List (Nat × Nat) :=
+  if hasTakesField then exTakes
+  else consumeAllIds.filterMap (fun id => if 0 < held id then some (id, held id) else none)
+
 /-- Exchange result with error code. -/
 structure ExchangeResult where
   ok : Bool
@@ -348,19 +356,23 @@ structure ExchangeResult where
   held : Nat → Nat
   cond : Nat
 
-/-- Exchange: check takes against the starting inventory; then consume the
-`consumeAll` amounts, the takes, and grant gives; advance cond if requested. -/
+/-- Exchange step over the effective takes: Rust rejects an empty take list and
+unaffordable takes (None outcome); otherwise it applies the takes, grants gives
+and advances cond when `next` is defined. The started/cond/event usability gate,
+`exchange.reward` vs direct gives, and f64 RNG domain are caller-level (see limit). -/
 def exchangeStep (held : Nat → Nat) (cond nextCondValue : Nat)
-    (takes gives consumeAll : List (Nat × Nat)) : ExchangeResult :=
-  if takesAffordable held takes then
+    (takes gives : List (Nat × Nat)) : ExchangeResult :=
+  if !takes.isEmpty && takesAffordable held takes then
     { ok := true, code := none,
-      held := giveAll (applyTakesUnchecked (applyTakesUnchecked held consumeAll) takes) gives,
+      held := giveAll (applyTakesUnchecked held takes) gives,
       cond := nextCondValue }
+  else if takes.isEmpty then
+    { ok := false, code := some "empty_takes", held := held, cond := cond }
   else
     { ok := false, code := some "missing_take", held := held, cond := cond }
 
 /-- `convert_all` factor: `min + floor(roll * (max - min + 1))` with the exact
-rational floor (runtime f64 roll is vector-pinned). -/
+rational floor (runtime f64 roll and its finite/NaN boundary are vector-pinned). -/
 def convertFactor (roll : Rat) (min max : Nat) : Nat :=
   min + C4Spec.Quest.floorClamped (roll * ((max - min + 1 : Nat) : Rat))
 
@@ -388,30 +400,41 @@ def convertAllStep (held : Nat → Nat) (cond : Nat) (src dst amount min max : N
 
 /-! ## quest.definition_integrity -/
 
-/-- Structural stage kinds modelled by the declarative validator. -/
+/-- Structural stage kinds modelled by the declarative validator (Rust
+`StageType`; unsupported parse-layer kinds are outside this predicate). -/
 inductive StageKind
   | killCollect | collect | gather | deliver | choice | other
   deriving DecidableEq, Repr
 
-/-- One drop specification: a direct chance and optional chance list for
-cascade/side/outcome entries (all must be finite in (0, 1]). -/
-structure DropSpec where
-  chance : Option Rat
-  extraChances : List Rat
+/-- One choice of a Choice stage (Rust `ChoiceDef`): event name, finish flag and
+next stage index (only checked when `finish` is false). -/
+structure ChoiceSpec where
+  event : String
+  finish : Bool
+  next : Option Nat
   deriving Repr, DecidableEq
 
-/-- One declarative stage (only validator-relevant fields). -/
+/-- One drop specification (Rust `DropDef`): optional scalar chance plus the
+item/cascade chance lists. When either list is non-empty the scalar chance is
+not consulted; otherwise the scalar chance is required in (0, 1]. -/
+structure DropSpec where
+  chance : Option Rat
+  itemChances : List Rat
+  cascadeChances : List Rat
+  deriving Repr, DecidableEq
+
+/-- One declarative stage (validator-relevant fields, mirroring Rust `StageDef`). -/
 structure StageSpec where
   kind : StageKind
   drops : List DropSpec
   objectiveCounts : List Nat
-  choiceCount : Nat
-  events : List String
-  nextIndices : List Nat
+  choices : List ChoiceSpec
   prices : List Nat
   npc : Nat
   sources : List (List Nat)
   takes : List (List Nat)
+  hasDeliveriesField : Bool
+  deliveries : List (List Nat)
   deriving Repr, DecidableEq
 
 /-- A declarative quest definition (validator-relevant fields). -/
@@ -420,37 +443,57 @@ structure DefSpec where
   stages : List StageSpec
   deriving Repr, DecidableEq
 
-/-- Drop chance validity: every chance present is in (0, 1] and the scalar
-chance is valid when the stage has no list chances. -/
-def dropValid (d : DropSpec) : Bool :=
-  let listed := d.extraChances
-  let listOk := listed.all (fun c => decide ((0 : Rat) < c ∧ c ≤ 1))
-  match d.chance with
-  | none => d.extraChances.isEmpty && false
-  | some c => decide ((0 : Rat) < c ∧ c ≤ 1) && (listed.isEmpty || listOk)
+/-- Chance list validity: every listed chance is in (0, 1]. -/
+def chancesValid (cs : List Rat) : Bool :=
+  cs.all (fun c => decide ((0 : Rat) < c ∧ c ≤ 1))
 
-/-- One stage valid under the model: structural presence/range rules per stage
-kind (next indices are 1-based within the definition's stage count) plus
-drop-chance range on every drop. -/
+/-- Rust `validate` drop rule: when `items` or `cascade` is non-empty, only
+those lists' chances are checked; otherwise the scalar chance must be present
+and in (0, 1]. -/
+def dropValid (d : DropSpec) : Bool :=
+  if d.itemChances = [] ∧ d.cascadeChances = [] then
+    match d.chance with
+    | none => false
+    | some c => decide ((0 : Rat) < c ∧ c ≤ 1)
+  else
+    chancesValid d.itemChances && chancesValid d.cascadeChances
+
+/-- Choice validity (Rust): non-empty event; a non-finish choice needs a
+1-based next index in `1..=totalStages`; finish choices skip the next check. -/
+def choiceValid (totalStages : Nat) (c : ChoiceSpec) : Bool :=
+  decide (0 < c.event.length) &&
+    (c.finish || match c.next with
+      | none => false
+      | some n => decide (1 ≤ n ∧ n ≤ totalStages))
+
+/-- Delivery-field rule (Rust): only when `hasDeliveriesField` is set must the
+stage be Deliver with non-empty deliveries, objectives and per-delivery takes. -/
+def deliveriesValid (st : StageSpec) : Bool :=
+  decide (st.hasDeliveriesField = false) ||
+    (decide (st.kind = .deliver) && decide (st.deliveries ≠ []) &&
+      decide (st.objectiveCounts ≠ []) &&
+      st.deliveries.all (fun d => decide (d ≠ [])))
+
+/-- One stage valid under the Rust `validate` rules: structural presence/range
+rules per stage kind, the `hasDeliveriesField` rule, and drop-chance range on
+every drop. -/
 def stageValid (totalStages : Nat) (st : StageSpec) : Bool :=
   let kindOk := match st.kind with
-    | .choice => (decide (0 < st.choiceCount) && decide (st.events ≠ [])) &&
-        st.nextIndices.all (fun n => decide (1 ≤ n ∧ n ≤ totalStages))
-    | .killCollect => (decide (st.drops ≠ []) && decide (st.objectiveCounts ≠ [])) &&
+    | .choice => decide (st.choices ≠ []) && st.choices.all (choiceValid totalStages)
+    | .killCollect => decide (st.drops ≠ []) && decide (st.objectiveCounts ≠ []) &&
         st.objectiveCounts.all (fun n => decide (0 < n))
-    | .collect => (decide (st.drops ≠ []) && decide (st.prices ≠ [])) && decide (0 < st.npc)
-    | .gather => (decide (st.sources ≠ []) && decide (st.objectiveCounts ≠ [])) &&
+    | .collect => decide (st.drops ≠ []) && decide (st.prices ≠ []) && decide (0 < st.npc)
+    | .gather => decide (st.sources ≠ []) && decide (st.objectiveCounts ≠ []) &&
         st.sources.all (fun s => decide (s ≠ []))
-    | .deliver => decide (st.takes ≠ []) && decide (st.objectiveCounts ≠ [])
+    | .deliver => true
     | .other => true
-  kindOk && st.drops.all dropValid
+  kindOk && deliveriesValid st && st.drops.all dropValid
 
-/-- The declarative definition validator predicate: non-empty name, non-empty
-stages, every stage structurally valid and every drop chance in (0, 1]. -/
+/-- The declarative definition validator predicate (Rust `validate`): non-empty
+name, non-empty stages, every stage valid and every drop chance in (0, 1]. -/
 def definitionValid (d : DefSpec) : Bool :=
   decide (0 < d.name.length) && decide (0 < d.stages.length) &&
     d.stages.all (stageValid d.stages.length)
-
 /-! ## quest.forest_watch_chain -/
 
 /-- The five forest-watch chapter quest ids. -/

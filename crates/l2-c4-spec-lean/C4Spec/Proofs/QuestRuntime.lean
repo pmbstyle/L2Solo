@@ -483,11 +483,42 @@ theorem bypassEventAllowed_iff (c : BypassContext) :
   unfold bypassEventAllowed
   simp [Bool.and_eq_true, and_assoc]
 
-theorem nativeBypassAllowed_iff (c : BypassContext) :
-    nativeBypassAllowed c = true ↔
-      c.npcInQuest = true ∧ c.eventPermitted = true ∧ c.personalAllowed = true ∧
-        c.spawnOwned = true := by
+theorem nativeBypassAllowed_iff (npcInQuest isShowQuest canTalk eventPermitted : Bool) :
+    nativeBypassAllowed npcInQuest isShowQuest canTalk eventPermitted = true ↔
+      npcInQuest = true ∧
+        ((isShowQuest = true ∧ canTalk = true) ∨
+          (isShowQuest = false ∧ eventPermitted = true)) := by
   unfold nativeBypassAllowed
+  cases isShowQuest <;> simp [Bool.and_eq_true, and_assoc]
+
+theorem nativeBypassAllowed_show_quest (npcInQuest canTalk eventPermitted : Bool) :
+    nativeBypassAllowed npcInQuest true canTalk eventPermitted =
+      (npcInQuest && canTalk) := rfl
+
+theorem nativeBypassAllowed_event (npcInQuest canTalk eventPermitted : Bool) :
+    nativeBypassAllowed npcInQuest false canTalk eventPermitted =
+      (npcInQuest && eventPermitted) := rfl
+
+theorem nativeBypassAllowed_show_ignores_event (npcInQuest canTalk e1 e2 : Bool) :
+    nativeBypassAllowed npcInQuest true canTalk e1 =
+      nativeBypassAllowed npcInQuest true canTalk e2 := rfl
+
+theorem nativeBypassAllowed_event_ignores_canTalk (npcInQuest c1 c2 eventPermitted : Bool) :
+    nativeBypassAllowed npcInQuest false c1 eventPermitted =
+      nativeBypassAllowed npcInQuest false c2 eventPermitted := rfl
+
+theorem bypassCtxFromTalk_show (isStartNpc : Bool) (status : QStatus) (npcBound : Bool)
+    (c : BypassContext) :
+    (bypassCtxFromTalk isStartNpc status npcBound c).showTalkCandidate =
+      showQuestAllowed isStartNpc status npcBound := rfl
+
+theorem bypassEventAllowed_fromTalk_iff (isStartNpc : Bool) (status : QStatus)
+    (npcBound : Bool) (c : BypassContext) :
+    bypassEventAllowed (bypassCtxFromTalk isStartNpc status npcBound c) = true ↔
+      c.npcInQuest = true ∧ c.eventPermitted = true ∧
+        showQuestAllowed isStartNpc status npcBound = true ∧
+        c.personalAllowed = true ∧ c.spawnOwned = true := by
+  unfold bypassCtxFromTalk bypassEventAllowed
   simp [Bool.and_eq_true, and_assoc]
 
 theorem bypassEventAllowed_false_of_npc (c : BypassContext) (h : c.npcInQuest = false) :
@@ -533,8 +564,19 @@ def bCtxSpawnNotOwned : BypassContext :=
 theorem bypass_valid_start : bypassEventAllowed bCtxValid = true := by decide
 
 theorem bypass_forged_show_quest_nonstart :
-    bypassEventAllowed bCtxForged = false ∧ nativeBypassAllowed bCtxForged = true := by
+    bypassEventAllowed bCtxForged = false ∧
+      nativeBypassAllowed true true true true = true := by
   decide
+
+theorem native_bypass_show_quest_requires_canTalk :
+    nativeBypassAllowed true true false true = false := by decide
+
+theorem native_bypass_other_event_requires_eventPermitted :
+    nativeBypassAllowed true false true false = false ∧
+      nativeBypassAllowed true false true true = true := by decide
+
+theorem native_bypass_npc_not_in_quest :
+    nativeBypassAllowed false true true true = false := by decide
 
 theorem bypass_npc_not_bound : bypassEventAllowed bCtxNpcNotBound = false := by decide
 
@@ -803,19 +845,33 @@ theorem classAllowed_iff (classId : Nat) (allowedClasses : Option (List Nat)) :
   | none => simp
   | some cs => simp [decide_eq_true_eq]
 
+theorem racesAllowed_iff (race : Nat) (allowedRaces : List Nat) :
+    racesAllowed race allowedRaces = true ↔ allowedRaces = [] ∨ race ∈ allowedRaces := by
+  unfold racesAllowed
+  by_cases h : allowedRaces = []
+  · simp [h]
+  · have hne : allowedRaces.isEmpty = false := by
+      cases allowedRaces with
+      | nil => exact absurd rfl h
+      | cons a t => rfl
+    simp [hne, h, decide_eq_true_eq]
+
+/-- General identity spec (Rust `identity`): level gate, optional exact race,
+optional race list and optional class list. -/
 theorem identityOk_iff (level minLevel race classId : Nat) (allowedRace : Option Nat)
-    (allowedClasses : Option (List Nat)) :
-    identityOk level minLevel race classId allowedRace allowedClasses = true ↔
+    (allowedRaces : List Nat) (allowedClasses : Option (List Nat)) :
+    identityOk level minLevel race classId allowedRace allowedRaces allowedClasses = true ↔
       minLevel ≤ level ∧ (∀ r, allowedRace = some r → race = r) ∧
+        (allowedRaces = [] ∨ race ∈ allowedRaces) ∧
         (∀ cs, allowedClasses = some cs → classId ∈ cs) := by
   unfold identityOk
-  rw [Bool.and_eq_true, Bool.and_eq_true, decide_eq_true_eq, raceAllowed_iff,
-    classAllowed_iff]
+  rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+    raceAllowed_iff, racesAllowed_iff, classAllowed_iff]
   constructor
   · intro h
-    exact ⟨h.1.1, h.1.2, h.2⟩
+    exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
   · intro h
-    exact ⟨⟨h.1, h.2.1⟩, h.2.2⟩
+    exact ⟨⟨⟨h.1, h.2.1⟩, h.2.2.1⟩, h.2.2.2⟩
 
 theorem prerequisiteOk_iff (requiredAny heldIds : List Nat) :
     prerequisiteOk requiredAny heldIds = true ↔
@@ -846,11 +902,16 @@ theorem canTalkAt_iff (status : QStatus) (identity : Bool) :
   cases status <;> simp [decide_eq_true_eq]
 
 theorem requirements_vectors :
-    identityOk 10 10 0 0 none none = true ∧
-      identityOk 9 10 0 0 none none = false ∧
-      identityOk 10 10 1 0 (some 0) none = false ∧
-      identityOk 10 10 0 5 none (some [5, 6]) = true ∧
-      identityOk 10 10 0 4 none (some [5, 6]) = false ∧
+    identityOk 10 10 0 0 none [] none = true ∧
+      identityOk 9 10 0 0 none [] none = false ∧
+      identityOk 10 10 1 0 (some 0) [] none = false ∧
+      identityOk 10 10 0 0 (some 0) [] none = true ∧
+      identityOk 10 10 0 5 none [] (some [5, 6]) = true ∧
+      identityOk 10 10 0 4 none [] (some [5, 6]) = false ∧
+      identityOk 10 10 1 0 none [1, 2] none = true ∧
+      identityOk 10 10 3 0 none [1, 2] none = false ∧
+      identityOk 10 10 1 0 (some 1) [1, 2] none = true ∧
+      identityOk 10 10 9 0 none [1, 2] none = false ∧
       prerequisiteOk [57] [] = false ∧
       prerequisiteOk [57] [57] = true ∧
       prerequisiteOk [57, 58] [57] = true ∧
@@ -1053,36 +1114,65 @@ theorem ifOwnedBranch_iff (n : Nat) : ifOwnedBranch n = true ↔ 0 < n := by
 /-! ## Strengthened D7 specs: requirement talk pages/start step, abort contents,
     spawn ownership generality and the general reward-choice walk -/
 
-theorem talkDecision_spec (status : QStatus) (identity prerequisite : Bool) :
-    (talkDecision status identity prerequisite = .startedOrCompleted ↔
-        status = .started ∨ status = .completed) ∧
-      (talkDecision status identity prerequisite = .accept ↔
-        status = .created ∧ identity = true ∧ prerequisite = true) ∧
-      (talkDecision status identity prerequisite = .requiredItems ↔
-        status = .created ∧ identity = true ∧ prerequisite = false) ∧
-      (talkDecision status identity prerequisite = .refusal ↔
-        status = .created ∧ identity = false) := by
-  cases status <;> cases identity <;> cases prerequisite <;> decide
+/-- Full talk-page classification (Rust `on_talk`): no page when the NPC is not
+in the quest npc list; completed page; started page; Accept only at the start
+NPC when allowed; required-items page when identity holds but prerequisites are
+missing; otherwise the level/race/class refusal page. -/
+theorem talkDecision_spec (npcInQuest npcIsStart : Bool) (status : QStatus)
+    (identity prerequisite : Bool) :
+    (talkDecision npcInQuest npcIsStart status identity prerequisite = .npcNotInQuest ↔
+        npcInQuest = false) ∧
+      (talkDecision npcInQuest npcIsStart status identity prerequisite = .completedPage ↔
+        npcInQuest = true ∧ status = .completed) ∧
+      (talkDecision npcInQuest npcIsStart status identity prerequisite = .startedPage ↔
+        npcInQuest = true ∧ status = .started) ∧
+      (talkDecision npcInQuest npcIsStart status identity prerequisite = .accept ↔
+        npcInQuest = true ∧ status = .created ∧ identity = true ∧
+          prerequisite = true ∧ npcIsStart = true) ∧
+      (talkDecision npcInQuest npcIsStart status identity prerequisite = .requiredItems ↔
+        npcInQuest = true ∧ status = .created ∧ identity = true ∧ prerequisite = false) ∧
+      (talkDecision npcInQuest npcIsStart status identity prerequisite = .refusal ↔
+        npcInQuest = true ∧ status = .created ∧
+          (identity = false ∨ (prerequisite = true ∧ npcIsStart = false))) := by
+  cases npcInQuest <;> cases npcIsStart <;> cases status <;> cases identity <;>
+    cases prerequisite <;> decide
 
-theorem talkDecision_accept_iff (status : QStatus) (identity prerequisite : Bool) :
-    talkDecision status identity prerequisite = .accept ↔
-      canStart status identity prerequisite = true := by
+theorem talkDecision_accept_iff (npcInQuest npcIsStart : Bool) (status : QStatus)
+    (identity prerequisite : Bool) :
+    talkDecision npcInQuest npcIsStart status identity prerequisite = .accept ↔
+      canStart status identity prerequisite = true ∧ npcInQuest = true ∧ npcIsStart = true := by
+  rw [canStart_iff]
   constructor
   · intro h
-    exact (canStart_iff _ _ _).mpr ((talkDecision_spec status identity prerequisite).2.1.mp h)
+    rcases (talkDecision_spec npcInQuest npcIsStart status identity prerequisite).2.2.2.1.mp h with
+      ⟨hn, hs, hi, hp, hst⟩
+    exact ⟨⟨hs, hi, hp⟩, hn, hst⟩
   · intro h
-    exact ((talkDecision_spec status identity prerequisite).2.1).mpr
-      ((canStart_iff _ _ _).mp h)
+    rcases h with ⟨⟨hs, hi, hp⟩, hn, hst⟩
+    exact ((talkDecision_spec npcInQuest npcIsStart status identity prerequisite).2.2.2.1).mpr
+      ⟨hn, hs, hi, hp, hst⟩
 
-theorem talkDecision_requiredItems_iff (status : QStatus) (identity prerequisite : Bool) :
-    talkDecision status identity prerequisite = .requiredItems ↔
-      status = .created ∧ identity = true ∧ prerequisite = false :=
-  (talkDecision_spec status identity prerequisite).2.2.1
+theorem talkDecision_requiredItems_iff (npcInQuest npcIsStart : Bool) (status : QStatus)
+    (identity prerequisite : Bool) :
+    talkDecision npcInQuest npcIsStart status identity prerequisite = .requiredItems ↔
+      npcInQuest = true ∧ status = .created ∧ identity = true ∧ prerequisite = false :=
+  (talkDecision_spec npcInQuest npcIsStart status identity prerequisite).2.2.2.2.1
 
-theorem talkDecision_refusal_iff (status : QStatus) (identity prerequisite : Bool) :
-    talkDecision status identity prerequisite = .refusal ↔
-      status = .created ∧ identity = false :=
-  (talkDecision_spec status identity prerequisite).2.2.2
+theorem talkDecision_refusal_iff (npcInQuest npcIsStart : Bool) (status : QStatus)
+    (identity prerequisite : Bool) :
+    talkDecision npcInQuest npcIsStart status identity prerequisite = .refusal ↔
+      npcInQuest = true ∧ status = .created ∧
+        (identity = false ∨ (prerequisite = true ∧ npcIsStart = false)) :=
+  (talkDecision_spec npcInQuest npcIsStart status identity prerequisite).2.2.2.2.2
+
+theorem talkDecision_pages_known :
+    talkDecision false true .created true true = .npcNotInQuest ∧
+      talkDecision true true .completed false false = .completedPage ∧
+      talkDecision true true .started false false = .startedPage ∧
+      talkDecision true true .created true true = .accept ∧
+      talkDecision true false .created true true = .refusal ∧
+      talkDecision true true .created true false = .requiredItems ∧
+      talkDecision true true .created false true = .refusal := by decide
 
 theorem startStep_accept_iff (status : QStatus) (identity prerequisite : Bool)
     (items : List (Nat × Nat)) :
@@ -1144,6 +1234,24 @@ theorem startStep_refusal_cond_zero (status : QStatus) (identity prerequisite : 
     (items : List (Nat × Nat))
     (h : (startStep status identity prerequisite items).accepted = false) :
     (startStep status identity prerequisite items).cond = 0 := by
+  unfold startStep at h ⊢
+  by_cases hc : canStart status identity prerequisite = true
+  · simp [hc] at h
+  · simp [hc]
+
+theorem startStep_status_of_accept (status : QStatus) (identity prerequisite : Bool)
+    (items : List (Nat × Nat))
+    (h : (startStep status identity prerequisite items).accepted = true) :
+    (startStep status identity prerequisite items).status = .started := by
+  have hc : canStart status identity prerequisite = true :=
+    (startStep_accept_iff status identity prerequisite items).mp h
+  unfold startStep
+  simp [hc]
+
+theorem startStep_status_unchanged_of_refusal (status : QStatus) (identity prerequisite : Bool)
+    (items : List (Nat × Nat))
+    (h : (startStep status identity prerequisite items).accepted = false) :
+    (startStep status identity prerequisite items).status = status := by
   unfold startStep at h ⊢
   by_cases hc : canStart status identity prerequisite = true
   · simp [hc] at h
@@ -1249,6 +1357,42 @@ theorem rewardChoiceSelect_spec {r : Rat} {ws : List Nat} {i : Nat}
       have hlo' : (((rest.take i').sum : Nat) : Rat) ≤ r - (w : Rat) := by grind
       have hhi' : r - (w : Rat) < (((rest.take (i' + 1)).sum : Nat) : Rat) := by grind
       rw [rewardChoiceSelect_cons_ge hw hrest, ih hrw hi' hlo' hhi']
+      omega
+
+/-- Last-choice fallback: when the roll reaches or exceeds the sum of all but
+the last weight, the walk returns the final index. -/
+theorem rewardChoiceSelect_fallback (r : Rat) (ws : List Nat) (h : ws ≠ [])
+    (hr : 0 ≤ r)
+    (hge : (((ws.take (ws.length - 1)).sum : Nat) : Rat) ≤ r) :
+    rewardChoiceSelect r ws = ws.length - 1 := by
+  induction ws generalizing r with
+  | nil => exact absurd rfl h
+  | cons w rest ih =>
+    cases rest with
+    | nil => simp [rewardChoiceSelect]
+    | cons w2 rest2 =>
+      have hlen : (w :: w2 :: rest2).length - 1 = (w2 :: rest2).length := by simp
+      have hge' := hge
+      rw [hlen] at hge'
+      have htake : (w :: w2 :: rest2).take ((w2 :: rest2).length) =
+          w :: (w2 :: rest2).take ((w2 :: rest2).length - 1) := by
+        cases rest2 with
+        | nil => simp
+        | cons w3 rest3 => simp [List.take_succ_cons]
+      rw [htake, List.sum_cons] at hge'
+      have hw : (w : Rat) ≤ r := by
+        have hsum0 : (0 : Rat) ≤ (((w2 :: rest2).take ((w2 :: rest2).length - 1)).sum : Nat) :=
+          Rat.natCast_nonneg
+        grind
+      have hrw : 0 ≤ r - (w : Rat) := by grind
+      have hge'' : ((((w2 :: rest2).take ((w2 :: rest2).length - 1)).sum : Nat) : Rat) ≤
+          r - (w : Rat) := by grind
+      have hdef : rewardChoiceSelect r (w :: w2 :: rest2) =
+          if r < (w : Rat) then 0 else 1 + rewardChoiceSelect (r - (w : Rat)) (w2 :: rest2) := rfl
+      rw [hdef]
+      have hnot : ¬ r < (w : Rat) := by grind
+      rw [if_neg hnot, ih (r - (w : Rat)) (by simp) hrw hge'']
+      simp only [List.length_cons]
       omega
 
 end C4Spec.Proofs.QuestRuntime
