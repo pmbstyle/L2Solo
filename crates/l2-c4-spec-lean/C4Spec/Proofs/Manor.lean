@@ -652,4 +652,60 @@ theorem diamondExchange_conserves {req : DiamondExchangeRequest} {out : DiamondE
       rw [← h] at hok
       simp at hok
 
+/-! ## Extractable container schema and roll proofs -/
+
+theorem extractableGroupValid_iff (g : ExtractableGroup) :
+    extractableGroupValid g = true ↔
+      g.chanceTenths ≤ 1000 ∧
+      (match g.single with
+       | some p => g.items = [] ∧ 0 < p.1 ∧ 0 < p.2
+       | none => ∀ p ∈ g.items, 0 < p.1 ∧ 0 < p.2) := by
+  unfold extractableGroupValid
+  cases g.single with
+  | none =>
+    simp [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+  | some p =>
+    simp [Bool.and_eq_true, decide_eq_true_eq]
+theorem extractableEntryValid_iff (groups : List ExtractableGroup) :
+    extractableEntryValid groups = true ↔
+      (groups.map (fun g => g.chanceTenths)).sum ≤ 1000 ∧
+      ∀ g ∈ groups, extractableGroupValid g = true := by
+  unfold extractableEntryValid
+  simp [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+theorem extractableEntryValid_sum_le_100 (groups : List ExtractableGroup)
+    (h : extractableEntryValid groups = true) :
+    (groups.map (fun g => g.chanceTenths)).sum ≤ 1000 := by
+  exact (extractableEntryValid_iff groups).mp h |>.1
+theorem extractableEntryValid_group (groups : List ExtractableGroup)
+    (h : extractableEntryValid groups = true) {g : ExtractableGroup} (hg : g ∈ groups) :
+    extractableGroupValid g = true := by
+  exact (extractableEntryValid_iff groups).mp h |>.2 g hg
+theorem rollOfMilli_known :
+    rollOfMilli 0 = 0 ∧ rollOfMilli 100 = 10 ∧ rollOfMilli 110 = 11 ∧
+    rollOfMilli 600 = 60 ∧ rollOfMilli 610 = 61 ∧ rollOfMilli 999 = 99 := by decide
+theorem rollOfMilli_le_99 {rngMilli : Nat} (h : rngMilli ≤ 999) : rollOfMilli rngMilli ≤ 99 := by
+  unfold rollOfMilli; omega
+
+def extractSampleGroups : List ExtractableGroup :=
+  [ { single := some (1000, 1), items := [], chanceTenths := 100 },
+    { single := some (1001, 1), items := [], chanceTenths := 200 },
+    { single := some (1002, 1), items := [], chanceTenths := 300 } ]
+
+theorem extractSampleGroups_valid : extractableEntryValid extractSampleGroups = true := by decide
+theorem rollProducts_sample_zero : rollProducts 0 extractSampleGroups = [(1000, 1)] := by decide
+theorem rollProducts_sample_first_upper : rollProducts 10 extractSampleGroups = [(1000, 1)] := by decide
+theorem rollProducts_sample_second_lower : rollProducts 11 extractSampleGroups = [(1001, 1)] := by decide
+theorem rollProducts_sample_third_upper : rollProducts 60 extractSampleGroups = [(1002, 1)] := by decide
+theorem rollProducts_sample_no_match : rollProducts 61 extractSampleGroups = [] := by decide
+theorem rollProducts_sample_max : rollProducts 99 extractSampleGroups = [] := by decide
+theorem rollProducts_nil (roll : Nat) : rollProducts roll [] = [] := rfl
+theorem rollProducts_no_match_empty (roll : Nat) (groups : List ExtractableGroup)
+    (h : rollProductsFrom 0 roll groups = []) : rollProducts roll groups = [] := h
+theorem rollProducts_single_positive (g : ExtractableGroup) (roll : Nat)
+    (hgate : rollInGroup 0 roll g = true) (p : Nat × Nat) (hp : g.single = some p)
+    (hpos : 0 < p.1 ∧ 0 < p.2) :
+    rollProducts roll (g :: []) = [p] := by
+  unfold rollProducts rollProductsFrom
+  simp [hgate, hp, hpos]
+
 end C4Spec.Proofs.Manor

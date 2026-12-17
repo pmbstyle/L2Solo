@@ -359,4 +359,51 @@ def diamondExchange (req : DiamondExchangeRequest) : DiamondExchangeOutcome :=
       { ok := false, diamondsAfter := req.diamondCount,
         scrollStackAfter := if req.scrollStackExists then req.currentScrollAmount else 0, cost := 0 }
 
+/-! ## Extractable container CSV schema and product roll -/
+
+/-- One extractable container production group: either a single product `(itemId, amount)`
+or a bracket list of products, with a roll chance in tenths of a percent (e.g. 85 = 8.5%). -/
+structure ExtractableGroup where
+  single : Option (Nat × Nat)
+  items : List (Nat × Nat)
+  chanceTenths : Nat
+  deriving DecidableEq, Repr
+
+/-- Product group schema: chance <= 1000 tenths; single groups hold exactly one positive
+product, bracket groups hold only positive products. -/
+def extractableGroupValid (g : ExtractableGroup) : Bool :=
+  decide (g.chanceTenths ≤ 1000) &&
+  (match g.single with
+   | some p => g.items.isEmpty && decide (0 < p.1 ∧ 0 < p.2)
+   | none => g.items.all (fun p => decide (0 < p.1 ∧ 0 < p.2)))
+
+/-- Entry schema: the summed group chance must not exceed 100% (1000 tenths), and every
+group must satisfy `extractableGroupValid`. Rows whose chance sum exceeds 100 are rejected
+by the parser and not loaded. -/
+def extractableEntryValid (groups : List ExtractableGroup) : Bool :=
+  decide ((groups.map (fun g => g.chanceTenths)).sum ≤ 1000) &&
+  groups.all extractableGroupValid
+
+/-- Roll membership for a group starting at cumulative `fromTenths`: inclusive on both
+ends (`from <= roll <= from + chance`). -/
+def rollInGroup (fromTenths roll : Nat) (g : ExtractableGroup) : Bool :=
+  decide (fromTenths ≤ roll * 10 ∧ roll * 10 ≤ fromTenths + g.chanceTenths)
+
+/-- Walk groups in order; the first matching group's products are returned (single product
+only when positive; bracket products filtered to positive entries); no match returns []. -/
+def rollProductsFrom (fromTenths roll : Nat) : List ExtractableGroup → List (Nat × Nat)
+  | [] => []
+  | g :: rest =>
+    if rollInGroup fromTenths roll g then
+      (match g.single with
+       | some p => if 0 < p.1 ∧ 0 < p.2 then [p] else []
+       | none => g.items.filter (fun p => 0 < p.1 ∧ 0 < p.2))
+    else rollProductsFrom (fromTenths + g.chanceTenths) roll rest
+
+def rollProducts (roll : Nat) (groups : List ExtractableGroup) : List (Nat × Nat) :=
+  rollProductsFrom 0 roll groups
+
+/-- `floor(rng * 100)` from a fixed-point value `rngMilli = floor(rng * 1000)` in 0..1000. -/
+def rollOfMilli (rngMilli : Nat) : Nat := rngMilli / 10
+
 end C4Spec.Manor

@@ -1480,4 +1480,27 @@ theorem warBits_full_spec (outgoing incoming : Bool) :
       (if outgoing then 65536 else 0) + (if outgoing && incoming then 32768 else 0) := rfl
 theorem warBits_incoming_only_zero : warBits false true = 0 := rfl
 
+theorem asciiLower_known :
+    asciiLower 65 = 97 ∧ asciiLower 90 = 122 ∧ asciiLower 97 = 97 ∧
+    asciiLower 48 = 48 ∧ asciiLower 64 = 64 ∧ asciiLower 91 = 91 := by decide
+theorem namesEqualCI_iff (a b : List Nat) :
+    namesEqualCI a b = true ↔ lowerUnits a = lowerUnits b := by
+  unfold namesEqualCI; simp
+theorem namesEqualCI_refl (a : List Nat) : namesEqualCI a a = true := by
+  rw [namesEqualCI_iff]
+theorem namesEqualCI_symm {a b : List Nat} (h : namesEqualCI a b = true) :
+    namesEqualCI b a = true := by
+  rw [namesEqualCI_iff] at h ⊢
+  exact h.symm
+theorem namesEqualCI_alpha01 :
+    namesEqualCI [65, 108, 112, 104, 97, 48, 49] [97, 108, 112, 104, 97, 48, 49] = true := by decide
+theorem namesEqualCI_distinct :
+    namesEqualCI [65, 108, 112, 104, 97] [66, 101, 116, 97] = false := by decide
+theorem createCheck_ci_duplicate {units existing : List Nat} (hvalid : nameValid units = true)
+    (hci : namesEqualCI existing units = true) :
+    createCheck units 10 0 0 0 1000 (!namesEqualCI existing units) = .nameExists := by
+  have hci' : namesEqualCI existing units = true := hci
+  have hnc : nameCheck units = .ok := (nameCheck_ok_iff units).mpr hvalid
+  simp [createCheck, hci', hnc]
+
 end C4Spec.Proofs.Clan

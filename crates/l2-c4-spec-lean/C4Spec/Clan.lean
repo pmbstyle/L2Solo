@@ -713,4 +713,12 @@ def deathPenaltyContextOf (isSummon : Bool) (killerClan summonerClan victimClan 
   let killer := resolveKillerClan isSummon killerClan summonerClan
   { clanWar := warDeclActive store killer victimClan, festival := festival }
 
+/-- ASCII lower-case mapping used for case-insensitive clan-name uniqueness. -/
+def asciiLower (c : Nat) : Nat := if 65 ≤ c && c ≤ 90 then c + 32 else c
+
+def lowerUnits (units : List Nat) : List Nat := units.map asciiLower
+
+/-- Case-insensitive clan-name equality (`findByName` lookup). -/
+def namesEqualCI (a b : List Nat) : Bool := decide (lowerUnits a = lowerUnits b)
+
 end C4Spec.Clan

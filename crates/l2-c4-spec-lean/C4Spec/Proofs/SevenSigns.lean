@@ -896,4 +896,18 @@ theorem festival_prize_known :
     festivalPrizeShare 1000 3 = 333 ∧ festivalPrizeShare 1000 0 = 0 ∧
     festivalPrizeShare 100 8 = 12 := by decide
 
+theorem ownerForSeal_iff (winner sealOwner oldOwner percent : Nat) :
+    ownerForSeal winner sealOwner oldOwner percent = winner ↔
+      winner = 0 ∨ (winner ≠ 0 ∧ sealOwner ≠ 0 ∧ ownerThreshold (oldOwner = winner) ≤ percent) := by
+  unfold ownerForSeal
+  by_cases h1 : winner = 0
+  · subst h1; simp
+  · have h1' : ¬ (0 = winner) := fun h => h1 h.symm
+    by_cases h2 : sealOwner = 0
+    · simp [h1, h1', h2]
+    · by_cases h3 : ownerThreshold (oldOwner = winner) ≤ percent
+      · simp [h1, h1', h2, h3]
+      · simp [h1, h1', h2, h3]
+theorem ownerThreshold_known : ownerThreshold false = 35 ∧ ownerThreshold true = 10 := by decide
+
 end C4Spec.Proofs.SevenSigns
