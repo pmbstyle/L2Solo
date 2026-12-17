@@ -454,7 +454,7 @@
       "shard": "D1",
       "title": "Death EXP loss brackets 10% / 7% / 4%",
       "currentLeanStatus": "proven",
-      "currentClassification": "proven",
+      "currentClassification": "refined",
       "currentRefinementStatus": "proven",
       "currentGapStatus": "closed",
       "issue": null,
@@ -475,7 +475,7 @@
       "shard": "D1",
       "title": "Clan war / festival death EXP loss quartering",
       "currentLeanStatus": "proven",
-      "currentClassification": "proven",
+      "currentClassification": "refined",
       "currentRefinementStatus": "proven",
       "currentGapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
@@ -772,7 +772,7 @@
       "shard": "D1",
       "title": "C4 level cap, content cap and maximum allowed experience",
       "currentLeanStatus": "proven",
-      "currentClassification": "proven",
+      "currentClassification": "refined",
       "currentRefinementStatus": "proven",
       "currentGapStatus": "closed",
       "issue": null,
@@ -793,7 +793,7 @@
       "shard": "D1",
       "title": "EXP award clamp and accepted/discarded accounting",
       "currentLeanStatus": "proven",
-      "currentClassification": "proven",
+      "currentClassification": "refined",
       "currentRefinementStatus": "proven",
       "currentGapStatus": "closed",
       "issue": null,
@@ -814,7 +814,7 @@
       "shard": "D1",
       "title": "Level resolution from total EXP with cap and fallback",
       "currentLeanStatus": "proven",
-      "currentClassification": "proven",
+      "currentClassification": "refined",
       "currentRefinementStatus": "proven",
       "currentGapStatus": "closed",
       "issue": null,
@@ -1116,8 +1116,8 @@
       "shard": "D2",
       "title": "Adena wire cap (2,147,483,647) and transfer conservation",
       "currentLeanStatus": "proven",
-      "currentClassification": "proven",
-      "currentRefinementStatus": "none",
+      "currentClassification": "refined",
+      "currentRefinementStatus": "proven",
       "currentGapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/338",
       "formalizability": "exact",
@@ -1127,9 +1127,9 @@
       "owner": "spec-d1d2d8",
       "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
       "leanSpecModule": "crates/l2-economy-lean/EconomyLean/Proofs.lean",
-      "leanTheoremCount": 3,
-      "refinementModule": null,
-      "refinementTheoremCount": 0
+      "leanTheoremCount": 1,
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Economy.lean",
+      "refinementTheoremCount": 1
     },
     {
       "ruleId": "stack.split_merge_cap",
@@ -1137,8 +1137,8 @@
       "shard": "D2",
       "title": "Stack split and merge conservation with wire caps",
       "currentLeanStatus": "proven",
-      "currentClassification": "proven",
-      "currentRefinementStatus": "none",
+      "currentClassification": "refined",
+      "currentRefinementStatus": "proven",
       "currentGapStatus": "closed",
       "issue": null,
       "formalizability": "exact",
@@ -1148,9 +1148,9 @@
       "owner": "spec-d1d2d8",
       "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
       "leanSpecModule": "crates/l2-economy-lean/EconomyLean/Proofs.lean",
-      "leanTheoremCount": 3,
-      "refinementModule": null,
-      "refinementTheoremCount": 0
+      "leanTheoremCount": 2,
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Economy.lean",
+      "refinementTheoremCount": 2
     },
     {
       "ruleId": "warehouse.deposit_fee",
@@ -1158,8 +1158,8 @@
       "shard": "D2",
       "title": "Personal warehouse deposit fee (30 Adena per deposited line)",
       "currentLeanStatus": "proven",
-      "currentClassification": "proven",
-      "currentRefinementStatus": "none",
+      "currentClassification": "refined",
+      "currentRefinementStatus": "proven",
       "currentGapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/340",
       "formalizability": "exact",
@@ -1169,9 +1169,9 @@
       "owner": "spec-d1d2d8",
       "justification": "Existing Lean evidence (4 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
       "leanSpecModule": "crates/l2-economy-lean/EconomyLean/Proofs.lean",
-      "leanTheoremCount": 4,
-      "refinementModule": null,
-      "refinementTheoremCount": 0
+      "leanTheoremCount": 2,
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Warehouse.lean",
+      "refinementTheoremCount": 2
     },
     {
       "ruleId": "warehouse.deposit_withdraw_conservation",
@@ -1179,8 +1179,8 @@
       "shard": "D2",
       "title": "Warehouse deposit/withdraw item and Adena conservation",
       "currentLeanStatus": "proven",
-      "currentClassification": "proven",
-      "currentRefinementStatus": "none",
+      "currentClassification": "refined",
+      "currentRefinementStatus": "proven",
       "currentGapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/340",
       "formalizability": "exact",
@@ -1190,9 +1190,9 @@
       "owner": "spec-d1d2d8",
       "justification": "Existing Lean evidence (4 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
       "leanSpecModule": "crates/l2-economy-lean/EconomyLean/Proofs.lean",
-      "leanTheoremCount": 4,
-      "refinementModule": null,
-      "refinementTheoremCount": 0
+      "leanTheoremCount": 3,
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Warehouse.lean",
+      "refinementTheoremCount": 2
     },
     {
       "ruleId": "warehouse.capacity",
@@ -1242,8 +1242,8 @@
       "shard": "D2",
       "title": "NPC sale price and sell eligibility guards",
       "currentLeanStatus": "proven",
-      "currentClassification": "proven",
-      "currentRefinementStatus": "none",
+      "currentClassification": "refined",
+      "currentRefinementStatus": "proven",
       "currentGapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/337",
       "formalizability": "exact",
@@ -1254,8 +1254,8 @@
       "justification": "Existing Lean evidence (1 claimed theorems in crates/l2-c4-rules-lean/C4Lean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
       "leanSpecModule": "crates/l2-c4-rules-lean/C4Lean/Proofs.lean",
       "leanTheoremCount": 1,
-      "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/ShopPrice.lean",
+      "refinementTheoremCount": 1
     },
     {
       "ruleId": "trade.capacity_guards",
@@ -1829,7 +1829,7 @@
       "title": "Carried load, C4 Weight Penalty grades/effects and capacity guards",
       "currentLeanStatus": "proven",
       "currentClassification": "tested-only",
-      "currentRefinementStatus": "none",
+      "currentRefinementStatus": "proven",
       "currentGapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/340",
       "formalizability": "exact",
@@ -1840,8 +1840,8 @@
       "justification": "Existing Lean evidence (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Inventory.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Inventory.lean",
       "leanTheoremCount": 9,
-      "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/WeightPenalty.lean",
+      "refinementTheoremCount": 5
     },
     {
       "ruleId": "inventory.pickup_capacity",
@@ -2104,7 +2104,7 @@
       "title": "Enchant success chances, safe-zone thresholds and roll predicate",
       "currentLeanStatus": "proven",
       "currentClassification": "tested-only",
-      "currentRefinementStatus": "none",
+      "currentRefinementStatus": "partial",
       "currentGapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/321",
       "formalizability": "exact",
@@ -2115,8 +2115,8 @@
       "justification": "Existing Lean evidence (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Enchant.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Enchant.lean",
       "leanTheoremCount": 8,
-      "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Enchant.lean",
+      "refinementTheoremCount": 1
     },
     {
       "ruleId": "enchant.outcome_and_break",
@@ -2124,8 +2124,8 @@
       "shard": "D2",
       "title": "Enchant outcome transition (safe/success/blessed-fail/break) and runtime transaction",
       "currentLeanStatus": "proven",
-      "currentClassification": "proven",
-      "currentRefinementStatus": "none",
+      "currentClassification": "refined",
+      "currentRefinementStatus": "proven",
       "currentGapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/347",
       "formalizability": "exact",
@@ -2136,8 +2136,8 @@
       "justification": "Existing Lean evidence (1 claimed theorems in crates/l2-economy-lean/EconomyLean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
       "leanSpecModule": "crates/l2-economy-lean/EconomyLean/Proofs.lean",
       "leanTheoremCount": 1,
-      "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Enchant.lean",
+      "refinementTheoremCount": 1
     },
     {
       "ruleId": "enchant.crystal_yield",
@@ -2780,7 +2780,7 @@
       "title": "Castle lord services, fees, regalia and recovery scope",
       "currentLeanStatus": "proven-component",
       "currentClassification": "modeled-invariant",
-      "currentRefinementStatus": "none",
+      "currentRefinementStatus": "partial",
       "currentGapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/212",
       "formalizability": "state-pipeline",
@@ -2791,8 +2791,8 @@
       "justification": "Existing proven-component model (14 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target A (full functional spec) or record an explicit component limit.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
       "leanTheoremCount": 14,
-      "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Siege.lean",
+      "refinementTheoremCount": 1
     },
     {
       "ruleId": "siege.death_and_restart",
@@ -4556,7 +4556,7 @@
       "title": "L2J geodata block/cell codec and nearest-layer selection",
       "currentLeanStatus": "proven-component",
       "currentClassification": "tested-only",
-      "currentRefinementStatus": "none",
+      "currentRefinementStatus": "proven",
       "currentGapStatus": "partial",
       "issue": null,
       "formalizability": "exact",
@@ -4567,8 +4567,8 @@
       "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target A (full functional spec) or record an explicit component limit.",
       "leanSpecModule": "crates/l2-geodata-lean/GeodataLean/Proofs.lean",
       "leanTheoremCount": 2,
-      "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+      "refinementTheoremCount": 2
     },
     {
       "ruleId": "geodata.cell_step_rule",
@@ -4577,7 +4577,7 @@
       "title": "Geodata cell step rule (NSWE exit, destination floor, 64 climb cap)",
       "currentLeanStatus": "proven-component",
       "currentClassification": "tested-only",
-      "currentRefinementStatus": "none",
+      "currentRefinementStatus": "proven",
       "currentGapStatus": "closed",
       "issue": null,
       "formalizability": "exact",
@@ -4588,8 +4588,8 @@
       "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target A (full functional spec) or record an explicit component limit.",
       "leanSpecModule": "crates/l2-geodata-lean/GeodataLean/Proofs.lean",
       "leanTheoremCount": 2,
-      "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+      "refinementTheoremCount": 1
     },
     {
       "ruleId": "geodata.region_cell_index",
@@ -4598,7 +4598,7 @@
       "title": "Geodata region, block and cell index mapping",
       "currentLeanStatus": "proven-component",
       "currentClassification": "tested-only",
-      "currentRefinementStatus": "none",
+      "currentRefinementStatus": "proven",
       "currentGapStatus": "closed",
       "issue": null,
       "formalizability": "exact",
@@ -4609,8 +4609,8 @@
       "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target A (full functional spec) or record an explicit component limit.",
       "leanSpecModule": "crates/l2-geodata-lean/GeodataLean/Proofs.lean",
       "leanTheoremCount": 2,
-      "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+      "refinementTheoremCount": 2
     },
     {
       "ruleId": "geodata.los",
@@ -4641,7 +4641,7 @@
       "title": "A* vertical heuristic (implementation invariant)",
       "currentLeanStatus": "proven-component",
       "currentClassification": "modeled-invariant",
-      "currentRefinementStatus": "none",
+      "currentRefinementStatus": "proven",
       "currentGapStatus": "closed",
       "issue": null,
       "formalizability": "f64-rational-rounding",
@@ -4652,8 +4652,8 @@
       "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit.",
       "leanSpecModule": "crates/l2-geodata-lean/GeodataLean/Proofs.lean",
       "leanTheoremCount": 2,
-      "refinementModule": null,
-      "refinementTheoremCount": 0,
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+      "refinementTheoremCount": 2,
       "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
@@ -6898,8 +6898,8 @@
       "shard": "D3a",
       "title": "Weight Penalty (4270) load thresholds, grade effects and action blocks",
       "currentLeanStatus": "proven",
-      "currentClassification": "proven",
-      "currentRefinementStatus": "none",
+      "currentClassification": "refined",
+      "currentRefinementStatus": "proven",
       "currentGapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "formalizability": "exact",
@@ -6910,8 +6910,8 @@
       "justification": "Existing Lean evidence (6 claimed theorems in crates/l2-c4-rules-lean/C4Lean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
       "leanSpecModule": "crates/l2-c4-rules-lean/C4Lean/Proofs.lean",
       "leanTheoremCount": 6,
-      "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/WeightPenalty.lean",
+      "refinementTheoremCount": 5
     },
     {
       "ruleId": "sa.weapon_passives",
