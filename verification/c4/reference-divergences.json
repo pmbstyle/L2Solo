@@ -279,7 +279,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "owner": "lead",
-      "status": "internal reference review decision (not public proof), pending model correction: replace 10/7/4 brackets with max(4%, 10% - 0.125%*(level-1)) of current-level EXP span; same-clan non-peace 25%, peace 0, special-zone multiplier, the event death-EXP penalty setting disable, Lucky <= 4; update C4Spec/DeathPenalty/Proofs, oracle vectors, registry/depth/refinement in a separate model PR; runtime clean-core follows later"
+      "status": "internal reference review decision (not public proof), pending model correction: replace 10/7/4 brackets with max(4%, 10% - 0.125%*(level-1)) of current-level EXP span; same-clan/alliance non-peace 25%, same-clan peace 0, special-zone multiplier, the event death-EXP penalty setting disable, Lucky <= 4; update C4Spec/DeathPenalty/Proofs, oracle vectors, registry/depth/refinement in a separate model PR; runtime clean-core follows later"
     },
     {
       "id": "DEC-27",
@@ -634,7 +634,7 @@
       "domain": "D1",
       "classification": "unresolved_authority",
       "severity": "medium",
-      "summary": "Public evidence gap remains: 10/7/4 brackets have no public citation and pinned public emulators disagree (Lisvus linear taper -0.07*level+6.5; Mobius per-level gradient 10% falling 0.125%/level to 4%, levels 76-78 2.5/2/1.5). Internal reference review (not a public citation) adopts the linear taper max(4%, 10% - 0.125%*(level-1)) of the current-level EXP span with same-clan non-peace 25%, peace 0, special-zone multiplier, the event death-EXP penalty setting disable and Lucky <= 4; 10/7/4 is retired as unsupported and the model/vectors are pending model correction (DEC-18/DEC-26).",
+      "summary": "Public evidence gap remains: 10/7/4 brackets have no public citation and pinned public emulators disagree (Lisvus linear taper -0.07*level+6.5; Mobius per-level gradient 10% falling 0.125%/level to 4%, levels 76-78 2.5/2/1.5). Internal reference review (not a public citation) adopts the linear taper max(4%, 10% - 0.125%*(level-1)) of the current-level EXP span with same-clan/alliance non-peace 25%, same-clan peace 0, special-zone multiplier, the event death-EXP penalty setting disable and Lucky <= 4; 10/7/4 is retired as unsupported and the model/vectors are pending model correction (DEC-18/DEC-26).",
       "citations": [
         "lisvus-pc-death",
         "mobius-player",
@@ -654,7 +654,7 @@
       "domain": "D1",
       "classification": "reference_divergence",
       "severity": "low",
-      "summary": "Lisvus applies a karma EXP loss rate multiplier and Mobius applies per-killer-type reduction stats; those modifiers are policy/config layers outside this canonical bracket rule.",
+      "summary": "Lisvus applies a karma EXP loss rate multiplier and Mobius applies per-killer-type reduction stats; those modifiers are policy/config layers outside this rule's bracket/taper model (pending model correction DEC-18/DEC-26).",
       "citations": [
         "l2solo-js-death-experience",
         "l2solo-js-c4-rules-native",
@@ -694,7 +694,7 @@
       "domain": "D1",
       "classification": "reference_divergence",
       "severity": "low",
-      "summary": "Lisvus divides the linear percent by 4 before rounding; Mobius rounds then floors /4; both diverge from the canonical bracket rule independently of quartering.",
+      "summary": "Lisvus divides the linear percent by 4 before rounding; Mobius rounds then floors /4; both diverge from the retired bracket-based canonical model independently of quartering (pending model correction DEC-18/DEC-26).",
       "citations": [
         "l2solo-js-death-experience",
         "l2solo-rust-c4-rules-verified",

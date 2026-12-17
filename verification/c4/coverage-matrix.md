@@ -337,7 +337,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - In scope: yes
 - Formula: pending model correction (DEC-18/DEC-26): percent = max(4, 10 - 0.125 * (level - 1)); baseLoss = span(currentLevel) * percent / 100; sameClanNonPeace = baseLoss * 0.25; sameClanPeace = 0; specialZoneMultiplier applies; the event death-EXP penalty setting disables; Lucky suppresses for level <= 4; 10/7/4 brackets retired as unsupported
 - Model: C4Lean.Proofs death_exp_loss_bps integer basis-point bracket model (exact 1000/700/400 and quartered 250/175/100 values at the 19/39 boundaries), also in C4Spec.DeathPenalty and refined by C4Refinement.DeathPenalty; provenScope full covers the pure bracket/quarter model.
-- C4 authority: C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference (the canonical bracket rule is delegated to the verified integer helper)
+- C4 authority: Internal reference review (not public proof) decision pending model correction (DEC-18/DEC-26) > public C4 client/emulator references; the retired 10/7/4 bracket approximation is replaced by the internal linear taper in the model-correction PR
 - Semantic owner: l2-c4-rules-verified (death); row owner: lead
 - Public citations: `l2solo-js-death-experience`, `l2solo-js-c4-rules-native`, `l2solo-rust-c4-rules-verified`, `lisvus-pc-death`, `mobius-player`, `mobius-experience-loss-data`, `mobius-experience-loss-xml`
 - Lean: module `crates/l2-c4-rules-lean/C4Lean/Proofs.lean`; status `proven`; theorems `C4Lean.Proofs.death_exp_loss_bps_spec`
@@ -356,7 +356,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rule mapping: registry rule `death.quarter_penalty`
 - Area: Death, karma and PK loss
 - In scope: yes
-- Formula: bps = floor(deathExpLossBps(level, false) / 4) when clanWar || festival
+- Formula: pending model correction (DEC-18/DEC-26): bps = floor(deathExpLossBps(level, false) / 4) when clanWar || festival (current bracket-based 250/175/100 bps values retained only until the model-correction PR)
 - Model: Integer basis-point model with quarter Bool: C4Lean.Proofs death_exp_loss_bps_spec, C4Spec.Proofs.DeathPenalty.deathExpLossBps_quarter and C4Refinement.DeathPenalty.death_exp_loss_bps_refines; the theorem proves the exact bracketed quarter values (250/175/100), not just membership (provenScope full).
 - C4 authority: C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference
 - Semantic owner: l2-c4-rules-verified (death); row owner: lead
@@ -367,9 +367,10 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps`; runtime: `crates/l2-cold-world-core/src/death.rs::death_penalty`, `crates/l2-server/src/game_server/death.rs::on_player_died`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Progression/DeathExperience.js`; symbols `calculateLoss`
 - Data audit: No data table; quartering factor applied to bracket basis points.
-- Gap status: `partial` - provenScope full: the quartering formula floor(base/4) and its exact bracket values are proved. G-03 partial: clan_war is wired from outgoing SimClan war declarations (outgoing-only; runtime tests) and quarters death EXP loss; SimClan holds only bot-led clans and player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so live quartering is reachable only from autonomous/bot SimClan declarations (plus synthetic tests) until player clan wars exist; festival has no participant model and remains unwired (issue 295).
+- Gap status: `partial` - provenScope full: the quartering formula floor(base/4) and its exact bracket values are proved. G-03 partial: clan_war is wired from outgoing SimClan war declarations (outgoing-only; runtime tests) and quarters death EXP loss; SimClan holds only bot-led clans and player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so live quartering is reachable only from autonomous/bot SimClan declarations (plus synthetic tests) until player clan wars exist; festival has no participant model and remains unwired (issue 295). Pending model correction (DEC-18/DEC-26): current quartered bracket values are retained only until the model-correction PR replaces the 10/7/4 model with the internal linear taper.
 - Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
 - Cross domains: D5, D6
+- Plan: Model correction PR (v2.1): replace bracket-based quartering floor(250/175/100 bps) with 25% of the internal linear-taper loss under DEC-18/DEC-26; update C4Spec/DeathPenalty, refinement, oracle vectors and depth.
 
 ##### `death.level_interval_rounding` - Death EXP loss interval selection and Math.round
 

@@ -915,7 +915,7 @@
       "inScope": true,
       "formula": "pending model correction (DEC-18/DEC-26): percent = max(4, 10 - 0.125 * (level - 1)); baseLoss = span(currentLevel) * percent / 100; sameClanNonPeace = baseLoss * 0.25; sameClanPeace = 0; specialZoneMultiplier applies; the event death-EXP penalty setting disables; Lucky suppresses for level <= 4; 10/7/4 brackets retired as unsupported",
       "model": "C4Lean.Proofs death_exp_loss_bps integer basis-point bracket model (exact 1000/700/400 and quartered 250/175/100 values at the 19/39 boundaries), also in C4Spec.DeathPenalty and refined by C4Refinement.DeathPenalty; provenScope full covers the pure bracket/quarter model.",
-      "c4Authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference (the canonical bracket rule is delegated to the verified integer helper)",
+      "c4Authority": "Internal reference review (not public proof) decision pending model correction (DEC-18/DEC-26) > public C4 client/emulator references; the retired 10/7/4 bracket approximation is replaced by the internal linear taper in the model-correction PR",
       "semanticOwner": "l2-c4-rules-verified (death)",
       "publicCitations": [
         "l2solo-js-death-experience",
@@ -978,7 +978,7 @@
       "area": "Death, karma and PK loss",
       "title": "Clan war / festival death EXP loss quartering",
       "inScope": true,
-      "formula": "bps = floor(deathExpLossBps(level, false) / 4) when clanWar || festival",
+      "formula": "pending model correction (DEC-18/DEC-26): bps = floor(deathExpLossBps(level, false) / 4) when clanWar || festival (current bracket-based 250/175/100 bps values retained only until the model-correction PR)",
       "model": "Integer basis-point model with quarter Bool: C4Lean.Proofs death_exp_loss_bps_spec, C4Spec.Proofs.DeathPenalty.deathExpLossBps_quarter and C4Refinement.DeathPenalty.death_exp_loss_bps_refines; the theorem proves the exact bracketed quarter values (250/175/100), not just membership (provenScope full).",
       "c4Authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference",
       "semanticOwner": "l2-c4-rules-verified (death)",
@@ -1022,14 +1022,15 @@
       },
       "dataAudit": "No data table; quartering factor applied to bracket basis points.",
       "gapStatus": "partial",
-      "gapNotes": "provenScope full: the quartering formula floor(base/4) and its exact bracket values are proved. G-03 partial: clan_war is wired from outgoing SimClan war declarations (outgoing-only; runtime tests) and quarters death EXP loss; SimClan holds only bot-led clans and player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so live quartering is reachable only from autonomous/bot SimClan declarations (plus synthetic tests) until player clan wars exist; festival has no participant model and remains unwired (issue 295).",
+      "gapNotes": "provenScope full: the quartering formula floor(base/4) and its exact bracket values are proved. G-03 partial: clan_war is wired from outgoing SimClan war declarations (outgoing-only; runtime tests) and quarters death EXP loss; SimClan holds only bot-led clans and player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so live quartering is reachable only from autonomous/bot SimClan declarations (plus synthetic tests) until player clan wars exist; festival has no participant model and remains unwired (issue 295). Pending model correction (DEC-18/DEC-26): current quartered bracket values are retained only until the model-correction PR replaces the 10/7/4 model with the internal linear taper.",
       "owner": "lead",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "crossDomains": [
         "D5",
         "D6"
       ],
-      "provenScope": "full"
+      "provenScope": "full",
+      "plan": "Model correction PR (v2.1): replace bracket-based quartering floor(250/175/100 bps) with 25% of the internal linear-taper loss under DEC-18/DEC-26; update C4Spec/DeathPenalty, refinement, oracle vectors and depth."
     },
     {
       "rowId": "death.level_interval_rounding",
