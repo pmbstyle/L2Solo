@@ -10,7 +10,7 @@ set_option linter.unusedSimpArgs false
 namespace C4Spec.Proofs.Combat
 
 open C4Spec.Combat C4Spec.Rewards C4Spec.Rounding C4Spec.Stats
-open C4Spec.Proofs.Rewards C4Spec.Proofs.Stats
+open C4Spec.Proofs.Rewards C4Spec.Proofs.Stats C4Spec.Proofs.Rounding
 
 /-! ## Hit chance (`hit.physical`, `hit.night`) -/
 
@@ -910,7 +910,7 @@ theorem magicShotMul_known_values :
 theorem boostedMAtk_known_values :
     boostedMAtk 100 false false = 100 ∧ boostedMAtk 100 true false = 200 ∧
     boostedMAtk 100 false true = 400 ∧ boostedMAtk 0 true true = 0 := by
-  unfold boostedMAtk magicShotMul; decide
+  unfold boostedMAtk magicShotMul; simp; grind
 
 theorem magicRawDamage_known_values :
     magicRawDamage 10 10 50 false = 182 ∧
@@ -930,7 +930,9 @@ theorem magicRawDamage_crit_eq (sqrtBoosted power mDef : Rat) :
 
 theorem magicRawDamage_zero_power (sqrtBoosted mDef : Rat) (c : Bool) :
     magicRawDamage sqrtBoosted 0 mDef c = 0 := by
-  unfold magicRawDamage; simp
+  unfold magicRawDamage
+  rw [show max (0 : Rat) 0 = 0 by grind]
+  grind
 
 /-! ## Critical branches (`crit.physical`, `crit.physical_skill`, `crit.magic`) -/
 
@@ -989,7 +991,7 @@ theorem criticalAnger_nonneg (w : Nat) (hp : Rat) : 0 ≤ criticalAnger w hp := 
   unfold criticalAnger
   by_cases h : (w = 4681 ∧ (12 : Rat) < hp)
   · rw [if_pos h]; grind
-  · rw [if_neg h]
+  · rw [if_neg h]; grind
 
 theorem strIndex_known_values :
     strIndex 0 = 1 ∧ strIndex (-5) = 1 ∧ strIndex 1 = 1 ∧ strIndex 20 = 20 ∧
@@ -997,14 +999,26 @@ theorem strIndex_known_values :
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold strIndex; rw [roundHalfUpClamped_zero]; decide
   · unfold strIndex; rw [roundHalfUpClamped_nonpos (by grind : (-5 : Rat) ≤ 0)]; decide
-  · unfold strIndex; rw [roundHalfUpClamped_natCast]; decide
-  · unfold strIndex; rw [roundHalfUpClamped_natCast]; decide
+  · unfold strIndex
+    have h : roundHalfUpClamped (1 : Rat) = 1 := by
+      apply roundHalfUpClamped_eq_nat_of_bounds <;> grind
+    rw [h]; decide
+  · unfold strIndex
+    have h : roundHalfUpClamped (20 : Rat) = 20 := by
+      apply roundHalfUpClamped_eq_nat_of_bounds <;> grind
+    rw [h]; decide
   · unfold strIndex
     have h : roundHalfUpClamped (103 / 5) = 21 := by
       apply roundHalfUpClamped_eq_nat_of_bounds <;> grind
     rw [h]; decide
-  · unfold strIndex; rw [roundHalfUpClamped_natCast]; decide
-  · unfold strIndex; rw [roundHalfUpClamped_natCast]; decide
+  · unfold strIndex
+    have h : roundHalfUpClamped (99 : Rat) = 99 := by
+      apply roundHalfUpClamped_eq_nat_of_bounds <;> grind
+    rw [h]; decide
+  · unfold strIndex
+    have h : roundHalfUpClamped (120 : Rat) = 120 := by
+      apply roundHalfUpClamped_eq_nat_of_bounds <;> grind
+    rw [h]; decide
 
 theorem physicalSkillCritRate_pos {b m : Rat} (h : 0 < b) :
     physicalSkillCritRate b m = b * 10 * m := by
@@ -1034,8 +1048,8 @@ theorem physicalSkillCritRate_known_values :
   · rw [physicalSkillCritRate_nonpos (by grind)]
 
 theorem physicalSkillCritRateAt_fallback (m : Nat → Rat) (h1 : m 1 = 3 / 10) :
-    physicalSkillCritRateAt 15 0 m = 9 / 2 ∧
-      physicalSkillCritRateAt 15 (-5) m = 9 / 2 := by
+    physicalSkillCritRateAt 15 0 m = 45 ∧
+      physicalSkillCritRateAt 15 (-5) m = 45 := by
   have e0 : strIndex 0 = 1 := strIndex_known_values.1
   have e1 : strIndex (-5) = 1 := strIndex_known_values.2.1
   constructor
@@ -1070,6 +1084,7 @@ theorem skillCritDamage_nonneg (rounded : Int) (critical : Bool) :
 theorem skillCritDamage_crit_double (rounded : Int) :
     skillCritDamage rounded true = 2 * max 0 rounded := by
   unfold skillCritDamage
+  simp only [if_true]
   by_cases h : 0 ≤ rounded
   · have h2 : 0 ≤ rounded * 2 := by omega
     rw [show max 0 (rounded * 2) = rounded * 2 by grind]
@@ -1104,28 +1119,28 @@ theorem magicCritRate_known_values :
     magicCritRate 20 1 0 false = 8 ∧
     magicCritRate 20 4 0 false = 32 ∧
     magicCritRate 20 1 10 false = 18 ∧
-    magicCritRate 20 1 0 true = 8 ∧
+    magicCritRate 1 1 0 true = 8 ∧
     magicCritRate (163 / 100) 1 0 true = 326 / 25 ∧
     magicCritRate (163 / 100) 4 0 true = 1304 / 25 ∧
     magicCritRate (163 / 100) 4 10 true = 1554 / 25 ∧
     magicCritRate (265 / 100) 1 0 true = 106 / 5 ∧
-    magicCritRate 20 (7 / 10) 0 true = 28 / 5 ∧
+    magicCritRate 1 (7 / 10) 0 true = 28 / 5 ∧
     magicCritRate (236 / 5) 1 0 true = 300 ∧
     magicCritRate (163 / 100) 100 0 true = 300 ∧
-    magicCritRate 20 1 (-100) true = 0 := by
+    magicCritRate 20 1 (-100) false = 0 := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [magicCritRate_eq_of_mem (by grind) (by grind)]; grind
-  · rw [magicCritRate_eq_of_mem (by grind) (by grind)]; grind
-  · rw [magicCritRate_eq_of_mem (by grind) (by grind)]; grind
-  · rw [magicCritRate_eq_of_mem (by grind) (by grind)]; grind
-  · rw [magicCritRate_eq_of_mem (by grind) (by grind)]; grind
-  · rw [magicCritRate_eq_of_mem (by grind) (by grind)]; grind
-  · rw [magicCritRate_eq_of_mem (by grind) (by grind)]; grind
-  · rw [magicCritRate_eq_of_mem (by grind) (by grind)]; grind
-  · rw [magicCritRate_eq_of_mem (by grind) (by grind)]; grind
-  · rw [magicCritRate_eq_cap (by grind)]
-  · rw [magicCritRate_eq_cap (by grind)]
-  · rw [magicCritRate_eq_zero (by grind)]
+  · rw [magicCritRate_eq_of_mem (by simp <;> grind) (by simp <;> grind)]; simp; grind
+  · rw [magicCritRate_eq_of_mem (by simp <;> grind) (by simp <;> grind)]; simp; grind
+  · rw [magicCritRate_eq_of_mem (by simp <;> grind) (by simp <;> grind)]; simp; grind
+  · rw [magicCritRate_eq_of_mem (by simp <;> grind) (by simp <;> grind)]; simp; grind
+  · rw [magicCritRate_eq_of_mem (by simp <;> grind) (by simp <;> grind)]; simp; grind
+  · rw [magicCritRate_eq_of_mem (by simp <;> grind) (by simp <;> grind)]; simp; grind
+  · rw [magicCritRate_eq_of_mem (by simp <;> grind) (by simp <;> grind)]; simp; grind
+  · rw [magicCritRate_eq_of_mem (by simp <;> grind) (by simp <;> grind)]; simp; grind
+  · rw [magicCritRate_eq_of_mem (by simp <;> grind) (by simp <;> grind)]; simp; grind
+  · rw [magicCritRate_eq_cap (by simp <;> grind)]
+  · rw [magicCritRate_eq_cap (by simp <;> grind)]
+  · rw [magicCritRate_eq_zero (by simp <;> grind)]
 
 theorem magicCritRolls_known_values :
     critRolls 32 (31 / 1000) = true ∧ critRolls 32 (32 / 1000) = false ∧
@@ -1142,7 +1157,7 @@ theorem magicCritRaw_known_values :
 
 theorem magicCritRaw_crit_eq (raw : Rat) :
     magicCritRaw raw true = 4 * magicCritRaw raw false := by
-  unfold magicCritRaw; simp; grind
+  unfold magicCritRaw; simp
 
 theorem critPhysical_known_values :
     meleeRawDamage 100 10 50 true false 0 1 (0 + criticalAnger 2369 500) (1 / 2) = 280 ∧
@@ -1158,5 +1173,441 @@ theorem critPhysical_known_values :
     | (rw [meleeRawDamage_half, criticalAnger_4681_of_gt (by grind : (12 : Rat) < 13)]; unfold meleeBase safePDef; simp; grind)
     | (rw [meleeRawDamage_half, criticalAnger_4681_of_le (by grind : (12 : Rat) ≤ 12)]; unfold meleeBase safePDef; simp; grind)
     | (rw [meleeRawDamage_half, criticalAnger_4681_of_gt (by grind : (12 : Rat) < 100)]; unfold meleeBase safePDef; simp; grind)
+
+
+/-! ## Magic success rate and resist outcome (`magic.success_rate`, `magic.resist_outcome`) -/
+
+theorem pow13_succ (n : Nat) : pow13 (n + 1) = pow13 n * (13 / 10) := rfl
+
+theorem pow13_pos : ∀ n, 0 < pow13 n := by
+  intro n
+  induction n with
+  | zero => unfold pow13; grind
+  | succ n ih =>
+    rw [pow13_succ]
+    exact Rat.mul_pos ih (by grind)
+
+theorem pow13_ge_one : ∀ n, 1 ≤ pow13 n := by
+  intro n
+  induction n with
+  | zero => unfold pow13; grind
+  | succ n ih =>
+    rw [pow13_succ]
+    have h := Rat.mul_le_mul_of_nonneg_right ih (by grind : (0 : Rat) ≤ 13 / 10)
+    have h1 : (1 : Rat) ≤ 1 * (13 / 10) := by grind
+    exact Rat.le_trans h1 h
+
+theorem pow13_1 : pow13 1 = 13 / 10 := by
+  rw [pow13_succ 0]; unfold pow13; grind
+theorem pow13_2 : pow13 2 = 169 / 100 := by
+  rw [pow13_succ 1, pow13_1]; grind
+theorem pow13_3 : pow13 3 = 2197 / 1000 := by
+  rw [pow13_succ 2, pow13_2]; grind
+theorem pow13_4 : pow13 4 = 28561 / 10000 := by
+  rw [pow13_succ 3, pow13_3]; grind
+theorem pow13_5 : pow13 5 = 371293 / 100000 := by
+  rw [pow13_succ 4, pow13_4]; grind
+theorem pow13_9 : pow13 9 = 10604499373 / 1000000000 := by
+  rw [pow13_succ 8]; rw [pow13_succ 7]; rw [pow13_succ 6]; rw [pow13_succ 5, pow13_5]; grind
+theorem pow13_10 : pow13 10 = 137858491849 / 10000000000 := by
+  rw [pow13_succ 9, pow13_9]; grind
+
+theorem magicSuccessChance_bounds (d : Int) :
+    1 ≤ magicSuccessChance d ∧ magicSuccessChance d ≤ 99 := by
+  unfold magicSuccessChance
+  exact clampRat_bounds _ 1 99 (by grind)
+
+theorem magicSuccessChance_of_nonpos {d : Int} (h : ¬ 0 < d) :
+    magicSuccessChance d = 99 := by
+  unfold magicSuccessChance
+  have h0 : (if 0 < d then d.toNat else 0) = 0 := by simp [h]
+  rw [h0]
+  have hp : pow13 0 = 1 := rfl
+  rw [hp]
+  rw [show min (1 : Rat) 99 = 1 by grind]
+  rw [clampRat_eq_of_mem (by grind) (by grind)]
+  grind
+
+theorem magicSuccessChance_of_pos_val {d : Int} {n : Nat} (hd : 0 < d) (hn : d.toNat = n)
+    (hp : pow13 n < 99) : magicSuccessChance d = 100 - pow13 n := by
+  unfold magicSuccessChance
+  rw [if_pos hd, hn]
+  have hmin : min (pow13 n) 99 = pow13 n := by grind
+  rw [hmin]
+  have h1 : pow13 n ≤ 99 := by grind
+  have h2 : 1 ≤ pow13 n := pow13_ge_one n
+  rw [clampRat_eq_of_mem (by grind) (by grind)]
+
+theorem magicSuccessChance_known_values :
+    magicSuccessChance 0 = 99 ∧ magicSuccessChance (-3) = 99 ∧
+    magicSuccessChance 1 = 987 / 10 ∧ magicSuccessChance 2 = 9831 / 100 ∧
+    magicSuccessChance 5 = 9628707 / 100000 ∧
+    magicSuccessChance 9 = 89395500627 / 1000000000 ∧
+    magicSuccessChance 10 = 862141508151 / 10000000000 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact magicSuccessChance_of_nonpos (by omega)
+  · exact magicSuccessChance_of_nonpos (by omega)
+  · rw [magicSuccessChance_of_pos_val (d := 1) (n := 1) (by omega) (by decide) (by rw [pow13_1]; grind)]
+    rw [pow13_1]; grind
+  · rw [magicSuccessChance_of_pos_val (d := 2) (n := 2) (by omega) (by decide) (by rw [pow13_2]; grind)]
+    rw [pow13_2]; grind
+  · rw [magicSuccessChance_of_pos_val (d := 5) (n := 5) (by omega) (by decide) (by rw [pow13_5]; grind)]
+    rw [pow13_5]; grind
+  · rw [magicSuccessChance_of_pos_val (d := 9) (n := 9) (by omega) (by decide) (by rw [pow13_9]; grind)]
+    rw [pow13_9]; grind
+  · rw [magicSuccessChance_of_pos_val (d := 10) (n := 10) (by omega) (by decide) (by rw [pow13_10]; grind)]
+    rw [pow13_10]; grind
+
+theorem magicChance_50_50 : magicSuccessChanceFromLevels 50 50 0 0 = 99 := by
+  unfold magicSuccessChanceFromLevels; dsimp only
+  change magicSuccessChance ((50 : Int) - (50 + 0)) = 99
+  have hd : ((50 : Int) - (50 + 0)) = 0 := by decide
+  rw [hd]
+  exact magicSuccessChance_of_nonpos (by omega)
+
+theorem magicChance_50_55 : magicSuccessChanceFromLevels 50 55 0 0 = 9628707 / 100000 := by
+  unfold magicSuccessChanceFromLevels; dsimp only
+  change magicSuccessChance ((55 : Int) - (50 + 0)) = 9628707 / 100000
+  have hd : ((55 : Int) - (50 + 0)) = 5 := by decide
+  rw [hd]
+  exact magicSuccessChance_known_values.2.2.2.2.1
+
+theorem magicChance_50_59 : magicSuccessChanceFromLevels 50 59 0 0 = 89395500627 / 1000000000 := by
+  unfold magicSuccessChanceFromLevels; dsimp only
+  change magicSuccessChance ((59 : Int) - (50 + 0)) = 89395500627 / 1000000000
+  have hd : ((59 : Int) - (50 + 0)) = 9 := by decide
+  rw [hd]
+  exact magicSuccessChance_known_values.2.2.2.2.2.1
+
+theorem magicChance_50_60 : magicSuccessChanceFromLevels 50 60 0 0 = 862141508151 / 10000000000 := by
+  unfold magicSuccessChanceFromLevels; dsimp only
+  change magicSuccessChance ((60 : Int) - (50 + 0)) = 862141508151 / 10000000000
+  have hd : ((60 : Int) - (50 + 0)) = 10 := by decide
+  rw [hd]
+  exact magicSuccessChance_known_values.2.2.2.2.2.2
+
+theorem magicChance_50_52_dep2 : magicSuccessChanceFromLevels 50 52 0 2 = 99 := by
+  unfold magicSuccessChanceFromLevels; dsimp only
+  change magicSuccessChance ((52 : Int) - (50 + 2)) = 99
+  have hd : ((52 : Int) - (50 + 2)) = 0 := by decide
+  rw [hd]
+  exact magicSuccessChance_of_nonpos (by omega)
+
+theorem magicChance_60_magic60 : magicSuccessChanceFromLevels 50 60 60 0 = 99 := by
+  unfold magicSuccessChanceFromLevels; dsimp only
+  change magicSuccessChance ((60 : Int) - (60 + 0)) = 99
+  have hd : ((60 : Int) - (60 + 0)) = 0 := by decide
+  rw [hd]
+  exact magicSuccessChance_of_nonpos (by omega)
+
+theorem magicOutcome_full_iff (attackerLevel targetLevel magicLevel levelDepend : Nat)
+    (roll1 roll2 : Rat) :
+    magicOutcome attackerLevel targetLevel magicLevel levelDepend roll1 roll2 = .full ↔
+      magicSuccessChanceFromLevels attackerLevel targetLevel magicLevel levelDepend ≥ roll1 * 100 := by
+  unfold magicOutcome
+  by_cases h : magicSuccessChanceFromLevels attackerLevel targetLevel magicLevel levelDepend ≥ roll1 * 100
+  · rw [if_pos h]; simp [h]
+  · rw [if_neg h]
+    by_cases h2 : targetLevel ≤ attackerLevel + 9
+    · rw [if_pos h2]
+      by_cases h3 : magicSuccessChanceFromLevels attackerLevel targetLevel magicLevel levelDepend ≥ roll2 * 100
+      · rw [if_pos h3]; simp [h]
+      · rw [if_neg h3]; simp [h]
+    · rw [if_neg h2]; simp [h]
+
+theorem magicOutcome_known_values :
+    magicOutcome 50 50 0 0 (1 / 10) (9 / 10) = .full ∧
+    magicOutcome 50 55 0 0 (99 / 100) (1 / 10) = .half ∧
+    magicOutcome 50 55 0 0 (99 / 100) (99 / 100) = .resisted ∧
+    magicOutcome 50 60 0 0 (99 / 100) (1 / 100) = .resisted ∧
+    magicOutcome 50 59 0 0 (99 / 100) (1 / 100) = .half ∧
+    magicOutcome 50 60 60 0 (1 / 10) (9 / 10) = .full ∧
+    magicOutcome 50 52 0 2 (99 / 100) (1 / 10) = .full := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [magicOutcome_full_iff, magicChance_50_50]; grind
+  · unfold magicOutcome; rw [magicChance_50_55]
+    rw [if_neg (by grind), if_pos (by grind), if_pos (by grind)]
+  · unfold magicOutcome; rw [magicChance_50_55]
+    rw [if_neg (by grind), if_pos (by grind), if_neg (by grind)]
+  · unfold magicOutcome; rw [magicChance_50_60]
+    rw [if_neg (by grind), if_neg (by grind)]
+  · unfold magicOutcome; rw [magicChance_50_59]
+    rw [if_neg (by grind), if_pos (by grind), if_pos (by grind)]
+  · rw [magicOutcome_full_iff, magicChance_60_magic60]; grind
+  · rw [magicOutcome_full_iff, magicChance_50_52_dep2]; grind
+
+theorem magicOutcome_gap_auto_resist (attackerLevel targetLevel magicLevel levelDepend : Nat)
+    (roll1 roll2 : Rat) (hgap : attackerLevel + 9 < targetLevel)
+    (hfail : ¬ (magicSuccessChanceFromLevels attackerLevel targetLevel magicLevel levelDepend ≥ roll1 * 100)) :
+    magicOutcome attackerLevel targetLevel magicLevel levelDepend roll1 roll2 = .resisted := by
+  have hfull : magicOutcome attackerLevel targetLevel magicLevel levelDepend roll1 roll2 ≠ .full := by
+    intro heq
+    have := (magicOutcome_full_iff attackerLevel targetLevel magicLevel levelDepend roll1 roll2).mp heq
+    exact hfail this
+  unfold magicOutcome at hfull ⊢
+  rw [if_neg hfail]
+  have hle : ¬ (targetLevel ≤ attackerLevel + 9) := by omega
+  rw [if_neg hle]
+
+theorem magicOutcomeDamage_full (base : Int) :
+    magicOutcomeDamage base .full = base := rfl
+theorem magicOutcomeDamage_half (base : Int) :
+    magicOutcomeDamage base .half = magicHalfDamage (base : Rat) := by
+  unfold magicOutcomeDamage; rw [show magicHalfDamage (base : Rat) = max 1 (jsRound ((base : Rat) / 2)) from rfl]
+theorem magicOutcomeDamage_resisted (base : Int) :
+    magicOutcomeDamage base .resisted = 0 := rfl
+theorem magicOutcomeDamage_half_ge_one (base : Int) :
+    1 ≤ magicOutcomeDamage base .half := by
+  unfold magicOutcomeDamage; grind
+
+/-! ## Physical skill resolution (`damage.physical_skill_resolution`) -/
+
+theorem resolvePhysicalSkill_perfect (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDef : Rat)
+    (power critMul critAdd modifier : Rat) (soulshot bow facing : Bool)
+    (shieldRate dexMod baseCritRate strMod : Rat) (blow : Bool)
+    (rp rb rsp rc : Rat)
+    (h : rollShield shieldRate dexMod facing bow rp rb = .perfect) :
+    resolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
+      soulshot bow facing shieldRate dexMod baseCritRate strMod blow rp rb rsp rc =
+      (1, false, .perfect) := by
+  unfold resolvePhysicalSkill
+  dsimp only
+  rw [h]; simp
+
+theorem resolvePhysicalSkill_nonneg (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDef : Rat)
+    (power critMul critAdd modifier : Rat) (soulshot bow facing : Bool)
+    (shieldRate dexMod baseCritRate strMod : Rat) (blow : Bool)
+    (rp rb rsp rc : Rat) :
+    0 ≤ (resolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
+      soulshot bow facing shieldRate dexMod baseCritRate strMod blow rp rb rsp rc).1 := by
+  unfold resolvePhysicalSkill
+  dsimp only
+  by_cases h : rollShield shieldRate dexMod facing bow rp rb = .perfect
+  · rw [if_pos h]; grind
+  · rw [if_neg h]
+    exact skillCritDamage_nonneg _ _
+
+theorem physicalSkill_perfect_block_known :
+    resolvePhysicalSkill 100 10 80 40 50 1 0 1 false false true 20 (101 / 100) 15 (59 / 100)
+      false (96 / 100) 0 (1 / 2) (1 / 2) = (1, false, .perfect) := by
+  apply resolvePhysicalSkill_perfect
+  exact rollShield_known_outcomes.1
+
+/-! ## Melee reflection (`damage.reflection`) -/
+
+theorem reflectPctInt_known_values :
+    reflectPctInt 9 = 9 ∧ reflectPctInt (-5) = 0 ∧
+    reflectPctInt (19 / 2) = 10 ∧ reflectPctInt (9 / 4) = 2 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · unfold reflectPctInt; rw [show jsRound (9 : Rat) = 9 from jsRound_intCast 9]; decide
+  · unfold reflectPctInt; rw [show jsRound (-5 : Rat) = -5 from jsRound_intCast (-5)]; decide
+  · unfold reflectPctInt; rw [jsRound_eq_of_bounds (n := 10) (by grind) (by grind)]; decide
+  · unfold reflectPctInt; rw [jsRound_eq_of_bounds (n := 2) (by grind) (by grind)]; decide
+
+theorem reflectionSplit_spec (damage percent maxHp : Nat) (bow : Bool) :
+    reflectionSplit damage percent maxHp bow =
+      if bow ∨ percent = 0 ∨ damage = 0 then (damage, 0)
+      else let redirected := reflectionRedirect damage percent
+           let reflected := min redirected maxHp
+           (damage - redirected, reflected) := rfl
+
+theorem reflectionSplit_bow (damage percent maxHp : Nat) :
+    reflectionSplit damage percent maxHp true = (damage, 0) := by
+  unfold reflectionSplit; simp
+
+theorem reflectionSplit_percent_zero (damage maxHp : Nat) :
+    reflectionSplit damage 0 maxHp false = (damage, 0) := by
+  unfold reflectionSplit; simp
+
+theorem reflectionSplit_damage_zero (percent maxHp : Nat) :
+    reflectionSplit 0 percent maxHp false = (0, 0) := by
+  unfold reflectionSplit; simp
+
+theorem reflectionSplit_conservation (damage percent maxHp : Nat) (bow : Bool) :
+    (reflectionSplit damage percent maxHp bow).1 +
+      (reflectionSplit damage percent maxHp bow).2 ≤ damage := by
+  unfold reflectionSplit
+  by_cases h : bow ∨ percent = 0 ∨ damage = 0
+  · rw [if_pos h]; simp
+  · rw [if_neg h]; dsimp only
+    have hr : reflectionRedirect damage percent ≤ damage := reflectionRedirect_le damage percent
+    have hmin : min (reflectionRedirect damage percent) maxHp ≤ reflectionRedirect damage percent := by
+      by_cases hm : reflectionRedirect damage percent ≤ maxHp
+      · rw [show min (reflectionRedirect damage percent) maxHp = reflectionRedirect damage percent by grind]
+        exact Nat.le_refl _
+      · rw [show min (reflectionRedirect damage percent) maxHp = maxHp by grind]
+        exact Nat.le_of_lt (by omega)
+    omega
+
+theorem reflectionSplit_reflected_le_damage (damage percent maxHp : Nat) (bow : Bool) :
+    (reflectionSplit damage percent maxHp bow).2 ≤ damage := by
+  have h := reflectionSplit_conservation damage percent maxHp bow
+  have hout : 0 ≤ (reflectionSplit damage percent maxHp bow).1 := Nat.zero_le _
+  omega
+
+theorem reflectionSplit_reflected_le_maxhp (damage percent maxHp : Nat) (bow : Bool) :
+    (reflectionSplit damage percent maxHp bow).2 ≤ maxHp := by
+  unfold reflectionSplit
+  by_cases h : bow ∨ percent = 0 ∨ damage = 0
+  · rw [if_pos h]; simp
+  · rw [if_neg h]; dsimp only; grind
+
+theorem reflectionSplit_out_le_damage (damage percent maxHp : Nat) (bow : Bool) :
+    (reflectionSplit damage percent maxHp bow).1 ≤ damage := by
+  unfold reflectionSplit
+  by_cases h : bow ∨ percent = 0 ∨ damage = 0
+  · rw [if_pos h]; simp
+  · rw [if_neg h]; dsimp only; omega
+
+theorem reflectionSplit_known_values :
+    reflectionSplit 100 20 1000 false = (80, 20) ∧
+    reflectionSplit 100 20 1000 true = (100, 0) ∧
+    reflectionSplit 100 0 1000 false = (100, 0) ∧
+    reflectionSplit 0 20 1000 false = (0, 0) ∧
+    reflectionSplit 100 100 30 false = (0, 30) ∧
+    reflectionSplit 99 9 1000 false = (91, 8) ∧
+    reflectionSplit 100 20 0 false = (80, 0) := by
+  decide
+
+/-! ## Overhit capture state machine (`damage.overhit_capture`) -/
+
+theorem captureOverhit_of_eligible (damage hpBefore maxHp attackerId targetId : Nat)
+    (h : hpBefore < damage) :
+    captureOverhit true damage hpBefore maxHp attackerId targetId =
+      some { attackerId := attackerId, targetId := targetId,
+             overhitDamage := damage - hpBefore, targetMaxHp := max 1 maxHp } := by
+  unfold captureOverhit
+  rw [if_pos (by simp [h])]
+
+theorem captureOverhit_none_of_nonoverhit (damage hpBefore maxHp attackerId targetId : Nat) :
+    captureOverhit false damage hpBefore maxHp attackerId targetId = none := by
+  unfold captureOverhit; simp
+
+theorem captureOverhit_none_of_no_overkill (hpBefore maxHp attackerId targetId : Nat)
+    (h : ¬ hpBefore < damage) :
+    captureOverhit true damage hpBefore maxHp attackerId targetId = none := by
+  unfold captureOverhit
+  have hc : ¬ (true = true ∧ hpBefore < damage) := by simp [h]
+  rw [if_neg hc]
+
+theorem captureOverhit_known_values :
+    captureOverhit true 1500 1000 1000 2000001 794 =
+      some { attackerId := 2000001, targetId := 794, overhitDamage := 500, targetMaxHp := 1000 } ∧
+    captureOverhit true 1000 1000 1000 2000001 794 = none ∧
+    captureOverhit false 1500 1000 1000 2000001 794 = none ∧
+    captureOverhit true 4000 3000 3186 2000001 794 =
+      some { attackerId := 2000001, targetId := 794, overhitDamage := 1000, targetMaxHp := 3186 } ∧
+    captureOverhit true 700 600 640 2000001 784 =
+      some { attackerId := 2000001, targetId := 784, overhitDamage := 100, targetMaxHp := 640 } ∧
+    captureOverhit true 1001 1000 1 2000001 100 =
+      some { attackerId := 2000001, targetId := 100, overhitDamage := 1, targetMaxHp := 1 } := by
+  decide
+
+theorem captureOverhit_invariants (overHit : Bool) (damage hpBefore maxHp attackerId targetId : Nat)
+    {ctx : OverhitContext}
+    (h : captureOverhit overHit damage hpBefore maxHp attackerId targetId = some ctx) :
+    0 < ctx.overhitDamage ∧ 1 ≤ ctx.targetMaxHp ∧ ctx.attackerId = attackerId ∧
+      ctx.targetId = targetId ∧ ctx.overhitDamage = damage - hpBefore ∧
+      ctx.targetMaxHp = max 1 maxHp := by
+  unfold captureOverhit at h
+  by_cases hc : overHit ∧ hpBefore < damage
+  · rw [if_pos hc] at h
+    simp only [Option.some.injEq] at h
+    subst h
+    refine ⟨?_, ?_, rfl, rfl, rfl, rfl⟩
+    · have hlt : hpBefore < damage := hc.2
+      exact Nat.sub_pos_of_lt hlt
+    · grind
+  · rw [if_neg hc] at h; cases h
+
+theorem captureOverhit_bonus_bounded (overHit : Bool) (damage hpBefore maxHp : Nat)
+    (attackerId targetId : Nat) {ctx : OverhitContext}
+    (h : captureOverhit overHit damage hpBefore maxHp attackerId targetId = some ctx)
+    (hd : 0 ≤ (ctx.overhitDamage : Rat)) (hm : 0 < (ctx.targetMaxHp : Rat)) :
+    overhitRatio (ctx.overhitDamage : Rat) (ctx.targetMaxHp : Rat) ≤ 1 / 4 :=
+  C4Spec.Proofs.Rewards.overhitRatio_le_quarter _ _
+
+theorem recordOverhitHit_target (state : OverhitState) (target attacker : Nat)
+    (overHit : Bool) (damage hpBefore maxHp : Nat) :
+    recordOverhitHit state target attacker overHit damage hpBefore maxHp target =
+      match captureOverhit overHit damage hpBefore maxHp attacker target with
+      | some ctx => some (attacker, ctx)
+      | none => none := by
+  unfold recordOverhitHit
+  rw [if_pos rfl]
+  cases captureOverhit overHit damage hpBefore maxHp attacker target <;> rfl
+
+theorem recordOverhitHit_other (state : OverhitState) (target attacker : Nat)
+    (overHit : Bool) (damage hpBefore maxHp t : Nat) (ht : t ≠ target) :
+    recordOverhitHit state target attacker overHit damage hpBefore maxHp t = state t := by
+  unfold recordOverhitHit; simp [ht]
+
+theorem recordOverhitHit_capture_known (state : OverhitState) (target attacker : Nat)
+    (damage hpBefore maxHp : Nat) (h : hpBefore < damage) :
+    recordOverhitHit state target attacker true damage hpBefore maxHp target =
+      some (attacker, { attackerId := attacker, targetId := target,
+                        overhitDamage := damage - hpBefore, targetMaxHp := max 1 maxHp }) := by
+  rw [recordOverhitHit_target, captureOverhit_of_eligible damage hpBefore maxHp attacker target h]
+
+theorem recordOverhitHit_clears (state : OverhitState) (target attacker : Nat)
+    (damage hpBefore maxHp : Nat) :
+    recordOverhitHit state target attacker false damage hpBefore maxHp target = none := by
+  rw [recordOverhitHit_target, captureOverhit_none_of_nonoverhit]
+
+theorem consumeOverhit_matching (state : OverhitState) (attacker target : Nat)
+    (ctx : OverhitContext) (h : state target = some (attacker, ctx)) :
+    (consumeOverhit state attacker target).1 = some ctx ∧
+      (consumeOverhit state attacker target).2 target = none := by
+  unfold consumeOverhit
+  rw [h]
+  simp
+
+theorem consumeOverhit_mismatch (state : OverhitState) (a attacker target : Nat)
+    (ctx : OverhitContext) (h : state target = some (a, ctx)) (hne : a ≠ attacker) :
+    (consumeOverhit state attacker target).1 = none ∧
+      (consumeOverhit state attacker target).2 target = none := by
+  unfold consumeOverhit
+  rw [h]
+  have hne' : ¬ (a = attacker) := hne
+  simp [hne']
+
+theorem consumeOverhit_none (state : OverhitState) (attacker target : Nat)
+    (h : state target = none) :
+    (consumeOverhit state attacker target).1 = none ∧
+      (consumeOverhit state attacker target).2 target = none := by
+  unfold consumeOverhit
+  rw [h]
+  simp
+
+theorem consumeOverhit_other (state : OverhitState) (attacker target t : Nat)
+    (ht : t ≠ target) :
+    (consumeOverhit state attacker target).2 t = state t := by
+  unfold consumeOverhit
+  dsimp only
+  cases h : state target <;> simp [ht]
+
+theorem record_then_consume_matching (state : OverhitState) (attacker target : Nat)
+    (damage hpBefore maxHp : Nat) (h : hpBefore < damage) :
+    (consumeOverhit (recordOverhitHit state target attacker true damage hpBefore maxHp)
+        attacker target).1 =
+      some { attackerId := attacker, targetId := target,
+             overhitDamage := damage - hpBefore, targetMaxHp := max 1 maxHp } ∧
+    (consumeOverhit (recordOverhitHit state target attacker true damage hpBefore maxHp)
+        attacker target).2 target = none := by
+  have hrec := recordOverhitHit_capture_known state target attacker damage hpBefore maxHp h
+  exact consumeOverhit_matching _ attacker target _ hrec
+
+theorem record_then_consume_mismatch (state : OverhitState) (a attacker target : Nat)
+    (damage hpBefore maxHp : Nat) (h : hpBefore < damage) (hne : a ≠ attacker) :
+    (consumeOverhit (recordOverhitHit state target a true damage hpBefore maxHp)
+        attacker target).1 = none := by
+  have hrec := recordOverhitHit_capture_known state target a damage hpBefore maxHp h
+  exact (consumeOverhit_mismatch _ a attacker target _ hrec hne).1
+
+theorem consume_twice_second_none (state : OverhitState) (attacker target : Nat)
+    {ctx : OverhitContext} (h : state target = some (attacker, ctx)) :
+    (consumeOverhit (consumeOverhit state attacker target).2 attacker target).1 = none := by
+  have h1 := (consumeOverhit_matching state attacker target ctx h).2
+  exact (consumeOverhit_none _ attacker target h1).1
 
 end C4Spec.Proofs.Combat

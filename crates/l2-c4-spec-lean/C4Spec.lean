@@ -80,3 +80,7 @@ import C4Spec.Proofs.WorldRules
 import C4Spec.Proofs.PvpParty
 import C4Spec.BridgeKernels
 import C4Spec.Proofs.BridgeKernels
+import C4Spec.Stats
+import C4Spec.Combat
+import C4Spec.Proofs.Stats
+import C4Spec.Proofs.Combat
