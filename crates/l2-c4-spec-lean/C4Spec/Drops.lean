@@ -715,4 +715,3 @@ def rollNpcKillDrop (killer : KillerKind) (level : Nat) (guards : NpcDropGuards)
   | .none => { branch := .none, dropRollHit := false, dropped := [], rngDraws := 0 }
 
 end C4Spec.Drops
-
