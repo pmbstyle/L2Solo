@@ -20,17 +20,19 @@
   },
   "vectors": [
     {
-      "id": "solo-in-range-boundary",
+      "id": "solo-inside-3d-1499",
       "ruleId": "exp.kill_reward_eligibility",
       "arithmetic": "integer+f64",
       "inputs": {
-        "id": "solo-in-range-boundary",
+        "id": "solo-inside-3d-1499",
         "attackable": true,
         "killer": {
           "level": 40,
           "alive": true,
           "inWorld": true,
-          "distance": 2500
+          "dx": 1499,
+          "dy": 0,
+          "dz": 0
         },
         "baseExp": 1000,
         "baseSp": 100,
@@ -40,9 +42,7 @@
         "eligible": true,
         "killerEligible": true,
         "eligiblePartyIndexes": [],
-        "rewardLevel": 40,
-        "gapExp": 1000,
-        "gapSp": 100
+        "rewardLevel": 40
       },
       "provenance": {
         "method": "reference_formula",
@@ -57,17 +57,19 @@
       }
     },
     {
-      "id": "solo-out-of-range",
+      "id": "solo-strict-boundary-1500",
       "ruleId": "exp.kill_reward_eligibility",
       "arithmetic": "integer+f64",
       "inputs": {
-        "id": "solo-out-of-range",
+        "id": "solo-strict-boundary-1500",
         "attackable": true,
         "killer": {
           "level": 40,
           "alive": true,
           "inWorld": true,
-          "distance": 2501
+          "dx": 1500,
+          "dy": 0,
+          "dz": 0
         },
         "baseExp": 1000,
         "baseSp": 100,
@@ -77,9 +79,118 @@
         "eligible": false,
         "killerEligible": false,
         "eligiblePartyIndexes": [],
-        "rewardLevel": null,
-        "gapExp": 0,
-        "gapSp": 0
+        "rewardLevel": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "solo-out-of-range-1501",
+      "ruleId": "exp.kill_reward_eligibility",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "solo-out-of-range-1501",
+        "attackable": true,
+        "killer": {
+          "level": 40,
+          "alive": true,
+          "inWorld": true,
+          "dx": 1501,
+          "dy": 0,
+          "dz": 0
+        },
+        "baseExp": 1000,
+        "baseSp": 100,
+        "npcLevel": 40
+      },
+      "expected": {
+        "eligible": false,
+        "killerEligible": false,
+        "eligiblePartyIndexes": [],
+        "rewardLevel": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "solo-3d-inside",
+      "ruleId": "exp.kill_reward_eligibility",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "solo-3d-inside",
+        "attackable": true,
+        "killer": {
+          "level": 40,
+          "alive": true,
+          "inWorld": true,
+          "dx": 800,
+          "dy": 800,
+          "dz": 800
+        },
+        "baseExp": 1000,
+        "baseSp": 100,
+        "npcLevel": 40
+      },
+      "expected": {
+        "eligible": true,
+        "killerEligible": true,
+        "eligiblePartyIndexes": [],
+        "rewardLevel": 40
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "solo-3d-outside",
+      "ruleId": "exp.kill_reward_eligibility",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "solo-3d-outside",
+        "attackable": true,
+        "killer": {
+          "level": 40,
+          "alive": true,
+          "inWorld": true,
+          "dx": 900,
+          "dy": 900,
+          "dz": 900
+        },
+        "baseExp": 1000,
+        "baseSp": 100,
+        "npcLevel": 40
+      },
+      "expected": {
+        "eligible": false,
+        "killerEligible": false,
+        "eligiblePartyIndexes": [],
+        "rewardLevel": null
       },
       "provenance": {
         "method": "reference_formula",
@@ -104,7 +215,9 @@
           "level": 40,
           "alive": true,
           "inWorld": true,
-          "distance": 10
+          "dx": 10,
+          "dy": 0,
+          "dz": 0
         },
         "baseExp": 1000,
         "baseSp": 100,
@@ -114,9 +227,7 @@
         "eligible": false,
         "killerEligible": false,
         "eligiblePartyIndexes": [],
-        "rewardLevel": null,
-        "gapExp": 0,
-        "gapSp": 0
+        "rewardLevel": null
       },
       "provenance": {
         "method": "reference_formula",
@@ -141,7 +252,9 @@
           "level": 40,
           "alive": false,
           "inWorld": true,
-          "distance": 10
+          "dx": 10,
+          "dy": 0,
+          "dz": 0
         },
         "baseExp": 1000,
         "baseSp": 100,
@@ -151,9 +264,7 @@
         "eligible": false,
         "killerEligible": false,
         "eligiblePartyIndexes": [],
-        "rewardLevel": null,
-        "gapExp": 0,
-        "gapSp": 0
+        "rewardLevel": null
       },
       "provenance": {
         "method": "reference_formula",
@@ -178,7 +289,9 @@
           "level": 40,
           "alive": true,
           "inWorld": false,
-          "distance": 10
+          "dx": 10,
+          "dy": 0,
+          "dz": 0
         },
         "baseExp": 1000,
         "baseSp": 100,
@@ -188,9 +301,7 @@
         "eligible": false,
         "killerEligible": false,
         "eligiblePartyIndexes": [],
-        "rewardLevel": null,
-        "gapExp": 0,
-        "gapSp": 0
+        "rewardLevel": null
       },
       "provenance": {
         "method": "reference_formula",
@@ -205,17 +316,19 @@
       }
     },
     {
-      "id": "party-filter-mixed",
+      "id": "party-filter-mixed-3d",
       "ruleId": "exp.kill_reward_eligibility",
       "arithmetic": "integer+f64",
       "inputs": {
-        "id": "party-filter-mixed",
+        "id": "party-filter-mixed-3d",
         "attackable": true,
         "killer": {
           "level": 30,
           "alive": true,
           "inWorld": true,
-          "distance": 100
+          "dx": 100,
+          "dy": 0,
+          "dz": 0
         },
         "baseExp": 2000,
         "baseSp": 200,
@@ -225,25 +338,41 @@
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance": 2500
+            "dx": 1499,
+            "dy": 0,
+            "dz": 0
           },
           {
             "level": 35,
             "alive": true,
             "inWorld": true,
-            "distance": 2501
+            "dx": 1500,
+            "dy": 0,
+            "dz": 0
           },
           {
             "level": 20,
             "alive": false,
             "inWorld": true,
-            "distance": 10
+            "dx": 10,
+            "dy": 0,
+            "dz": 0
           },
           {
             "level": 25,
             "alive": true,
             "inWorld": false,
-            "distance": 10
+            "dx": 10,
+            "dy": 0,
+            "dz": 0
+          },
+          {
+            "level": 28,
+            "alive": true,
+            "inWorld": true,
+            "dx": 1490,
+            "dy": 0,
+            "dz": 170
           }
         ]
       },
@@ -251,11 +380,10 @@
         "eligible": true,
         "killerEligible": true,
         "eligiblePartyIndexes": [
-          0
+          0,
+          4
         ],
-        "rewardLevel": 40,
-        "gapExp": 803.755144032922,
-        "gapSp": 80.3755144032922
+        "rewardLevel": 40
       },
       "provenance": {
         "method": "reference_formula",
@@ -280,7 +408,9 @@
           "level": 50,
           "alive": true,
           "inWorld": true,
-          "distance": 100
+          "dx": 100,
+          "dy": 0,
+          "dz": 0
         },
         "baseExp": 3000,
         "baseSp": 300,
@@ -290,13 +420,17 @@
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           },
           {
             "level": 45,
             "alive": true,
             "inWorld": true,
-            "distance": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           }
         ]
       },
@@ -307,9 +441,7 @@
           0,
           1
         ],
-        "rewardLevel": 50,
-        "gapExp": 3000,
-        "gapSp": 300
+        "rewardLevel": 50
       },
       "provenance": {
         "method": "reference_formula",
@@ -334,7 +466,9 @@
           "level": 50,
           "alive": false,
           "inWorld": true,
-          "distance": 100
+          "dx": 100,
+          "dy": 0,
+          "dz": 0
         },
         "baseExp": 3000,
         "baseSp": 300,
@@ -344,7 +478,9 @@
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           }
         ]
       },
@@ -352,9 +488,7 @@
         "eligible": false,
         "killerEligible": false,
         "eligiblePartyIndexes": [],
-        "rewardLevel": null,
-        "gapExp": 0,
-        "gapSp": 0
+        "rewardLevel": null
       },
       "provenance": {
         "method": "reference_formula",
@@ -379,21 +513,21 @@
           "level": 42,
           "alive": true,
           "inWorld": true,
-          "distance": 50
+          "dx": 50,
+          "dy": 0,
+          "dz": 0
         },
         "baseExp": 1500,
         "baseSp": 150,
         "npcLevel": 42,
         "party": [],
-        "note": "killer input is the owner after runtime resolution (kill_rewards::resolve_player_killer); resolution itself is runtime-tested, not vector-pinned"
+        "note": "killer input is the owner after runtime resolution (kill_rewards::resolve_player_killer); resolution itself is runtime-tested, not vector-pinned; rewardLevel is pool metadata only (v2.1 gap is per member post-share)"
       },
       "expected": {
         "eligible": true,
         "killerEligible": true,
         "eligiblePartyIndexes": [],
-        "rewardLevel": 42,
-        "gapExp": 1500,
-        "gapSp": 150
+        "rewardLevel": 42
       },
       "provenance": {
         "method": "reference_formula",

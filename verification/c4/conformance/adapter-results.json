@@ -86,6 +86,2045 @@
     },
     {
       "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4960,
+        "expLost": 40,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "level": 50
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "no-killer"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4960,
+        "expLost": 40,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "level": 50,
+        "source": "self"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "self-source"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4960,
+        "expLost": 40,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "level": 50,
+        "source": "player"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "player-killer"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4960,
+        "expLost": 40,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "killerClanId": 201,
+        "level": 50,
+        "source": "owned_summon"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "summon-owner-killer"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4960,
+        "expLost": 40,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "level": 50,
+        "source": "npc"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "npc-killer"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": true,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": true,
+          "siegeZone": true,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "siege_participant",
+        "pkDropSuppressed": true,
+        "reason": "siege_participant"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "activeSiegeParticipant": true,
+        "expBefore": 5000,
+        "level": 50,
+        "source": "siege_guard"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":true,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":true,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "siege-guard-killer"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": true,
+          "siegeZone": true,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "siege_participant",
+        "pkDropSuppressed": true,
+        "reason": "siege_participant"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "activeSiegeParticipant": true,
+        "expBefore": 5000,
+        "level": 50,
+        "source": "player"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "active-siege-player-killer"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": true,
+          "siegeZone": true,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4960,
+        "expLost": 40,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": true,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "activeSiegeParticipant": true,
+        "expBefore": 5000,
+        "level": 50
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "active-siege-no-killer"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": true,
+          "siegeZone": true,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4960,
+        "expLost": 40,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": true,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "activeSiegeParticipant": true,
+        "expBefore": 5000,
+        "level": 50,
+        "source": "npc"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "active-siege-npc-killer"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": true,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4990,
+        "expLost": 10,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "clanWarOutgoing": true,
+        "expBefore": 5000,
+        "killerClanId": 200,
+        "level": 50,
+        "source": "player",
+        "victimClanId": 100
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "outgoing-clan-war"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": true,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4990,
+        "expLost": 10,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "clanWarIncoming": true,
+        "expBefore": 5000,
+        "killerClanId": 200,
+        "level": 50,
+        "source": "player",
+        "victimClanId": 100
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; expLost: expected 10, actual 40; expAfter: expected 4990, actual 4960",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "incoming-only-clan-war"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": true,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4990,
+        "expLost": 10,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "level": 50,
+        "realEnemy": true,
+        "source": "player"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; expLost: expected 10, actual 40; expAfter: expected 4990, actual 4960",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "real-enemy-relation"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": true,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4990,
+        "expLost": 10,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "level": 50,
+        "victimFlags": true
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; expLost: expected 10, actual 40; expAfter: expected 4990, actual 4960",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "victim-flags-relation"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": true,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": true,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "no_experience_to_lose"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "clanWarOutgoing": true,
+        "expBefore": 5000,
+        "killerClanId": 200,
+        "level": 50,
+        "peaceCell": true,
+        "source": "player",
+        "victimClanId": 100
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":true,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; eligible: expected false, actual true; reason: expected \"no_experience_to_lose\", actual \"c4_death_penalty\"; expLost: expected 0, actual 10; expAfter: expected 5000, actual 4990",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "enemy-peace-cell"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": true,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4960,
+        "expLost": 40,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "level": 50,
+        "peaceCell": true,
+        "source": "player"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":true,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "peace-cell-without-enemy"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": true,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "dont_decexp",
+        "pkDropSuppressed": false,
+        "reason": "dont_decexp"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "dontDecexp": true,
+        "expBefore": 5000,
+        "level": 50,
+        "source": "player"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; eligible: expected false, actual true; reason: expected \"dont_decexp\", actual \"c4_death_penalty\"; expLost: expected 0, actual 40; expAfter: expected 5000, actual 4960; noPenaltyReason: expected \"dont_decexp\", actual null",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "dont-decexp"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": true,
+          "zoneMultiplier": 1.5
+        },
+        "eligible": true,
+        "expAfter": 4940,
+        "expLost": 60,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "level": 50,
+        "source": "player",
+        "specialZone": true,
+        "zoneMultiplier": 1.5
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":true,\"zoneMultiplier\":1.5}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; expLost: expected 60, actual 40; expAfter: expected 4940, actual 4960",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "special-zone-multiplier"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": true,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": true,
+          "zoneMultiplier": 0.5
+        },
+        "eligible": true,
+        "expAfter": 4980,
+        "expLost": 20,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "clanWarOutgoing": true,
+        "expBefore": 5000,
+        "killerClanId": 200,
+        "level": 50,
+        "source": "player",
+        "specialZone": true,
+        "victimClanId": 100,
+        "zoneMultiplier": 0.5
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":true,\"zoneMultiplier\":0.5}, actual {\"arena\":false,\"clanWar\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; expLost: expected 20, actual 10; expAfter: expected 4980, actual 4990",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "special-zone-over-enemy"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4960,
+        "expLost": 40,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "clanWarOutgoing": true,
+        "expBefore": 5000,
+        "killerClanId": 200,
+        "level": 50,
+        "source": "player",
+        "victimClanId": 0
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "clan-war-no-victim-clan"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4960,
+        "expLost": 40,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "clanWarOutgoing": true,
+        "expBefore": 5000,
+        "killerClanId": 200,
+        "level": 50,
+        "source": "npc",
+        "victimClanId": 100
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "clan-war-npc-killer"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": true,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4990,
+        "expLost": 10,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "clanWarOutgoing": true,
+        "expBefore": 5000,
+        "killerClanId": 200,
+        "level": 50,
+        "source": "owned_summon",
+        "victimClanId": 100
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "clan-war-owner-resolved-summon"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": true,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "arena",
+        "pkDropSuppressed": true,
+        "reason": "arena"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "arena": true,
+        "expBefore": 5000,
+        "level": 50
+      },
+      "message": "context: expected {\"arena\":true,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":true,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "arena-participant"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": true,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "arena",
+        "pkDropSuppressed": true,
+        "reason": "arena"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "arena": true,
+        "expBefore": 5000,
+        "level": 50,
+        "source": "player"
+      },
+      "message": "context: expected {\"arena\":true,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":true,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "arena-player-killer"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": true,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "duel",
+        "pkDropSuppressed": false,
+        "reason": "duel"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "explicitDuel": true,
+        "level": 50
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":true,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":true,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "explicit-duel"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": true,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": true,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "arena",
+        "pkDropSuppressed": true,
+        "reason": "arena"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "arena": true,
+        "event": true,
+        "expBefore": 5000,
+        "level": 50,
+        "source": "player"
+      },
+      "message": "context: expected {\"arena\":true,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":true,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":true,\"clanWar\":false,\"duel\":false,\"event\":true,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "event-over-arena"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": true,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "pvp_zone",
+        "pkDropSuppressed": false,
+        "reason": "pvp_zone"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "level": 50,
+        "pvpZone": true,
+        "source": "player"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":true,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":true,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "pvp-zone-player-killer"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": true,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4960,
+        "expLost": 40,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "level": 50,
+        "pvpZone": true,
+        "source": "npc"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":true,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":true,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "pvp-zone-npc-killer"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": true,
+          "siegeParticipant": false,
+          "siegeZone": true,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4960,
+        "expLost": 40,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "explicitSiegeZone": true,
+        "level": 50,
+        "pvpZone": true,
+        "source": "player"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":true,\"siegeParticipant\":false,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":true,\"siegeParticipant\":false,\"siegeZone\":true}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "pvp-zone-siege-zone-nonparticipant"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": true,
+          "siegeZone": true,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "siege_participant",
+        "pkDropSuppressed": false,
+        "reason": "siege_participant"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "explicitSiegeParticipant": true,
+        "explicitSiegeZone": true,
+        "level": 50,
+        "source": "player"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "explicit-siege-participant"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": true,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": true,
+          "siegeZone": true,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "siege_participant",
+        "pkDropSuppressed": false,
+        "reason": "siege_participant"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "explicitKillerSiegeNpc": true,
+        "explicitSiegeParticipant": true,
+        "explicitSiegeZone": true,
+        "level": 50,
+        "source": "npc"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":true,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":true,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "explicit-killer-siege-npc"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": true,
+          "siegeZone": true,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4960,
+        "expLost": 40,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "explicitSiegeParticipant": true,
+        "explicitSiegeZone": true,
+        "level": 50
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "explicit-siege-participant-no-killer"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": true,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": true,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4990,
+        "expLost": 10,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "explicitClanWar": true,
+        "festival": true,
+        "level": 50
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":true,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":true,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "clan-war-and-festival"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": true,
+          "explicitReason": "arena_custom",
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "arena_custom",
+        "pkDropSuppressed": false,
+        "reason": "arena_custom"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "explicitNoPenalty": true,
+        "explicitReason": "arena_custom",
+        "level": 50
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":\"arena_custom\",\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":\"arena_custom\",\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "explicit-no-penalty-custom"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": true,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "explicit_no_penalty",
+        "pkDropSuppressed": false,
+        "reason": "explicit_no_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "explicitNoPenalty": true,
+        "level": 50
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "explicit-no-penalty-default"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": true,
+          "explicitReason": "",
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "explicit_no_penalty",
+        "pkDropSuppressed": false,
+        "reason": "explicit_no_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "explicitNoPenalty": true,
+        "explicitReason": "",
+        "level": 50
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":\"\",\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":\"\",\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "explicit-no-penalty-empty-reason"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4960,
+        "expLost": 40,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "explicitReason": "arena_custom",
+        "level": 50
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "explicit-reason-without-flag"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": true,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": true,
+          "explicitReason": "war_holiday",
+          "festival": true,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "war_holiday",
+        "pkDropSuppressed": false,
+        "reason": "war_holiday"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "explicitClanWar": true,
+        "explicitNoPenalty": true,
+        "explicitReason": "war_holiday",
+        "festival": true,
+        "level": 50
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":\"war_holiday\",\"festival\":true,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":\"war_holiday\",\"festival\":true,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "explicit-no-penalty-over-clan-war"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": true,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "lucky",
+        "pkDropSuppressed": false,
+        "reason": "lucky"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "level": 4,
+        "luckySkill": true
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":true,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":true,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "lucky-skill-l4"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": true,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": true,
+        "expAfter": 4905,
+        "expLost": 95,
+        "noPenaltyReason": null,
+        "pkDropSuppressed": false,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "level": 5,
+        "luckySkill": true
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":true,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":true,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; expLost: expected 95, actual 100; expAfter: expected 4905, actual 4900",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "lucky-skill-l5"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": true,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "lucky": true,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": false,
+          "siegeZone": false,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "lucky",
+        "pkDropSuppressed": false,
+        "reason": "lucky"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "expBefore": 5000,
+        "explicitClanWar": true,
+        "level": 50,
+        "lucky": true
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":true,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":true,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "lucky-context-over-clan-war"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": true,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": true,
+          "siegeZone": true,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "arena",
+        "pkDropSuppressed": true,
+        "reason": "arena"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "activeSiegeParticipant": true,
+        "arena": true,
+        "expBefore": 5000,
+        "level": 50,
+        "source": "player"
+      },
+      "message": "context: expected {\"arena\":true,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":true,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "arena-and-active-siege"
+    },
+    {
+      "expected": {
+        "context": {
+          "arena": false,
+          "clanWar": false,
+          "dontDecexp": false,
+          "duel": false,
+          "event": false,
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "festival": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "lucky": false,
+          "luckySkill": false,
+          "peaceCell": false,
+          "pvpZone": false,
+          "siegeParticipant": true,
+          "siegeZone": true,
+          "specialZone": false,
+          "zoneMultiplier": 1
+        },
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "siege_participant",
+        "pkDropSuppressed": true,
+        "reason": "siege_participant"
+      },
+      "file": "death-context-derivation.json",
+      "inputs": {
+        "activeSiegeParticipant": true,
+        "expBefore": 5000,
+        "killerClanId": 201,
+        "level": 50,
+        "source": "owned_summon"
+      },
+      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
+      "ruleId": "death.penalty_context_derivation",
+      "vectorId": "owned-summon-owner-in-siege"
+    },
+    {
+      "expected": {
+        "bps": 950,
+        "halfBps": 1900,
+        "percent": 9.5
+      },
+      "file": "death-exp-loss.json",
+      "inputs": {
+        "level": 5,
+        "quarterPenalty": false
+      },
+      "message": "bps: expected 950, actual 1000",
+      "ruleId": "death.exp_loss_brackets",
+      "vectorId": "bracket-l5"
+    },
+    {
+      "expected": {
+        "bps": 775,
+        "halfBps": 1550,
+        "percent": 7.75
+      },
+      "file": "death-exp-loss.json",
+      "inputs": {
+        "level": 19,
+        "quarterPenalty": false
+      },
+      "message": "bps: expected 775, actual 1000",
+      "ruleId": "death.exp_loss_brackets",
+      "vectorId": "bracket-l19"
+    },
+    {
+      "expected": {
+        "bps": 525,
+        "halfBps": 1050,
+        "percent": 5.25
+      },
+      "file": "death-exp-loss.json",
+      "inputs": {
+        "level": 39,
+        "quarterPenalty": false
+      },
+      "message": "bps: expected 525, actual 700",
+      "ruleId": "death.exp_loss_brackets",
+      "vectorId": "bracket-l39"
+    },
+    {
+      "expected": {
+        "bps": 1000,
+        "eligible": true,
+        "expAfter": 994,
+        "expLost": 6,
+        "halfBps": 2000,
+        "interval": 68,
+        "loss": 6,
+        "percent": 10,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-exp-loss.json",
+      "inputs": {
+        "expBefore": 1000,
+        "level": 1,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "tableId": "c4"
+      },
+      "message": "loss: expected 6, actual 7; expAfter: expected 994, actual 993; expLost: expected 6, actual 7",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "c4-l1"
+    },
+    {
+      "expected": {
+        "bps": 775,
+        "eligible": true,
+        "expAfter": 987580,
+        "expLost": 12420,
+        "halfBps": 1550,
+        "interval": 160264,
+        "loss": 12420,
+        "percent": 7.75,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-exp-loss.json",
+      "inputs": {
+        "expBefore": 1000000,
+        "level": 19,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "tableId": "c4"
+      },
+      "message": "bps: expected 775, actual 1000; loss: expected 12420, actual 16026; expAfter: expected 987580, actual 983974; expLost: expected 12420, actual 16026",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "c4-l19"
+    },
+    {
+      "expected": {
+        "bps": 525,
+        "eligible": true,
+        "expAfter": 9917157,
+        "expLost": 82843,
+        "halfBps": 1050,
+        "interval": 1577972,
+        "loss": 82843,
+        "percent": 5.25,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-exp-loss.json",
+      "inputs": {
+        "expBefore": 10000000,
+        "level": 39,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "tableId": "c4"
+      },
+      "message": "bps: expected 525, actual 700; loss: expected 82843, actual 110458; expAfter: expected 9917157, actual 9889542; expLost: expected 82843, actual 110458",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "c4-l39"
+    },
+    {
+      "expected": {
+        "bps": 875,
+        "eligible": true,
+        "expAfter": 98526,
+        "expLost": 1474,
+        "halfBps": 1750,
+        "interval": 16851,
+        "loss": 1474,
+        "percent": 8.75,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-exp-loss.json",
+      "inputs": {
+        "expBefore": 100000,
+        "level": 11,
+        "maxLevel": 10,
+        "quarterPenalty": false,
+        "tableId": "c4"
+      },
+      "message": "bps: expected 875, actual 1000; loss: expected 1474, actual 1685; expAfter: expected 98526, actual 98315; expLost: expected 1474, actual 1685",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "c4-l11-cap10"
+    },
+    {
+      "expected": {
+        "bps": 975,
+        "eligible": true,
+        "expAfter": 998,
+        "expLost": 2,
+        "halfBps": 1950,
+        "interval": 25,
+        "loss": 2,
+        "percent": 9.75,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-exp-loss.json",
+      "inputs": {
+        "expBefore": 1000,
+        "level": 3,
+        "maxLevel": 4,
+        "quarterPenalty": false,
+        "tableId": "tieTable"
+      },
+      "message": "bps: expected 975, actual 1000; loss: expected 2, actual 3; expAfter: expected 998, actual 997; expLost: expected 2, actual 3",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "tie-l3"
+    },
+    {
+      "expected": {
+        "eligible": true,
+        "expAfter": 4905,
+        "expLost": 95,
+        "noPenaltyReason": null,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-no-penalty.json",
+      "inputs": {
+        "context": {
+          "knowsLuckySkill": true
+        },
+        "expBefore": 5000,
+        "level": 5,
+        "maxLevel": 78,
+        "tableId": "flat1000"
+      },
+      "message": "expLost: expected 95, actual 100; expAfter: expected 4905, actual 4900",
+      "ruleId": "death.lucky_protection",
+      "vectorId": "lucky-l5-known"
+    },
+    {
+      "expected": {
+        "eligible": true,
+        "expAfter": 4904,
+        "expLost": 96,
+        "noPenaltyReason": null,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-no-penalty.json",
+      "inputs": {
+        "context": {},
+        "expBefore": 5000,
+        "level": 4,
+        "maxLevel": 78,
+        "tableId": "flat1000"
+      },
+      "message": "expLost: expected 96, actual 100; expAfter: expected 4904, actual 4900",
+      "ruleId": "death.lucky_protection",
+      "vectorId": "lucky-l4-unknown"
+    },
+    {
+      "expected": {
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "dont_decexp",
+        "reason": "dont_decexp"
+      },
+      "file": "death-no-penalty.json",
+      "inputs": {
+        "context": {
+          "dontDecexp": true
+        },
+        "expBefore": 5000,
+        "level": 50,
+        "maxLevel": 78,
+        "tableId": "flat1000"
+      },
+      "message": "eligible: expected false, actual true; reason: expected \"dont_decexp\", actual \"c4_death_penalty\"; expLost: expected 0, actual 40; expAfter: expected 5000, actual 4960; noPenaltyReason: expected \"dont_decexp\", actual null",
+      "ruleId": "death.no_penalty_contexts",
+      "vectorId": "ctx-dont-decexp"
+    },
+    {
+      "expected": {
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "dont_decexp",
+        "reason": "dont_decexp"
+      },
+      "file": "death-no-penalty.json",
+      "inputs": {
+        "context": {
+          "dontDecexp": true,
+          "duel": true
+        },
+        "expBefore": 5000,
+        "level": 50,
+        "maxLevel": 78,
+        "tableId": "flat1000"
+      },
+      "message": "reason: expected \"dont_decexp\", actual \"duel\"; noPenaltyReason: expected \"dont_decexp\", actual \"duel\"",
+      "ruleId": "death.no_penalty_contexts",
+      "vectorId": "ctx-dont-decexp-over-duel"
+    },
+    {
+      "expected": {
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": "dont_decexp",
+        "reason": "dont_decexp"
+      },
+      "file": "death-no-penalty.json",
+      "inputs": {
+        "context": {
+          "dontDecexp": true,
+          "knowsLuckySkill": true
+        },
+        "expBefore": 5000,
+        "level": 4,
+        "maxLevel": 78,
+        "tableId": "flat1000"
+      },
+      "message": "reason: expected \"dont_decexp\", actual \"lucky\"; noPenaltyReason: expected \"dont_decexp\", actual \"lucky\"",
+      "ruleId": "death.no_penalty_contexts",
+      "vectorId": "ctx-dont-decexp-over-lucky"
+    },
+    {
+      "expected": {
+        "eligible": false,
+        "expAfter": 5000,
+        "expLost": 0,
+        "noPenaltyReason": null,
+        "reason": "no_experience_to_lose"
+      },
+      "file": "death-no-penalty.json",
+      "inputs": {
+        "context": {
+          "clanWar": true,
+          "peaceCell": true
+        },
+        "expBefore": 5000,
+        "level": 50,
+        "maxLevel": 78,
+        "tableId": "flat1000"
+      },
+      "message": "eligible: expected false, actual true; reason: expected \"no_experience_to_lose\", actual \"c4_death_penalty\"; expLost: expected 0, actual 10; expAfter: expected 5000, actual 4990",
+      "ruleId": "death.no_penalty_contexts",
+      "vectorId": "ctx-enemy-peace-cell"
+    },
+    {
+      "expected": {
+        "eligible": true,
+        "expAfter": 4940,
+        "expLost": 60,
+        "noPenaltyReason": null,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-no-penalty.json",
+      "inputs": {
+        "context": {
+          "specialZone": true,
+          "zoneMultiplier": 1.5
+        },
+        "expBefore": 5000,
+        "level": 50,
+        "maxLevel": 78,
+        "tableId": "flat1000"
+      },
+      "message": "expLost: expected 60, actual 40; expAfter: expected 4940, actual 4960",
+      "ruleId": "death.no_penalty_contexts",
+      "vectorId": "ctx-special-zone-multiplier"
+    },
+    {
+      "expected": {
+        "eligible": true,
+        "expAfter": 4980,
+        "expLost": 20,
+        "noPenaltyReason": null,
+        "reason": "c4_death_penalty"
+      },
+      "file": "death-no-penalty.json",
+      "inputs": {
+        "context": {
+          "clanWar": true,
+          "specialZone": true,
+          "zoneMultiplier": 0.5
+        },
+        "expBefore": 5000,
+        "level": 50,
+        "maxLevel": 78,
+        "tableId": "flat1000"
+      },
+      "message": "expLost: expected 20, actual 10; expAfter: expected 4980, actual 4990",
+      "ruleId": "death.no_penalty_contexts",
+      "vectorId": "ctx-special-zone-over-enemy"
+    },
+    {
+      "expected": {
         "blocked": false,
         "keptKeys": [],
         "removedKeys": [
@@ -247,6 +2286,81 @@
     },
     {
       "expected": {
+        "bonus": 2.6,
+        "bonusIndex": 2,
+        "fallback": false
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "memberCount": 2,
+        "partyExprate": 2
+      },
+      "message": "bonus: expected 2.6, actual 1.3",
+      "ruleId": "exp.party_bonus_table",
+      "vectorId": "bonus-2"
+    },
+    {
+      "expected": {
+        "bonus": 3.44,
+        "bonusIndex": 9,
+        "fallback": false
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "memberCount": 9,
+        "partyExprate": 2
+      },
+      "message": "bonus: expected 3.44, actual 1.71",
+      "ruleId": "exp.party_bonus_table",
+      "vectorId": "bonus-9"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 0,
+        "fallback": true
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "memberCount": 10,
+        "partyExprate": 2
+      },
+      "message": "bonus: expected 1, actual 1.71",
+      "ruleId": "exp.party_bonus_table",
+      "vectorId": "bonus-10"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 0,
+        "fallback": true
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "memberCount": 11,
+        "partyExprate": 1
+      },
+      "message": "bonus: expected 1, actual 1.71",
+      "ruleId": "exp.party_bonus_table",
+      "vectorId": "bonus-11"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 0,
+        "fallback": true
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "memberCount": 12,
+        "partyExprate": 1
+      },
+      "message": "bonus: expected 1, actual 1.71",
+      "ruleId": "exp.party_bonus_table",
+      "vectorId": "bonus-12"
+    },
+    {
+      "expected": {
         "appliedKarmaLost": 500,
         "expMagnitude": 1000000000000,
         "karmaAfter": 0,
@@ -262,6 +2376,458 @@
       "message": "wash: expected 3846153846, actual 2147483647",
       "ruleId": "karma.exp_wash",
       "vectorId": "large-exp-wash"
+    },
+    {
+      "expected": {
+        "bonusIndex": 3,
+        "bonusPct": 139,
+        "ccMembersIncluded": false,
+        "lowLevelCount": 0,
+        "participants": [
+          1,
+          2,
+          3
+        ],
+        "questRecipients": [
+          2,
+          3
+        ],
+        "raidBossSamePipeline": true
+      },
+      "file": "party-state.json",
+      "inputs": {
+        "ccMembers": [
+          {
+            "id": 4,
+            "level": 40
+          },
+          {
+            "id": 5,
+            "level": 40
+          },
+          {
+            "id": 6,
+            "level": 40
+          },
+          {
+            "id": 7,
+            "level": 40
+          },
+          {
+            "id": 8,
+            "level": 40
+          }
+        ],
+        "isRaidBoss": false,
+        "killerId": 1,
+        "partyMembers": [
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 1,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 200,
+            "dy": 0,
+            "dz": 0,
+            "id": 2,
+            "inWorld": true,
+            "level": 38
+          },
+          {
+            "alive": true,
+            "dx": 300,
+            "dy": 0,
+            "dz": 0,
+            "id": 3,
+            "inWorld": true,
+            "level": 35
+          }
+        ]
+      },
+      "message": "out.bonusIndex: missing in actual ({\"bonusPct\":139,\"ccMembersIncluded\":false,\"participants\":[1,2,3],\"questRecipients\":[2,3],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1,2]}); out.lowLevelCount: missing in actual ({\"bonusPct\":139,\"ccMembersIncluded\":false,\"participants\":[1,2,3],\"questRecipients\":[2,3],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1,2]})",
+      "ruleId": "party.reward_scope",
+      "vectorId": "party-3-cc-5-ignored"
+    },
+    {
+      "expected": {
+        "bonusIndex": 9,
+        "bonusPct": 172,
+        "ccMembersIncluded": false,
+        "lowLevelCount": 0,
+        "participants": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "questRecipients": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "raidBossSamePipeline": true
+      },
+      "file": "party-state.json",
+      "inputs": {
+        "ccMembers": [
+          {
+            "id": 100,
+            "level": 40
+          },
+          {
+            "id": 101,
+            "level": 40
+          },
+          {
+            "id": 102,
+            "level": 40
+          },
+          {
+            "id": 103,
+            "level": 40
+          },
+          {
+            "id": 104,
+            "level": 40
+          },
+          {
+            "id": 105,
+            "level": 40
+          },
+          {
+            "id": 106,
+            "level": 40
+          },
+          {
+            "id": 107,
+            "level": 40
+          },
+          {
+            "id": 108,
+            "level": 40
+          },
+          {
+            "id": 109,
+            "level": 40
+          }
+        ],
+        "isRaidBoss": false,
+        "killerId": 1,
+        "partyMembers": [
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 1,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 2,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 3,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 4,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 5,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 6,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 7,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 8,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 9,
+            "inWorld": true,
+            "level": 40
+          }
+        ]
+      },
+      "message": "out.bonusIndex: missing in actual ({\"bonusPct\":171,\"ccMembersIncluded\":false,\"participants\":[1,2,3,4,5,6,7,8,9],\"questRecipients\":[2,3,4,5,6,7,8,9],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1,2,3,4,5,6,7,8]}); out.bonusPct: expected 172, actual 171; out.lowLevelCount: missing in actual ({\"bonusPct\":171,\"ccMembersIncluded\":false,\"participants\":[1,2,3,4,5,6,7,8,9],\"questRecipients\":[2,3,4,5,6,7,8,9],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1,2,3,4,5,6,7,8]})",
+      "ruleId": "party.reward_scope",
+      "vectorId": "party-9-cc-10-ignored"
+    },
+    {
+      "expected": {
+        "bonusIndex": 2,
+        "bonusPct": 130,
+        "ccMembersIncluded": false,
+        "lowLevelCount": 0,
+        "participants": [
+          1,
+          5
+        ],
+        "questRecipients": [
+          4,
+          5,
+          7
+        ],
+        "raidBossSamePipeline": true
+      },
+      "file": "party-state.json",
+      "inputs": {
+        "ccMembers": [],
+        "isRaidBoss": false,
+        "killerId": 1,
+        "partyMembers": [
+          {
+            "alive": true,
+            "dx": 1499,
+            "dy": 0,
+            "dz": 0,
+            "id": 1,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": false,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 2,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 3,
+            "inWorld": false,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 1500,
+            "dy": 0,
+            "dz": 0,
+            "id": 4,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 1490,
+            "dy": 0,
+            "dz": 170,
+            "id": 5,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 2501,
+            "dy": 0,
+            "dz": 0,
+            "id": 6,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 2500,
+            "dy": 0,
+            "dz": 0,
+            "id": 7,
+            "inWorld": true,
+            "level": 40
+          }
+        ]
+      },
+      "message": "out.bonusIndex: missing in actual ({\"bonusPct\":154,\"ccMembersIncluded\":false,\"participants\":[1,4,5,6,7],\"questRecipients\":[4,5,6,7],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1,2,3,4]}); out.bonusPct: expected 130, actual 154; out.lowLevelCount: missing in actual ({\"bonusPct\":154,\"ccMembersIncluded\":false,\"participants\":[1,4,5,6,7],\"questRecipients\":[4,5,6,7],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1,2,3,4]}); out.participants: expected array length 2, actual 5; out.questRecipients: expected array length 3, actual 4",
+      "ruleId": "party.reward_scope",
+      "vectorId": "dead-offline-boundary-3d-excluded"
+    },
+    {
+      "expected": {
+        "bonusIndex": 1,
+        "bonusPct": 100,
+        "ccMembersIncluded": false,
+        "lowLevelCount": 1,
+        "participants": [
+          1,
+          2
+        ],
+        "questRecipients": [
+          2
+        ],
+        "raidBossSamePipeline": true
+      },
+      "file": "party-state.json",
+      "inputs": {
+        "ccMembers": [],
+        "isRaidBoss": false,
+        "killerId": 1,
+        "partyMembers": [
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 1,
+            "inWorld": true,
+            "level": 40
+          },
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 2,
+            "inWorld": true,
+            "level": 20
+          }
+        ]
+      },
+      "message": "out.bonusIndex: missing in actual ({\"bonusPct\":100,\"ccMembersIncluded\":false,\"participants\":[1,2],\"questRecipients\":[2],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0]}); out.lowLevelCount: missing in actual ({\"bonusPct\":100,\"ccMembersIncluded\":false,\"participants\":[1,2],\"questRecipients\":[2],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0]})",
+      "ruleId": "party.reward_scope",
+      "vectorId": "low-level-excluded-from-bonus-count"
+    },
+    {
+      "expected": {
+        "bonusIndex": 1,
+        "bonusPct": 100,
+        "ccMembersIncluded": false,
+        "lowLevelCount": 0,
+        "participants": [
+          1
+        ],
+        "questRecipients": [],
+        "raidBossSamePipeline": true,
+        "raidPipeline": "ordinary attackable"
+      },
+      "file": "party-state.json",
+      "inputs": {
+        "isRaidBoss": true,
+        "killerId": 1,
+        "partyMembers": [
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0,
+            "id": 1,
+            "inWorld": true,
+            "level": 40
+          }
+        ]
+      },
+      "message": "out.bonusIndex: missing in actual ({\"bonusPct\":100,\"ccMembersIncluded\":false,\"participants\":[1],\"questRecipients\":[],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0]}); out.lowLevelCount: missing in actual ({\"bonusPct\":100,\"ccMembersIncluded\":false,\"participants\":[1],\"questRecipients\":[],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0]})",
+      "ruleId": "party.reward_scope",
+      "vectorId": "raid-boss-same-pipeline"
+    },
+    {
+      "expected": {
+        "bonusIndex": 2,
+        "bonusPct": 130,
+        "ccMembersIncluded": false,
+        "lowLevelCount": 0,
+        "participants": [
+          2,
+          3
+        ],
+        "questMaxHeightDiff": 400,
+        "questRecipients": [
+          2
+        ],
+        "raidBossSamePipeline": true
+      },
+      "file": "party-state.json",
+      "inputs": {
+        "killerId": 1,
+        "partyMembers": [
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 400,
+            "id": 2,
+            "inWorld": true
+          },
+          {
+            "alive": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 401,
+            "id": 3,
+            "inWorld": true
+          }
+        ]
+      },
+      "message": "out.bonusIndex: missing in actual ({\"bonusPct\":130,\"ccMembersIncluded\":false,\"participants\":[2,3],\"questRecipients\":[2],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1]}); out.lowLevelCount: missing in actual ({\"bonusPct\":130,\"ccMembersIncluded\":false,\"participants\":[2,3],\"questRecipients\":[2],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1]}); out.questMaxHeightDiff: missing in actual ({\"bonusPct\":130,\"ccMembersIncluded\":false,\"participants\":[2,3],\"questRecipients\":[2],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1]})",
+      "ruleId": "party.reward_scope",
+      "vectorId": "quest-height-400"
     },
     {
       "expected": {
@@ -1450,10 +4016,10 @@
       "executed": 5,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 5,
+      "pass": 1,
       "ruleId": "clan_war.quartering_input",
-      "supported": 5,
-      "unsupported": 0,
+      "supported": 1,
+      "unsupported": 4,
       "vectors": 5
     },
     {
@@ -1677,14 +4243,14 @@
       "vectors": 5
     },
     {
-      "executed": 10,
-      "fail": 0,
+      "executed": 12,
+      "fail": 3,
       "hasAdapter": true,
-      "pass": 10,
+      "pass": 4,
       "ruleId": "death.exp_loss_brackets",
-      "supported": 10,
-      "unsupported": 0,
-      "vectors": 10
+      "supported": 7,
+      "unsupported": 5,
+      "vectors": 12
     },
     {
       "executed": 52,
@@ -1697,34 +4263,34 @@
       "vectors": 52
     },
     {
-      "executed": 26,
-      "fail": 0,
+      "executed": 27,
+      "fail": 5,
       "hasAdapter": true,
-      "pass": 26,
+      "pass": 3,
       "ruleId": "death.level_interval_rounding",
-      "supported": 26,
-      "unsupported": 0,
-      "vectors": 26
+      "supported": 8,
+      "unsupported": 19,
+      "vectors": 27
     },
     {
       "executed": 4,
-      "fail": 0,
+      "fail": 2,
       "hasAdapter": true,
-      "pass": 4,
+      "pass": 2,
       "ruleId": "death.lucky_protection",
       "supported": 4,
       "unsupported": 0,
       "vectors": 4
     },
     {
-      "executed": 27,
-      "fail": 0,
+      "executed": 35,
+      "fail": 6,
       "hasAdapter": true,
-      "pass": 27,
+      "pass": 29,
       "ruleId": "death.no_penalty_contexts",
-      "supported": 27,
+      "supported": 35,
       "unsupported": 0,
-      "vectors": 27
+      "vectors": 35
     },
     {
       "executed": 19,
@@ -1737,24 +4303,24 @@
       "vectors": 19
     },
     {
-      "executed": 35,
-      "fail": 0,
+      "executed": 42,
+      "fail": 42,
       "hasAdapter": true,
-      "pass": 35,
+      "pass": 0,
       "ruleId": "death.penalty_context_derivation",
-      "supported": 35,
+      "supported": 42,
       "unsupported": 0,
-      "vectors": 35
+      "vectors": 42
     },
     {
-      "executed": 10,
+      "executed": 12,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 10,
+      "pass": 4,
       "ruleId": "death.quarter_penalty",
-      "supported": 10,
-      "unsupported": 0,
-      "vectors": 10
+      "supported": 4,
+      "unsupported": 8,
+      "vectors": 12
     },
     {
       "executed": 17,
@@ -1967,24 +4533,24 @@
       "vectors": 78
     },
     {
-      "executed": 14,
+      "executed": 17,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 14,
+      "pass": 0,
       "ruleId": "exp.kill_pipeline_rounding",
-      "supported": 14,
-      "unsupported": 0,
-      "vectors": 14
+      "supported": 0,
+      "unsupported": 17,
+      "vectors": 17
     },
     {
-      "executed": 9,
+      "executed": 12,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 9,
+      "pass": 0,
       "ruleId": "exp.kill_reward_eligibility",
-      "supported": 9,
-      "unsupported": 0,
-      "vectors": 9
+      "supported": 0,
+      "unsupported": 12,
+      "vectors": 12
     },
     {
       "executed": 9,
@@ -2008,33 +4574,33 @@
     },
     {
       "executed": 13,
-      "fail": 0,
+      "fail": 5,
       "hasAdapter": true,
-      "pass": 13,
+      "pass": 8,
       "ruleId": "exp.party_bonus_table",
       "supported": 13,
       "unsupported": 0,
       "vectors": 13
     },
     {
-      "executed": 13,
+      "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 13,
+      "pass": 0,
       "ruleId": "exp.party_shares",
-      "supported": 13,
-      "unsupported": 0,
-      "vectors": 13
+      "supported": 0,
+      "unsupported": 15,
+      "vectors": 15
     },
     {
-      "executed": 11,
+      "executed": 12,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 11,
+      "pass": 0,
       "ruleId": "exp.party_valid_cutoff",
-      "supported": 11,
-      "unsupported": 0,
-      "vectors": 11
+      "supported": 0,
+      "unsupported": 12,
+      "vectors": 12
     },
     {
       "executed": 7,
@@ -2697,14 +5263,14 @@
       "vectors": 5
     },
     {
-      "executed": 6,
+      "executed": 8,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 6,
+      "pass": 0,
       "ruleId": "party.group_scope",
-      "supported": 6,
-      "unsupported": 0,
-      "vectors": 6
+      "supported": 0,
+      "unsupported": 8,
+      "vectors": 8
     },
     {
       "executed": 0,
@@ -2737,14 +5303,14 @@
       "vectors": 7
     },
     {
-      "executed": 6,
-      "fail": 0,
+      "executed": 7,
+      "fail": 6,
       "hasAdapter": true,
-      "pass": 5,
+      "pass": 0,
       "ruleId": "party.reward_scope",
-      "supported": 5,
+      "supported": 6,
       "unsupported": 1,
-      "vectors": 6
+      "vectors": 7
     },
     {
       "executed": 8,
@@ -2974,7 +5540,7 @@
       "ruleId": "quest.authored_reward_data",
       "supported": 0,
       "unsupported": 0,
-      "vectors": 13
+      "vectors": 17
     },
     {
       "executed": 27,
@@ -4300,15 +6866,15 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 4219,
-    "fail": 44,
-    "pass": 3430,
+    "executed": 4251,
+    "fail": 113,
+    "pass": 3293,
     "rules": 316,
     "rulesWithAdapter": 178,
-    "rulesWithAdapterExecution": 152,
-    "supported": 3474,
-    "unsupported": 745,
-    "vectors": 7207
+    "rulesWithAdapterExecution": 147,
+    "supported": 3406,
+    "unsupported": 845,
+    "vectors": 7243
   },
   "unsupported": [
     {
@@ -4690,6 +7256,30 @@
       "vectorId": "bits-mutual"
     },
     {
+      "file": "clan-war.json",
+      "message": "expected.bps missing",
+      "ruleId": "clan_war.quartering_input",
+      "vectorId": "quarter-outgoing-one-sided-kill"
+    },
+    {
+      "file": "clan-war.json",
+      "message": "expected.bps missing",
+      "ruleId": "clan_war.quartering_input",
+      "vectorId": "quarter-mutual-kill"
+    },
+    {
+      "file": "clan-war.json",
+      "message": "expected.bps missing",
+      "ruleId": "clan_war.quartering_input",
+      "vectorId": "quarter-incoming-only-victim-kill"
+    },
+    {
+      "file": "clan-war.json",
+      "message": "expected.bps missing",
+      "ruleId": "clan_war.quartering_input",
+      "vectorId": "quarter-neutral-kill"
+    },
+    {
       "file": "d4-prototype-boundary.json",
       "message": "prototype.geodata_model: proof-inventory audit vector over crates/l2-geodata-lean/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)",
       "ruleId": "prototype.geodata_model",
@@ -4730,6 +7320,198 @@
       "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path",
       "ruleId": "damage.overhit_capture",
       "vectorId": "overhit-tiny-overhit"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.exp_loss_brackets",
+      "vectorId": "bracket-l2"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.quarter_penalty",
+      "vectorId": "quarter-l2"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.exp_loss_brackets",
+      "vectorId": "bracket-l4"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.quarter_penalty",
+      "vectorId": "quarter-l4"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.quarter_penalty",
+      "vectorId": "quarter-l5"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.quarter_penalty",
+      "vectorId": "quarter-l19"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.exp_loss_brackets",
+      "vectorId": "bracket-l20"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.quarter_penalty",
+      "vectorId": "quarter-l20"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.quarter_penalty",
+      "vectorId": "quarter-l39"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.exp_loss_brackets",
+      "vectorId": "bracket-l40"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.quarter_penalty",
+      "vectorId": "quarter-l40"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.exp_loss_brackets",
+      "vectorId": "bracket-l48"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.quarter_penalty",
+      "vectorId": "quarter-l48"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "c4-l2"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "c4-l2-quarter"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "c4-l10"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "c4-l10-quarter"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "c4-l20"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "c4-l20-quarter"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "c4-l40"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "c4-l40-quarter"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "c4-l10-cap10"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "flat-l10"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "flat-l10-quarter"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "flat-l20"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "flat-l20-quarter"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "flat-l40"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "flat-l40-quarter"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "tie-l2"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "tie-l4-max"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "flat-l10-floor"
+    },
+    {
+      "file": "death-exp-loss.json",
+      "message": "expected bps missing",
+      "ruleId": "death.level_interval_rounding",
+      "vectorId": "flat-l2"
     },
     {
       "file": "effects.json",
@@ -4904,6 +7686,342 @@
       "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
       "ruleId": "event.seven_signs_festival_kill",
       "vectorId": "distance-1301-rejected"
+    },
+    {
+      "file": "exp-kill-eligibility.json",
+      "message": "expected gapExp missing",
+      "ruleId": "exp.kill_reward_eligibility",
+      "vectorId": "solo-inside-3d-1499"
+    },
+    {
+      "file": "exp-kill-eligibility.json",
+      "message": "expected gapExp missing",
+      "ruleId": "exp.kill_reward_eligibility",
+      "vectorId": "solo-strict-boundary-1500"
+    },
+    {
+      "file": "exp-kill-eligibility.json",
+      "message": "expected gapExp missing",
+      "ruleId": "exp.kill_reward_eligibility",
+      "vectorId": "solo-out-of-range-1501"
+    },
+    {
+      "file": "exp-kill-eligibility.json",
+      "message": "expected gapExp missing",
+      "ruleId": "exp.kill_reward_eligibility",
+      "vectorId": "solo-3d-inside"
+    },
+    {
+      "file": "exp-kill-eligibility.json",
+      "message": "expected gapExp missing",
+      "ruleId": "exp.kill_reward_eligibility",
+      "vectorId": "solo-3d-outside"
+    },
+    {
+      "file": "exp-kill-eligibility.json",
+      "message": "expected gapExp missing",
+      "ruleId": "exp.kill_reward_eligibility",
+      "vectorId": "non-attackable-npc"
+    },
+    {
+      "file": "exp-kill-eligibility.json",
+      "message": "expected gapExp missing",
+      "ruleId": "exp.kill_reward_eligibility",
+      "vectorId": "dead-killer"
+    },
+    {
+      "file": "exp-kill-eligibility.json",
+      "message": "expected gapExp missing",
+      "ruleId": "exp.kill_reward_eligibility",
+      "vectorId": "killer-not-in-world"
+    },
+    {
+      "file": "exp-kill-eligibility.json",
+      "message": "expected gapExp missing",
+      "ruleId": "exp.kill_reward_eligibility",
+      "vectorId": "party-filter-mixed-3d"
+    },
+    {
+      "file": "exp-kill-eligibility.json",
+      "message": "expected gapExp missing",
+      "ruleId": "exp.kill_reward_eligibility",
+      "vectorId": "party-reward-level-killer-highest"
+    },
+    {
+      "file": "exp-kill-eligibility.json",
+      "message": "expected gapExp missing",
+      "ruleId": "exp.kill_reward_eligibility",
+      "vectorId": "party-dead-killer-nothing"
+    },
+    {
+      "file": "exp-kill-eligibility.json",
+      "message": "expected gapExp missing",
+      "ruleId": "exp.kill_reward_eligibility",
+      "vectorId": "owner-resolved-killer-level"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "solo-gremlin-x1"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "solo-gremlin-rate100"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "solo-level20-gap"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "solo-expMul-expertise"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "solo-overhit-cap"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "solo-overhit-fraction-truncates"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "solo-overhit-half-tie"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "solo-overhit-after-gap"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party3-l1"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party2-low-level-bonus-excluded"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party2-overhit"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party2-expMul-half-tie"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party2-rate-expMul"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party3-expMul-mixed"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party2-partial-damage-pool"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party10-bonus-fallback-one"
+    },
+    {
+      "file": "exp-kill-pipeline.json",
+      "message": "expected rewardLevel missing",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party2-low-level-bonus-rate"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-01"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-02"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-03"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-04"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-05"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-06"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-07"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-08"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-09"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-10"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-11"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-12"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-01"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-02"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-03"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-04"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-05"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-06"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-07"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-08"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-09"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-10"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-11"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-12"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-13"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-14"
+    },
+    {
+      "file": "exp-party.json",
+      "message": "expected shares missing",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-15"
     },
     {
       "file": "exp-table-comparison.json",
@@ -6026,6 +9144,54 @@
       "message": "npc.strong_type_max_hp: data-audit vector (no baseMaxHp)",
       "ruleId": "npc.strong_type_max_hp",
       "vectorId": "data-audit-all-strong-type-npcs"
+    },
+    {
+      "file": "party-scope.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "party.group_scope",
+      "vectorId": "party-only-2"
+    },
+    {
+      "file": "party-scope.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "party.group_scope",
+      "vectorId": "party-2-with-channel-4-ignored"
+    },
+    {
+      "file": "party-scope.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "party.group_scope",
+      "vectorId": "low-level-bonus-exclusion-with-channel-levels"
+    },
+    {
+      "file": "party-scope.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "party.group_scope",
+      "vectorId": "nine-member-party"
+    },
+    {
+      "file": "party-scope.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "party.group_scope",
+      "vectorId": "ten-member-fallback-bonus-one"
+    },
+    {
+      "file": "party-scope.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "party.group_scope",
+      "vectorId": "raid-boss-uses-party-pipeline"
+    },
+    {
+      "file": "party-scope.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "party.group_scope",
+      "vectorId": "partial-damage-pool"
+    },
+    {
+      "file": "party-scope.json",
+      "message": "expected validIndexes missing",
+      "ruleId": "party.group_scope",
+      "vectorId": "low-level-pair-remainder"
     },
     {
       "file": "party-state.json",

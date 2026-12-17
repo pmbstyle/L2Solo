@@ -395,7 +395,7 @@ theorem rewardEligible_boundary :
     rewardEligible true true true = true ∧ rewardEligible false true true = false ∧
       rewardEligible true false true = false ∧ rewardEligible true true false = false := by decide
 
-theorem partyRewardRadius_eq : partyRewardRadius = 2500 := rfl
+theorem partyRewardRadius_eq : partyRewardRadius = 1500 := rfl
 
 theorem partyQuestMaxHeightDiff_eq : partyQuestMaxHeightDiff = 400 := rfl
 

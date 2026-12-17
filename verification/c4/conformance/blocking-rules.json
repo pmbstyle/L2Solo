@@ -1,13 +1,12 @@
 {
   "schemaVersion": 1,
-  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green) and the lead approves. --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (82 rules): the 79-rule baseline (adapter-supported, fail==0, unsupported==0, excluding pending-model-correction D-01/D-08 and follow-up/open lead-decision D-03/D-04/D-07/D-09/D-11 rules so model corrections do not destabilize the gate; D-10 Strong Type is publicly resolved and its rules stay advisory only because their adapters report unsupported vectors) plus item.data_reference_integrity (8/8 pass), aggro.spawn_grace (4/4 pass) and manor.sow_chance (11/11 pass) promoted after passing full conformance runs on develop and the D-11 public sow resolution closing the authority question. Rules with known divergences, mismatches, unsupported shapes, follow-up/open decisions, pending model correction, or no adapter remain advisory until promoted.",
+  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green) and the lead approves. --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (79 rules): the 82-rule Stage-0 baseline minus three rules demoted by the v2.1 model correction (PR-B) because their adapters now report failing or unsupported vectors against the canonical vectors: clan_war.quartering_input (4/5 vectors unsupported: enemy/war either-direction + v2.1 taper quarter rate/percent shapes), exp.kill_pipeline_rounding (17/17 unsupported: post-share per-member gap/overhit/exprate nested truncation + pool-before-bonus shapes), exp.kill_reward_eligibility (12/12 unsupported: strict 3-D 1500 kill-reward range + no pre-split gap fields). These three stay advisory until a runtime/clean-core follow-up implements the v2.1 model (or an explicitly approved interim adapter bridge exists) and a full conformance run passes with zero fail/unsupported plus lead approval; the other 79 rules remained passing with zero fail/unsupported in the PR-B full run. All pending-model-correction (D-01/D-08), follow-up/open, mismatch, unsupported, all-unsupported and unadapted rules stay advisory. item.data_reference_integrity (8/8), aggro.spawn_grace (4/4) and manor.sow_chance (11/11) remain promoted from earlier rounds.",
   "rules": [
     "adena.wire_cap",
     "aggro.spawn_grace",
     "clan.member_limit",
     "clan.name_validation",
     "clan_war.direction_and_state",
-    "clan_war.quartering_input",
     "craft.recipe_data",
     "damage.reflection",
     "data.c4_table_schema",
@@ -21,8 +20,6 @@
     "enchant.outcome_and_break",
     "enchant.valid_target",
     "exp.acquired_exp",
-    "exp.kill_pipeline_rounding",
-    "exp.kill_reward_eligibility",
     "exp.level_gap_factor",
     "fishing.extractable_catch",
     "geodata.astar_heuristic",

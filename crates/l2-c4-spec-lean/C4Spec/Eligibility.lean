@@ -5,26 +5,33 @@ import C4Spec.Rewards
 Clean-room model of the deterministic eligibility filters shared by kill
 rewards and quest kill credit (pre-cutover `NpcDied.js`, `QuestService.js`):
 
-* kill rewards require an attackable NPC, a living in-world killer and party
-  members within the 2-D `PARTY_REWARD_RADIUS` (2500) of the corpse;
-* `rewardLevel` is `max(participant levels, killer/owner level)`;
-* party quest credit requires an eligible in-world, living, non-leaving,
-  non-bot member within 2500 and within the C4 party-kill height difference
-  (`|z - npc.z| <= 400`);
+* v2.1 canonical kill EXP/SP reward range is strict 3-D Euclidean:
+  `dx^2 + dy^2 + dz^2 < 1500^2` (constant 1500 squared) for the killer and
+  each eligible party member; the frozen runtime still uses the 2-D 2500
+  radius (documented divergence, clean-core follow-up);
+* party quest kill credit keeps its separate 2-D 2500 radius and 400 height
+  gate (`|z - npc.z| <= 400`); quest-credit vectors are unchanged;
+* `rewardLevel` remains max(participant levels, killer/owner level) as pool
+  metadata; v2.1 gap factors apply per member AFTER the share split
+  (`Party.postShareExp/postShareSp`);
 * the rewarded set (`exp > 0 || sp > 0`) gates quests that declare
   `partyKillCredit`: non-rewarded party members receive only quests without
   that flag;
 * a quest-spawned NPC (`ownerId > 0`) credits the eligible owner participant
   on the same floor, otherwise only the killer when the killer is the owner.
 
-The squared-distance comparison, bot-session/leaving flags, party roster order
-and the runtime `QuestService` call graph are pinned by oracle vectors and
-runtime tests; no floating-point distance proof is claimed. -/
+The exact floating-point distance/order and runtime `QuestService` call graph
+are pinned by oracle vectors and runtime tests; no floating-point distance
+proof is claimed. -/
 
 namespace C4Spec.Eligibility
 
-/-- `NpcDied.PARTY_REWARD_RADIUS`: 2-D kill-reward and quest-credit radius. -/
-def partyRewardRadius : Rat := 2500
+/-- v2.1 canonical kill-reward radius: strict 3-D `< 1500^2`. -/
+def partyRewardRadius : Rat := 1500
+
+/-- Separate party quest-credit radius kept at 2-D 2500 (quest vectors
+unchanged; not shared with the v2.1 1500 3-D kill-reward range). -/
+def questCreditRadius : Rat := 2500
 
 /-- `NpcDied.PARTY_QUEST_MAX_HEIGHT_DIFFERENCE`: party quest-credit height gap. -/
 def partyQuestHeight : Rat := 400
@@ -34,11 +41,17 @@ def partyQuestHeight : Rat := 400
 def killRewardEligible (attackable alive inWorld inRange : Bool) : Bool :=
   attackable && alive && inWorld && inRange
 
-/-- 2-D distance admission (`Math.hypot(dx, dy) <= 2500`). -/
-def withinKillRange (dx dy : Rat) : Bool :=
-  decide (dx * dx + dy * dy ≤ partyRewardRadius * partyRewardRadius)
+/-- Strict 3-D distance admission: `dx^2 + dy^2 + dz^2 < 1500^2`. -/
+def withinKillRange (dx dy dz : Rat) : Bool :=
+  decide (dx * dx + dy * dy + dz * dz < partyRewardRadius * partyRewardRadius)
 
-/-- `rewardLevel = max(participant levels..., killer level)`. -/
+/-- Separate 2-D quest-credit distance admission: `dx^2 + dy^2 <= 2500^2`
+(kept at 2500; quest vectors unchanged). -/
+def withinQuestRange (dx dy : Rat) : Bool :=
+  decide (dx * dx + dy * dy ≤ questCreditRadius * questCreditRadius)
+
+/-- `rewardLevel = max(participant levels..., killer level)` (pool metadata;
+    v2.1 level-gap factors are applied per member after the share split). -/
 def rewardLevel (participantLevels : List Nat) (killerLevel : Nat) : Nat :=
   participantLevels.foldr max killerLevel
 
@@ -47,7 +60,7 @@ def withinQuestHeight (actorZ npcZ : Int) : Bool :=
   decide ((actorZ - npcZ).natAbs ≤ 400)
 
 /-- `QuestService.isEligiblePartyMember`: in-world, alive, not leaving,
-    within reward range, within the kill height and not a bot session. -/
+    within quest range, within the kill height and not a bot session. -/
 def partyQuestEligible (inWorld alive notLeaving inRange inHeight isBot : Bool) : Bool :=
   inWorld && alive && notLeaving && inRange && inHeight && !isBot
 

@@ -34,23 +34,34 @@
       },
       "expected": {
         "partySize": 2,
+        "eligibleCount": 2,
+        "lowLevelCount": 0,
+        "bonusIndex": 2,
         "bonus": 1.3,
-        "validIndexes": [
-          0,
-          1
-        ],
-        "shares": [
+        "poolExp": 1000,
+        "poolSp": 100,
+        "expShares": [
           {
             "index": 0,
-            "exp": 650,
+            "exp": 650
+          },
+          {
+            "index": 1,
+            "exp": 650
+          }
+        ],
+        "spShares": [
+          {
+            "index": 0,
             "sp": 65
           },
           {
             "index": 1,
-            "exp": 650,
             "sp": 65
           }
         ],
+        "remainderExp": 0,
+        "remainderSp": 0,
         "channelMembersIgnored": 0,
         "npcKind": "ordinary",
         "commandChannel": false,
@@ -88,23 +99,34 @@
       },
       "expected": {
         "partySize": 2,
+        "eligibleCount": 2,
+        "lowLevelCount": 0,
+        "bonusIndex": 2,
         "bonus": 1.3,
-        "validIndexes": [
-          0,
-          1
-        ],
-        "shares": [
+        "poolExp": 1000,
+        "poolSp": 100,
+        "expShares": [
           {
             "index": 0,
-            "exp": 650,
+            "exp": 650
+          },
+          {
+            "index": 1,
+            "exp": 650
+          }
+        ],
+        "spShares": [
+          {
+            "index": 0,
             "sp": 65
           },
           {
             "index": 1,
-            "exp": 650,
             "sp": 65
           }
         ],
+        "remainderExp": 0,
+        "remainderSp": 0,
         "channelMembersIgnored": 4,
         "npcKind": "ordinary",
         "commandChannel": true,
@@ -121,11 +143,11 @@
       }
     },
     {
-      "id": "cutoff-party-only-with-channel-levels",
+      "id": "low-level-bonus-exclusion-with-channel-levels",
       "ruleId": "party.group_scope",
       "arithmetic": "integer+f64",
       "inputs": {
-        "id": "cutoff-party-only-with-channel-levels",
+        "id": "low-level-bonus-exclusion-with-channel-levels",
         "partyLevels": [
           40,
           10,
@@ -137,21 +159,55 @@
         ],
         "exp": 900,
         "sp": 90,
+        "partyExprate": 2,
+        "rollsExp": [
+          0,
+          1
+        ],
+        "rollsSp": [
+          2,
+          0
+        ],
         "commandChannel": true
       },
       "expected": {
         "partySize": 3,
-        "bonus": 1.39,
-        "validIndexes": [
-          0
-        ],
-        "shares": [
+        "eligibleCount": 3,
+        "lowLevelCount": 2,
+        "bonusIndex": 1,
+        "bonus": 2,
+        "poolExp": 900,
+        "poolSp": 90,
+        "expShares": [
           {
             "index": 0,
-            "exp": 900,
-            "sp": 90
+            "exp": 1600
+          },
+          {
+            "index": 1,
+            "exp": 100
+          },
+          {
+            "index": 2,
+            "exp": 100
           }
         ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 160
+          },
+          {
+            "index": 1,
+            "sp": 10
+          },
+          {
+            "index": 2,
+            "sp": 10
+          }
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
         "channelMembersIgnored": 2,
         "npcKind": "ordinary",
         "commandChannel": true,
@@ -191,65 +247,90 @@
       },
       "expected": {
         "partySize": 9,
-        "bonus": 1.71,
-        "validIndexes": [
-          0,
-          1,
-          2,
-          3,
-          4,
-          5,
-          6,
-          7,
-          8
-        ],
-        "shares": [
+        "eligibleCount": 9,
+        "lowLevelCount": 0,
+        "bonusIndex": 9,
+        "bonus": 1.72,
+        "poolExp": 9000,
+        "poolSp": 900,
+        "expShares": [
           {
             "index": 0,
-            "exp": 1710,
-            "sp": 171
+            "exp": 1720
           },
           {
             "index": 1,
-            "exp": 1710,
-            "sp": 171
+            "exp": 1720
           },
           {
             "index": 2,
-            "exp": 1710,
-            "sp": 171
+            "exp": 1720
           },
           {
             "index": 3,
-            "exp": 1710,
-            "sp": 171
+            "exp": 1720
           },
           {
             "index": 4,
-            "exp": 1710,
-            "sp": 171
+            "exp": 1720
           },
           {
             "index": 5,
-            "exp": 1710,
-            "sp": 171
+            "exp": 1720
           },
           {
             "index": 6,
-            "exp": 1710,
-            "sp": 171
+            "exp": 1720
           },
           {
             "index": 7,
-            "exp": 1710,
-            "sp": 171
+            "exp": 1720
           },
           {
             "index": 8,
-            "exp": 1710,
-            "sp": 171
+            "exp": 1720
           }
         ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 172
+          },
+          {
+            "index": 1,
+            "sp": 172
+          },
+          {
+            "index": 2,
+            "sp": 172
+          },
+          {
+            "index": 3,
+            "sp": 172
+          },
+          {
+            "index": 4,
+            "sp": 172
+          },
+          {
+            "index": 5,
+            "sp": 172
+          },
+          {
+            "index": 6,
+            "sp": 172
+          },
+          {
+            "index": 7,
+            "sp": 172
+          },
+          {
+            "index": 8,
+            "sp": 172
+          }
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
         "channelMembersIgnored": 0,
         "npcKind": "ordinary",
         "commandChannel": false,
@@ -266,11 +347,11 @@
       }
     },
     {
-      "id": "ten-member-clamp-bonus",
+      "id": "ten-member-fallback-bonus-one",
       "ruleId": "party.group_scope",
       "arithmetic": "integer+f64",
       "inputs": {
-        "id": "ten-member-clamp-bonus",
+        "id": "ten-member-fallback-bonus-one",
         "partyLevels": [
           20,
           20,
@@ -286,76 +367,104 @@
         "channelExtraLevels": [],
         "exp": 9000,
         "sp": 900,
+        "partyExprate": 2,
         "commandChannel": false,
-        "note": "party roster is capped at 9 in the runtime; the 10th entry is not a command-channel share"
+        "note": "eligible count > 9 falls back to bonus exactly 1.0 without partyexprate; the 10th entry is not a command-channel share"
       },
       "expected": {
         "partySize": 10,
-        "bonus": 1.71,
-        "validIndexes": [
-          0,
-          1,
-          2,
-          3,
-          4,
-          5,
-          6,
-          7,
-          8,
-          9
-        ],
-        "shares": [
+        "eligibleCount": 10,
+        "lowLevelCount": 0,
+        "bonusIndex": 10,
+        "bonus": 1,
+        "poolExp": 9000,
+        "poolSp": 900,
+        "expShares": [
           {
             "index": 0,
-            "exp": 1539,
-            "sp": 154
+            "exp": 900
           },
           {
             "index": 1,
-            "exp": 1539,
-            "sp": 154
+            "exp": 900
           },
           {
             "index": 2,
-            "exp": 1539,
-            "sp": 154
+            "exp": 900
           },
           {
             "index": 3,
-            "exp": 1539,
-            "sp": 154
+            "exp": 900
           },
           {
             "index": 4,
-            "exp": 1539,
-            "sp": 154
+            "exp": 900
           },
           {
             "index": 5,
-            "exp": 1539,
-            "sp": 154
+            "exp": 900
           },
           {
             "index": 6,
-            "exp": 1539,
-            "sp": 154
+            "exp": 900
           },
           {
             "index": 7,
-            "exp": 1539,
-            "sp": 154
+            "exp": 900
           },
           {
             "index": 8,
-            "exp": 1539,
-            "sp": 154
+            "exp": 900
           },
           {
             "index": 9,
-            "exp": 1539,
-            "sp": 154
+            "exp": 900
           }
         ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 90
+          },
+          {
+            "index": 1,
+            "sp": 90
+          },
+          {
+            "index": 2,
+            "sp": 90
+          },
+          {
+            "index": 3,
+            "sp": 90
+          },
+          {
+            "index": 4,
+            "sp": 90
+          },
+          {
+            "index": 5,
+            "sp": 90
+          },
+          {
+            "index": 6,
+            "sp": 90
+          },
+          {
+            "index": 7,
+            "sp": 90
+          },
+          {
+            "index": 8,
+            "sp": 90
+          },
+          {
+            "index": 9,
+            "sp": 90
+          }
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
         "channelMembersIgnored": 0,
         "npcKind": "ordinary",
         "commandChannel": false,
@@ -391,37 +500,180 @@
       },
       "expected": {
         "partySize": 4,
+        "eligibleCount": 4,
+        "lowLevelCount": 0,
+        "bonusIndex": 4,
         "bonus": 1.5,
-        "validIndexes": [
-          0,
-          1,
-          2,
-          3
-        ],
-        "shares": [
+        "poolExp": 4000,
+        "poolSp": 400,
+        "expShares": [
           {
             "index": 0,
-            "exp": 1500,
+            "exp": 1500
+          },
+          {
+            "index": 1,
+            "exp": 1500
+          },
+          {
+            "index": 2,
+            "exp": 1500
+          },
+          {
+            "index": 3,
+            "exp": 1500
+          }
+        ],
+        "spShares": [
+          {
+            "index": 0,
             "sp": 150
           },
           {
             "index": 1,
-            "exp": 1500,
             "sp": 150
           },
           {
             "index": 2,
-            "exp": 1500,
             "sp": 150
           },
           {
             "index": 3,
-            "exp": 1500,
             "sp": 150
           }
         ],
+        "remainderExp": 0,
+        "remainderSp": 0,
         "channelMembersIgnored": 0,
         "npcKind": "raid_boss",
+        "commandChannel": false,
+        "raidBossUsesPartyBonus": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-party-math",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "partial-damage-pool",
+      "ruleId": "party.group_scope",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "partial-damage-pool",
+        "partyLevels": [
+          20,
+          20
+        ],
+        "channelExtraLevels": [],
+        "exp": 1000,
+        "sp": 100,
+        "partyDamage": 3,
+        "totalDamage": 4,
+        "commandChannel": false
+      },
+      "expected": {
+        "partySize": 2,
+        "eligibleCount": 2,
+        "lowLevelCount": 0,
+        "bonusIndex": 2,
+        "bonus": 1.3,
+        "poolExp": 750,
+        "poolSp": 75,
+        "expShares": [
+          {
+            "index": 0,
+            "exp": 487
+          },
+          {
+            "index": 1,
+            "exp": 487
+          }
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 48
+          },
+          {
+            "index": 1,
+            "sp": 48
+          }
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "channelMembersIgnored": 0,
+        "npcKind": "ordinary",
+        "commandChannel": false,
+        "raidBossUsesPartyBonus": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-party-math",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "low-level-pair-remainder",
+      "ruleId": "party.group_scope",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "low-level-pair-remainder",
+        "partyLevels": [
+          40,
+          20
+        ],
+        "channelExtraLevels": [],
+        "exp": 101,
+        "sp": 10,
+        "rollsExp": [
+          1
+        ],
+        "rollsSp": [
+          0
+        ],
+        "commandChannel": false
+      },
+      "expected": {
+        "partySize": 2,
+        "eligibleCount": 2,
+        "lowLevelCount": 1,
+        "bonusIndex": 1,
+        "bonus": 1,
+        "poolExp": 101,
+        "poolSp": 10,
+        "expShares": [
+          {
+            "index": 0,
+            "exp": 80
+          },
+          {
+            "index": 1,
+            "exp": 21
+          }
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 8
+          },
+          {
+            "index": 1,
+            "sp": 2
+          }
+        ],
+        "remainderExp": 1,
+        "remainderSp": 0,
+        "channelMembersIgnored": 0,
+        "npcKind": "ordinary",
         "commandChannel": false,
         "raidBossUsesPartyBonus": true
       },

@@ -1601,7 +1601,7 @@ function buildPvpFlags(ctx) {
     requestTimeoutSeconds: 15,
     nativeVsReference: {
       flagMs: { native: 15000, reference: 40000, note: "L2Solo parity value; C4 PvP-target 20000 + blink in last 5 s is a reference variant" },
-      partyRewardRadius: { native: 2500, reference: 1600, note: "D1 owns party radius parity; AltPartyRange2 loot/quest range 1400" },
+      partyRewardRadius: { native: 2500, canonical: 1500, reference: 1600, strict3d: true, note: "v2.1 canonical strict 3-D 1500 kill/party reward range; frozen native runtime is 2500; AltPartyRange2 loot/quest range 1400; quest kill-credit 2500/400 kept separate" },
       exposedConfig: ["[General] pkDeathDropChance=0.7"], hardCoded: ["flag 15000", "MinKarma 240", "MaxKarma 10000", "PK threshold 5", "party radii", "invite timeout 15 s", "channel activation 5"],
       partyCutoffDefault: "auto (corrects earlier percentage wording; Config.java fallback is percentage)",
     },
@@ -1797,7 +1797,7 @@ function buildArenaDuel(ctx) {
 }
 
 // ---- D5: party / loot / command channel ----
-const PARTY_BONUS_PCT = [100, 100, 130, 139, 150, 154, 158, 163, 167, 171];
+const PARTY_BONUS_PCT = [100, 100, 130, 139, 150, 154, 158, 163, 167, 172];
 function refPartyBonusPct(size) { return PARTY_BONUS_PCT[Math.max(0, Math.min(9, size))]; }
 function refMembership(i) {
   if (i.scenario === "invite") {
@@ -1831,17 +1831,24 @@ function refNonHostility(i) {
   return !!(i.sameParty || i.sameCommandChannel || i.sameEventTeam || i.sameClan || i.sameAlly || i.sameSiegeSide);
 }
 function refRewardScope(i) {
-  const participants = i.partyMembers.filter((m) => m.alive && m.inWorld && (m.distance2d ?? 0) <= 2500);
-  const levels = participants.map((m) => m.level ?? 1);
-  const valid = levels.length < 2 ? levels.map((_, idx) => idx) : (() => {
-    const total = levels.reduce((s, l) => s + Math.max(1, l) ** 2, 0);
-    const prev = refPartyBonusPct(levels.length - 1) / 100, cur = refPartyBonusPct(levels.length) / 100;
-    const cutoff = total * (1 - 1 / (1 + cur - prev));
-    return levels.map((l, idx) => ({ idx, w: Math.max(1, l) ** 2 })).filter((e) => e.w >= cutoff).map((e) => e.idx);
-  })();
+  // v2.1 canonical strict 3-D 1500 reward range; quest credit keeps 2-D 2500/400.
+  const within3d = (m) => {
+    const dx = Number(m.dx ?? 0), dy = Number(m.dy ?? 0), dz = Number(m.dz ?? 0);
+    return dx * dx + dy * dy + dz * dz < 1500 * 1500;
+  };
+  const participants = i.partyMembers.filter((m) => m.alive && m.inWorld && within3d(m));
+  const levels = participants.map((m) => Math.max(1, Number(m.level ?? 1)));
+  const maxLevel = levels.length ? Math.max(...levels) : 0;
+  const lowLevelCount = levels.filter((l) => maxLevel - l >= 20).length;
+  const bonusIndex = Math.max(0, levels.length - lowLevelCount);
+  const bonusPct = (levels.length === 0 || levels.length > 9) ? 100 : PARTY_BONUS_PCT[bonusIndex];
   return {
-    participants: participants.map((m) => m.id), validIndexes: valid, bonusPct: refPartyBonusPct(valid.length), ccMembersIncluded: false, raidBossSamePipeline: true,
-    questRecipients: i.partyMembers.filter((m) => m.alive && m.inWorld && (m.distance2d ?? 0) <= 2500 && Math.abs(m.dz ?? 0) <= 400 && m.id !== i.killerId).map((m) => m.id),
+    participants: participants.map((m) => m.id),
+    lowLevelCount, bonusIndex, bonusPct,
+    ccMembersIncluded: false, raidBossSamePipeline: true,
+    questRecipients: i.partyMembers.filter((m) => m.alive && m.inWorld
+      && Math.hypot(Number(m.dx ?? 0), Number(m.dy ?? 0)) <= 2500
+      && Math.abs(Number(m.dz ?? 0)) <= 400 && m.id !== i.killerId).map((m) => m.id),
   };
 }
 function refDistribution(i) {
@@ -1936,19 +1943,20 @@ function buildPartyState(ctx) {
       note: "C4 isAutoAttackable blocks same party/CC/event team/clan/ally/siege side; player-vs-player is absent natively so this is vacuously unenforced; bot same-party is handled in JS SummonPvp/BotPvpRisk (extension).",
     });
   }
-  // reward scope
+  // reward scope (v2.1 canonical strict 3-D 1500 reward range; quest credit 2500/400 kept)
   for (const [id, partyMembers, ccMembers] of [
-    ["party-3-cc-5-ignored", [{ id: 1, level: 40, alive: true, inWorld: true, distance2d: 100 }, { id: 2, level: 38, alive: true, inWorld: true, distance2d: 200 }, { id: 3, level: 35, alive: true, inWorld: true, distance2d: 300 }], [{ id: 4, level: 40 }, { id: 5, level: 40 }, { id: 6, level: 40 }, { id: 7, level: 40 }, { id: 8, level: 40 }]],
-    ["party-9-cc-10-ignored", Array.from({ length: 9 }, (_, idx) => ({ id: idx + 1, level: 40, alive: true, inWorld: true, distance2d: 100 })), Array.from({ length: 10 }, (_, idx) => ({ id: 100 + idx, level: 40 }))],
-    ["dead-offline-out-of-range-excluded", [{ id: 1, level: 40, alive: true, inWorld: true, distance2d: 100 }, { id: 2, level: 40, alive: false, inWorld: true, distance2d: 100 }, { id: 3, level: 40, alive: true, inWorld: false, distance2d: 100 }, { id: 4, level: 40, alive: true, inWorld: true, distance2d: 2501 }, { id: 5, level: 40, alive: true, inWorld: true, distance2d: 2500 }], []],
+    ["party-3-cc-5-ignored", [{ id: 1, level: 40, alive: true, inWorld: true, dx: 100, dy: 0, dz: 0 }, { id: 2, level: 38, alive: true, inWorld: true, dx: 200, dy: 0, dz: 0 }, { id: 3, level: 35, alive: true, inWorld: true, dx: 300, dy: 0, dz: 0 }], [{ id: 4, level: 40 }, { id: 5, level: 40 }, { id: 6, level: 40 }, { id: 7, level: 40 }, { id: 8, level: 40 }]],
+    ["party-9-cc-10-ignored", Array.from({ length: 9 }, (_, idx) => ({ id: idx + 1, level: 40, alive: true, inWorld: true, dx: 100, dy: 0, dz: 0 })), Array.from({ length: 10 }, (_, idx) => ({ id: 100 + idx, level: 40 }))],
+    ["dead-offline-boundary-3d-excluded", [{ id: 1, level: 40, alive: true, inWorld: true, dx: 1499, dy: 0, dz: 0 }, { id: 2, level: 40, alive: false, inWorld: true, dx: 100, dy: 0, dz: 0 }, { id: 3, level: 40, alive: true, inWorld: false, dx: 100, dy: 0, dz: 0 }, { id: 4, level: 40, alive: true, inWorld: true, dx: 1500, dy: 0, dz: 0 }, { id: 5, level: 40, alive: true, inWorld: true, dx: 1490, dy: 0, dz: 170 }, { id: 6, level: 40, alive: true, inWorld: true, dx: 2501, dy: 0, dz: 0 }, { id: 7, level: 40, alive: true, inWorld: true, dx: 2500, dy: 0, dz: 0 }], []],
+    ["low-level-excluded-from-bonus-count", [{ id: 1, level: 40, alive: true, inWorld: true, dx: 100, dy: 0, dz: 0 }, { id: 2, level: 20, alive: true, inWorld: true, dx: 100, dy: 0, dz: 0 }], []],
   ]) {
     push("party.reward_scope", id, { partyMembers, ccMembers, killerId: 1, isRaidBoss: false }, refRewardScope({ partyMembers, ccMembers, killerId: 1 }), "integer", "reference_formula", {
-      note: "Scope invariant only: only the attacker party shares; command-channel members do not change bonus/cutoff/shares; raid bosses use the same attackable pipeline; radius 2500 (2-D) and quest height 400 are L2Solo parity values (Lisvus AltPartyRange 1600 / AltPartyRange2 1400 divergence).",
+      note: "v2.1 canonical scope: only the attacker party shares; command-channel members never change bonus/low-level count/shares; reward range is strict 3-D < 1500^2 (boundary 1500 excluded); low-level >=20 members are excluded from bonus count only; raid bosses use the same attackable pipeline; quest credit keeps its separate 2-D 2500 radius and 400 height gate (Lisvus AltPartyRange 1600/1400; frozen runtime 2500 divergence).",
     });
   }
-  push("party.reward_scope", "raid-boss-same-pipeline", { isRaidBoss: true, partyMembers: [{ id: 1, level: 40, alive: true, inWorld: true, distance2d: 100 }], killerId: 1 }, { participants: [1], bonusPct: 100, raidPipeline: "ordinary attackable" }, "integer");
-  push("party.reward_scope", "quest-height-400", { partyMembers: [{ id: 2, alive: true, inWorld: true, distance2d: 100, dz: 400 }, { id: 3, alive: true, inWorld: true, distance2d: 100, dz: 401 }], killerId: 1 }, { questRecipients: [2] }, "integer");
-  push("party.reward_scope", "radius-constants", { source: "l2-party-core/shares.rs" }, { partyRewardRadius: 2500, questMaxHeightDiff: 400, lisvusAltPartyRange: 1600, lisvusAltPartyRange2: 1400 }, "integer", "reference_data_comparison");
+  push("party.reward_scope", "raid-boss-same-pipeline", { isRaidBoss: true, partyMembers: [{ id: 1, level: 40, alive: true, inWorld: true, dx: 100, dy: 0, dz: 0 }], killerId: 1 }, { ...refRewardScope({ partyMembers: [{ id: 1, level: 40, alive: true, inWorld: true, dx: 100, dy: 0, dz: 0 }], killerId: 1 }), raidPipeline: "ordinary attackable" }, "integer");
+  push("party.reward_scope", "quest-height-400", { partyMembers: [{ id: 2, alive: true, inWorld: true, dx: 100, dy: 0, dz: 400 }, { id: 3, alive: true, inWorld: true, dx: 100, dy: 0, dz: 401 }], killerId: 1 }, { ...refRewardScope({ partyMembers: [{ id: 2, alive: true, inWorld: true, dx: 100, dy: 0, dz: 400 }, { id: 3, alive: true, inWorld: true, dx: 100, dy: 0, dz: 401 }], killerId: 1 }), questMaxHeightDiff: 400 }, "integer");
+  push("party.reward_scope", "radius-constants", { source: "l2-party-core/shares.rs" }, { partyRewardRadius: 1500, strict3d: true, questCreditRadius: 2500, questMaxHeightDiff: 400, lisvusAltPartyRange: 1600, lisvusAltPartyRange2: 1400, nativeRuntimeFrozenPartyRewardRadius: 2500 }, "integer", "reference_data_comparison");
   // distribution mode
   for (const [id, input] of [
     ["new-party-mode-0", { scenario: "new_party", raw: 0 }], ["new-party-mode-4", { scenario: "new_party", raw: 4 }], ["new-party-negative-clamps-0", { scenario: "negative", raw: -1 }],

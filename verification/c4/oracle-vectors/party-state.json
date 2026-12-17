@@ -1731,21 +1731,27 @@
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance2d": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           },
           {
             "id": 2,
             "level": 38,
             "alive": true,
             "inWorld": true,
-            "distance2d": 200
+            "dx": 200,
+            "dy": 0,
+            "dz": 0
           },
           {
             "id": 3,
             "level": 35,
             "alive": true,
             "inWorld": true,
-            "distance2d": 300
+            "dx": 300,
+            "dy": 0,
+            "dz": 0
           }
         ],
         "ccMembers": [
@@ -1779,11 +1785,8 @@
           2,
           3
         ],
-        "validIndexes": [
-          0,
-          1,
-          2
-        ],
+        "lowLevelCount": 0,
+        "bonusIndex": 3,
         "bonusPct": 139,
         "ccMembersIncluded": false,
         "raidBossSamePipeline": true,
@@ -1816,7 +1819,7 @@
           "l2solo-rust-server-pvp"
         ]
       },
-      "note": "Scope invariant only: only the attacker party shares; command-channel members do not change bonus/cutoff/shares; raid bosses use the same attackable pipeline; radius 2500 (2-D) and quest height 400 are L2Solo parity values (Lisvus AltPartyRange 1600 / AltPartyRange2 1400 divergence)."
+      "note": "v2.1 canonical scope: only the attacker party shares; command-channel members never change bonus/low-level count/shares; reward range is strict 3-D < 1500^2 (boundary 1500 excluded); low-level >=20 members are excluded from bonus count only; raid bosses use the same attackable pipeline; quest credit keeps its separate 2-D 2500 radius and 400 height gate (Lisvus AltPartyRange 1600/1400; frozen runtime 2500 divergence)."
     },
     {
       "id": "party-9-cc-10-ignored",
@@ -1829,63 +1832,81 @@
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance2d": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           },
           {
             "id": 2,
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance2d": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           },
           {
             "id": 3,
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance2d": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           },
           {
             "id": 4,
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance2d": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           },
           {
             "id": 5,
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance2d": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           },
           {
             "id": 6,
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance2d": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           },
           {
             "id": 7,
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance2d": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           },
           {
             "id": 8,
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance2d": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           },
           {
             "id": 9,
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance2d": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           }
         ],
         "ccMembers": [
@@ -1945,18 +1966,9 @@
           8,
           9
         ],
-        "validIndexes": [
-          0,
-          1,
-          2,
-          3,
-          4,
-          5,
-          6,
-          7,
-          8
-        ],
-        "bonusPct": 171,
+        "lowLevelCount": 0,
+        "bonusIndex": 9,
+        "bonusPct": 172,
         "ccMembersIncluded": false,
         "raidBossSamePipeline": true,
         "questRecipients": [
@@ -1994,10 +2006,10 @@
           "l2solo-rust-server-pvp"
         ]
       },
-      "note": "Scope invariant only: only the attacker party shares; command-channel members do not change bonus/cutoff/shares; raid bosses use the same attackable pipeline; radius 2500 (2-D) and quest height 400 are L2Solo parity values (Lisvus AltPartyRange 1600 / AltPartyRange2 1400 divergence)."
+      "note": "v2.1 canonical scope: only the attacker party shares; command-channel members never change bonus/low-level count/shares; reward range is strict 3-D < 1500^2 (boundary 1500 excluded); low-level >=20 members are excluded from bonus count only; raid bosses use the same attackable pipeline; quest credit keeps its separate 2-D 2500 radius and 400 height gate (Lisvus AltPartyRange 1600/1400; frozen runtime 2500 divergence)."
     },
     {
-      "id": "dead-offline-out-of-range-excluded",
+      "id": "dead-offline-boundary-3d-excluded",
       "ruleId": "party.reward_scope",
       "arithmetic": "integer",
       "inputs": {
@@ -2007,35 +2019,63 @@
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance2d": 100
+            "dx": 1499,
+            "dy": 0,
+            "dz": 0
           },
           {
             "id": 2,
             "level": 40,
             "alive": false,
             "inWorld": true,
-            "distance2d": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           },
           {
             "id": 3,
             "level": 40,
             "alive": true,
             "inWorld": false,
-            "distance2d": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           },
           {
             "id": 4,
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance2d": 2501
+            "dx": 1500,
+            "dy": 0,
+            "dz": 0
           },
           {
             "id": 5,
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance2d": 2500
+            "dx": 1490,
+            "dy": 0,
+            "dz": 170
+          },
+          {
+            "id": 6,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "dx": 2501,
+            "dy": 0,
+            "dz": 0
+          },
+          {
+            "id": 7,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "dx": 2500,
+            "dy": 0,
+            "dz": 0
           }
         ],
         "ccMembers": [],
@@ -2047,15 +2087,15 @@
           1,
           5
         ],
-        "validIndexes": [
-          0,
-          1
-        ],
+        "lowLevelCount": 0,
+        "bonusIndex": 2,
         "bonusPct": 130,
         "ccMembersIncluded": false,
         "raidBossSamePipeline": true,
         "questRecipients": [
-          5
+          4,
+          5,
+          7
         ]
       },
       "provenance": {
@@ -2082,7 +2122,76 @@
           "l2solo-rust-server-pvp"
         ]
       },
-      "note": "Scope invariant only: only the attacker party shares; command-channel members do not change bonus/cutoff/shares; raid bosses use the same attackable pipeline; radius 2500 (2-D) and quest height 400 are L2Solo parity values (Lisvus AltPartyRange 1600 / AltPartyRange2 1400 divergence)."
+      "note": "v2.1 canonical scope: only the attacker party shares; command-channel members never change bonus/low-level count/shares; reward range is strict 3-D < 1500^2 (boundary 1500 excluded); low-level >=20 members are excluded from bonus count only; raid bosses use the same attackable pipeline; quest credit keeps its separate 2-D 2500 radius and 400 height gate (Lisvus AltPartyRange 1600/1400; frozen runtime 2500 divergence)."
+    },
+    {
+      "id": "low-level-excluded-from-bonus-count",
+      "ruleId": "party.reward_scope",
+      "arithmetic": "integer",
+      "inputs": {
+        "partyMembers": [
+          {
+            "id": 1,
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
+          },
+          {
+            "id": 2,
+            "level": 20,
+            "alive": true,
+            "inWorld": true,
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
+          }
+        ],
+        "ccMembers": [],
+        "killerId": 1,
+        "isRaidBoss": false
+      },
+      "expected": {
+        "participants": [
+          1,
+          2
+        ],
+        "lowLevelCount": 1,
+        "bonusIndex": 1,
+        "bonusPct": 100,
+        "ccMembersIncluded": false,
+        "raidBossSamePipeline": true,
+        "questRecipients": [
+          2
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-req-join-party",
+          "lisvus-req-answer-party",
+          "lisvus-req-withdraw-party",
+          "lisvus-req-oust-party",
+          "lisvus-req-change-leader",
+          "lisvus-req-mpcc",
+          "lisvus-request-timeout",
+          "lisvus-relation-party-handler",
+          "lisvus-party",
+          "lisvus-command-channel",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-pc-death",
+          "l2solo-js-party-math",
+          "l2solo-js-npc-died",
+          "l2solo-rust-server-party",
+          "l2solo-rust-party-core",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-pvp"
+        ]
+      },
+      "note": "v2.1 canonical scope: only the attacker party shares; command-channel members never change bonus/low-level count/shares; reward range is strict 3-D < 1500^2 (boundary 1500 excluded); low-level >=20 members are excluded from bonus count only; raid bosses use the same attackable pipeline; quest credit keeps its separate 2-D 2500 radius and 400 height gate (Lisvus AltPartyRange 1600/1400; frozen runtime 2500 divergence)."
     },
     {
       "id": "raid-boss-same-pipeline",
@@ -2096,7 +2205,9 @@
             "level": 40,
             "alive": true,
             "inWorld": true,
-            "distance2d": 100
+            "dx": 100,
+            "dy": 0,
+            "dz": 0
           }
         ],
         "killerId": 1
@@ -2105,7 +2216,12 @@
         "participants": [
           1
         ],
+        "lowLevelCount": 0,
+        "bonusIndex": 1,
         "bonusPct": 100,
+        "ccMembersIncluded": false,
+        "raidBossSamePipeline": true,
+        "questRecipients": [],
         "raidPipeline": "ordinary attackable"
       },
       "provenance": {
@@ -2143,23 +2259,35 @@
             "id": 2,
             "alive": true,
             "inWorld": true,
-            "distance2d": 100,
+            "dx": 100,
+            "dy": 0,
             "dz": 400
           },
           {
             "id": 3,
             "alive": true,
             "inWorld": true,
-            "distance2d": 100,
+            "dx": 100,
+            "dy": 0,
             "dz": 401
           }
         ],
         "killerId": 1
       },
       "expected": {
+        "participants": [
+          2,
+          3
+        ],
+        "lowLevelCount": 0,
+        "bonusIndex": 2,
+        "bonusPct": 130,
+        "ccMembersIncluded": false,
+        "raidBossSamePipeline": true,
         "questRecipients": [
           2
-        ]
+        ],
+        "questMaxHeightDiff": 400
       },
       "provenance": {
         "method": "reference_formula",
@@ -2194,10 +2322,13 @@
         "source": "l2-party-core/shares.rs"
       },
       "expected": {
-        "partyRewardRadius": 2500,
+        "partyRewardRadius": 1500,
+        "strict3d": true,
+        "questCreditRadius": 2500,
         "questMaxHeightDiff": 400,
         "lisvusAltPartyRange": 1600,
-        "lisvusAltPartyRange2": 1400
+        "lisvusAltPartyRange2": 1400,
+        "nativeRuntimeFrozenPartyRewardRadius": 2500
       },
       "provenance": {
         "method": "reference_data_comparison",

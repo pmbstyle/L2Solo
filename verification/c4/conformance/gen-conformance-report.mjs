@@ -659,7 +659,7 @@ function buildReport() {
         const newLabel = divergenceIds.length > 0 ? 'not explained by documented divergence(s) -> new handoff/issue candidate' : 'not in reference-divergences (new) -> handoff/issue candidate';
         return { kind, verdict: 'new-finding', label: newLabel, matchingDivergenceIds: divergenceIds, crosswalkApplied: true, issue: cw.issue, note: cw.note || 'existing divergence entry does not explain the current mismatches; new conformance finding.', divergences };
       }
-      return { kind, verdict: 'documented', label: 'documented divergence (confirm; not new)', matchingDivergenceIds: divergenceIds, crosswalkApplied: true, issue: null, note: cw.note || 'documented divergence explains the current mismatches; confirm and do not treat as new.', divergences };
+      return { kind, verdict: 'documented', label: 'documented divergence (confirm; not new)', matchingDivergenceIds: divergenceIds, crosswalkApplied: true, issue: cw.issue || null, note: cw.note || 'documented divergence explains the current mismatches; confirm and do not treat as new.', divergences };
     }
     if (divergenceIds.length > 0) {
       return { kind, verdict: 'documented', label: 'documented divergence (confirm; not new)', matchingDivergenceIds: divergenceIds, crosswalkApplied: false, issue: null, note: 'rule has matching divergence id(s): ' + divergenceIds.join(', ') + '; confirm they explain these mismatches (not new).', divergences };
@@ -906,7 +906,7 @@ function buildReport() {
       combinedLowerBoundPct: pct(oracleUnionLower, totalOracle),
       combinedUpperBoundPct: pct(oracleUnionUpper, totalOracle),
     },
-    definition: 'Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7207 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist.',
+    definition: 'Oracle vectors are the committed vectors in verification/c4/oracle-vectors (' + num(a.files) + ' files, ' + totalOracle + ' vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist.',
   };
 
   const adapterSection = {
@@ -1182,7 +1182,7 @@ function buildReport() {
     }
     const reasons = [];
     if (rec.modelCorrection && rec.modelCorrection.doNotTreatAsFinal) {
-      reasons.push('rule is marked pending model correction (' + rec.modelCorrection.decisionIds.join(', ') + ') - exclude from blocking-rules.json until the model correction lands');
+      reasons.push('rule is marked pending model correction (' + rec.modelCorrection.decisionIds.join(', ') + ') - exclude from blocking-rules.json while the decision is pending');
     }
     const adapterShouldPass = rec.adapter.expected || rec.adapter.hasAdapter || rec.adapter.executed > 0;
     let adapterResultPresent = false;
@@ -1612,7 +1612,7 @@ function renderMd(report) {
   L.push('- Adapter-handled vectors include Unsupported outcomes; an all-unsupported adapter rule is a shape limitation (not executable), stays visible under Unsupported vectors, and is never proposed for blocking.');
   L.push('- Adapter `actual` values are populated only when the runner emits them; otherwise the difference is described in the failure message.');
   L.push('- Divergence cross-reference is advisory triage: rule-level matching against `reference-divergences.json` plus hand-maintained `divergence-crosswalk.json` verdicts. It never edits divergence entries, and a documented label still requires confirmation.');
-  L.push('- Model-correction flags come from `model-corrections.json` (lead decisions D-01..D-11): rules whose decision status/flag marks them pending model correction must not be treated as final canonical models and are excluded from blocking until the model-correction PR lands; follow-up/open decisions remain advisory limitations. Pending state is data-driven (no hardcoded decision ids): flipping a decision to final in `model-corrections.json` and regenerating is sufficient for the v2.1 refresh.');
+  L.push('- Model-correction flags come from `model-corrections.json` (lead decisions D-01..D-11): rules whose decision status/flag marks them pending model correction must not be treated as final canonical models and are excluded from blocking while pending; follow-up/open decisions remain advisory limitations. Pending state is data-driven (no hardcoded decision ids): flipping a decision to final in `model-corrections.json` and regenerating resolves the pending state without code changes.');
   L.push('- `--blocking` enforces only the explicit blocking group; a green run is not a full formal-proof substitute for the Lean/refinement pipelines.');
   if (report.warnings.length > 0) {
     L.push('');

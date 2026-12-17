@@ -1,20 +1,38 @@
 import C4Spec.Rewards
 
-/-! # Chronicle 4 party reward specification
+/-! # Chronicle 4 party reward specification (reference model v2.1)
 
-Clean-room exact-rational model of the C4 party EXP/SP rules: the 1..9 bonus
-table (`1.00, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.71`) with counts above
-9 clamped to 9 (and count 0 treated as 1), the squared-level eligibility cutoff,
-and squared-level share weights. The JavaScript `f64` rounding of each share is
-modeled with `roundHalfUpClamped`; bit-exact `f64` behaviour is oracle-tested only.
--/
+Clean-room exact-rational/integer model of the internal provisional canonical C4
+party EXP/SP rules established by the internal reference review (not a public citation; four-build cross-check) and lead v2.1 decision:
+
+* 10-entry bonus table index 0..9 = [1.0, 1.0, 1.3, 1.39, 1.5, 1.54, 1.58,
+  1.63, 1.67, 1.72]; bonus index = max(0, eligibleCount - lowLevelCount), where
+  lowLevelCount counts eligible members with maxLevel - level >= 20; low-level
+  members remain in sum(level^2) and receive shares/remainder units;
+* eligibleCount in 1..9 -> bonus = partyExprate * table[idx]; empty eligible
+  list or eligibleCount > 9 -> bonus exactly 1.0 (no partyExprate factor);
+* poolExp = (partyDamage/totalDamage) * baseExp (bonus NOT included in pool);
+  same for SP; raw share = pool * bonus * (level^2 / sum(level^2)); member
+  share = trunc(raw); remainder target = trunc(pool) (before bonus); remainder
+  units = max(0, target - sum(trunc)) distributed one unit at a time to
+  rand() % eligibleCount (EXP and SP independently, explicit deterministic
+  rolls in vectors); with bonus > 1 truncated shares can exceed target, so
+  remainder is 0;
+* strict 3-D reward eligibility is distance^2 < 1500^2 (in Eligibility.lean);
+  quest kill-credit 2500/400 and pet reward radius remain separate policy;
+* post-share per-member order: gap divisor 1.2^(clamp(memberLevel-killedLevel,
+  0,78)-5) for gaps > 5, overhit multiplier min(1.25, 1+overkill/maxHp)
+  EXP-only, exprate on EXP and SP, nested truncations.
+
+Public C4 supports the 1500 range, level^2 shares and the >=20 exclusion
+concept; 1.72/no-cutoff/truncation+random-remainder are internal-only and
+contradict pinned public emulators (see knownDivergences). The frozen runtime
+remains on the 1.71/2500/cutoff model until the clean-core follow-up. -/
 
 namespace C4Spec.Party
 
-open C4Spec.Rewards
-
-/-- C4 party EXP/SP bonus in percent, indexed by member count. Counts above 9
-clamp to 9 in `partyBonus`. -/
+/-- Party bonus table in percent, index 0..9:
+1.0, 1.0, 1.3, 1.39, 1.5, 1.54, 1.58, 1.63, 1.67, 1.72. -/
 def partyBonusPct : Nat → Nat
   | 0 => 100
   | 1 => 100
@@ -25,16 +43,17 @@ def partyBonusPct : Nat → Nat
   | 6 => 158
   | 7 => 163
   | 8 => 167
-  | _ => 171
+  | _ => 172
 
-/-- Clamp a party member count to the table range: 0 behaves as 1 and counts
-above 9 clamp to 9. -/
-def clampPartyCount (count : Nat) : Nat :=
-  if count = 0 then 1 else if count ≤ 9 then count else 9
-
-/-- C4 party EXP/SP bonus as a rational factor. -/
+/-- Count-based bonus without partyexprate (lowLevelCount = 0, count 0..9).
+Counts above 9 fall back to exactly 1.0; count 0 also 1.0. -/
 def partyBonus (count : Nat) : Rat :=
-  (partyBonusPct (clampPartyCount count) : Rat) / 100
+  if count = 0 ∨ 9 < count then 1 else (partyBonusPct count : Rat) / 100
+
+/-- Count-based bonus with partyexprate: only counts 1..9 apply the table and
+partyexprate; empty/above-9 fall back to exactly 1.0 without partyexprate. -/
+def partyBonusWithRate (count : Nat) (partyExprate : Rat) : Rat :=
+  if count = 0 ∨ 9 < count then 1 else partyExprate * ((partyBonusPct count : Rat) / 100)
 
 /-- `normalizedLevel`: levels below 1 behave as 1. -/
 def normalizedLevel (level : Nat) : Nat := Nat.max 1 level
@@ -49,74 +68,129 @@ def levelAt (levels : List Nat) (index : Nat) : Nat := levels.getD index 0
 def levelWeightAt (levels : List Nat) (index : Nat) : Nat :=
   levelWeight (levelAt levels index)
 
-/-- Sum of squared-level weights over all participant positions. -/
+/-- Sum of squared-level weights over all participant positions (low-level
+members are NOT removed from the denominator). -/
 def weightTotal (levels : List Nat) : Nat :=
   ((List.range levels.length).map (levelWeightAt levels)).sum
 
-/-- Squared-level cutoff as a fraction of the total weight:
-`1 - 1 / (1 + bonus(n) - bonus(n - 1))`. -/
-def cutoffFactor (memberCount : Nat) : Rat :=
-  1 - 1 / (1 + partyBonus memberCount - partyBonus (memberCount - 1))
+/-- Highest normalized level in the roster (0 for an empty roster). -/
+def maxLevelIn (levels : List Nat) : Nat :=
+  levels.foldr (fun l acc => Nat.max (normalizedLevel l) acc) 0
 
-/-- Absolute squared-level cutoff for a party. -/
-def validCutoff (levels : List Nat) : Rat :=
-  (weightTotal levels : Rat) * cutoffFactor levels.length
+/-- Number of eligible members at least 20 levels below the highest member.
+These members are excluded from the bonus count only and still receive shares
+and remainder units. -/
+def lowLevelCount (levels : List Nat) : Nat :=
+  (levels.filter (fun l => decide (20 ≤ maxLevelIn levels - normalizedLevel l))).length
 
-/-- Indexes of party members whose squared level reaches the cutoff. Parties
-with fewer than two members keep every index. -/
-def validMemberIndexes (levels : List Nat) : List Nat :=
-  if levels.length < 2 then List.range levels.length
+/-- Bonus table index: max(0, eligibleCount - lowLevelCount). -/
+def bonusIndex (levels : List Nat) : Nat :=
+  Nat.max 0 (levels.length - lowLevelCount levels)
+
+/-- Roster-level party bonus with partyexprate: empty or >9 eligible members
+fall back to exactly 1.0 (no partyexprate); otherwise partyexprate * table[idx]. -/
+def partyBonusForLevels (levels : List Nat) (partyExprate : Rat) : Rat :=
+  if levels.length = 0 ∨ 9 < levels.length then 1
+  else partyExprate * ((partyBonusPct (bonusIndex levels) : Rat) / 100)
+
+/-- Truncation toward zero for nonnegative rationals: `floor(x)`. -/
+def truncRat (x : Rat) : Nat := Int.toNat (Rat.floor x)
+
+/-- Pool before bonus: `(partyDamage / totalDamage) * base` (0 if totalDamage 0). -/
+def rewardPool (base : Rat) (partyDamage totalDamage : Nat) : Rat :=
+  if totalDamage = 0 then 0 else base * (partyDamage : Rat) / (totalDamage : Rat)
+
+/-- One member's raw share: pool * bonus * (level^2 / sum(level^2)). -/
+def rawShare (levels : List Nat) (pool : Rat) (partyExprate : Rat) (index : Nat) : Rat :=
+  pool * partyBonusForLevels levels partyExprate *
+    ((levelWeightAt levels index : Rat) / (weightTotal levels : Rat))
+
+/-- Per-member truncated raw shares. -/
+def truncShares (levels : List Nat) (pool : Rat) (partyExprate : Rat) : List Nat :=
+  (List.range levels.length).map (fun i => truncRat (rawShare levels pool partyExprate i))
+
+/-- Remainder units: max(0, trunc(pool) - sum(truncShares)) (pool BEFORE bonus).
+With bonus > 1 truncated shares can already exceed the target, yielding 0. -/
+def remainderCount (pool : Rat) (shares : List Nat) : Nat :=
+  let target := truncRat pool
+  let total := shares.sum
+  if target > total then target - total else 0
+
+/-- Add one unit at list index `idx` (no-op past the end). -/
+def addOneAt (idx : Nat) : List Nat → List Nat
+  | [] => []
+  | x :: xs => if idx = 0 then (x + 1) :: xs else x :: addOneAt (idx - 1) xs
+
+/-- Apply an ordered list of one-unit picks (each pick is an index). -/
+def applyPicks (picks : List Nat) : List Nat → List Nat
+  | acc => picks.foldl (fun a idx => addOneAt idx a) acc
+
+/-- Deterministic remainder distribution: step k picks index `rolls[k] % members`. -/
+def distributeRemainder (members rem : Nat) (rolls : List Nat) (base : List Nat) : List Nat :=
+  if members = 0 then base
   else
-    (List.range levels.length).filter
-      (fun i => decide (validCutoff levels ≤ (levelWeightAt levels i : Rat)))
+    let picks := (List.range rem).map (fun k => (rolls.getD k 0) % members)
+    applyPicks picks base
 
-/-- Number of EXP/SP-eligible members. -/
-def validCount (levels : List Nat) : Nat :=
-  (validMemberIndexes levels).length
+/-- Full deterministic share allocation: truncated shares plus remainder units. -/
+def allocateShares (levels : List Nat) (pool : Rat) (partyExprate : Rat)
+    (rolls : List Nat) : List Nat :=
+  let base := truncShares levels pool partyExprate
+  let rem := remainderCount pool base
+  distributeRemainder levels.length rem rolls base
 
-/-- Party bonus applied to the kill's base reward, using the valid member count. -/
-def validBonus (levels : List Nat) : Rat := partyBonus (validCount levels)
+/-- Post-share gap divisor: `1.2^(clamp(memberLevel-killedLevel,0,78)-5)` for
+gaps above 5, otherwise 1. -/
+def gapDivisor (memberLevel killedLevel : Nat) : Rat :=
+  let gap := Nat.min 78 (if killedLevel ≤ memberLevel then memberLevel - killedLevel else 0)
+  if gap ≤ 5 then 1 else (6 / 5 : Rat) ^ (gap - 5)
 
-/-- Sum of weights of the valid members. -/
-def validWeightTotal (levels : List Nat) : Nat :=
-  ((validMemberIndexes levels).map (levelWeightAt levels)).sum
+/-- Overhit multiplier for EXP: `min(1.25, 1 + overkill/maxHp)` when eligible
+and inputs are positive, otherwise 1. -/
+def overhitMultiplier (eligible : Bool) (overkill maxHp : Rat) : Rat :=
+  if eligible && (0 : Rat) < maxHp && (0 : Rat) < overkill then
+    min (1 + overkill / maxHp) (5 / 4)
+  else 1
 
-/-- One member's rational share weight: `level^2 / sum(valid level^2)`. -/
-def shareWeight (levels : List Nat) (index : Nat) : Rat :=
-  (levelWeightAt levels index : Rat) / (validWeightTotal levels : Rat)
+/-- Nested-truncation post-share EXP: gap divisor, overhit (EXP-only), expRate,
+per-member expMul. -/
+def postShareExp (share : Nat) (memberLevel killedLevel : Nat) (overhitEligible : Bool)
+    (overkill maxHp expRate expMul : Rat) : Nat :=
+  let gapped := truncRat ((share : Rat) / gapDivisor memberLevel killedLevel)
+  let overhit := truncRat ((gapped : Rat) * overhitMultiplier overhitEligible overkill maxHp)
+  let rated := truncRat ((overhit : Rat) * expRate)
+  truncRat ((rated : Rat) * expMul)
 
-/-- Unrounded EXP/SP share: `base * bonus * weight`. -/
-def rawShare (levels : List Nat) (baseExp : Rat) (index : Nat) : Rat :=
-  baseExp * validBonus levels * shareWeight levels index
-
-/-- Rounded member share: `max(0, round(base * bonus * weight))`. -/
-def roundedShare (levels : List Nat) (baseExp : Rat) (index : Nat) : Nat :=
-  roundHalfUpClamped (rawShare levels baseExp index)
+/-- Nested-truncation post-share SP: gap divisor, no overhit, spRate. -/
+def postShareSp (share : Nat) (memberLevel killedLevel : Nat) (spRate : Rat) : Nat :=
+  let gapped := truncRat ((share : Rat) / gapDivisor memberLevel killedLevel)
+  truncRat ((gapped : Rat) * spRate)
 
 -- ## Party reward scope (`party.group_scope`)
 
 /-- C4 EXP/SP reward sharing scope: the attacker party roster only. Command
-channel members never enter the bonus table, cutoff weights or shares. -/
+channel members never enter the bonus table, low-level count or shares. -/
 def rewardScopeLevels (partyLevels _channelLevels : List Nat) : List Nat := partyLevels
 
-def scopeValidMemberIndexes (partyLevels channelLevels : List Nat) : List Nat :=
-  validMemberIndexes (rewardScopeLevels partyLevels channelLevels)
+def scopeBonus (partyLevels channelLevels : List Nat) (partyExprate : Rat) : Rat :=
+  partyBonusForLevels (rewardScopeLevels partyLevels channelLevels) partyExprate
 
-def scopeValidCount (partyLevels channelLevels : List Nat) : Nat :=
-  (scopeValidMemberIndexes partyLevels channelLevels).length
+def scopeLowLevelCount (partyLevels channelLevels : List Nat) : Nat :=
+  lowLevelCount (rewardScopeLevels partyLevels channelLevels)
 
-def scopeValidBonus (partyLevels channelLevels : List Nat) : Rat :=
-  validBonus (rewardScopeLevels partyLevels channelLevels)
+def scopeBonusIndex (partyLevels channelLevels : List Nat) : Nat :=
+  bonusIndex (rewardScopeLevels partyLevels channelLevels)
 
-def scopeValidWeightTotal (partyLevels channelLevels : List Nat) : Nat :=
-  validWeightTotal (rewardScopeLevels partyLevels channelLevels)
+def scopeWeightTotal (partyLevels channelLevels : List Nat) : Nat :=
+  weightTotal (rewardScopeLevels partyLevels channelLevels)
 
-def scopeRawShare (partyLevels channelLevels : List Nat) (baseExp : Rat) (index : Nat) : Rat :=
-  rawShare (rewardScopeLevels partyLevels channelLevels) baseExp index
+def scopeRawShare (partyLevels channelLevels : List Nat) (pool : Rat) (partyExprate : Rat)
+    (index : Nat) : Rat :=
+  rawShare (rewardScopeLevels partyLevels channelLevels) pool partyExprate index
 
-def scopeRoundedShare (partyLevels channelLevels : List Nat) (baseExp : Rat)
-    (index : Nat) : Nat :=
-  roundedShare (rewardScopeLevels partyLevels channelLevels) baseExp index
+def scopeAllocateShares (partyLevels channelLevels : List Nat) (pool : Rat)
+    (partyExprate : Rat) (rolls : List Nat) : List Nat :=
+  allocateShares (rewardScopeLevels partyLevels channelLevels) pool partyExprate rolls
 
 /-- Kill kind for the reward-scope model: raid-boss kills use the ordinary
 attackable-kill party pipeline. -/
@@ -132,7 +206,7 @@ def rewardPipelineLevels (_kind : RewardNpcKind) (partyLevels channelLevels : Li
   rewardScopeLevels partyLevels channelLevels
 
 /-- Weight assigned to command-channel entries: zero (they neither reach the
-party bonus table nor the cutoff weight sum). -/
+party bonus table, low-level count nor share weights). -/
 def commandChannelWeight (channelLevels : List Nat) : Nat :=
   (channelLevels.map (fun _ => 0)).sum
 

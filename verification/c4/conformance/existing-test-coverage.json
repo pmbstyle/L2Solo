@@ -30,14 +30,17 @@
     ],
     "fixtureFiles": [
       "crates/l2-server/tests/fixtures/c4_parity_vectors.json",
-      "crates/l2-server/tests/fixtures/c4_reference_vectors.json"
+      "crates/l2-server/tests/fixtures/c4_reference_vectors.json",
+      "crates/l2-server/tests/fixtures/c4_death_no_penalty_frozen.json",
+      "crates/l2-server/tests/fixtures/c4_death_context_derivation_frozen.json"
     ],
     "oracleVectorsDir": "verification/c4/oracle-vectors",
     "unmappedNotes": [
       "profession_vectors_match_rust exercises l2-bot-ops-core::bot_roles (second_prof_options, third_class_parent); no rule-registry.json rule models class-transfer option tables, so rules is empty.",
       "caps_and_c4_rule_vectors_match_rust also checks hennaSlots, hennaCancelFee and raidCurseApplies; no rule-registry.json rule models those tables, so they are not listed in rules.",
       "movement_constants_match_pinned_reference pins FALL_HEIGHT/FALL_THROUGH_TOLERANCE/FALLING_VALIDATION_DELAY_MS/IMMOBILE tolerances from the movement rules without reading an oracle file (vectors=0, oracleFiles=[]).",
-      "Fixture-corpus tests exercise rule behavior but do not execute oracle-vector files at vector level; oracle-vector execution counts come only from oracle-corpus tests."
+      "Fixture-corpus tests exercise rule behavior but do not execute oracle-vector files at vector level; oracle-vector execution counts come only from oracle-corpus tests.",
+      "Option A frozen-runtime parity: death_no_penalty_vectors_match_rust and death_context_derivation_vectors_match_rust read the pre-v2.1 (develop 7776d3061) fixtures c4_death_no_penalty_frozen.json (31 vectors) and c4_death_context_derivation_frozen.json (35 vectors) because the frozen Rust runtime keeps the legacy 10/7/4 bracket/context model; current canonical v2.1 death vectors are covered by the reference-model artifacts and are not executed by these runtime tests."
     ]
   },
   "tests": [
@@ -378,34 +381,34 @@
     {
       "binary": "c4_death_oracle_vectors",
       "test": "death_no_penalty_vectors_match_rust",
-      "corpus": "oracle",
+      "corpus": "fixture",
       "vectors": 31,
       "rules": [
         "death.lucky_protection",
         "death.no_penalty_contexts"
       ],
-      "oracleFiles": [
-        "oracle-vectors/death-no-penalty.json"
-      ],
       "vectorsByRule": {
         "death.lucky_protection": 4,
         "death.no_penalty_contexts": 27
-      }
+      },
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_death_no_penalty_frozen.json"
+      ]
     },
     {
       "binary": "c4_death_oracle_vectors",
       "test": "death_context_derivation_vectors_match_rust",
-      "corpus": "oracle",
+      "corpus": "fixture",
       "vectors": 35,
       "rules": [
         "death.penalty_context_derivation"
       ],
-      "oracleFiles": [
-        "oracle-vectors/death-context-derivation.json"
-      ],
       "vectorsByRule": {
         "death.penalty_context_derivation": 35
-      }
+      },
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_death_context_derivation_frozen.json"
+      ]
     },
     {
       "binary": "c4_death_oracle_vectors",

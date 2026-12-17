@@ -334,11 +334,11 @@ Final axiom-audit counts (Aeneas-extracted Rust cores; `check-proofs.sh <key>` /
 | Planner | 9 |
 | Wish | 11 |
 
-`check-theorem-audits.py --check` closes the declared/claimed theorem chain across all ten Lean projects (C4Spec 4866, C4Refinement 62, C4Lean 20, ProgressionLean 13, EconomyLean 9, CombatLean 7, StatLean 7, GeodataLean 9, PlannerLean 9, WishLean 11); 0 unlisted declarations and 0 unaudited claims; 4,526 rule theorem claims across 6 projects are bound to their claimed module crate.
+`check-theorem-audits.py --check` closes the declared/claimed theorem chain across all ten Lean projects (C4Spec 4868, C4Refinement 60, C4Lean 20, ProgressionLean 13, EconomyLean 9, CombatLean 7, StatLean 7, GeodataLean 9, PlannerLean 9, WishLean 11); 0 unlisted declarations and 0 unaudited claims; 4,562 rule theorem claims across 6 projects are bound to their claimed module crate.
 
 ### 8.2 C4Spec clean-room specification
 
-- **Theorems:** 4,866 audited declarations in `crates/l2-c4-spec-lean/C4Spec/CheckAxioms.lean`; only `propext`, `Classical.choice`, `Quot.sound` or no axioms; no `sorry`/`admit`; built by `check-proofs.sh c4-spec`.
+- **Theorems:** 4,868 audited declarations in `crates/l2-c4-spec-lean/C4Spec/CheckAxioms.lean`; only `propext`, `Classical.choice`, `Quot.sound` or no axioms; no `sorry`/`admit`; built by `check-proofs.sh c4-spec`.
 - **Modules:** 61 model modules (`C4Spec/*.lean`, no `CheckAxioms`) and 61 proof/audit modules (`C4Spec/Proofs/*.lean`); no Aeneas or Mathlib dependency. `C4Spec/BridgeKernels.lean` contributes 46 bridge-kernel theorems.
 - **Module inventory by integration pass:**
 
@@ -354,17 +354,16 @@ Final axiom-audit counts (Aeneas-extracted Rust cores; `check-proofs.sh <key>` /
 | D7 quests/NPC/content | Content, DataSchema, QuestFlow, QuestRuntime |
 | D8 rounding/RNG/data | ItemSchema, Rng, Rounding |
 | Shared/support modules (no direct rule model claims) | BridgeKernels, Requirements |
-| Refinement bridge (Aeneas) | `C4Refinement/{DeathPenalty, Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty}` (separate crate; see table below) |
+| Refinement bridge (Aeneas) | `C4Refinement/{Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty}` (separate crate; see table below) |
 
 ### 8.3 Aeneas refinement bridge
 
-- **Theorems:** 62 audited theorems in 9 modules (DeathPenalty, Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty); 21 bridged rules (18 `proven`, 3 `partial`); 12 rules classified `refined`.
+- **Theorems:** 60 audited theorems in 8 modules (Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty); 18 bridged rules (16 `proven`, 2 `partial`); 10 rules classified `refined`.
 - **Build/audit:** `check-proofs.sh c4-refinement` (Aeneas bridge over C4Spec plus generated models); only standard axioms; no `sorry`/`admit`. CI job `c4-refinement`; local manifest is git-ignored and resolved from `lakefile.lean` on a fresh checkout.
 - **Modules:**
 
 | C4Refinement module | Audited theorems |
 | --- | ---: |
-| `C4Refinement/DeathPenalty.lean` | 2 |
 | `C4Refinement/Economy.lean` | 10 |
 | `C4Refinement/Enchant.lean` | 5 |
 | `C4Refinement/Geodata.lean` | 19 |
@@ -373,15 +372,15 @@ Final axiom-audit counts (Aeneas-extracted Rust cores; `check-proofs.sh <key>` /
 | `C4Refinement/Siege.lean` | 1 |
 | `C4Refinement/Warehouse.lean` | 11 |
 | `C4Refinement/WeightPenalty.lean` | 5 |
-| **Total** | **62** |
+| **Total** | **60** |
 
 ### 8.4 Audit note and commands
 
-`check-proofs.sh c4-spec` enumerates declared theorems through `check-theorem-audits.py --list-declared c4-spec` and fails on any missing audit or private theorem; `check-proofs.sh c4-refinement` does the same for the refinement crate. Governance closure (`check-theorem-audits.py --check`) audits all 10 Lean projects; C4Spec grew from 2,060 at the governance baseline (`b68725835`) to 4,866 (0 unlisted, 0 unaudited); 4,526 rule theorem claims across 6 projects are bound to their claimed module crate. M0 introduced the A–E depth taxonomy and target mapping; M5 audits: baseline `tmp/c4-depth-audit-baseline.md`, final `tmp/c4-depth-audit-final.md` (task-12). `check-theorem-audits.py --check` additionally binds every rule claim in `rule-registry.json` to its owning project's `CheckAxioms.lean`. The C4Spec spec has no Aeneas extraction step; only the eight kernel pairs above are extracted/refinement-drift checked. `verification/c4/lean-assets.md` is a manual inventory, not a generated artifact; regenerate/verify counts with the commands below.
+`check-proofs.sh c4-spec` enumerates declared theorems through `check-theorem-audits.py --list-declared c4-spec` and fails on any missing audit or private theorem; `check-proofs.sh c4-refinement` does the same for the refinement crate. Governance closure (`check-theorem-audits.py --check`) audits all 10 Lean projects; C4Spec grew from 2,060 at the governance baseline (`b68725835`) to 4,868 (0 unlisted, 0 unaudited); 4,562 rule theorem claims across 6 projects are bound to their claimed module crate. M0 introduced the A–E depth taxonomy and target mapping; M5 audits: baseline `tmp/c4-depth-audit-baseline.md`, final `tmp/c4-depth-audit-final.md` (task-12). `check-theorem-audits.py --check` additionally binds every rule claim in `rule-registry.json` to its owning project's `CheckAxioms.lean`. The C4Spec spec has no Aeneas extraction step; only the eight kernel pairs above are extracted/refinement-drift checked. `verification/c4/lean-assets.md` is a manual inventory, not a generated artifact; regenerate/verify counts with the commands below.
 
 ```bash
-bash verification/check-proofs.sh c4-spec        # 4866 theorem audits
-bash verification/check-proofs.sh c4-refinement  # 62 theorem audits
+bash verification/check-proofs.sh c4-spec        # 4868 theorem audits
+bash verification/check-proofs.sh c4-refinement  # 60 theorem audits
 python3 verification/c4/check-theorem-audits.py --check
 python3 verification/c4/check-coverage.py --check
 node verification/c4/gen-depth-matrix.mjs --check

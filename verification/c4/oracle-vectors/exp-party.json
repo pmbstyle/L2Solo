@@ -22,12 +22,15 @@
     {
       "id": "bonus-0",
       "ruleId": "exp.party_bonus_table",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
-        "memberCount": 0
+        "memberCount": 0,
+        "partyExprate": 2
       },
       "expected": {
-        "bonus": 1
+        "bonus": 1,
+        "bonusIndex": 0,
+        "fallback": true
       },
       "provenance": {
         "method": "reference_formula",
@@ -41,12 +44,15 @@
     {
       "id": "bonus-1",
       "ruleId": "exp.party_bonus_table",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
-        "memberCount": 1
+        "memberCount": 1,
+        "partyExprate": 1
       },
       "expected": {
-        "bonus": 1
+        "bonus": 1,
+        "bonusIndex": 1,
+        "fallback": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -60,12 +66,15 @@
     {
       "id": "bonus-2",
       "ruleId": "exp.party_bonus_table",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
-        "memberCount": 2
+        "memberCount": 2,
+        "partyExprate": 2
       },
       "expected": {
-        "bonus": 1.3
+        "bonus": 2.6,
+        "bonusIndex": 2,
+        "fallback": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -79,12 +88,15 @@
     {
       "id": "bonus-3",
       "ruleId": "exp.party_bonus_table",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
-        "memberCount": 3
+        "memberCount": 3,
+        "partyExprate": 1
       },
       "expected": {
-        "bonus": 1.39
+        "bonus": 1.39,
+        "bonusIndex": 3,
+        "fallback": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -98,12 +110,15 @@
     {
       "id": "bonus-4",
       "ruleId": "exp.party_bonus_table",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
-        "memberCount": 4
+        "memberCount": 4,
+        "partyExprate": 1
       },
       "expected": {
-        "bonus": 1.5
+        "bonus": 1.5,
+        "bonusIndex": 4,
+        "fallback": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -117,12 +132,15 @@
     {
       "id": "bonus-5",
       "ruleId": "exp.party_bonus_table",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
-        "memberCount": 5
+        "memberCount": 5,
+        "partyExprate": 1
       },
       "expected": {
-        "bonus": 1.54
+        "bonus": 1.54,
+        "bonusIndex": 5,
+        "fallback": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -136,12 +154,15 @@
     {
       "id": "bonus-6",
       "ruleId": "exp.party_bonus_table",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
-        "memberCount": 6
+        "memberCount": 6,
+        "partyExprate": 1
       },
       "expected": {
-        "bonus": 1.58
+        "bonus": 1.58,
+        "bonusIndex": 6,
+        "fallback": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -155,12 +176,15 @@
     {
       "id": "bonus-7",
       "ruleId": "exp.party_bonus_table",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
-        "memberCount": 7
+        "memberCount": 7,
+        "partyExprate": 1
       },
       "expected": {
-        "bonus": 1.63
+        "bonus": 1.63,
+        "bonusIndex": 7,
+        "fallback": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -174,12 +198,15 @@
     {
       "id": "bonus-8",
       "ruleId": "exp.party_bonus_table",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
-        "memberCount": 8
+        "memberCount": 8,
+        "partyExprate": 1
       },
       "expected": {
-        "bonus": 1.67
+        "bonus": 1.67,
+        "bonusIndex": 8,
+        "fallback": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -193,12 +220,15 @@
     {
       "id": "bonus-9",
       "ruleId": "exp.party_bonus_table",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
-        "memberCount": 9
+        "memberCount": 9,
+        "partyExprate": 2
       },
       "expected": {
-        "bonus": 1.71
+        "bonus": 3.44,
+        "bonusIndex": 9,
+        "fallback": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -212,12 +242,15 @@
     {
       "id": "bonus-10",
       "ruleId": "exp.party_bonus_table",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
-        "memberCount": 10
+        "memberCount": 10,
+        "partyExprate": 2
       },
       "expected": {
-        "bonus": 1.71
+        "bonus": 1,
+        "bonusIndex": 0,
+        "fallback": true
       },
       "provenance": {
         "method": "reference_formula",
@@ -231,12 +264,15 @@
     {
       "id": "bonus-11",
       "ruleId": "exp.party_bonus_table",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
-        "memberCount": 11
+        "memberCount": 11,
+        "partyExprate": 1
       },
       "expected": {
-        "bonus": 1.71
+        "bonus": 1,
+        "bonusIndex": 0,
+        "fallback": true
       },
       "provenance": {
         "method": "reference_formula",
@@ -250,12 +286,15 @@
     {
       "id": "bonus-12",
       "ruleId": "exp.party_bonus_table",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
-        "memberCount": 12
+        "memberCount": 12,
+        "partyExprate": 1
       },
       "expected": {
-        "bonus": 1.71
+        "bonus": 1,
+        "bonusIndex": 0,
+        "fallback": true
       },
       "provenance": {
         "method": "reference_formula",
@@ -269,21 +308,22 @@
     {
       "id": "cutoff-01",
       "ruleId": "exp.party_valid_cutoff",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
-          20,
+          40,
           20
         ]
       },
       "expected": {
-        "validIndexes": [
-          0,
-          1
-        ],
-        "sharesAll": true,
-        "squaredLevelSum": 800,
-        "cutoff": 184.6153846153845
+        "lowLevelCount": 1,
+        "bonusIndex": 1,
+        "eligibleCount": 2,
+        "bonus": 1,
+        "squaredLevelSum": 2000,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "cutoff": null
       },
       "provenance": {
         "method": "reference_formula",
@@ -297,21 +337,22 @@
     {
       "id": "cutoff-02",
       "ruleId": "exp.party_valid_cutoff",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
-          20,
-          30
+          40,
+          19
         ]
       },
       "expected": {
-        "validIndexes": [
-          0,
-          1
-        ],
-        "sharesAll": true,
-        "squaredLevelSum": 1300,
-        "cutoff": 299.9999999999998
+        "lowLevelCount": 1,
+        "bonusIndex": 1,
+        "eligibleCount": 2,
+        "bonus": 1,
+        "squaredLevelSum": 1961,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "cutoff": null
       },
       "provenance": {
         "method": "reference_formula",
@@ -325,20 +366,23 @@
     {
       "id": "cutoff-03",
       "ruleId": "exp.party_valid_cutoff",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
-          20,
-          1
+          30,
+          10,
+          10
         ]
       },
       "expected": {
-        "validIndexes": [
-          0
-        ],
-        "sharesAll": false,
-        "squaredLevelSum": 401,
-        "cutoff": 92.53846153846148
+        "lowLevelCount": 2,
+        "bonusIndex": 1,
+        "eligibleCount": 3,
+        "bonus": 1,
+        "squaredLevelSum": 1100,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "cutoff": null
       },
       "provenance": {
         "method": "reference_formula",
@@ -352,23 +396,22 @@
     {
       "id": "cutoff-04",
       "ruleId": "exp.party_valid_cutoff",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
-          1,
-          1,
-          1
+          78,
+          58
         ]
       },
       "expected": {
-        "validIndexes": [
-          0,
-          1,
-          2
-        ],
-        "sharesAll": true,
-        "squaredLevelSum": 3,
-        "cutoff": 0.2477064220183478
+        "lowLevelCount": 1,
+        "bonusIndex": 1,
+        "eligibleCount": 2,
+        "bonus": 1,
+        "squaredLevelSum": 9448,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "cutoff": null
       },
       "provenance": {
         "method": "reference_formula",
@@ -382,23 +425,22 @@
     {
       "id": "cutoff-05",
       "ruleId": "exp.party_valid_cutoff",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
-          20,
-          20,
-          20
+          78,
+          57
         ]
       },
       "expected": {
-        "validIndexes": [
-          0,
-          1,
-          2
-        ],
-        "sharesAll": true,
-        "squaredLevelSum": 1200,
-        "cutoff": 99.08256880733913
+        "lowLevelCount": 1,
+        "bonusIndex": 1,
+        "eligibleCount": 2,
+        "bonus": 1,
+        "squaredLevelSum": 9333,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "cutoff": null
       },
       "provenance": {
         "method": "reference_formula",
@@ -412,31 +454,22 @@
     {
       "id": "cutoff-06",
       "ruleId": "exp.party_valid_cutoff",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
-          10,
-          20,
-          30,
-          40,
-          50,
-          60,
-          70,
-          78
+          78,
+          59
         ]
       },
       "expected": {
-        "validIndexes": [
-          2,
-          3,
-          4,
-          5,
-          6,
-          7
-        ],
-        "sharesAll": false,
-        "squaredLevelSum": 20084,
-        "cutoff": 772.4615384615402
+        "lowLevelCount": 0,
+        "bonusIndex": 2,
+        "eligibleCount": 2,
+        "bonus": 1.3,
+        "squaredLevelSum": 9565,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "cutoff": null
       },
       "provenance": {
         "method": "reference_formula",
@@ -450,19 +483,22 @@
     {
       "id": "cutoff-07",
       "ruleId": "exp.party_valid_cutoff",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
-          78
+          20,
+          20
         ]
       },
       "expected": {
-        "validIndexes": [
-          0
-        ],
-        "sharesAll": true,
-        "squaredLevelSum": 6084,
-        "cutoff": 0
+        "lowLevelCount": 0,
+        "bonusIndex": 2,
+        "eligibleCount": 2,
+        "bonus": 1.3,
+        "squaredLevelSum": 800,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "cutoff": null
       },
       "provenance": {
         "method": "reference_formula",
@@ -476,15 +512,24 @@
     {
       "id": "cutoff-08",
       "ruleId": "exp.party_valid_cutoff",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
       "inputs": {
-        "levels": []
+        "levels": [
+          40,
+          40,
+          1,
+          40
+        ]
       },
       "expected": {
-        "validIndexes": [],
-        "sharesAll": true,
-        "squaredLevelSum": 0,
-        "cutoff": 0
+        "lowLevelCount": 1,
+        "bonusIndex": 3,
+        "eligibleCount": 4,
+        "bonus": 1.39,
+        "squaredLevelSum": 4801,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "cutoff": null
       },
       "provenance": {
         "method": "reference_formula",
@@ -498,7 +543,106 @@
     {
       "id": "cutoff-09",
       "ruleId": "exp.party_valid_cutoff",
-      "arithmetic": "f64",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ]
+      },
+      "expected": {
+        "lowLevelCount": 0,
+        "bonusIndex": 9,
+        "eligibleCount": 9,
+        "bonus": 1.72,
+        "squaredLevelSum": 14400,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "cutoff": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-10",
+      "ruleId": "exp.party_valid_cutoff",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ]
+      },
+      "expected": {
+        "lowLevelCount": 0,
+        "bonusIndex": 10,
+        "eligibleCount": 10,
+        "bonus": 1,
+        "squaredLevelSum": 16000,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "cutoff": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-11",
+      "ruleId": "exp.party_valid_cutoff",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": []
+      },
+      "expected": {
+        "lowLevelCount": 0,
+        "bonusIndex": 0,
+        "eligibleCount": 0,
+        "bonus": 1,
+        "squaredLevelSum": 0,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "cutoff": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-12",
+      "ruleId": "exp.party_valid_cutoff",
+      "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
           1,
@@ -513,86 +657,14 @@
         ]
       },
       "expected": {
-        "validIndexes": [
-          3,
-          4,
-          5,
-          6,
-          7,
-          8
-        ],
-        "sharesAll": false,
+        "lowLevelCount": 0,
+        "bonusIndex": 9,
+        "eligibleCount": 9,
+        "bonus": 1.72,
         "squaredLevelSum": 285,
-        "cutoff": 10.961538461538487
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-party-math",
-          "lisvus-party",
-          "mobius-party"
-        ]
-      }
-    },
-    {
-      "id": "cutoff-10",
-      "ruleId": "exp.party_valid_cutoff",
-      "arithmetic": "f64",
-      "inputs": {
-        "levels": [
-          40,
-          40,
-          1,
-          40
-        ]
-      },
-      "expected": {
-        "validIndexes": [
-          0,
-          1,
-          3
-        ],
-        "sharesAll": false,
-        "squaredLevelSum": 4801,
-        "cutoff": 475.77477477477527
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-party-math",
-          "lisvus-party",
-          "mobius-party"
-        ]
-      }
-    },
-    {
-      "id": "cutoff-11",
-      "ruleId": "exp.party_valid_cutoff",
-      "arithmetic": "f64",
-      "inputs": {
-        "levels": [
-          1,
-          5,
-          10,
-          20,
-          30,
-          40,
-          50,
-          60,
-          70
-        ]
-      },
-      "expected": {
-        "validIndexes": [
-          4,
-          5,
-          6,
-          7,
-          8
-        ],
-        "sharesAll": false,
-        "squaredLevelSum": 14026,
-        "cutoff": 539.4615384615397
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "cutoff": null
       },
       "provenance": {
         "method": "reference_formula",
@@ -609,25 +681,50 @@
       "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
-          20,
+          40,
           20
         ],
-        "exp": 100,
-        "sp": 20
+        "exp": 101,
+        "sp": 10,
+        "rollsExp": [
+          1
+        ],
+        "rollsSp": [
+          0
+        ]
       },
       "expected": {
-        "shares": [
+        "bonus": 1,
+        "bonusIndex": 1,
+        "lowLevelCount": 1,
+        "poolExp": 101,
+        "poolSp": 10,
+        "expShares": [
           {
             "index": 0,
-            "exp": 65,
-            "sp": 13
+            "exp": 80
           },
           {
             "index": 1,
-            "exp": 65,
-            "sp": 13
+            "exp": 21
           }
-        ]
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 8
+          },
+          {
+            "index": 1,
+            "sp": 2
+          }
+        ],
+        "remainderExp": 1,
+        "remainderSp": 0,
+        "expRemainderPicks": [
+          1
+        ],
+        "spRemainderPicks": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -645,24 +742,51 @@
       "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
-          20,
-          30
+          40,
+          19
         ],
-        "exp": 130,
-        "sp": 26
+        "exp": 100,
+        "sp": 20,
+        "rollsExp": [
+          1
+        ],
+        "rollsSp": [
+          0
+        ]
       },
       "expected": {
-        "shares": [
+        "bonus": 1,
+        "bonusIndex": 1,
+        "lowLevelCount": 1,
+        "poolExp": 100,
+        "poolSp": 20,
+        "expShares": [
           {
             "index": 0,
-            "exp": 52,
-            "sp": 10
+            "exp": 81
           },
           {
             "index": 1,
-            "exp": 117,
-            "sp": 23
+            "exp": 19
           }
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 17
+          },
+          {
+            "index": 1,
+            "sp": 3
+          }
+        ],
+        "remainderExp": 1,
+        "remainderSp": 1,
+        "expRemainderPicks": [
+          1
+        ],
+        "spRemainderPicks": [
+          0
         ]
       },
       "provenance": {
@@ -681,19 +805,64 @@
       "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
+          40,
           20,
-          1
+          20
         ],
         "exp": 100,
-        "sp": 20
+        "sp": 10,
+        "rollsExp": [
+          2,
+          0
+        ],
+        "rollsSp": [
+          1,
+          1
+        ]
       },
       "expected": {
-        "shares": [
+        "bonus": 1,
+        "bonusIndex": 1,
+        "lowLevelCount": 2,
+        "poolExp": 100,
+        "poolSp": 10,
+        "expShares": [
           {
             "index": 0,
-            "exp": 100,
-            "sp": 20
+            "exp": 67
+          },
+          {
+            "index": 1,
+            "exp": 16
+          },
+          {
+            "index": 2,
+            "exp": 17
           }
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 6
+          },
+          {
+            "index": 1,
+            "sp": 3
+          },
+          {
+            "index": 2,
+            "sp": 1
+          }
+        ],
+        "remainderExp": 2,
+        "remainderSp": 2,
+        "expRemainderPicks": [
+          2,
+          0
+        ],
+        "spRemainderPicks": [
+          1,
+          1
         ]
       },
       "provenance": {
@@ -712,51 +881,42 @@
       "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
-          10,
-          20,
-          30,
           40,
-          50,
-          60,
-          70,
-          78
+          40
         ],
-        "exp": 1000,
-        "sp": 100
+        "exp": 101,
+        "sp": 20
       },
       "expected": {
-        "shares": [
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "lowLevelCount": 0,
+        "poolExp": 101,
+        "poolSp": 20,
+        "expShares": [
           {
-            "index": 2,
-            "exp": 73,
-            "sp": 7
+            "index": 0,
+            "exp": 65
           },
           {
-            "index": 3,
-            "exp": 129,
+            "index": 1,
+            "exp": 65
+          }
+        ],
+        "spShares": [
+          {
+            "index": 0,
             "sp": 13
           },
           {
-            "index": 4,
-            "exp": 202,
-            "sp": 20
-          },
-          {
-            "index": 5,
-            "exp": 290,
-            "sp": 29
-          },
-          {
-            "index": 6,
-            "exp": 395,
-            "sp": 40
-          },
-          {
-            "index": 7,
-            "exp": 491,
-            "sp": 49
+            "index": 1,
+            "sp": 13
           }
-        ]
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "expRemainderPicks": [],
+        "spRemainderPicks": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -776,30 +936,113 @@
         "levels": [
           40,
           40,
-          1,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
           40
         ],
-        "exp": 200,
-        "sp": 20
+        "exp": 100,
+        "sp": 10,
+        "partyExprate": 2
       },
       "expected": {
-        "shares": [
+        "bonus": 1,
+        "bonusIndex": 10,
+        "lowLevelCount": 0,
+        "poolExp": 100,
+        "poolSp": 10,
+        "expShares": [
           {
             "index": 0,
-            "exp": 93,
-            "sp": 9
+            "exp": 10
           },
           {
             "index": 1,
-            "exp": 93,
-            "sp": 9
+            "exp": 10
+          },
+          {
+            "index": 2,
+            "exp": 10
           },
           {
             "index": 3,
-            "exp": 93,
-            "sp": 9
+            "exp": 10
+          },
+          {
+            "index": 4,
+            "exp": 10
+          },
+          {
+            "index": 5,
+            "exp": 10
+          },
+          {
+            "index": 6,
+            "exp": 10
+          },
+          {
+            "index": 7,
+            "exp": 10
+          },
+          {
+            "index": 8,
+            "exp": 10
+          },
+          {
+            "index": 9,
+            "exp": 10
           }
-        ]
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 1
+          },
+          {
+            "index": 1,
+            "sp": 1
+          },
+          {
+            "index": 2,
+            "sp": 1
+          },
+          {
+            "index": 3,
+            "sp": 1
+          },
+          {
+            "index": 4,
+            "sp": 1
+          },
+          {
+            "index": 5,
+            "sp": 1
+          },
+          {
+            "index": 6,
+            "sp": 1
+          },
+          {
+            "index": 7,
+            "sp": 1
+          },
+          {
+            "index": 8,
+            "sp": 1
+          },
+          {
+            "index": 9,
+            "sp": 1
+          }
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "expRemainderPicks": [],
+        "spRemainderPicks": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -817,31 +1060,60 @@
       "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
-          1,
-          1,
+          30,
+          10,
+          10
+        ],
+        "exp": 900,
+        "sp": 90,
+        "partyExprate": 2,
+        "rollsExp": [
+          0,
           1
         ],
-        "exp": 29,
-        "sp": 2
+        "rollsSp": [
+          2,
+          0
+        ]
       },
       "expected": {
-        "shares": [
+        "bonus": 2,
+        "bonusIndex": 1,
+        "lowLevelCount": 2,
+        "poolExp": 900,
+        "poolSp": 90,
+        "expShares": [
           {
             "index": 0,
-            "exp": 13,
-            "sp": 1
+            "exp": 1472
           },
           {
             "index": 1,
-            "exp": 13,
-            "sp": 1
+            "exp": 163
           },
           {
             "index": 2,
-            "exp": 13,
-            "sp": 1
+            "exp": 163
           }
-        ]
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 147
+          },
+          {
+            "index": 1,
+            "sp": 16
+          },
+          {
+            "index": 2,
+            "sp": 16
+          }
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "expRemainderPicks": [],
+        "spRemainderPicks": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -859,25 +1131,44 @@
       "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
-          1,
-          1
+          20,
+          20
         ],
-        "exp": 29,
-        "sp": 2
+        "exp": 100,
+        "sp": 20,
+        "partyDamage": 3,
+        "totalDamage": 4
       },
       "expected": {
-        "shares": [
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "lowLevelCount": 0,
+        "poolExp": 75,
+        "poolSp": 15,
+        "expShares": [
           {
             "index": 0,
-            "exp": 19,
-            "sp": 1
+            "exp": 48
           },
           {
             "index": 1,
-            "exp": 19,
-            "sp": 1
+            "exp": 48
           }
-        ]
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 9
+          },
+          {
+            "index": 1,
+            "sp": 9
+          }
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "expRemainderPicks": [],
+        "spRemainderPicks": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -895,24 +1186,53 @@
       "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
-          20,
-          20
+          1,
+          1,
+          1
         ],
-        "exp": 10,
-        "sp": 10
+        "exp": 29,
+        "sp": 2
       },
       "expected": {
-        "shares": [
+        "bonus": 1.39,
+        "bonusIndex": 3,
+        "lowLevelCount": 0,
+        "poolExp": 29,
+        "poolSp": 2,
+        "expShares": [
           {
             "index": 0,
-            "exp": 7,
-            "sp": 7
+            "exp": 13
           },
           {
             "index": 1,
-            "exp": 7,
-            "sp": 7
+            "exp": 13
+          },
+          {
+            "index": 2,
+            "exp": 13
           }
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 2
+          },
+          {
+            "index": 1,
+            "sp": 0
+          },
+          {
+            "index": 2,
+            "sp": 0
+          }
+        ],
+        "remainderExp": 0,
+        "remainderSp": 2,
+        "expRemainderPicks": [],
+        "spRemainderPicks": [
+          0,
+          0
         ]
       },
       "provenance": {
@@ -934,22 +1254,39 @@
           20,
           20
         ],
-        "exp": 3,
-        "sp": 3
+        "exp": 10,
+        "sp": 10
       },
       "expected": {
-        "shares": [
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "lowLevelCount": 0,
+        "poolExp": 10,
+        "poolSp": 10,
+        "expShares": [
           {
             "index": 0,
-            "exp": 2,
-            "sp": 2
+            "exp": 6
           },
           {
             "index": 1,
-            "exp": 2,
-            "sp": 2
+            "exp": 6
           }
-        ]
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 6
+          },
+          {
+            "index": 1,
+            "sp": 6
+          }
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "expRemainderPicks": [],
+        "spRemainderPicks": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -981,38 +1318,91 @@
         "sp": 9
       },
       "expected": {
-        "shares": [
+        "bonus": 1.72,
+        "bonusIndex": 9,
+        "lowLevelCount": 0,
+        "poolExp": 90,
+        "poolSp": 9,
+        "expShares": [
+          {
+            "index": 0,
+            "exp": 0
+          },
+          {
+            "index": 1,
+            "exp": 2
+          },
+          {
+            "index": 2,
+            "exp": 4
+          },
           {
             "index": 3,
-            "exp": 8,
-            "sp": 1
+            "exp": 8
           },
           {
             "index": 4,
-            "exp": 13,
+            "exp": 13
+          },
+          {
+            "index": 5,
+            "exp": 19
+          },
+          {
+            "index": 6,
+            "exp": 26
+          },
+          {
+            "index": 7,
+            "exp": 34
+          },
+          {
+            "index": 8,
+            "exp": 43
+          }
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 0
+          },
+          {
+            "index": 1,
+            "sp": 0
+          },
+          {
+            "index": 2,
+            "sp": 0
+          },
+          {
+            "index": 3,
+            "sp": 0
+          },
+          {
+            "index": 4,
             "sp": 1
           },
           {
             "index": 5,
-            "exp": 19,
-            "sp": 2
+            "sp": 1
           },
           {
             "index": 6,
-            "exp": 26,
-            "sp": 3
+            "sp": 2
           },
           {
             "index": 7,
-            "exp": 34,
             "sp": 3
           },
           {
             "index": 8,
-            "exp": 43,
             "sp": 4
           }
-        ]
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "expRemainderPicks": [],
+        "spRemainderPicks": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -1032,17 +1422,31 @@
         "levels": [
           78
         ],
-        "exp": 100,
-        "sp": 20
+        "exp": 100.5,
+        "sp": 10.5
       },
       "expected": {
-        "shares": [
+        "bonus": 1,
+        "bonusIndex": 1,
+        "lowLevelCount": 0,
+        "poolExp": 100.5,
+        "poolSp": 10.5,
+        "expShares": [
           {
             "index": 0,
-            "exp": 100,
-            "sp": 20
+            "exp": 100
           }
-        ]
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 10
+          }
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "expRemainderPicks": [],
+        "spRemainderPicks": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -1064,7 +1468,17 @@
         "sp": 20
       },
       "expected": {
-        "shares": []
+        "bonus": 1,
+        "bonusIndex": 0,
+        "lowLevelCount": 0,
+        "poolExp": 100,
+        "poolSp": 20,
+        "expShares": [],
+        "spShares": [],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "expRemainderPicks": [],
+        "spRemainderPicks": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -1082,30 +1496,173 @@
       "arithmetic": "f64+integer",
       "inputs": {
         "levels": [
+          40,
+          40
+        ],
+        "exp": 100,
+        "sp": 20
+      },
+      "expected": {
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "lowLevelCount": 0,
+        "poolExp": 100,
+        "poolSp": 20,
+        "expShares": [
+          {
+            "index": 0,
+            "exp": 65
+          },
+          {
+            "index": 1,
+            "exp": 65
+          }
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 13
+          },
+          {
+            "index": 1,
+            "sp": 13
+          }
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "expRemainderPicks": [],
+        "spRemainderPicks": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-14",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          40,
+          20
+        ],
+        "exp": 100,
+        "sp": 20,
+        "partyExprate": 2,
+        "rollsExp": [
+          0
+        ],
+        "rollsSp": [
+          1
+        ]
+      },
+      "expected": {
+        "bonus": 2,
+        "bonusIndex": 1,
+        "lowLevelCount": 1,
+        "poolExp": 100,
+        "poolSp": 20,
+        "expShares": [
+          {
+            "index": 0,
+            "exp": 160
+          },
+          {
+            "index": 1,
+            "exp": 40
+          }
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 32
+          },
+          {
+            "index": 1,
+            "sp": 8
+          }
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "expRemainderPicks": [],
+        "spRemainderPicks": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-15",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
           20,
           20,
           20
         ],
         "exp": 1,
-        "sp": 1
+        "sp": 1,
+        "rollsExp": [
+          2
+        ],
+        "rollsSp": [
+          1
+        ]
       },
       "expected": {
-        "shares": [
+        "bonus": 1.39,
+        "bonusIndex": 3,
+        "lowLevelCount": 0,
+        "poolExp": 1,
+        "poolSp": 1,
+        "expShares": [
           {
             "index": 0,
-            "exp": 0,
+            "exp": 0
+          },
+          {
+            "index": 1,
+            "exp": 0
+          },
+          {
+            "index": 2,
+            "exp": 1
+          }
+        ],
+        "spShares": [
+          {
+            "index": 0,
             "sp": 0
           },
           {
             "index": 1,
-            "exp": 0,
-            "sp": 0
+            "sp": 1
           },
           {
             "index": 2,
-            "exp": 0,
             "sp": 0
           }
+        ],
+        "remainderExp": 1,
+        "remainderSp": 1,
+        "expRemainderPicks": [
+          2
+        ],
+        "spRemainderPicks": [
+          1
         ]
       },
       "provenance": {

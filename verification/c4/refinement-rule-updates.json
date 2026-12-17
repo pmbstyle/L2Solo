@@ -96,73 +96,65 @@
     },
     "death.exp_loss_brackets": {
       "domain": "D1",
-      "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean",
-      "refinementTheorems": [
-        "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
-      ],
-      "classification": "refined",
-      "leanStatus": "proven",
-      "provenScope": "full",
-      "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
-        "module": "C4Refinement/DeathPenalty.lean",
-        "theorems": [
-          "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
-        ],
-        "status": "proven"
-      },
-      "leanSpecTheorems": [
-        "C4Lean.Proofs.death_exp_loss_bps_spec"
-      ]
-    },
-    "death.quarter_penalty": {
-      "domain": "D1",
-      "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean",
-      "refinementTheorems": [
-        "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
-      ],
-      "classification": "refined",
-      "leanStatus": "proven",
-      "provenScope": "full",
-      "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
-        "module": "C4Refinement/DeathPenalty.lean",
-        "theorems": [
-          "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
-        ],
-        "status": "proven"
-      },
-      "leanSpecTheorems": [
-        "C4Lean.Proofs.death_exp_loss_bps_spec"
-      ]
-    },
-    "death.level_interval_rounding": {
-      "domain": "D1",
-      "refinementStatus": "partial",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean",
-      "refinementTheorems": [
-        "C4Refinement.DeathPenalty.death_exp_loss_refines"
-      ],
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
       "classification": "tested-only",
       "leanStatus": "proven",
       "provenScope": null,
-      "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
-        "module": "C4Refinement/DeathPenalty.lean",
-        "theorems": [
-          "C4Refinement.DeathPenalty.death_exp_loss_refines"
-        ],
-        "status": "proven"
-      },
+      "leanSpecTheorems": [
+        "C4Spec.Proofs.DeathPenalty.deathHalfBps_bounds",
+        "C4Spec.Proofs.DeathPenalty.deathHalfBps_known",
+        "C4Spec.Proofs.DeathPenalty.deathHalfBps_floor",
+        "C4Spec.Proofs.DeathPenalty.deathHalfBps_pos",
+        "C4Spec.Proofs.DeathPenalty.deathHalfBps_le_two_thousand",
+        "C4Spec.Proofs.DeathPenalty.deathBps_known",
+        "C4Spec.Proofs.DeathPenalty.deathPercent_known"
+      ],
+      "note": "Retired in PR-B v2.1: the legacy C4Refinement death-penalty refinement module was removed (C4Refinement 62->60, 9->8 modules); frozen C4Lean death kernels remain only for runtime parity and the canonical v2.1 death model is proven in C4Spec/Proofs/DeathPenalty.lean (linear taper truncation; enemy/war either-direction quartering; gated enemy peaceCell zero; special-zone rational multiplier; [event] dontDecexp; Lucky<5 with counter caveat)."
+    },
+    "death.quarter_penalty": {
+      "domain": "D1",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "classification": "tested-only",
+      "leanStatus": "proven",
+      "provenScope": null,
+      "leanSpecTheorems": [
+        "C4Spec.Proofs.DeathPenalty.deathQuarterBps_known",
+        "C4Spec.Proofs.DeathPenalty.deathQuarterPercent_known",
+        "C4Spec.Proofs.DeathPenalty.quarterPenalty_iff"
+      ],
+      "note": "Retired in PR-B v2.1: the legacy C4Refinement death-penalty refinement module was removed (C4Refinement 62->60, 9->8 modules); frozen C4Lean death kernels remain only for runtime parity and the canonical v2.1 death model is proven in C4Spec/Proofs/DeathPenalty.lean (linear taper truncation; enemy/war either-direction quartering; gated enemy peaceCell zero; special-zone rational multiplier; [event] dontDecexp; Lucky<5 with counter caveat)."
+    },
+    "death.level_interval_rounding": {
+      "domain": "D1",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "classification": "tested-only",
+      "leanStatus": "proven",
+      "provenScope": null,
       "leanSpecTheorems": [
         "C4Spec.Proofs.DeathPenalty.deathExpLossRate_spec",
+        "C4Spec.Proofs.DeathPenalty.deathExpLossRate_le_interval",
+        "C4Spec.Proofs.DeathPenalty.deathExpLossRate_mono_interval",
+        "C4Spec.Proofs.DeathPenalty.deathExpLossRate_mono_halfBps",
         "C4Spec.Proofs.DeathPenalty.deathExpLoss_eq_some",
+        "C4Spec.Proofs.DeathPenalty.deathExpLoss_none_of_halfBps_gt",
+        "C4Spec.Proofs.DeathPenalty.deathExpLoss_none_of_interval_gt",
+        "C4Spec.Proofs.DeathPenalty.deathExpLoss_getD_le_interval",
         "C4Spec.Proofs.DeathPenalty.deathLevelInterval_of_below_cap",
         "C4Spec.Proofs.DeathPenalty.deathLevelInterval_at_isMaxLevel",
-        "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_le_interval"
-      ]
+        "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_le_interval",
+        "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_normal_known",
+        "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_quarter_known",
+        "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_peace_gated_known",
+        "C4Spec.Proofs.DeathPenalty.floorMag_cast",
+        "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_special_zone_known"
+      ],
+      "note": "Retired in PR-B v2.1: the legacy C4Refinement death-penalty refinement module was removed (C4Refinement 62->60, 9->8 modules); frozen C4Lean death kernels remain only for runtime parity and the canonical v2.1 death model is proven in C4Spec/Proofs/DeathPenalty.lean (linear taper truncation; enemy/war either-direction quartering; gated enemy peaceCell zero; special-zone rational multiplier; [event] dontDecexp; Lucky<5 with counter caveat)."
     },
     "weight.penalty_grade_and_effects": {
       "domain": "D3",
@@ -688,5 +680,6 @@
       "targetLevel": "A",
       "note": "Keep current B (partial refinement; target A retained): mass-delay kernel refined; limit: remaining services/treasury/recovery C4Spec-only and castle runtime state absent."
     }
-  }
+  },
+  "note": "Historical M4 refinement-update artifact; the death-penalty refinement entries below were retired in PR-B v2.1 (C4Refinement 62->60, 9->8 modules, 21->18 bridged, 12->10 refined)."
 }

@@ -117,23 +117,23 @@
     },
     {
       "id": "DEC-12",
-      "topic": "Party bonus table: internal reference review 9 entries ending 1.72 vs Lisvus/JS 1.71 and Mobius 8 entries 1.67",
+      "topic": "Party bonus table: internal reference review 10 entries ending 1.72 vs Lisvus/JS 1.71 and Mobius 8 entries 1.67",
       "ruleIds": [
         "exp.party_bonus_table"
       ],
       "issue": null,
       "owner": "lead",
-      "status": "internal reference review decision (not public proof): 9-member table ends 1.72; Lisvus/JS 1.71 and Mobius 1.67 recorded; pending model correction (DEC-25) while current model/vectors encode 1.71"
+      "status": "internal reference review decision (not a public citation; four-build cross-check): 10-entry table index 0..9 = [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; eligible counts 1..9 use partyexprate*table[index]; empty or eligibleCount>9 falls back to exactly 1.0 without partyexprate; public Lisvus/JS 1.71 and Mobius 1.67 recorded; model/vectors corrected in PR-B, conformance refresh tracked in PR-C."
     },
     {
       "id": "DEC-13",
-      "topic": "Party reward radius/ownership decision (R4: 2500 2-D / 400 height vs public 3-D radii and internal 1500 3-D)",
+      "topic": "Party reward radius/ownership decision (v2.1 strict 3-D 1500 kill reward range; quest credit 2500/400 kept separate)",
       "ruleIds": [
         "party.reward_scope"
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/363",
       "owner": "lead",
-      "status": "resolved reference/internal decision (not public proof): internal reference review adopts strict 3-D range 1500; public references Lisvus 1600 attackable and 1400 loot (3-D with collision radii) plus 1600 quest (3-D without collision radii), and Mobius 1500 3-D; L2Solo 2500 2-D + 400 height is an extension; pending model correction (DEC-25); ownership issue #363"
+      "status": "resolved reference/internal decision (not a public citation; four-build cross-check): internal reference review adopts strict 3-D range 1500 (dx^2+dy^2+dz^2 < 1500^2) for EXP/SP kill rewards; public references Lisvus 1600 attackable/1400 loot plus 1600 quest and Mobius 1500 3-D are recorded; frozen L2Solo runtime 2500 2-D and 400 height remain a recorded divergence, while party quest kill-credit keeps its separate 2-D 2500/400 gate unchanged; model/vectors corrected in PR-B, conformance refresh tracked in PR-C."
     },
     {
       "id": "DEC-14",
@@ -177,14 +177,14 @@
     },
     {
       "id": "DEC-18",
-      "topic": "Death EXP-loss formula and death-penalty model: internal reference review adopts linear taper and retires 10/7/4",
+      "topic": "Death EXP-loss formula and death-penalty model: internal reference review adopts linear taper, enemy/war quartering and retires 10/7/4",
       "ruleIds": [
         "death.exp_loss_brackets",
         "death.lucky_protection"
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "owner": "lead",
-      "status": "internal reference review decision (not a public citation, provisional medium-high): adopt percent = max(4%, 10% - 0.125%*(level-1)) of the current-level EXP span; same-clan/alliance non-peace applies 25% of that loss, same-clan peace applies 0, special-zone multiplier applies, [event] the event death-EXP penalty setting disables, Lucky protects levels <= 4; 10/7/4 brackets are retired as unsupported; public evidence gap remains and model/vectors are pending model correction (DEC-26)"
+      "status": "internal reference review decision (not a public citation; four-build cross-check; provisional medium-high): percent = max(4, 10 - (level-1)/8) of the current-level EXP span (halfBps = max(800, 2000-25*(level-1)), integer truncation normal /20000 and quarter /80000); an enemy/war relation in either direction (outgoing || incoming || real-enemy || victim flags) or festival quarters to 25%; same pledge/alliance is friendly and does not quarter; gated peaceCell zero only when enemy relation && peaceCell; special-zone rational multiplier; global [event] dontDecexp skips; Lucky level<5 && knowsLuckySkill (second user-info counter info+0x1cc meaning open); 10/7/4 retired; model/vectors corrected in PR-B, frozen runtime/context wiring is clean-core follow-up, conformance refresh tracked in PR-C."
     },
     {
       "id": "DEC-19",
@@ -260,7 +260,7 @@
     },
     {
       "id": "DEC-25",
-      "topic": "Party model correction pending (D-08): range 1500 3-D, 9th bonus 1.72, cutoff, shares and open rounding",
+      "topic": "Party model correction (D-08 applied in PR-B): strict 3-D 1500, 10-entry bonus table, >=20 bonus-only exclusion, pool-before-bonus truncation+remainder, post-share order",
       "ruleIds": [
         "party.reward_scope",
         "exp.party_bonus_table",
@@ -269,18 +269,18 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/363",
       "owner": "lead",
-      "status": "internal reference review decision (not public proof), pending model correction: strict 3-D range 1500; 9-member bonus table ends 1.72; no mobius marginal/sqLevel cutoff; members >= 20 levels below the top excluded from bonus count; level^2 shares; share rounding/remainder (truncation + random remainder vs JS roundHalfUp) remains explicitly open; update C4Spec/vectors/depth in a separate model PR"
+      "status": "internal reference review decision (not a public citation; four-build cross-check): strict 3-D range 1500; 10-entry bonus table index 0..9 ending at 1.72; no marginal/sqLevel cutoff; members >=20 levels below the top are excluded from the bonus count only and remain in level^2 weights/shares/remainder; pool = (partyDamage/totalDamage)*base with bonus NOT in pool; per-member truncation plus one-unit random remainder from trunc(pool) (EXP/SP independently; bonus>1 can yield remainder 0 and total>pool); post-share per-member gap -> EXP-only overhit -> exprate/spRate -> expMul nested truncations; quest kill-credit keeps 2-D 2500/400 unchanged; model/vectors corrected in PR-B, frozen runtime 1.71/2500/cutoff+round is clean-core follow-up, conformance refresh tracked in PR-C."
     },
     {
       "id": "DEC-26",
-      "topic": "Death penalty model correction pending (D-01): linear taper replaces retired 10/7/4 brackets",
+      "topic": "Death penalty model correction (D-01 applied in PR-B): linear taper replaces retired 10/7/4 brackets",
       "ruleIds": [
         "death.exp_loss_brackets",
         "death.lucky_protection"
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "owner": "lead",
-      "status": "internal reference review decision (not public proof), pending model correction: replace 10/7/4 brackets with max(4%, 10% - 0.125%*(level-1)) of current-level EXP span; same-clan/alliance non-peace 25%, same-clan peace 0, special-zone multiplier, the event death-EXP penalty setting disable, Lucky <= 4; update C4Spec/DeathPenalty/Proofs, oracle vectors, registry/depth/refinement in a separate model PR; runtime clean-core follows later"
+      "status": "internal reference review decision (not a public citation; four-build cross-check): replace 10/7/4 brackets with max(4%, 10% - 0.125%*(level-1)) of current-level EXP span and truncation; enemy/war either-direction relation (or festival) quarters to 25%, same pledge/alliance is friendly, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp skip, Lucky <5 && knows (counter caveat); C4Spec/DeathPenalty/Clan, proofs, oracle vectors and registry/depth corrected in PR-B; frozen runtime/context wiring is clean-core follow-up; model-corrections entries remain pending until conformance refresh in PR-C."
     },
     {
       "id": "DEC-27",
@@ -311,7 +311,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/335",
       "owner": "lead",
-      "status": "resolved publicly (2026-12-17): Q215 77,382 EXP / 16,000 SP; Q216 80,993 EXP / 12,250 SP; Q402 3,200 EXP and SP 1,500 + 1,920 per extra coin for 3..6 Coins of Lords (1,500/3,420/5,340/7,260; max 7,260); old l2hub 31,000/3,700 (Q215) and 32,000/3,900 (Q216) pages are pre-patch/legacy; current L2Solo Q402 zero EXP/SP remains a recorded divergence to correct (D-11)"
+      "status": "resolved publicly (2026-12-17): Q215 77,382 EXP / 16,000 SP; Q216 80,993 EXP / 12,250 SP; Q402 3,200 EXP and SP 1,500 + 1,920 per extra coin for 3..6 Coins of Lords (1,500/3,420/5,340/7,260; max 7,260) plus Sword of Ritual item 1161; old l2hub 31,000/3,700 (Q215) and 32,000/3,900 (Q216) pages are pre-patch/legacy; the v2.1 model/vector correction applies Q402 (item 1161), while the l2-quest-core runtime Q402 zero-EXP/SP path remains a clean-core follow-up (D-11)"
     }
   ],
   "counts": {
@@ -529,7 +529,7 @@
       "domain": "D1",
       "classification": "runtime_gap",
       "severity": "medium",
-      "summary": "Pre-cutover JS NpcDied also applies PetRuntime.rewardDamage before shares and pet ownerShare plus the servitor EXP penalty before ExperienceReward. The native l2-server reward pipeline has no pet/servitor counterpart; servitor_exp_penalty_pct exists in l2-c4-rules-verified but is unused by runtime. The native server has no pet attack domain yet, so this is a compatibility gap rather than a wrong active pet calculation.",
+      "summary": "Pre-cutover JS NpcDied applies the level-gap factor and overhit before party shares and uses Math.round at each stage; the v2.1 canonical model applies pool-before-bonus shares first and then per-member gap/overhit/exprate/expMul with nested truncations. Pet damage shares and servitor penalty remain separate stages/rules; frozen runtime still uses the old order/rounding (DEC-25; clean-core follow-up).",
       "citations": [
         "l2solo-js-npc-died",
         "l2solo-rust-c4-rules-verified"
@@ -546,7 +546,7 @@
       "domain": "D1",
       "classification": "runtime_gap",
       "severity": "low",
-      "summary": "JS consumes an overhit context and can emit SystemMessage 361 even when the participant list is empty; the Rust party path returns before consuming overhit when there are no eligible participants, which can leave a stale context. This is an edge path only.",
+      "summary": "Pre-cutover JS consumes overhit and can emit SystemMessage 361 even when the participant list is empty; the canonical model keeps systemMessage361 = overhit.eligible for context while shares/grants are empty when eligible levels are empty. Frozen runtime divergence.",
       "citations": [
         "l2solo-js-npc-died"
       ],
@@ -586,7 +586,7 @@
       "domain": "D1",
       "classification": "reference_divergence",
       "severity": "low",
-      "summary": "Public emulators/JS disagree: Mobius C4 has 8 entries ending 1.67; Lisvus and pre-cutover JS use 9 entries ending 1.71. Internal reference review (not a public citation) adopts 9 entries ending 1.72; pending model correction (DEC-25) while oracle vectors currently encode 1.71.",
+      "summary": "Public emulators and pre-cutover JS disagree with the internal canonical table: Mobius C4 has 8 entries ending 1.67; Lisvus and pre-cutover JS use 9 entries ending 1.71. Internal reference review (not a public citation; four-build cross-check) adopts the 10-entry table ending at 1.72 (goodwill/retail data), with empty/>9 fallback to exactly 1.0 (no partyexprate). Frozen runtime still uses 1.71; clean-core follow-up (DEC-25).",
       "citations": [
         "lisvus-party",
         "mobius-party",
@@ -604,7 +604,7 @@
       "domain": "D1",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Public references disagree: Mobius C4 AUTO uses sqLevel >= sqLevelSum/(listSize^2); Lisvus ships PartyXpCutoffMethod=auto in Other.properties (Config.java fallback percentage 3.0) and its AUTO branch uses the marginal-bonus cutoff; pre-cutover JS uses the marginal cutoff; Mobius default is level 20. Internal reference review (not a public citation) adopts strict 3-D range 1500 with no marginal/sqLevel cutoff and excludes members >= 20 levels below the highest from the bonus count; pending model correction (DEC-25).",
+      "summary": "Public references disagree with the internal canonical rule: Mobius C4 AUTO uses sqLevel >= sqLevelSum/(listSize^2); Lisvus ships PartyXpCutoffMethod=auto (percentage 3.0 fallback) and pre-cutover JS applies a marginal cutoff. Internal reference review (not a public citation; four-build cross-check) finds no cutoff and only a >=20-level exclusion from the bonus count (low-level members remain in sum(level^2) and shares). Frozen runtime keeps the old cutoff (DEC-25; clean-core follow-up).",
       "citations": [
         "mobius-party",
         "mobius-player-ini",
@@ -644,7 +644,7 @@
       "domain": "D1",
       "classification": "unresolved_authority",
       "severity": "medium",
-      "summary": "Internal reference review (not a public citation) observed per-member truncation followed by random distribution of remainder units, while pre-cutover JS uses roundHalfUp/Math.round; rounding/remainder policy is left explicitly open under DEC-25 and current vectors encode Math.round.",
+      "summary": "Internal provisional canonical uses per-member truncation plus random one-unit remainder distribution from trunc(pool) before bonus; pre-cutover JS/Lisvus use round-half-up and Mobius uses its own share rounding; public evidence does not establish truncation+remainder. With bonus > 1 truncated shares can exceed pool (remainder 0). Frozen runtime keeps round/cutoff/1.71 (DEC-25; clean-core follow-up).",
       "citations": [
         "l2solo-js-party-math"
       ],
@@ -660,7 +660,7 @@
       "domain": "D1",
       "classification": "unresolved_authority",
       "severity": "medium",
-      "summary": "Public evidence gap remains: 10/7/4 brackets have no public citation and pinned public emulators disagree (Lisvus linear taper -0.07*level+6.5; Mobius per-level gradient 10% falling 0.125%/level to 4%, levels 76-78 2.5/2/1.5). Internal reference review (not a public citation) adopts the linear taper max(4%, 10% - 0.125%*(level-1)) of the current-level EXP span with same-clan/alliance non-peace 25%, same-clan peace 0, special-zone multiplier, the event death-EXP penalty setting disable and Lucky <= 4; 10/7/4 is retired as unsupported and the model/vectors are pending model correction (DEC-18/DEC-26).",
+      "summary": "Public evidence gap remains for the exact taper coefficients and truncation: public C4/emulators only support the linear-taper family (Lisvus linear taper -0.07*level+6.5 with different constants; Mobius per-level gradient 10% falling 0.125%/level to 4% and levels 76-78 2.5/2/1.5), while the internal reference review (not a public citation; four-build cross-check) establishes the internal provisional canonical percent = max(4, 10 - (level-1)/8) with integer truncation. The retired 10/7/4 brackets remain in frozen runtime kernels and pre-cutover JS until the clean-core follow-up (DEC-18/DEC-26).",
       "citations": [
         "lisvus-pc-death",
         "mobius-player",
@@ -681,7 +681,7 @@
       "domain": "D1",
       "classification": "reference_divergence",
       "severity": "low",
-      "summary": "Lisvus applies a karma EXP loss rate multiplier and Mobius applies per-killer-type reduction stats; those modifiers are policy/config layers outside this rule's bracket/taper model (pending model correction DEC-18/DEC-26).",
+      "summary": "Lisvus applies a karma EXP loss rate multiplier and Mobius applies per-killer-type reduction stats; those modifiers are policy/config layers outside this rule's taper model. Frozen runtime and pre-cutover JS still use the retired 10/7/4 bracket model, a recorded clean-core divergence.",
       "citations": [
         "l2solo-js-death-experience",
         "l2solo-js-c4-rules-native",
@@ -704,7 +704,7 @@
       "domain": "D1",
       "classification": "runtime_gap",
       "severity": "medium",
-      "summary": "This slice wires clan_war via the live SimClan.at_war_with outgoing relation, so an outgoing war quarters player deaths when such a declaration exists (with owner resolution for summon/pet killers) plus synthetic tests. Reachability is limited: SimClan is rebuilt only from bot-led clans and player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so player-initiated wars do not produce this relation yet. Festival remains unwired because Seven Signs has no festival-participant model; arena/event/duel/PvP-zone contexts also remain unwired (G-03 partial, issue 295).",
+      "summary": "Runtime/context gap: the native runtime still derives only the outgoing clan-war relation and uses the retired 10/7/4 bracket quartering; the v2.1 canonical model treats enemy/war relation in either direction (outgoing || incoming || real-enemy/victim flags) and quarters the linear taper (25%). Runtime update is a clean-core follow-up; victim-flag exact meaning remains open.",
       "citations": [
         "l2solo-js-death-experience",
         "l2solo-js-die",
@@ -722,12 +722,13 @@
       "domain": "D1",
       "classification": "reference_divergence",
       "severity": "low",
-      "summary": "Lisvus divides the linear percent by 4 before rounding; Mobius rounds then floors /4; both diverge from the retired bracket-based canonical model independently of quartering (pending model correction DEC-18/DEC-26).",
+      "summary": "Lisvus divides the linear percent by 4 before rounding; Mobius rounds then floors /4; pre-cutover JS and frozen runtime use the retired bracket-based quartering. The v2.1 canonical model applies exact 25% to the taper and truncates; recorded clean-core divergence (DEC-18/DEC-26).",
       "citations": [
         "l2solo-js-death-experience",
         "l2solo-rust-c4-rules-verified",
         "lisvus-pc-death",
-        "mobius-player"
+        "mobius-player",
+        "lineage2-c4-clan-guide"
       ],
       "canonicalOutcome": [
         "oracle-vectors/death-exp-loss.json"
@@ -741,7 +742,7 @@
       "domain": "D1",
       "classification": "f64_tested_only",
       "severity": "low",
-      "summary": "The JS expression computes bps/100 as f64 and divides by 100; the generator cross-checks the exact integer formula against the JS float order for all 78 C4 levels and both quartering modes. Edge config tables that make JS throw or yield NaN (for example maxLevel=1) are not player-real.",
+      "summary": "The frozen runtime and pre-cutover JS still compute round-half-up loss from the retired 10/7/4 brackets; the v2.1 canonical model truncates the linear-taper magnitude (floor) and adds the special-zone rational multiplier and gated peace-cell zero. Exact f64 special-zone multiplier exactness remains open (model uses exact rationals); clean-core follow-up required.",
       "citations": [
         "l2solo-js-death-experience",
         "l2solo-js-progression-cap",
@@ -761,7 +762,7 @@
       "domain": "D1",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Lucky protection is level <= 4: public C4 skill 194 states Level 4 and under (later CT1 states level 9 or lower); Mobius C4 level <= 9 matches the later chronicle, while Lisvus implements the guard in L2PcInstance.onDie rather than inside deathPenalty. Internal reference review supports <= 4 and no ambiguity remains (DEC-18/DEC-22).",
+      "summary": "Lucky protection is level < 5 when the skill is known: public C4 skill 194 and tutorial support no penalty up to level 4; Mobius C4 uses level <= 9 (later-chronicle). The binary checked in the four-build cross-check also requires a second user-info counter (info+0x1cc == 0) whose meaning is open and not invented here; the frozen runtime and pre-cutover JS keep the level <= 4 skill-only predicate (clean-core follow-up).",
       "citations": [
         "mobius-player",
         "lisvus-pc-death",
@@ -779,7 +780,7 @@
       "domain": "D1",
       "classification": "runtime_gap",
       "severity": "medium",
-      "summary": "The live runtime now derives killer_playable (owner-resolved), siege_zone/siege_participant (active castle siege participant), clan_war (outgoing SimClan war; bot-sim only, player war requests rejected) and lucky_skill. Arena, event, duel, pvp_zone, killer_siege_npc, festival, context lucky and explicit no-penalty have no native model/caller and remain at defaults (G-03 partial, issue 295).",
+      "summary": "Runtime/context gap: the frozen native runtime derives killer_playable (owner-resolved), siege_zone/siege_participant, outgoing clan_war and lucky_skill only; it lacks dontDecexp, peaceCell, specialZone/zoneMultiplier and the either-direction/real-enemy/victim-flag enemy relation, and still uses the retired 10/7/4 bracket loss. Clean-core follow-up; victim-flag and geo-cell/zone-lookup details remain open.",
       "citations": [
         "l2solo-js-death-experience",
         "l2solo-js-die"
@@ -796,7 +797,7 @@
       "domain": "D1",
       "classification": "reference_divergence",
       "severity": "low",
-      "summary": "Pre-cutover Die.js maps arena/duel participation to the arena flag and never emits context.duel; direct DeathExperience callers may still pass duel. The pure derivation carries explicit_duel as a pass-through and maps arena/duel membership to arena.",
+      "summary": "Pre-cutover Die.js maps arena/duel participation to the arena flag and never emits context.duel or the new dontDecexp/peaceCell/specialZone inputs; the canonical model keeps explicit/duel as pass-through reference flags and models the new skip/zone branches explicitly. Recorded divergence; runtime clean-core follow-up.",
       "citations": [
         "l2hub-c4-skill-194-lucky",
         "l2solo-js-death-experience",
@@ -815,7 +816,7 @@
       "domain": "D1",
       "classification": "runtime_gap",
       "severity": "medium",
-      "summary": "Runtime wires killer_playable (owner-resolved for summons/pets), active siege participant -> siege_zone+siege_participant, outgoing clan war, and lucky_skill. The clan_war input reads SimClan.at_war_with, which only holds bot-led simulated clans, and player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so live clan-war quartering is reachable only from autonomous/bot SimClan declarations (plus synthetic tests) until player clan wars exist. Arena/duel, event, festival, PvP-zone, killer-siege-NPC and explicit no-penalty have no native model/caller and stay false/None (G-03 partial, issue 295). Player-vs-player death combat is not implemented natively; the player-killer/clan paths are tested with synthetic online sessions.",
+      "summary": "Runtime gap: native runtime derivation only carries outgoing SimClan clan_war, arena/duel/siege/PvP/lucky flags and the old 10/7/4 loss; it does not derive incoming war, real-enemy, victim flags, dontDecexp, peaceCell or special-zone multiplier fields. v2.1 canonical model covers them in C4Spec and context vectors; clean-core follow-up (issue 295).",
       "citations": [
         "l2solo-js-die",
         "l2solo-js-received-hit",
@@ -4942,7 +4943,7 @@
       "domain": "D7",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Q003 rewards item 956 only (l2hub/Mobius; Lisvus 4900 Adena + 5000 EXP is legacy). Q215/Q216 current C4 rewards are resolved publicly: Q215 77,382 EXP / 16,000 SP; Q216 80,993 EXP / 12,250 SP (C4 patch notes, l2elo, l2-servera and Mobius); old l2hub pages showing 31,000/3,700 (Q215) and 32,000/3,900 (Q216) are pre-patch/legacy. Q402 rewards 3,200 EXP and SP 1,500 + 1,920 per extra coin for 3..6 Coins of Lords (1,500 / 3,420 / 5,340 / 7,260; max 7,260; l2hub's 2,260 SP lower bound is inconsistent with the explicit formula and treated as an outlier) plus Sword of Ritual; current L2Solo authored zero EXP/SP is a recorded divergence and remains to be corrected. Legacy Lisvus branches remain recorded divergences (issues #218/#335).",
+      "summary": "Q003 rewards item 956 only (l2hub/Mobius; Lisvus 4900 Adena + 5000 EXP is legacy). Q215/Q216 current C4 rewards are resolved publicly: Q215 77,382 EXP / 16,000 SP; Q216 80,993 EXP / 12,250 SP (C4 patch notes, l2elo, l2-servera and Mobius); old l2hub pages showing 31,000/3,700 (Q215) and 32,000/3,900 (Q216) are pre-patch/legacy. Q402 Path to a Human Knight awards 3,200 EXP and SP 1,500 + 1,920 per extra coin for 3..6 Coins of Lords (1,500 / 3,420 / 5,340 / 7,260; max 7,260) plus Sword of Ritual (item 1161); the v2.1 model/vector correction applies these values, while Lisvus's no-EXP/SP variant (0/0, item 1161) remains the recorded reference divergence and the l2-quest-core Q402 reward remains a clean-core follow-up (issues #218/#335).",
       "citations": [
         "lisvus-quest-q003",
         "mobius-quest-q003",
@@ -5012,7 +5013,7 @@
       "domain": "D1",
       "classification": "reference_divergence",
       "severity": "low",
-      "summary": "Pre-cutover JS and native use a fixed 2500 reward radius; Lisvus ALT_PARTY_RANGE is configurable and its reward model distributes over total damage rather than granting the full template reward.",
+      "summary": "v2.1 canonical kill-reward range is strict 3-D dx^2+dy^2+dz^2 < 1500^2; public C4/Lisvus AltPartyRange (1600/1400) and the frozen runtime/pre-cutover JS use 2500 (2-D). Recorded internal canonical vs public/runtime divergence (DEC-25; clean-core follow-up). Quest kill-credit keeps its separate 2-D 2500 radius and 400 height gate.",
       "citations": [
         "l2solo-js-npc-died",
         "lisvus-attackable",
@@ -5086,7 +5087,7 @@
       "domain": "D1",
       "classification": "scope_negative",
       "severity": "low",
-      "summary": "No command-channel or raid-group share/cutoff/bonus exists in the C4 references or native runtime; command-channel reward semantics are documented as party-only scope rather than a feature.",
+      "summary": "No command-channel or raid-group share/bonus/low-level weight exists in C4 references or native runtime; command-channel reward semantics remain party-only. The internal v2.1 party pipeline (1.72, >=20 bonus-count exclusion, truncation+remainder) diverges from public emulators/JS (1.71/1.67, cutoff, round) and the frozen runtime; recorded clean-core follow-up.",
       "citations": [
         "l2solo-js-npc-died",
         "lisvus-attackable",
@@ -5192,7 +5193,7 @@
       "domain": "D1",
       "classification": "reference_divergence",
       "severity": "low",
-      "summary": "Native party quest credit uses fixed 2500/400 checks; Lisvus party range configurable.",
+      "summary": "Native party quest credit uses fixed 2500/400 checks; Lisvus party range configurable. v2.1 changed only the EXP/SP kill-reward pipeline to strict 3-D 1500; quest kill-credit/hook keeps 2500/400 unchanged.",
       "citations": [
         "lisvus-attackable"
       ],
@@ -5451,7 +5452,7 @@
       "domain": "D1",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "L2Solo applies the servitor EXP penalty to EXP only and uses per-pet damage shares; both Lisvus and Mobius apply the penalty to EXP only in solo paths but to both EXP and SP in party paths. Keep as L2Solo policy (DEC-7); runtime gap #322.",
+      "summary": "L2Solo applies the servitor EXP penalty to EXP only and uses per-pet damage shares; both Lisvus and Mobius apply the penalty to EXP only in solo paths but to both EXP and SP in party paths. Member shares now follow the v2.1 canonical party allocation (truncation + random remainder vs public/JS round/cutoff) while pet reward eligibility radius stays 2500 (separate policy).",
       "citations": [
         "l2solo-js-npc-died",
         "lisvus-party",
@@ -6377,7 +6378,7 @@
       "domain": "D5",
       "classification": "documented_exception",
       "severity": "low",
-      "summary": "Native exposes only pkDeathDropChance; flag duration, karma caps/threshold, party ranges, invite timeout and channel activation are hard-coded. L2Solo uses 15 s flag and 2500 party radius vs Lisvus 40/20 s and 1600/1400.",
+      "summary": "Native exposes only pkDeathDropChance; flag duration, karma caps/threshold, party ranges, invite timeout and channel activation are hard-coded. L2Solo uses 15 s flag and frozen 2500 party radius; v2.1 canonical party reward radius is strict 3-D 1500 (internal reference review, not a public citation; four-build cross-check) and reference AltPartyRange is 1600/1400; canonical 1500 < reference 1600 and frozen native 2500 are recorded relations.",
       "citations": [
         "lisvus-pvp-properties",
         "lisvus-alt-settings",
@@ -6536,7 +6537,7 @@
       "domain": "D5",
       "classification": "policy_decision",
       "severity": "medium",
-      "summary": "Internal reference review (not a public citation) adopts strict 3-D party reward range 1500 (DEC-13/DEC-25); Lisvus uses 1600 attackable and 1400 loot (3-D with collision radii) plus 1600 quest (3-D without collision radii), and Mobius 1500 3-D; L2Solo 2500 2-D + 400 height is an extension/non-canonical; pending model correction while current vectors encode 2500 2-D.",
+      "summary": "Internal reference review (not a public citation; four-build cross-check) adopts strict 3-D party reward range 1500 (DEC-13/DEC-25); public Lisvus uses 1600 attackable and 1400 loot (3-D with collision radii) plus 1600 quest range; the frozen runtime and pre-cutover JS use 2500 (2-D) and the old cutoff/shares. Canonical party award also uses the 10-entry table (1.72)/>=20 bonus-only exclusion/truncation+remainder (exp.party_* rules). Party quest kill credit keeps its separate 2-D 2500/400 gate. Recorded divergence; clean-core follow-up.",
       "citations": [
         "l2solo-js-party-math",
         "lisvus-alt-settings",

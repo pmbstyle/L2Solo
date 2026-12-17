@@ -922,7 +922,7 @@ function renderMarkdown(mapping, modelCorrections) {
   const pendingDecisions = modelCorrections.decisions.filter((d) => d.doNotTreatAsFinal || PENDING_STATUS_RE.test(d.status));
   const pendingDecisionLabel = pendingDecisions.map((d) => d.id + ' ' + String(d.topic || '').split('(')[0].trim()).join(', ');
   if (pendingDecisions.length > 0) {
-    out.push('> **Pending model correction (' + pendingDecisionLabel + '): do not treat the current model or oracle vectors as final for the rules listed below.** The current models and their oracle vectors are provisional until the model-correction PR lands.');
+    out.push('> **Pending model correction (' + pendingDecisionLabel + '): do not treat the current model or oracle vectors as final for the rules listed below.** The current models and oracle vectors are provisional until pending status is flipped and the refresh is regenerated; pending state is data-driven from model-corrections.json.');
   } else {
     out.push('> **No pending model corrections:** every recorded model decision is final in this baseline.');
   }
@@ -956,7 +956,7 @@ function renderMarkdown(mapping, modelCorrections) {
   out.push('Totals: P0=' + totals.handoffP0 + ', P1=' + totals.handoffP1 + ', P2=' + totals.handoffP2 + ' (uncovered=' + totals.uncovered + ').');
   out.push('');
   const pendingModelSet = new Set(modelCorrections.totals.pendingModelCorrection);
-  if (modelCorrections.totals.pendingModelCorrectionCount > 0) out.push('Rules in `totals.modelCorrections.pendingModelCorrection` (' + modelCorrections.totals.pendingModelCorrection.map((id) => '`' + id + '`').join(', ') + ') are provisional: their conformance/handoff results are not final until the model-correction PR lands.');
+  if (modelCorrections.totals.pendingModelCorrectionCount > 0) out.push('Rules in `totals.modelCorrections.pendingModelCorrection` (' + modelCorrections.totals.pendingModelCorrection.map((id) => '`' + id + '`').join(', ') + ') are provisional: their conformance/handoff results are not final until pending status is flipped and the refresh is regenerated.');
   else out.push('No rules are pending model correction in this baseline (`totals.modelCorrections.pendingModelCorrection` is empty).');
   out.push('');
   for (const pr of ['P0', 'P1', 'P2']) {

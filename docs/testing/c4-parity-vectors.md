@@ -129,7 +129,7 @@ dependency-free generator does not load.
   as absent by the native parser (fallback questRewardRate), while JS
   `numberOr('')` falls back to 1. The DB transaction then applies the effective
   max-level/content cap.
-- **Death EXP loss (C4 brackets):** `loss = Math.round(levelInterval * (bps / 100) / 100)`
+- **Death EXP loss (frozen pre-v2.1 C4 brackets parity fixture):** This section describes the frozen pre-v2.1 parity fixture and runtime, which keep the 10/7/4 brackets for runtime parity. The v2.1 canonical death/party models live in the oracle vectors, rule-registry and C4Spec/Proofs (DeathPenalty.lean, Party.lean) and remain a clean-core runtime follow-up; they do not use this bracket formula. `loss = Math.round(levelInterval * (bps / 100) / 100)`
   with `levelInterval = table[level] - table[level - 1]` (or
   `table[maxLevel - 1] - table[maxLevel - 2]` at/above `maxLevel`). The Rust
   `death_experience_loss` delegates to the verified shared

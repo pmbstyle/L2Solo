@@ -73,9 +73,9 @@
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target D: data-invariant config model (PvpConfig/defaultPvpConfig integrity, fields, Karma/PvpParty constant agreement, rates/AltKarma/cutoff/PK-drop fraction) proved in C4Spec/Config.lean with dataAudit/dataEvidence against pvp-flags.json; runtime config loading/env override remains server-owned.",
-      "limit": "Configuration data boundary: values are pinned by the data audit/evidence; Lean proves the data-invariant structure and cross-module constant agreement; runtime config loading remains server-owned.",
-      "currentLevel": "D"
+      "currentLevel": "D",
+      "justification": "Target D: data-invariant config model (PvpConfig/defaultPvpConfig integrity, fields, karma/PvpParty constants, rates/AltKarma/cutoff/PK-drop fraction) proved in C4Spec/Config.lean; v2.1 adds canonicalPartyRewardRadius=1500 with relations canonical 1500 = partyRewardRadius < AltPartyRange 1600 <= native 2500; data audit/evidence pins pvp-flags.json including native 2500 vs canonical 1500; runtime config loading/env override remains server-owned.",
+      "limit": "Configuration data boundary: values are pinned by the data audit/evidence; Lean proves the data-invariant structure and cross-module constant relations including canonical-vs-native party radius; runtime config loading remains server-owned."
     },
     "karma.town_travel_bot": {
       "formalizability": "exact",
@@ -143,9 +143,9 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: reward participant filtering, height eligibility and channel exclusion. Pending model correction (DEC-13/DEC-25): internal reference review adopts strict 3-D range 1500; current 2500 2-D/400 height model/vectors retained only until the separate model PR.",
       "currentLevel": "B",
-      "limit": "Filter/scope theorems are proved; command-channel list membership, reward radius/height table values and shared-session state are covered by audit/vectors; runtime party-share wiring stays reference-backed."
+      "justification": "Target B reached: v2.1 party reward scope is attacker-party only with strict 3-D 1500 reward range (Eligibility.withinKillRange), >=20 bonus-count exclusion and 10-entry/1.72/truncation+remainder party allocation; public Lisvus 1600/1400 and frozen runtime 2500 2-D are recorded divergences; separate quest credit 2500/400 preserved. Runtime party-share wiring remains clean-core follow-up (#291/#363).",
+      "limit": "Filter/scope theorems are proved; strict 3-D 1500 range and 2-D 2500 quest range are separated; command-channel list membership, table values and shared-session state are covered by audit/vectors; frozen runtime uses 2500 2-D and old cutoff/shares."
     },
     "party.distribution_mode": {
       "formalizability": "exact",

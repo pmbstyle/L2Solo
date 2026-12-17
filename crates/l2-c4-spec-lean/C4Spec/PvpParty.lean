@@ -361,12 +361,15 @@ party contributes members and shares. -/
 def rewardMembers (partyMembers _ccMembers : List Nat) : List Nat := partyMembers
 
 /-- Reward participant eligibility: living, in-world party member within the
-2-D L2Solo party reward radius (2500). -/
+canonical strict 3-D 1500 reward range (see Eligibility.withinKillRange); the
+frozen runtime still applies the 2-D 2500 radius. -/
 def rewardEligible (alive inWorld inRadius : Bool) : Bool :=
   alive && inWorld && inRadius
 
-/-- L2Solo party reward radius (2-D) and quest kill-credit height gate. -/
-def partyRewardRadius : Nat := 2500
+/-- Canonical v2.1 party reward radius (strict 3-D 1500, used with
+Eligibility.withinKillRange); the frozen runtime keeps 2500 (Config
+nativePartyRewardRadius) and reference properties use 1600/1400. -/
+def partyRewardRadius : Nat := 1500
 def partyQuestMaxHeightDiff : Nat := 400
 
 inductive LootMode

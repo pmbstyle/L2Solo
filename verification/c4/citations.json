@@ -4256,7 +4256,7 @@
       "symbols": [
         "quest"
       ],
-      "notes": "Q402 Path to Knight reference: no EXP/SP, Sword of Ritual/profession only (diverges from Mobius 3,200 EXP + SP; issue 335)."
+      "notes": "Q402 Path to Knight reference: no EXP/SP, Sword of Ritual/profession only (diverges from Mobius 3,200 EXP + SP 1,500..7,260; issue 335)."
     },
     "lisvus-quest-q401": {
       "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/scripts/quests/Q401_PathToWarrior/Q401_PathToWarrior.java",
@@ -4322,7 +4322,7 @@
       "symbols": [
         "quest"
       ],
-      "notes": "Mobius C4 Q402 reference: 3,200 EXP + SP (current follows Lisvus no-EXP/SP; issue 335)."
+      "notes": "Mobius C4 Q00402_PathOfTheHumanKnight: addExpAndSp(player, 3200, 1500 + (1920 * (coinCount - 3))) for 3..6 Coins of Lords (1,500/3,420/5,340/7,260) and Sword of Ritual item 1161; issue 335."
     },
     "mobius-quest-q401": {
       "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00401_PathOfTheWarrior/Q00401_PathOfTheWarrior.java",
@@ -7235,7 +7235,7 @@
       ]
     },
     "oracle-vectors/clan-war.json": {
-      "sha256": "3d34714f008b203ad15846fe23c2dc4612d819ae74c0ffcfab049a54f2afe2dd",
+      "sha256": "74c0df27185237f632d29e505106c2b7f6ce4408dfc3d86088e92b398df52b25",
       "rules": [
         "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
@@ -7387,7 +7387,7 @@
       ]
     },
     "oracle-vectors/death-context-derivation.json": {
-      "sha256": "d2cddb123faaa303baa1ef4c1a7dc53e6e5d2ee1153f0f51d826d1e274704410",
+      "sha256": "c2285a5a3aad1e6e57bcb81e2bb9eeef5251584da93b236481c3de04fdc6b71e",
       "rules": [
         "death.penalty_context_derivation"
       ],
@@ -7406,7 +7406,7 @@
       ]
     },
     "oracle-vectors/death-exp-loss.json": {
-      "sha256": "df00c6136138456d1d7ab079564411221aca6a9cbe0b4b11fa40ba1b4523d73c",
+      "sha256": "9d21e243dffadac00c7700a5310c5ff0487d0d986c1713010a8db1bd20b8b7b8",
       "rules": [
         "death.exp_loss_brackets",
         "death.quarter_penalty",
@@ -7423,7 +7423,7 @@
       ]
     },
     "oracle-vectors/death-no-penalty.json": {
-      "sha256": "8fc5fe307182bd901ff38369321b355f5c36634a1064555efd95470c2c17de97",
+      "sha256": "26d34029a64920da128f2229cfd6b0abb481ff6c3b84c8dca1b0183cfc0d5a06",
       "rules": [
         "death.lucky_protection",
         "death.no_penalty_contexts"
@@ -7559,7 +7559,7 @@
       ]
     },
     "oracle-vectors/exp-kill-eligibility.json": {
-      "sha256": "c5ffbd9d3113e0c1e9209578bd00fc1b1f741ab24095dc37eea425f6515128de",
+      "sha256": "7f89ed34c783827f5e400afa506935a05d26ba77438556416dec9d3a41840a36",
       "rules": [
         "exp.kill_reward_eligibility"
       ],
@@ -7573,7 +7573,7 @@
       ]
     },
     "oracle-vectors/exp-kill-pipeline.json": {
-      "sha256": "8fe1da0b96c78da6ae5534c19dcc2bb9ec156a344ff79989376a8fd2b5c1493b",
+      "sha256": "ae1e520abe10183e1c31ebbcb0424fc9491d1a74f6f9cebabffa2287d658279b",
       "rules": [
         "exp.kill_pipeline_rounding"
       ],
@@ -7622,7 +7622,7 @@
       ]
     },
     "oracle-vectors/exp-party.json": {
-      "sha256": "1c1e298d9c0a0d76bf50d35e232b0c0f4aa0fabb201c85a2de71a9aaf36472a0",
+      "sha256": "111c5d32cdb45298b3c4ea740d977493543810c9afdbbc13c7110e28888ef582",
       "rules": [
         "exp.party_bonus_table",
         "exp.party_valid_cutoff",
@@ -8078,7 +8078,7 @@
       ]
     },
     "oracle-vectors/party-scope.json": {
-      "sha256": "0bff7f1b4a5c24530eba1593a7e9bc5ffa25b2ed98f56d2729375f3e78c786e8",
+      "sha256": "1463434cd274fcc8bcbb8d12f6c3869122e2dfcd504c406e87eca85488b3bbeb",
       "rules": [
         "party.group_scope"
       ],
@@ -8090,7 +8090,7 @@
       ]
     },
     "oracle-vectors/party-state.json": {
-      "sha256": "628f3e0de8c70ce3162b9a9fe22e52dc78952984d6124d96b9ab5ff6eb8f7cea",
+      "sha256": "bd4f1e2c846728a7c0663bff1e58c4ad7233a12eb698abf6c1f9442a62b85d7b",
       "rules": [
         "party.membership_invariants",
         "party.non_hostility",
@@ -8201,7 +8201,7 @@
       ]
     },
     "oracle-vectors/pvp-flags.json": {
-      "sha256": "a1b726c641d20304908e0cf00420d5d42c0959deecea08dcf96f860063533be3",
+      "sha256": "9f93dc3200cbeb204700afbd212a2bbd04f4f14611f8ac1c857d82b2c8c8376c",
       "rules": [
         "pvp.flag_state",
         "pvp.flag_trigger",
@@ -8292,7 +8292,7 @@
       ]
     },
     "oracle-vectors/quest-content.json": {
-      "sha256": "8967421fad2ab3e50a73a95c5f88a6070f1018b8d50ea2b454b130e1c90acc02",
+      "sha256": "e56424f895e2f8d5f385943481d2b764376409500d61ed12c00eaabf930670aa",
       "rules": [
         "quest.authored_reward_data",
         "quest.forest_watch_chain",
@@ -8300,6 +8300,9 @@
         "quest.third_profession_routes"
       ],
       "citationIds": [
+        "c4-patch-notes-quest-awards",
+        "l2elo-c4-quest-402",
+        "l2hub-c4-quest-402",
         "l2solo-data-items-tree",
         "l2solo-data-recipe-quests",
         "l2solo-js-forest-watch",

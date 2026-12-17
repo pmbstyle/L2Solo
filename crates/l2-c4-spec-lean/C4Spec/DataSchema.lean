@@ -327,10 +327,25 @@ def authoredQ216 : AuthoredRow :=
     lisvus := { exp := 80933, sp := some 12250, adena := 0, itemIds := [7562] },
     recorded := true }
 
+/-- Q402 Path to a Human Knight: minimum Coins of Lords required to finish (3). -/
+def q402MinCoins : Nat := 3
+
+/-- Q402 Path to a Human Knight: maximum Coins of Lords accepted (6). -/
+def q402MaxCoins : Nat := 6
+
+/-- Q402 SP reward for `coins` Coins of Lords in the valid 3..6 range:
+    `1,500 + 1,920 * (coins - 3)`, giving 1,500 / 3,420 / 5,340 / 7,260. -/
+def q402Sp (coins : Nat) : Nat := 1500 + 1920 * (coins - 3)
+
+/-- Q402 Path to a Human Knight authored row: 3,200 EXP, base 1,500 SP at three
+    Coins of Lords (q402Sp scales the SP for 4..6 coins, max 7,260) and Sword of
+    Ritual item 1161. Mobius follows the current public values; Lisvus awards no
+    EXP/SP and only the Sword of Ritual/profession, so the reference divergence is
+    recorded. -/
 def authoredQ402 : AuthoredRow :=
-  { reward := { questId := 402, exp := 0, sp := some 0, adena := 0, itemIds := [1181] },
-    mobius := { exp := 3200, sp := none, adena := 0, itemIds := [] },
-    lisvus := { exp := 0, sp := some 0, adena := 0, itemIds := [1181] },
+  { reward := { questId := 402, exp := 3200, sp := some 1500, adena := 0, itemIds := [1161] },
+    mobius := { exp := 3200, sp := some 1500, adena := 0, itemIds := [1161] },
+    lisvus := { exp := 0, sp := some 0, adena := 0, itemIds := [1161] },
     recorded := true }
 
 /-- Reference rows that agree between Mobius and Lisvus (negative divergence controls). -/
@@ -360,10 +375,11 @@ def authoredAuditRows : List AuthoredRow :=
     authoredQ402,
     eq 418 3200 none 0 [] ]
 
-/-- The 17 first-profession quest ids Q401, Q403..Q418 (Q402 is the trial with
-    zero EXP/SP; the other 16 carry 3,200 EXP + class-path SP). -/
+/-- The 18 first-profession quest ids Q401..Q418: Q401 and Q403..Q418 carry
+    3,200 EXP + class-path SP, while Q402 carries 3,200 EXP + coin-scaled SP
+    (q402Sp, 3..6 Coins of Lords, max 7,260) and item 1161 Sword of Ritual. -/
 def firstProfessionQuestIds : List Nat :=
-  [401, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418]
+  [401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418]
 
 /-- Apply only the Adena rate to an authored row: EXP, SP and quest-item counts
     are never rate-scaled. -/

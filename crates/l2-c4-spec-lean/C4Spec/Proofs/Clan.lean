@@ -1239,14 +1239,15 @@ theorem warStateRevision_ge_right (store : WarState) (a b : Nat) :
 
 /-! ## Quartering handoff and war timing policy -/
 
-theorem quarteringInput_iff (outgoing festival : Bool) :
-    quarteringInput outgoing festival = true ↔ outgoing = true ∨ festival = true := by
-  unfold quarteringInput; simp
-theorem quarteringInput_outgoing_only : quarteringInput true false = true := by decide
-theorem quarteringInput_incoming_only : quarteringInput false false = false := by decide
-theorem quarteringInput_festival_only : quarteringInput false true = true := by decide
+theorem quarteringInput_iff (outgoing incoming festival : Bool) :
+    quarteringInput outgoing incoming festival = true ↔
+      outgoing = true ∨ incoming = true ∨ festival = true := by
+  unfold quarteringInput; simp [Bool.or_eq_true, or_assoc]
+theorem quarteringInput_outgoing_only : quarteringInput true false false = true := by decide
+theorem quarteringInput_incoming_only : quarteringInput false true false = true := by decide
+theorem quarteringInput_festival_only : quarteringInput false false true = true := by decide
 theorem quarteringInput_mutual_not_required :
-    quarteringInput (warDeclActive (warDeclare emptyWarState 1 2) 1 2) false = true ∧
+    quarteringInput (warDeclActive (warDeclare emptyWarState 1 2) 1 2) false false = true ∧
     warDeclActive (warDeclare emptyWarState 1 2) 2 1 = false := by decide
 
 theorem warExpired_false_without_auto (timing : WarTiming) (h : timing.autoExpiry = false)
@@ -1497,13 +1498,14 @@ theorem quarteringForDeath_iff (isSummon : Bool) (killerClan summonerClan victim
     (festival : Bool) (store : WarState) :
     quarteringForDeath isSummon killerClan summonerClan victimClan festival store = true ↔
       warDeclActive store (resolveKillerClan isSummon killerClan summonerClan) victimClan = true ∨
+      warDeclActive store victimClan (resolveKillerClan isSummon killerClan summonerClan) = true ∨
       festival = true := by
   unfold quarteringForDeath quarteringInput
-  simp [Bool.or_eq_true]
+  simp [Bool.or_eq_true, or_assoc]
 theorem quarteringForDeath_outgoing_only :
     quarteringForDeath false 1 0 2 false (warDeclare emptyWarState 1 2) = true := by decide
-theorem quarteringForDeath_incoming_only_false :
-    quarteringForDeath false 1 0 2 false (warDeclare emptyWarState 2 1) = false := by decide
+theorem quarteringForDeath_incoming_only :
+    quarteringForDeath false 1 0 2 false (warDeclare emptyWarState 2 1) = true := by decide
 theorem quarteringForDeath_mutual_not_required :
     warDeclActive (warDeclare emptyWarState 1 2) 2 1 = false ∧
     quarteringForDeath false 1 0 2 false (warDeclare emptyWarState 1 2) = true := by decide
@@ -1524,7 +1526,8 @@ theorem deathPenaltyContextOf_quarterPenalty_iff (isSummon : Bool) (killerClan s
 theorem deathPenaltyContextOf_clanWar (isSummon : Bool) (killerClan summonerClan victimClan : Nat)
     (festival : Bool) (store : WarState) :
     (deathPenaltyContextOf isSummon killerClan summonerClan victimClan festival store).clanWar =
-      warDeclActive store (resolveKillerClan isSummon killerClan summonerClan) victimClan := rfl
+      (warDeclActive store (resolveKillerClan isSummon killerClan summonerClan) victimClan ||
+        warDeclActive store victimClan (resolveKillerClan isSummon killerClan summonerClan)) := rfl
 
 /-! ## D5 auto-attackable link and war-bit characterization -/
 

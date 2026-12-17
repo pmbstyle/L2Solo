@@ -150,8 +150,8 @@
         "noPenaltyReason": null,
         "eligible": true,
         "reason": "c4_death_penalty",
-        "expLost": 100,
-        "expAfter": 4900
+        "expLost": 95,
+        "expAfter": 4905
       },
       "provenance": {
         "method": "reference_formula",
@@ -178,8 +178,8 @@
         "noPenaltyReason": null,
         "eligible": true,
         "reason": "c4_death_penalty",
-        "expLost": 100,
-        "expAfter": 4900
+        "expLost": 96,
+        "expAfter": 4904
       },
       "provenance": {
         "method": "reference_formula",
@@ -329,6 +329,129 @@
         "noPenaltyReason": "event",
         "eligible": false,
         "reason": "event",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2hub-c4-skill-194-lucky",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "ctx-dont-decexp",
+      "ruleId": "death.no_penalty_contexts",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "maxLevel": 78,
+        "tableId": "flat1000",
+        "context": {
+          "dontDecexp": true
+        }
+      },
+      "expected": {
+        "noPenaltyReason": "dont_decexp",
+        "eligible": false,
+        "reason": "dont_decexp",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2hub-c4-skill-194-lucky",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "ctx-event-over-dont-decexp",
+      "ruleId": "death.no_penalty_contexts",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "maxLevel": 78,
+        "tableId": "flat1000",
+        "context": {
+          "event": true,
+          "dontDecexp": true
+        }
+      },
+      "expected": {
+        "noPenaltyReason": "event",
+        "eligible": false,
+        "reason": "event",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2hub-c4-skill-194-lucky",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "ctx-dont-decexp-over-duel",
+      "ruleId": "death.no_penalty_contexts",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "maxLevel": 78,
+        "tableId": "flat1000",
+        "context": {
+          "dontDecexp": true,
+          "duel": true
+        }
+      },
+      "expected": {
+        "noPenaltyReason": "dont_decexp",
+        "eligible": false,
+        "reason": "dont_decexp",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2hub-c4-skill-194-lucky",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "ctx-dont-decexp-over-lucky",
+      "ruleId": "death.no_penalty_contexts",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 4,
+        "expBefore": 5000,
+        "maxLevel": 78,
+        "tableId": "flat1000",
+        "context": {
+          "dontDecexp": true,
+          "knowsLuckySkill": true
+        }
+      },
+      "expected": {
+        "noPenaltyReason": "dont_decexp",
+        "eligible": false,
+        "reason": "dont_decexp",
         "expLost": 0,
         "expAfter": 5000
       },
@@ -611,6 +734,130 @@
         "reason": "c4_death_penalty",
         "expLost": 10,
         "expAfter": 4990
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2hub-c4-skill-194-lucky",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "ctx-enemy-peace-cell",
+      "ruleId": "death.no_penalty_contexts",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "maxLevel": 78,
+        "tableId": "flat1000",
+        "context": {
+          "clanWar": true,
+          "peaceCell": true
+        }
+      },
+      "expected": {
+        "noPenaltyReason": null,
+        "eligible": false,
+        "reason": "no_experience_to_lose",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2hub-c4-skill-194-lucky",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "ctx-peace-cell-without-enemy",
+      "ruleId": "death.no_penalty_contexts",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "maxLevel": 78,
+        "tableId": "flat1000",
+        "context": {
+          "peaceCell": true
+        }
+      },
+      "expected": {
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2hub-c4-skill-194-lucky",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "ctx-special-zone-multiplier",
+      "ruleId": "death.no_penalty_contexts",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "maxLevel": 78,
+        "tableId": "flat1000",
+        "context": {
+          "specialZone": true,
+          "zoneMultiplier": 1.5
+        }
+      },
+      "expected": {
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 60,
+        "expAfter": 4940
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2hub-c4-skill-194-lucky",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "ctx-special-zone-over-enemy",
+      "ruleId": "death.no_penalty_contexts",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "maxLevel": 78,
+        "tableId": "flat1000",
+        "context": {
+          "clanWar": true,
+          "specialZone": true,
+          "zoneMultiplier": 0.5
+        }
+      },
+      "expected": {
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 20,
+        "expAfter": 4980
       },
       "provenance": {
         "method": "reference_formula",

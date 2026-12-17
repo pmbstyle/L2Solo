@@ -29,6 +29,20 @@ fn vectors(name: &str) -> Value {
     serde_json::from_str(&text).expect("parse oracle vectors")
 }
 
+// Option A frozen-runtime parity fixtures: the v2.1 canonical death taper and
+// enemy/war context model live in verification/c4/oracle-vectors, while the
+// frozen Rust runtime still implements the pre-v2.1 bracket/context model.
+// These two fixtures are the exact pre-v2.1 (develop 7776d3061) oracle vectors,
+// so the frozen-runtime parity assertions keep their original breadth.
+fn fixture(name: &str) -> Value {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
+    let text = fs::read_to_string(&path)
+        .unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
+    serde_json::from_str(&text).expect("parse frozen-runtime fixture")
+}
+
 fn arr<'a>(value: &'a Value, key: &str) -> &'a Vec<Value> {
     value
         .get(key)
@@ -140,7 +154,7 @@ fn inputs_from_vector(inputs: &Value) -> DeathContextInputs {
 
 #[test]
 fn death_no_penalty_vectors_match_rust() {
-    let root = vectors("death-no-penalty.json");
+    let root = fixture("c4_death_no_penalty_frozen.json");
     let table = death_table(root.get("provenance").unwrap(), "flat1000");
     for v in arr(&root, "vectors") {
         let id = v["id"].as_str().expect("vector id");
@@ -167,7 +181,7 @@ fn death_no_penalty_vectors_match_rust() {
 
 #[test]
 fn death_context_derivation_vectors_match_rust() {
-    let root = vectors("death-context-derivation.json");
+    let root = fixture("c4_death_context_derivation_frozen.json");
     let table = death_table(root.get("provenance").unwrap(), "flat1000");
     for v in arr(&root, "vectors") {
         let id = v["id"].as_str().expect("vector id");

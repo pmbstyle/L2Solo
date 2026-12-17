@@ -40,82 +40,85 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Rewards.killPipelineExp composition of gap/overhit-adjusted EXP with round-before-rate final EXP; C4Spec.Party share/rounding models; runtime f64 per-member ordering pinned by vectors. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 ordering (gap -> overhit -> round-before-rate final rounding) and the per-member share loop remain runtime; oracle vectors pin. C4Spec killPipelineExp is a definition-unfold of applyOverhitRatio + soloPipelineExp plus zero-rate/zero-mul laws; Gap: issue 322.",
-      "limit": "Bit-exact f64 ordering (gap -> overhit -> round-before-rate final rounding) and the per-member share loop remain runtime; oracle vectors pin. C4Spec killPipelineExp is a definition-unfold of applyOverhitRatio + soloPipelineExp plus zero-rate/zero-mul laws; ordering sensitivity is witnessed by the claimed soloPipeline_order_matters theorem and exp-kill-pipeline vectors."
+      "currentLevel": "C",
+      "justification": "Target C (math-model) reached: C4Spec.Party v2.1 post-share order (gapDivisor -> EXP-only overhitMultiplier -> expRate/spRate -> expMul nested truncations) plus pool-before-bonus allocation; vectors pin solo/party, partial damage, low-level bonus exclusion, ten-member fallback and remainder cases. Runtime f64 ordering and frozen old gap/overhit-before-split+round remain tested-only/clean-core follow-up.",
+      "limit": "Bit-exact f64 ordering, RNG remainder stream and overhit rounding/halving policy remain runtime/vector-pinned (DEC-27 open); C4Spec proves post-share nested truncation known values and EXP-only overhit; frozen runtime keeps old order/rounding."
     },
     "exp.party_bonus_table": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Full 0..9 table and >9 clamp proven via claimed partyBonus_zero..nine/clamp lemmas plus monotonicity/bounds. Pending model correction (DEC-25): internal reference review adopts 9th bonus 1.72; current 1.71 model/vectors retained only until the separate model PR.",
       "currentLevel": "A",
-      "limit": "Table values 0..9 are exact; runtime party roster/skill reads tested-only."
+      "justification": "Target A reached by clean-room C4Spec v2.1 proofs: 10-entry party table index 0..9 ending at 1.72 (count 1.0..1.72), empty or eligibleCount>9 fallback to exactly 1.0 without partyexprate, and 1..9 partyexprate multiplication all proved (partyBonusWithRate/partyBonus); vectors pin counts 0..12 with partyexprate 1/2. Frozen runtime keeps 1.71 and the 9-entry table (clean-core follow-up).",
+      "limit": "Table values and fallback are exact in C4Spec; runtime party roster/skill reads and frozen 1.71 table remain tested-only/clean-core follow-up."
     },
     "exp.party_valid_cutoff": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Party.cutoffFactor/validCutoff/validMemberIndexes model; runtime f64 marginal-bonus cutoff. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Runtime f64 marginal-bonus cutoff remains oracle-vector pinned; C4Spec model fully characterizes valid-member membership and cutoff=totalWeight*factor. Pending model correction (DEC-25): internal reference review adopts range 1500 strict 3-D, no marginal/sqLevel cutoff and >=20-level exclusion from bonus count; current marginal cutoff model/vectors retained only until the model PR.",
-      "limit": "Runtime f64 marginal-bonus cutoff remains oracle-vector pinned; C4Spec model fully characterizes valid-member membership and cutoff=totalWeight*factor."
+      "currentLevel": "C",
+      "justification": "Target C (math-model) reached: C4Spec.Party.lowLevelCount/bonusIndex/partyBonusForLevels models the >=20-level exclusion from bonus count only, with no marginal/sqLevel cutoff and low-level members retained in weightTotal/shares. Runtime f64 range/roster evaluation and frozen marginal cutoff remain vector-pinned/clean-core follow-up (no double-exactness claim).",
+      "limit": "Runtime f64 marginal/sqLevel cutoff and 2500 2-D radius remain frozen; v2.1 canonical has no cutoff and excludes >=20 members from bonus count only; range 1500 strict 3-D lives on exp.kill_reward_eligibility and party.reward_scope; duplicate/low-level exclusion boundary pinned by vectors."
     },
     "exp.party_shares": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Party.shareWeight/rawShare/roundedShare rational model; runtime f64 weights and Math.round. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Pending model correction (DEC-25): share rounding/remainder remains open (internal reference review truncation+random remainder vs JS roundHalfUp); current Math.round model/vectors retained until the model PR decides.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "currentLevel": "C",
+      "justification": "Target C (math-model) reached: C4Spec.Party rewardPool (pool before bonus), truncShares, remainderCount (trunc(pool) - sum), distributeRemainder/allocateShares and truncRat floor proofs cover truncation plus random remainder; vectors pin bonus==1 positive remainders with explicit rolls, bonus>1 remainder=0/total>pool, low-level remainder recipients, partial damage and empty rosters. Runtime RNG stream and frozen round/cutoff remain tested-only/clean-core follow-up.",
+      "limit": "Bit-exact f64 evaluation and the random RNG stream remain pinned by oracle vectors; C4Spec proves exact-rational truncation/remainder bounds and lengths (no double-exactness claim); bonus>1 may make truncated total exceed pool (remainder 0); frozen runtime uses Math.round/cutoff."
     },
     "death.exp_loss_brackets": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target A: canonical 1000/700/400 basis-point EXP-loss bracket model is retained only until the separate model-correction PR replaces it with the internal linear taper (pending model correction DEC-18/DEC-26); current proofs cover the old bracket model (C4Spec.Proofs.DeathPenalty.deathExpLossBps_low/mid/high/quarter + C4Lean.Proofs.death_exp_loss_bps_spec), bridged to the extracted Rust function by C4Refinement death_exp_loss_bps_refines; the runtime context-wiring gap lives on quarter/no-penalty rows (issue 295), not on the bracket model. Pending model correction (DEC-18/DEC-26): current 10/7/4 bracket model is retained only until the separate model PR replaces it with the internal linear taper max(4%, 10% - 0.125%*(level-1)); 10/7/4 is retired as unsupported.",
-      "currentLevel": "A"
+      "currentLevel": "A",
+      "justification": "Target A reached by clean-room C4Spec proofs (v2.1 internal provisional canonical, DEC-18/DEC-26): taper halfBps = max(800, 2000 - 25*(level-1)), percent/bps rational values, bounds/floor/known values and integer truncation loss are proved in C4Spec/Proofs/DeathPenalty.lean; the legacy Aeneas death refinement is retired and the frozen runtime still implements the retired 10/7/4 brackets (clean-core follow-up)."
     },
     "death.quarter_penalty": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target A: quartered floor(base/4) basis-point model and exact 250/175/100 bracket values proved (deathExpLossBps_quarter + C4Lean death_exp_loss_bps_spec; C4Refinement death_exp_loss_bps_refines covers the quarter Bool); G-03 partial runtime clan-war/quarter context wiring remains tracked in issue 295. Pending model correction (DEC-18/DEC-26): current quartered bracket values are retained only until the model PR replaces the 10/7/4 model with the internal linear taper.",
-      "currentLevel": "A"
+      "currentLevel": "A",
+      "justification": "Target A reached by clean-room C4Spec proofs: 25% quarter rate (bps/percent), enemy/war relation either direction or festival selector, gated peace-cell zero and special-zone precedence are proved; Aeneas death refinement retired with the legacy bracket Rust kernel; frozen runtime/context wiring is a clean-core follow-up (issue 295)."
     },
     "death.level_interval_rounding": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target A: full exact-rational interval/loss/rounding spec; the death_exp_loss rounding kernel is refined by C4Refinement.DeathPenalty; interval-selection/context pipeline and runtime f64 input remain unrefined/tested-only; current A retained per the 94/94 target policy (refine depth note suggested current B, target A).",
-      "limit": "Refinement remains partial for the interval-selection/context pipeline (the l2-cold-world-core helper is not Aeneas-extracted); the rounding kernel is refined and runtime f64 input is tested-only.",
-      "currentLevel": "A"
+      "currentLevel": "A",
+      "justification": "Target A reached by clean-room C4Spec proofs for interval selection, linear-taper truncation (normal/quarter/special-zone rational multiplier), gated enemy peace-cell zero, skip/zero bounds and known values; special-zone f64 exactness and runtime frozen old model remain tested-only/clean-core follow-up (no Aeneas bridge after refinement retirement).",
+      "limit": "Special-zone multiplier f64 exactness and the frozen runtime interval/loss implementation remain tested-only; runtime update is a clean-core follow-up."
     },
     "death.lucky_protection": {
       "formalizability": "exact",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Honest B ceiling (audit A upgrade not completed): Lucky protection predicate iff and level-4/no-skill cases proven, and lucky no-penalty branches are proven only under explicit/arena/event/duel-clear premises; full priority interaction and runtime caller wiring remain tested-only.",
-      "limit": "Lucky protection predicate iff and level-4/no-skill cases proven, and lucky no-penalty branches are proven only under explicit/arena/event/duel-clear premises; full priority interaction and runtime caller wiring remain tested-only."
+      "justification": "Honest B ceiling: Lucky predicate (level < 5 && knows Lucky skill) and lucky skip-reason theorems are proved; the binary second user-info counter (info+0x1cc == 0) remains an open caveat and runtime wiring is tested-only.",
+      "limit": "Lucky predicate and skip branches are proved under explicit/arena/event/dontdecexp/duel-clear premises; second user-info counter caveat and runtime caller wiring remain tested-only."
     },
     "death.no_penalty_contexts": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Tiered no-penalty priority (explicit>arena>event>duel>lucky>pvp-zone>siege) now covers event and duel plus clear/loss-bound lemmas; runtime context wiring tracked by G-03/issue 295.",
-      "currentLevel": "A"
+      "currentLevel": "A",
+      "justification": "Tiered skip priority (explicit > arena > event > dontDecexp > duel > lucky > pvp_zone > siege_participant) plus gated enemy peace-cell zero and special-zone branch are proved with clear/loss-bound lemmas; runtime context wiring remains clean-core follow-up (issue 295)."
     },
     "death.penalty_context_derivation": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d1d2d8",
-      "justification": "Full functional spec of deriveDeathPenaltyContext fields, guards and end-to-end no-penalty/loss outcomes; runtime wiring tracked by issue 295.",
-      "currentLevel": "A"
+      "currentLevel": "A",
+      "justification": "Full functional spec of deriveDeathPenaltyContext fields (source resolution, either-direction enemy/war relation, realEnemy/victimFlags, dontDecexp, peaceCell, specialZone/zoneMultiplier, siege/arena/PvP flags, PK-drop suppression) and end-to-end known outcomes; runtime clean-core wiring tracked by issue 295; victim-flag/geo-cell/zone-lookup internals remain explicit open caveats."
     },
     "death.karma_item_drop": {
       "formalizability": "rng-roll",
@@ -283,8 +286,8 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "killRewardEligible_iff full characterization plus general withinKillRange iff (dx^2+dy^2 <= radius^2) and rewardLevel bounds. Tracked runtime gap: issue 291.",
-      "currentLevel": "A"
+      "currentLevel": "A",
+      "justification": "v2.1 strict 3-D kill-reward eligibility proved: withinKillRange dx^2+dy^2+dz^2 < 1500^2 with strict boundary/Pythagorean/3D inside-outside/negative cases and killRewardEligible full characterization; rewardLevel is metadata only (gap is per-member post-share); vectors pin 3-D boundaries and party filtering. Separate quest credit 2500/400 kept distinct; frozen runtime uses 2500 2-D (issue #291 clean-core follow-up)."
     },
     "exp.exp_mul_application": {
       "formalizability": "f64-rational-rounding",
@@ -307,8 +310,9 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d1d2d8",
-      "justification": "Component reward-scope model: scope wrappers over the party-only pipeline plus reused party invariants (9-member cap, 1.71 bonus bound, raw-share sum); channel-zero/raid-boss-pipeline scope is true by construction and pinned by party-scope.json vectors; non-definitional candidate/weight derivation and runtime roster wiring remain out of scope.",
-      "limit": "Component scope wrappers + reused party invariants only; channel-zero/raid-boss scope pinned by party-scope.json vectors; no non-definitional channel candidate/weight derivation; runtime roster has no command-channel module."
+      "currentLevel": "B",
+      "justification": "Component v2.1 reward-scope model: scope wrappers over the party-only pipeline plus channel-independence and raid-boss ordinary pipeline equality; vectors pin full shares with deterministic rolls for ordinary/raid-boss/partial-damage/ten-member-fallback/low-level and channel-ignored cases.",
+      "limit": "Component scope wrappers + v2.1 party allocation; channel-zero and raid-boss scope are proved/vector-pinned; no non-definitional channel candidate derivation; runtime roster has no command-channel module and frozen runtime uses 1.71/2500/cutoff."
     },
     "death.npc_kill_item_drop": {
       "formalizability": "rng-roll",
@@ -339,8 +343,9 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Honest B ceiling (audit A upgrade not completed): Quest height and 2500-radius checks are spot-checked; eligible-party filtering and full radius general spec are not yet proven.",
-      "limit": "Quest height and 2500-radius checks are spot-checked; eligible-party filtering and full radius general spec are not yet proven."
+      "currentLevel": "B",
+      "justification": "Honest B ceiling: quest kill-credit keeps its separate 2-D 2500 radius and 400 height gate; withinQuestRange 2500 boundary, withinQuestHeight 400/-400/401 cases, partyQuestEligible and quest-spawn recipient/filter are proved; full runtime rewarded-set wiring remains issue #298. v2.1 changed only EXP/SP kill-reward range to 1500 3-D.",
+      "limit": "Quest credit 2-D 2500/400 checks and predicates are proved; full eligible-party filtering, rewarded-set/partyKillCredit runtime wiring and onPartyKill hook remain runtime/tested-only (#298)."
     },
     "quest.beginner_reward_policy": {
       "formalizability": "exact",
@@ -403,8 +408,9 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec/Pet.lean composition of owner-share split, damage-share remaining factor and party base factors with the existing Rewards/Party models; end-to-end pipeline vectors cross-check gap/overhit/shares against real MobExperience/OverhitReward/PartyRewardMath. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 gap -> overhit -> pet damage-share -> owner/pet share ordering and runtime SQLite/table reads remain runtime/vector-pinned. The C4Spec petRewardPipelineOwnerBase_eq/PetBase_eq lemmas are definition-unfold equalities over ownerAwardExpBase/partyBaseExp; Gap: issue 322.",
-      "limit": "Bit-exact f64 gap -> overhit -> pet damage-share -> owner/pet share ordering and runtime SQLite/table reads remain runtime/vector-pinned. The C4Spec petRewardPipelineOwnerBase_eq/PetBase_eq lemmas are definition-unfold equalities over ownerAwardExpBase/partyBaseExp; damage-share/remaining/party-base factors are proven separately; end-to-end numerical ordering is pinned by the pipeline vectors."
+      "currentLevel": "C",
+      "justification": "Target C (math-model) reached: C4Spec/Pet owner-share/damage-share/party-base composition plus C4Spec.Party v2.1 allocation for member shares; end-to-end vectors pin gap -> overhit -> pet damage -> v2.1 party shares (truncation+remainder rolls) -> owner/pet awards. Pet reward eligibility radius remains the separate 2500 policy; runtime SQLite/table reads and frozen party pipeline remain runtime/vector-pinned (issue #322).",
+      "limit": "Bit-exact f64 gap -> overhit -> pet damage-share -> v2.1 party share -> owner/pet share ordering and runtime SQLite/table reads remain runtime/vector-pinned; pet reward radius stays 2500 separate from the 1500 3-D party range; C4Spec pet pipeline composition and damage/owner base lemmas are definition-unfold/known-value proofs."
     },
     "event.seven_signs_festival_kill": {
       "formalizability": "state-pipeline",

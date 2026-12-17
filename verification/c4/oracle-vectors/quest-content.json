@@ -14,6 +14,9 @@
       "reference_formula"
     ],
     "citationIds": [
+      "c4-patch-notes-quest-awards",
+      "l2elo-c4-quest-402",
+      "l2hub-c4-quest-402",
       "l2solo-data-items-tree",
       "l2solo-data-recipe-quests",
       "l2solo-js-forest-watch",
@@ -43,7 +46,7 @@
     ]
   },
   "references": {
-    "note": "Representative authored reward rows plus full recipe-source and third-profession route inventories; Q003/Q215/Q216/Q402 reference divergences are recorded in knownDivergences and issue 335. Per-quest scripts are not modelled line-by-line."
+    "note": "Representative authored reward rows plus full recipe-source and third-profession route inventories; Q215/Q216/Q402 public rewards are resolved (DEC-29); Q402 is modelled as 3,200 EXP + SP 1,500 + 1,920 per extra coin for 3..6 Coins of Lords (1,500/3,420/5,340/7,260) plus Sword of Ritual item 1161; remaining Lisvus/Mobius differences are recorded in knownDivergences and issue 335; the l2-quest-core Q402 reward fix remains a clean-core follow-up. Per-quest scripts are not modelled line-by-line."
   },
   "vectors": [
     {
@@ -580,15 +583,16 @@
       "inputs": {
         "questId": 402,
         "branch": null,
-        "authority": "Mobius C4 / pre-cutover reference"
+        "authority": "Mobius C4 / public C4 (3,200 EXP + coin-scaled SP for 3..6 Coins of Lords)"
       },
       "expected": {
-        "exp": 0,
-        "sp": 0,
+        "exp": 3200,
+        "sp": 1500,
+        "spMax": 7260,
         "adena": 0,
         "items": [
           {
-            "id": 1181,
+            "id": 1161,
             "count": 1
           }
         ],
@@ -599,7 +603,7 @@
           },
           "mobius": {
             "exp": 3200,
-            "sp": "class-path"
+            "sp": 1500
           },
           "issue": "335"
         }
@@ -631,7 +635,10 @@
           "lisvus-quest-q303",
           "mobius-quest-q303",
           "lisvus-quest-q401",
-          "mobius-quest-q401"
+          "mobius-quest-q401",
+          "l2elo-c4-quest-402",
+          "l2hub-c4-quest-402",
+          "c4-patch-notes-quest-awards"
         ]
       }
     },
@@ -683,12 +690,185 @@
       }
     },
     {
+      "id": "q402-sp-coins-3",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 402,
+        "coins": 3,
+        "exp": 3200,
+        "spBase": 1500,
+        "spPerExtraCoin": 1920
+      },
+      "expected": {
+        "exp": 3200,
+        "sp": 1500,
+        "spBase": 1500,
+        "spPerExtraCoin": 1920,
+        "spMax": 7260,
+        "coins": 3,
+        "itemIds": [
+          1161
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "l2elo-c4-quest-402",
+          "mobius-quest-q402"
+        ]
+      }
+    },
+    {
+      "id": "q402-sp-coins-4",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 402,
+        "coins": 4,
+        "exp": 3200,
+        "spBase": 1500,
+        "spPerExtraCoin": 1920
+      },
+      "expected": {
+        "exp": 3200,
+        "sp": 3420,
+        "spBase": 1500,
+        "spPerExtraCoin": 1920,
+        "spMax": 7260,
+        "coins": 4,
+        "itemIds": [
+          1161
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "l2elo-c4-quest-402",
+          "mobius-quest-q402"
+        ]
+      }
+    },
+    {
+      "id": "q402-sp-coins-5",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 402,
+        "coins": 5,
+        "exp": 3200,
+        "spBase": 1500,
+        "spPerExtraCoin": 1920
+      },
+      "expected": {
+        "exp": 3200,
+        "sp": 5340,
+        "spBase": 1500,
+        "spPerExtraCoin": 1920,
+        "spMax": 7260,
+        "coins": 5,
+        "itemIds": [
+          1161
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "l2elo-c4-quest-402",
+          "mobius-quest-q402"
+        ]
+      }
+    },
+    {
+      "id": "q402-sp-coins-6",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 402,
+        "coins": 6,
+        "exp": 3200,
+        "spBase": 1500,
+        "spPerExtraCoin": 1920
+      },
+      "expected": {
+        "exp": 3200,
+        "sp": 7260,
+        "spBase": 1500,
+        "spPerExtraCoin": 1920,
+        "spMax": 7260,
+        "coins": 6,
+        "itemIds": [
+          1161
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "l2elo-c4-quest-402",
+          "mobius-quest-q402"
+        ]
+      }
+    },
+    {
       "id": "first-profession-family",
       "ruleId": "quest.authored_reward_data",
       "arithmetic": "integer+data",
       "inputs": {
         "quests": [
           401,
+          402,
           403,
           404,
           405,
@@ -707,13 +887,23 @@
           418
         ],
         "exp": 3200,
-        "q402NoExp": true,
-        "q402NoSp": true
+        "q402Exp": 3200,
+        "q402SpBase": 1500,
+        "q402SpPerExtraCoin": 1920,
+        "q402Coins": [
+          3,
+          4,
+          5,
+          6
+        ]
       },
       "expected": {
-        "familyCount": 17,
-        "activeWithReward": 16,
-        "q402Zero": true,
+        "familyCount": 18,
+        "activeWithReward": 18,
+        "q402Zero": false,
+        "q402Exp": 3200,
+        "q402SpBase": 1500,
+        "q402SpMax": 7260,
         "itemsNotRateScaled": true
       },
       "provenance": {
@@ -731,7 +921,8 @@
           "l2solo-js-recipe-contract",
           "l2solo-js-recipe-field-contracts",
           "l2solo-js-third-prof-trial",
-          "l2solo-data-recipe-quests"
+          "l2solo-data-recipe-quests",
+          "l2elo-c4-quest-402"
         ]
       }
     },
