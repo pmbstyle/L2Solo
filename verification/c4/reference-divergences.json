@@ -10,7 +10,7 @@
     "NodeL2 at pinned commit (lineage formula reference only)",
     "L2Solo pre-cutover JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414"
   ],
-  "policy": "Per-rule oracle vectors encode the canonical outcome; reference emulator disagreements are recorded rather than silently merged. The C4/Lisvus canonical rule wins where a public emulator diverges from the C4 rule set.",
+  "policy": "Per-rule oracle vectors encode the canonical outcome; reference emulator disagreements are recorded rather than silently merged. The C4/Lisvus canonical rule wins where a public emulator diverges from the C4 rule set. Each entry carries the rule-level citationIds when the divergence has no specific per-divergence citations.",
   "decisionRegister": [
     {
       "id": "DEC-1",
@@ -215,7 +215,16 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "f64 multiplication is not formally modelled; vectors exercise coefficients and levels including fractional coefficients that produce values such as 2103.000000000276 before rounding.",
-      "citations": [],
+      "citations": [
+        "nodel2-formulas",
+        "lisvus-attackable",
+        "mobius-attackable",
+        "l2solo-js-formulas",
+        "l2solo-js-model-npc",
+        "l2solo-js-npc-data",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npcs-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/exp-acquired.json"
       ],
@@ -229,7 +238,16 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "Reference emulators store or derive full EXP values while l2_solo stores the level^2 coefficient; effective rewards agree once the Strong Type multiplier is applied (see exp.strong_type_reward).",
-      "citations": [],
+      "citations": [
+        "nodel2-formulas",
+        "lisvus-attackable",
+        "mobius-attackable",
+        "l2solo-js-formulas",
+        "l2solo-js-model-npc",
+        "l2solo-js-npc-data",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npcs-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/exp-acquired.json"
       ],
@@ -263,7 +281,21 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "Mobius stores already-scaled acquire EXP in its NPC XML while Lisvus stores base EXP in its NPC table and applies the MAX_HP stat multiplier in getExpReward; both give the same effective reward. The l2_solo coefficient plus JS maxHpMul matches both effective values.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-npc",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-npc-data",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npcs-data",
+        "lisvus-npc-instance",
+        "lisvus-npcskills-sql",
+        "lisvus-npc-sql",
+        "mobius-npc-20700",
+        "mobius-npc-18300",
+        "mobius-npc-20000",
+        "mobius-npc"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/exp-acquired.json",
         "oracle-vectors/npc-coefficient-comparison.json"
@@ -278,7 +310,11 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "Mobius Attackable.calculateExpAndSp contains later-era multipliers for characters above level 84 and a level-difference cutoff; C4 caps at level 78 so those branches do not apply to the C4 level range.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-mob-experience",
+        "lisvus-attackable",
+        "mobius-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/exp-level-gap.json"
       ],
@@ -292,7 +328,11 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Math.pow(5/6, gap-5) versus Rust powf could differ in final bits; oracle vectors pin values and comparisons should use tolerance or exact reference runtime.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-mob-experience",
+        "lisvus-attackable",
+        "mobius-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/exp-level-gap.json"
       ],
@@ -306,7 +346,12 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Division and finite-input guards (targetMaxHp > 0, overhitDamage > 0, non-finite values) are tested through vectors rather than modelled in Lean.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-overhit",
+        "l2solo-js-npc-died",
+        "lisvus-attackable",
+        "mobius-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/exp-overhit.json"
       ],
@@ -353,7 +398,17 @@
       "classification": "implementation_bug",
       "severity": "high",
       "summary": "Hot kill paths omitted the Strong Type maxHpMul reward multiplier at baseline; fixed in https://github.com/pmbstyle/L2Solo/pull/434 (commit 0a5f4a7e1), see exp.strong_type_reward.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-npc-died",
+        "l2solo-js-mob-experience",
+        "l2solo-js-overhit",
+        "l2solo-js-party-math",
+        "l2solo-js-experience-reward",
+        "lisvus-attackable",
+        "lisvus-party",
+        "mobius-attackable",
+        "l2solo-rust-c4-rules-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/exp-kill-pipeline.json"
       ],
@@ -367,7 +422,11 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "L2J Mobius C4 Party.BONUS_EXP_SP has only 8 entries (1.0 through 1.67), so a 9-member party clamps at 1.67. L2J Lisvus and pre-cutover L2Solo use the 9-entry table ending at 1.71; oracle vectors follow the 9-entry table.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-party-math",
+        "lisvus-party",
+        "mobius-party"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/exp-party.json"
       ],
@@ -400,7 +459,12 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Non-finite input behavior differs: JS Number(exp || 0) can propagate Infinity while Rust bounded_nonneg_i64 maps non-finite to 0; finite C4 data is unaffected and covered by vectors.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-party-math",
+        "l2solo-js-experience-reward",
+        "lisvus-party",
+        "mobius-party"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/exp-party.json"
       ],
@@ -433,7 +497,15 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "Lisvus applies a karma EXP loss rate multiplier and Mobius applies per-killer-type reduction stats; those modifiers are policy/config layers outside this canonical bracket rule.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-death-experience",
+        "l2solo-js-c4-rules-native",
+        "l2solo-rust-c4-rules-verified",
+        "lisvus-pc-death",
+        "mobius-player",
+        "mobius-experience-loss-data",
+        "mobius-experience-loss-xml"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/death-exp-loss.json"
       ],
@@ -465,7 +537,12 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "Lisvus divides the linear percent by 4 before rounding; Mobius rounds then floors /4; both diverge from the canonical bracket rule independently of quartering.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-death-experience",
+        "l2solo-rust-c4-rules-verified",
+        "lisvus-pc-death",
+        "mobius-player"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/death-exp-loss.json"
       ],
@@ -479,7 +556,13 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "The JS expression computes bps/100 as f64 and divides by 100; the generator cross-checks the exact integer formula against the JS float order for all 78 C4 levels and both quartering modes. Edge config tables that make JS throw or yield NaN (for example maxLevel=1) are not player-real.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-death-experience",
+        "l2solo-js-progression-cap",
+        "l2solo-rust-c4-rules-verified",
+        "lisvus-experience",
+        "mobius-experience-xml"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/death-exp-loss.json"
       ],
@@ -527,7 +610,12 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "Pre-cutover Die.js maps arena/duel participation to the arena flag and never emits context.duel; direct DeathExperience callers may still pass duel. The pure derivation carries explicit_duel as a pass-through and maps arena/duel membership to arena.",
-      "citations": [],
+      "citations": [
+        "l2hub-c4-skill-194-lucky",
+        "l2solo-js-death-experience",
+        "lisvus-pc-death",
+        "mobius-player"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/death-no-penalty.json"
       ],
@@ -664,7 +752,14 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Rates and expMul are f64; rounding ties and zero/negative rate fallbacks are covered by vectors.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-quest-step",
+        "l2solo-js-progression-rates",
+        "l2solo-js-experience-reward",
+        "l2solo-rust-quest-low-level",
+        "l2solo-rust-quest-second-prof",
+        "l2solo-rust-quest-forest-watch"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/quest-reward-scaling.json"
       ],
@@ -729,7 +824,19 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "Pre-cutover JS delegates 1016/1254 scaling to the native helper that omitted the base floor for WIT below 20; the canonical C4/Lisvus result (and native l2-c4-rules-core since PR #434) floors at base. Vectors encode the canonical result and annotate the pre-cutover behavior where it differs.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-active-skills-data",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-rules-native",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "lisvus-basestats-xml",
+        "lisvus-formulas-resurrect",
+        "lisvus-skills-xml-1000-1099",
+        "lisvus-skills-xml-1200-1299",
+        "lisvus-skills-xml-2000-2099",
+        "lisvus-skills-xml-2100-2199"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/resurrect-mass-pet.json"
       ],
@@ -743,7 +850,16 @@
       "classification": "runtime_gap",
       "severity": "low",
       "summary": "Mass Resurrection 1254 is explicitly rejected by the hot runtime with ActionFailed (0x25) before requirement/cast logic; no multi-target cast pipeline exists yet. Player clan/alliance fields exist (clan_id/clan_ally_id), so the pure selection is ready for a follow-up; issue 295 tracks the runtime wiring.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-death-experience",
+        "l2solo-js-revive",
+        "l2solo-js-skill-exec",
+        "lisvus-formulas-resurrect",
+        "lisvus-skills-xml-1200-1299"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/resurrect-mass-pet.json"
       ],
@@ -757,7 +873,17 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "Lisvus L2PetInstance.restoreExp restores from _expBeforeDeath minus current EXP and uses a linear pet death penalty; pre-cutover JS records lostExp at pet death and revives round(lostExp * recovery / 100). Vectors follow the pre-cutover JS lostExp formula (the parity reference); the pet death-loss formula itself is outside this rule.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-active-skills-data",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-pet-rules",
+        "l2solo-js-pet-runtime",
+        "l2solo-js-pet-stats-data",
+        "l2solo-js-summon-control",
+        "lisvus-pet-instance",
+        "lisvus-skills-xml-2100-2199"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/resurrect-mass-pet.json"
       ],
@@ -771,7 +897,17 @@
       "classification": "runtime_gap",
       "severity": "low",
       "summary": "Pet resurrection 2179 is explicitly rejected by the hot runtime with ActionFailed (0x25) before requirement/cast logic; the native server has no hot pet/summon domain (pet item 6387, pet data persistence and pet packets absent). The pure revive formula and vectors are ready for a follow-up; issue 295 tracks the runtime wiring.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-active-skills-data",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-pet-rules",
+        "l2solo-js-pet-runtime",
+        "l2solo-js-pet-stats-data",
+        "l2solo-js-summon-control",
+        "lisvus-pet-instance",
+        "lisvus-skills-xml-2100-2199"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/resurrect-mass-pet.json"
       ],
@@ -785,7 +921,17 @@
       "classification": "implementation_detail",
       "severity": "low",
       "summary": "JS Database.restoreCharacterDeathExperience returns restoredExp = credited amount (before expBeforeDeath cap) while DeathExperience.calculateRestoration returns the applied delta max(0,total-current). Native persistence follows the Database field; vectors carry both creditedExp and restoredExp and tests pin the cap case.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-rules-native",
+        "l2solo-js-database",
+        "l2solo-js-death-experience",
+        "l2solo-js-experience-data",
+        "l2solo-js-formulas",
+        "l2solo-js-progression-cap",
+        "l2solo-js-revive",
+        "lisvus-experience",
+        "lisvus-pc-death"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/resurrect-death-restoration.json"
       ],
@@ -799,7 +945,17 @@
       "classification": "runtime_gap",
       "severity": "low",
       "summary": "Mass 1254 and pet 2179 restoration paths remain unwired (issue 295); the wired 1016/scroll single-target path matches JS. Resurrection packets are emitted immediately instead of the JS delayed SocialAction 9.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-rules-native",
+        "l2solo-js-database",
+        "l2solo-js-death-experience",
+        "l2solo-js-experience-data",
+        "l2solo-js-formulas",
+        "l2solo-js-progression-cap",
+        "l2solo-js-revive",
+        "lisvus-experience",
+        "lisvus-pc-death"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/resurrect-death-restoration.json"
       ],
@@ -813,7 +969,13 @@
       "classification": "runtime_gap",
       "severity": "low",
       "summary": "Restart/invalidate clear is wired for RestartPoint(0) and resurrection; RestartPoint locations 1/2/3 and Die clan-hall/castle/siege restart flags remain unmodeled, and JS delayed stand-up SocialAction 9 is emitted immediately (issue 295). Duplicate/relogin/restore-once DB behavior is enforced and tested.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-database",
+        "l2solo-js-death-experience",
+        "l2solo-js-progression-cap",
+        "l2solo-js-revive",
+        "lisvus-pc-death"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/resurrect-death-restoration.json"
       ],
@@ -843,7 +1005,16 @@
       "classification": "tested_only",
       "severity": "low",
       "summary": "Runtime u64 saturating/overflow edges and JS Number(undefined/NaN/negative) fallbacks are tested-only through vectors; the proven model covers non-negative integer inputs. Already-over-cap current EXP is handled by the separate progression.overcap_policy overlay.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-database",
+        "l2solo-js-experience-data",
+        "l2solo-js-experience-reward",
+        "l2solo-js-progression-cap",
+        "lisvus-experience",
+        "lisvus-playablestat",
+        "mobius-experience-xml",
+        "mobius-player"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/progression-cap.json"
       ],
@@ -857,7 +1028,16 @@
       "classification": "tested_only",
       "severity": "low",
       "summary": "Out-of-range/short experience table behaviour and JS Number(exp)||0 fallbacks are tested-only; sparse-table fallback vectors are synthetic. Runtime over-cap level preservation is covered by progression.overcap_policy.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-database",
+        "l2solo-js-experience-data",
+        "l2solo-js-experience-reward",
+        "l2solo-js-progression-cap",
+        "lisvus-experience",
+        "lisvus-playablestat",
+        "mobius-experience-xml",
+        "mobius-player"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/progression-cap.json"
       ],
@@ -905,7 +1085,11 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "f64 products and JS numberOr/nullish-coalescing fallbacks for missing, blank, negative or non-finite configured values are pinned by oracle vectors; native INI parsing rejects negative/non-numeric quest rates instead.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-progression-rates",
+        "l2solo-rust-cold-world-core-rewards",
+        "lisvus-rates-properties"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/rates-profile.json"
       ],
@@ -988,7 +1172,17 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "questAdenaRate is an f64 product and the reward uses Math.floor; oracle vectors and Rust tests pin values and floor ties, while the Lean model covers exact rationals. Invalid configured values use JS numberOr fallbacks; the native INI parser rejects negative/non-numeric rate values.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-declarative-quest",
+        "l2solo-js-progression-rates",
+        "l2solo-js-quest-native",
+        "l2solo-js-quest-service",
+        "l2solo-js-quest-step",
+        "l2solo-rust-quest-beginner",
+        "l2solo-rust-quest-declarative",
+        "l2solo-rust-quest-low-level",
+        "lisvus-rates-properties"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/quest-adena-scaling.json"
       ],
@@ -1055,7 +1249,15 @@
       "classification": "tested_only",
       "severity": "low",
       "summary": "Runtime i32 karma counters and the i64 EXP magnitude: native karma_wash_for_experience caps the intermediate wash at i32::MAX while JS floors |exp|/260 directly; the karma lost is identical for i32-held karma, and overflow vectors annotate currentL2SoloBehavior. Cold DeathExperience.applyColdDeath uses karmaWashForExperience then caps at commit; native cold death was not changed.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-death-experience",
+        "l2solo-js-die",
+        "l2solo-js-experience-reward",
+        "l2solo-js-karma",
+        "lisvus-pc-death",
+        "lisvus-pcstat",
+        "lisvus-pvp-properties"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/karma-exp-wash.json"
       ],
@@ -1120,7 +1322,13 @@
       "classification": "tested_only",
       "severity": "low",
       "summary": "Runtime i32 counters and saturating additions, negative PK/level inputs, and the caller-side arena/siege suppression flags are tested-only; C4Spec models non-negative Nat tally counters.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-karma",
+        "l2solo-js-pvp-rules",
+        "l2solo-js-received-hit",
+        "lisvus-pc-death",
+        "lisvus-pvp-properties"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/pvp-kill-tally.json"
       ],
@@ -1169,7 +1377,21 @@
       "classification": "tested_only",
       "severity": "low",
       "summary": "The JS wrapper normalizes non-finite/<=0/>u32 skill ids to 0% and truncates fractional ids; vectors include boundary, fractional, null and string inputs. Owner EXP rounding (f64) is documented but not wired and not vector-pinned as a rule output.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-rules-native",
+        "l2solo-js-npc-died",
+        "l2solo-rust-c4-rules-verified",
+        "lisvus-attackable",
+        "lisvus-party",
+        "lisvus-skill-summon",
+        "lisvus-skills-xml-0000-0099",
+        "lisvus-skills-xml-0200-0299",
+        "lisvus-skills-xml-0300-0399",
+        "lisvus-skills-xml-1100-1199",
+        "lisvus-skills-xml-1200-1299",
+        "lisvus-skills-xml-1300-1399",
+        "lisvus-summon-instance"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/servitor-exp-penalty.json"
       ],
@@ -1201,7 +1423,16 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Runtime level arithmetic, f64 rate product and RNG hit draw are not formally proved; drops-deep-blue.json vectors are cross-checked against ProgressionRates.js and the deterministic rational core is proved in C4Spec/Drops.lean.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-effect-ticker",
+        "l2solo-js-grand-boss-rules",
+        "l2solo-js-grand-boss-runtime",
+        "l2solo-js-npc-received-hit",
+        "l2solo-js-npc-rewards",
+        "l2solo-js-progression-rates",
+        "l2solo-js-spoil-sweep",
+        "lisvus-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/drops-deep-blue.json"
       ],
@@ -1215,7 +1446,16 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "Native DropAttackerLevels stores the highest and last recorded levels instead of JS dropAttackerLevels list. Deep Blue only consumes the maximum (with the last-hit killer level), so the pair is behaviourally equivalent; the full per-level list is not retained.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-effect-ticker",
+        "l2solo-js-grand-boss-rules",
+        "l2solo-js-grand-boss-runtime",
+        "l2solo-js-npc-received-hit",
+        "l2solo-js-npc-rewards",
+        "l2solo-js-progression-rates",
+        "l2solo-js-spoil-sweep",
+        "lisvus-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/drops-deep-blue.json"
       ],
@@ -1229,7 +1469,16 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Cold simulation BackgroundDropResolver uses one killer level (matching JS cold); the native cold rewards path keeps that single-level contract and is not covered by the attacker-level hot path.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-effect-ticker",
+        "l2solo-js-grand-boss-rules",
+        "l2solo-js-grand-boss-runtime",
+        "l2solo-js-npc-received-hit",
+        "l2solo-js-npc-rewards",
+        "l2solo-js-progression-rates",
+        "l2solo-js-spoil-sweep",
+        "lisvus-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/drops-deep-blue.json"
       ],
@@ -1280,7 +1529,10 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Rate selection is a finite f64 lookup and invalid/negative configured values fall back through numberOr; vectors pin the matrix and the D1 profile vectors pin profile construction. No Lean model is claimed for f64 profile lookup.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-progression-rates",
+        "lisvus-rates-properties"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/drops-roll.json"
       ],
@@ -1294,7 +1546,10 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "Epic jewelry uses L2Solo epicDropChanceRate (default 1.0) independently of the progression preset; L2J Lisvus has no separate epic-drop rate setting, so this is an L2Solo rate-policy extension documented in rates.progression_profile.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-progression-rates",
+        "lisvus-rates-properties"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/drops-roll.json"
       ],
@@ -1308,7 +1563,11 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Chance arithmetic and the RNG draw are f64/runtime only; drops-roll.json pins clamp boundaries, ties (rng*100 == chance) and the <= predicate, cross-checked against ProgressionRates.rollGroup/rewardGroupRoll.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-npc-rewards",
+        "l2solo-js-progression-rates",
+        "lisvus-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/drops-roll.json"
       ],
@@ -1322,7 +1581,11 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "Non-finite or negative config/data values use native finite guards and JS numberOr fallbacks; those edges are tested-only through profile vectors and the runtime are not formally modelled.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-npc-rewards",
+        "l2solo-js-progression-rates",
+        "lisvus-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/drops-roll.json"
       ],
@@ -1336,7 +1599,11 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Chance is stored as a percentage in native/JS, equivalent to the C4 per-million representation (MAX_CHANCE 1,000,000) after scaling; the 0.0001% Deep Blue floor is the 1/1,000,000 unit.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-npc-rewards",
+        "l2solo-js-progression-rates",
+        "lisvus-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/drops-roll.json"
       ],
@@ -1350,7 +1617,11 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Weighted partition and RNG draw are f64/runtime only; vectors pin the 100 weight cap, zero-weight filter, duplicate rows, fractional weights, tie boundary and no-RNG-draw null cases, cross-checked against ProgressionRates.selectDropItem.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-npc-rewards",
+        "l2solo-js-progression-rates",
+        "lisvus-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/drops-roll.json"
       ],
@@ -1364,7 +1635,11 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "The last-positive-weight fallback only triggers through floating-point rounding where roll equals total; vectors pin the tie boundary explicitly. Native preserves duplicate item ids in a group like JS.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-npc-rewards",
+        "l2solo-js-progression-rates",
+        "lisvus-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/drops-roll.json"
       ],
@@ -1378,7 +1653,11 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Scaled chance and RNG amount draws are runtime-only; vectors pin guaranteed/remainder splits, min==max draw skipping, RNG consumption counts and max(1, amount), cross-checked against ProgressionRates.rollDropAmount.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-npc-rewards",
+        "l2solo-js-progression-rates",
+        "lisvus-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/drops-roll.json"
       ],
@@ -1392,7 +1671,11 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "overall > 100 is accepted as yield semantics (guaranteed extra repeats), not rejected as malformed data; dropAmountPlan clamps scaledChance to at least 100 so itemRate 0 and overall 0 still produce one repeat. min=max=0 returns max(1, 0) = 1.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-npc-rewards",
+        "l2solo-js-progression-rates",
+        "lisvus-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/drops-roll.json"
       ],
@@ -1406,7 +1689,12 @@
       "classification": "implementation_bug",
       "severity": "low",
       "summary": "Native land_sweep awards rolled items with add_item and removes the corpse; it does not enforce inventory slot/weight capacity and skips a failed add. Pre-cutover JS human sweep likewise calls purchaseItem directly, but bot sweeps reserve capacity and retain unclaimed rolled rows in remainingAwards. The conservation policy for a full bag or award failure is a documented remaining gap (D2-8 family, issue 338).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-npc-received-hit",
+        "l2solo-js-progression-rates",
+        "l2solo-js-spoil-sweep",
+        "lisvus-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/spoil.json"
       ],
@@ -1420,7 +1708,12 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "f64 rate product, Math.round at 4 decimals and RNG draws are tested-only; C4Spec/Drops.lean proves the exact integer/rational 4-decimal round-half-up, floor, guaranteed/remainder split and deterministic yield bounds.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-npc-received-hit",
+        "l2solo-js-progression-rates",
+        "l2solo-js-spoil-sweep",
+        "lisvus-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/spoil.json"
       ],
@@ -1434,7 +1727,12 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "Native/JS compute spoil chance in percent with explicit 4-decimal rounding; the C4 per-million representation is equivalent (one 1e-4% unit = 1 per million = 0.0001%).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-npc-received-hit",
+        "l2solo-js-progression-rates",
+        "l2solo-js-spoil-sweep",
+        "lisvus-attackable"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/spoil.json"
       ],
@@ -1448,7 +1746,10 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "Aggregate wallet cap is enforced per row/call, not as a single SUM invariant: a legacy database with two Adena rows could exceed MAX_ADENA because tx_add_item merges only the lowest-id row and never re-checks the sum. No player-level duplication or minting was found on shop/sell/trade/warehouse/private-store paths (single IMMEDIATE transactions with rollback).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-economy-native",
+        "l2solo-rust-economy-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/economy-adena-stack.json"
       ],
@@ -1462,7 +1763,10 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "Pickup claims the ground object before the add_item award, so an existing stack at MAX_STACK can lose the claimed drop on award failure; pre-cutover JS PickupItem has the same claim-before-award ordering. Inherited conservation edge (D2-8 family, issue 338).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-economy-native",
+        "l2solo-rust-economy-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/economy-adena-stack.json"
       ],
@@ -1476,7 +1780,10 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "transfer_adena_spec covers the pure core; player SQL settlement paths reimplement Adena movement over rows and remain SQL-tested-only. The proven transfer is wired to bot COW state, not to player trade/shop settlement.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-economy-native",
+        "l2solo-rust-economy-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/economy-adena-stack.json"
       ],
@@ -1490,7 +1797,11 @@
       "classification": "implementation_edge",
       "severity": "low",
       "summary": "Caller parity edges are tested-only and tracked under D2-5/D2-6: craft checks an existing product stack only when enchant == 0 while JS matches by selfId; duplicate legacy stack rows are merged first-row-only; warehouse DB slot counting differs for non-stackable legacy rows with amount > 1; trade receiver give-away allowance and delivery-target stack projection are covered by trade.capacity_guards (D2-5, issue 320). The split/merge arithmetic itself has no confirmed bug.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-database-player-warehouse",
+        "l2solo-js-economy-native",
+        "l2solo-rust-economy-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/economy-adena-stack.json"
       ],
@@ -1504,7 +1815,11 @@
       "classification": "reference_gap",
       "severity": "low",
       "summary": "The canonical C4/L2J Lisvus per-line dialog fee is not yet pinned by a content-verified public citation in this batch (GitLab access rate-limited); the 30-Adena value is carried by the pre-cutover JS EconomyNative/DatabasePlayerWarehouse and the verified economy core. Marked partial pending a Lisvus RequestDepositItem/dialog citation.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-database-player-warehouse",
+        "l2solo-js-economy-native",
+        "l2solo-rust-economy-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/warehouse.json"
       ],
@@ -1518,7 +1833,11 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "Player SQL persistence reimplements the fee/deposit flow and does not call the proved warehouse_deposit function; transaction rollback, multi-line ordering and Adena-deposit exclusion are runtime-tested only.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-database-player-warehouse",
+        "l2solo-js-economy-native",
+        "l2solo-rust-economy-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/warehouse.json"
       ],
@@ -1532,7 +1851,11 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "JS feePerSlot config override and native internal fee_per_slot parameter exist, but both runtimes always pass the canonical 30; no custom-fee behaviour is exposed.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-database-player-warehouse",
+        "l2solo-js-economy-native",
+        "l2solo-rust-economy-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/warehouse.json"
       ],
@@ -1546,7 +1869,11 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "The proved warehouse_deposit/warehouse_withdraw functions are not called by the SQL runtime; persistence reimplements the transitions over SQLite rows, so atomic transaction/rollback, multi-line ordering and stack-row selection are tested-only.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-database-player-warehouse",
+        "l2solo-js-economy-native",
+        "l2solo-rust-economy-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/warehouse.json"
       ],
@@ -1560,7 +1887,11 @@
       "classification": "implementation_edge",
       "severity": "low",
       "summary": "Warehouse DB slot counting treats non-stackable legacy rows with amount > 1 as amount slots while JS countRowsAsSingleSlot treats every row as one slot; the deposit target query requires amount > 0 while JS does not. Normal data uses non-stackable amount 1.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-database-player-warehouse",
+        "l2solo-js-economy-native",
+        "l2solo-rust-economy-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/warehouse.json"
       ],
@@ -1642,7 +1973,10 @@
       "classification": "reference_gap",
       "severity": "low",
       "summary": "The C4 patch-notes capacity table is the authority cited by the D2 discovery notes, but no content-verified public patch-notes URL was pinned in citations.json for this batch; vectors and runtime match the pre-cutover JS InventoryLimits formula. Lisvus Expand Inventory skill 1372 symbol verification is also pending.",
-      "citations": [],
+      "citations": [
+        "l2hub-c4-skill-1372-expand-inventory",
+        "l2solo-js-inventory-limits"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/inventory-capacity.json"
       ],
@@ -1656,7 +1990,10 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "ExStorageMaxCount warehouse field now follows the C4 race/Expand Storage 1371 formula (or an explicit legacy playerWarehouseSlots override) as registered under warehouse.capacity; the clan warehouse field remains 20 + 6*clamp(1371) matching pre-cutover JS Response.exStorageMaxCount, while JS PersonalWarehouseLimits.clanCapacity default 150 has no native clan warehouse runtime (D2-9).",
-      "citations": [],
+      "citations": [
+        "l2hub-c4-skill-1372-expand-inventory",
+        "l2solo-js-inventory-limits"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/inventory-capacity.json"
       ],
@@ -1670,7 +2007,12 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "Native can_sell_item omits the JS pet-locked guard, while persistence sell_to_npc rejects any row carrying pet metadata (stricter than JS for alive unused pet items). This is the D2-6 pet-guard inconsistency, adjacent to the G-05 pet/servitor pipeline issue 322; tracked in issue 337 (D2-6).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-rules-native",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-rust-c4-rules-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shop-sell.json"
       ],
@@ -1684,7 +2026,12 @@
       "classification": "implementation_edge",
       "severity": "low",
       "summary": "Native accepts up to 250 sell lines (MAX_INVENTORY_CAPACITY) while pre-cutover JS decodes at InventoryLimits.MAX_CAPACITY = 148; native sell_unit_price rounds the base price before npc_buy_price while JS/C4 floors. Current item prices are all integers, so no runtime difference is observed.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-rules-native",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-rust-c4-rules-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shop-sell.json"
       ],
@@ -1698,7 +2045,12 @@
       "classification": "implementation_edge",
       "severity": "low",
       "summary": "Sell-line validation (unique objectId, owned/amount/price snapshot, stale list, payout overflow, atomic consumption) is runtime SQL tested-only; vectors cover the liquidation price and canSell eligibility table. No NPC-sale tax exists in JS or native; later-chronicle sale tax is out of scope without canonical C4 authority.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-rules-native",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-rust-c4-rules-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shop-sell.json"
       ],
@@ -1712,7 +2064,11 @@
       "classification": "implementation_edge",
       "severity": "low",
       "summary": "Pre-cutover JS inventoryCapacity keys stack targets and incomingNew by selfId only and ignores equipped/pet metadata rows. Native projection follows the settlement delivery SQL target rule (lowest-id remaining row matching (selfId, enchant), equipped = 0, pet metadata IS NULL), so enchanted, equipped and pet metadata rows can be admitted or rejected differently from JS; the delivery-consistent result keeps admission equal to the post-settlement row count. Vectors enchanted-stack-*, equipped-stack-row-not-delivery-target and pet-row-stack-not-delivery-target record the real JS output in referenceDivergence and are cross-checked against BotTradeService.inventoryCapacity.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-bot-trade-service",
+        "l2solo-js-inventory-limits",
+        "l2solo-rust-economy-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/trade-capacity.json"
       ],
@@ -1726,7 +2082,11 @@
       "classification": "policy",
       "severity": "low",
       "summary": "Bot-vs-player trade limits are policy, not C4 receiver capacity (D2-12, issue 360): pre-cutover BotTradeService also enforces MIN_ADENA_RETAIN, MAX_ITEM_AMOUNT and MAX_TRADE_LINES = 8 and rejects empty trades. Native player-to-player trade is a general escrow with 64 lines and allows an empty swap (existing settlement test). This rule adopts the give-away allowance for both sides of the general player trade; the bot-trade policy limits are intentionally not applied, and native player-to-bot trade remains a feature gap (D2-9, adjacent issues 289 and 291).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-bot-trade-service",
+        "l2solo-js-inventory-limits",
+        "l2solo-rust-economy-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/trade-capacity.json"
       ],
@@ -1740,7 +2100,17 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "L2J Lisvus Castle.addToTreasury subtracts Aden's share from the selling castle even when Aden is unowned (and does not add it to Aden); pre-cutover JS only redirects tribute when Aden has an owner. Vectors and native follow the JS owned-Aden-only tribute rule.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-buy-shop",
+        "l2solo-js-castle-finance",
+        "l2solo-js-castle-services",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-js-purchase",
+        "l2solo-js-seven-signs",
+        "l2solo-js-seven-signs-rules",
+        "lisvus-castle",
+        "lisvus-request-buy-item"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shop-tax.json"
       ],
@@ -1754,7 +2124,17 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "Per-item display tax is L2Solo pre-cutover JS behavior; Lisvus RequestBuyItem taxes only the aggregate subtotal (its buy-list prices are raw). Native display and charge follow the JS mix and the two can differ by 1+ Adena (33x2 at 15%: display 74, charge 75).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-buy-shop",
+        "l2solo-js-castle-finance",
+        "l2solo-js-castle-services",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-js-purchase",
+        "l2solo-js-seven-signs",
+        "l2solo-js-seven-signs-rules",
+        "lisvus-castle",
+        "lisvus-request-buy-item"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shop-tax.json"
       ],
@@ -1768,7 +2148,17 @@
       "classification": "intentional_divergence",
       "severity": "low",
       "summary": "Native initializes each castle residence tax to STARTING_TAX = 15 and loads persisted residence tax/treasury from castle_sieges; pre-cutover JS firstState can start without residence.tax until setTax or bot-finance migration. Unowned castles report taxRate 0 and treasury 0 in both.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-buy-shop",
+        "l2solo-js-castle-finance",
+        "l2solo-js-castle-services",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-js-purchase",
+        "l2solo-js-seven-signs",
+        "l2solo-js-seven-signs-rules",
+        "lisvus-castle",
+        "lisvus-request-buy-item"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shop-tax.json"
       ],
@@ -1782,7 +2172,17 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "Native has no castle-service dialog/admin setTax or treasury-spending flow in this slice: tax_percent is seeded/loaded and updated only through the state/persistence API; castle ownership and schedule remain in-memory simulation state. Observer taxRate reports the raw residence tax like WorldObserver/CastleSieges.js, while the shop applies min(tax, Strife taxLimit).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-buy-shop",
+        "l2solo-js-castle-finance",
+        "l2solo-js-castle-services",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-js-purchase",
+        "l2solo-js-seven-signs",
+        "l2solo-js-seven-signs-rules",
+        "lisvus-castle",
+        "lisvus-request-buy-item"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shop-tax.json"
       ],
@@ -1796,7 +2196,17 @@
       "classification": "implementation_edge",
       "severity": "low",
       "summary": "Taxed-path guard failures speak the JS messages (quote changed, unknown shop item, invalid shop order, enter a valid whole amount); the untaxed path keeps the native ActionFailed ordering. SQL atomicity, 24h bucket pruning and observer output are covered by runtime/persistence tests rather than vectors.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-buy-shop",
+        "l2solo-js-castle-finance",
+        "l2solo-js-castle-services",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-js-purchase",
+        "l2solo-js-seven-signs",
+        "l2solo-js-seven-signs-rules",
+        "lisvus-castle",
+        "lisvus-request-buy-item"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shop-tax.json"
       ],
@@ -1810,7 +2220,17 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "Merchant proximity and pending-transaction guards differ from JS: pre-cutover CastleServices.near uses a 3D distance <=250 with no merchant-template check, while native is_nearby_npc_talk uses x/y distance <=300 plus |dz|<=300 and require_merchant=true (with living-player/active-talk/dead-NPC checks). JS also rejects a taxed purchase while transactionBusy (activeTrade/botTrade/private store/enchant/persistent mode) or session.castleServicePending/characterLeaving is set; native has no transactionBusy/castleServicePending/leaving check on this path. Ordinary in-range purchases match; these edge states can differ.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-buy-shop",
+        "l2solo-js-castle-finance",
+        "l2solo-js-castle-services",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-js-purchase",
+        "l2solo-js-seven-signs",
+        "l2solo-js-seven-signs-rules",
+        "lisvus-castle",
+        "lisvus-request-buy-item"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shop-tax.json"
       ],
@@ -1824,7 +2244,17 @@
       "classification": "implementation_edge",
       "severity": "low",
       "summary": "Malformed-packet guard order and messages differ from JS: native rejects empty/odd flat item lists, invalid self-id conversion and non-positive amounts with ActionFailed before JS-style taxed order checks; JS consume validates list shape/amount range first (ActionFailed) and purchaseTaxedShop then speaks specific order/count messages. Native taxed purchases validate quote/range before parsing items and speak JS quote/order/count messages for the remaining guards; the untaxed path keeps native ActionFailed ordering. Valid packets and acceptance/rollback match; malformed-packet packet sequences/text can differ.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-buy-shop",
+        "l2solo-js-castle-finance",
+        "l2solo-js-castle-services",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-js-purchase",
+        "l2solo-js-seven-signs",
+        "l2solo-js-seven-signs-rules",
+        "lisvus-castle",
+        "lisvus-request-buy-item"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shop-tax.json"
       ],
@@ -1838,7 +2268,17 @@
       "classification": "modeling_edge",
       "severity": "low",
       "summary": "C4Spec/Economy is a clean-room Nat model with no Aeneas refinement and has edge-domain differences from Rust: C4Spec adenTribute treats any Some owner as owned (including Some 0) while Rust/JS require owner > 0; C4Spec taxQuoteAtRate does not clamp a rate above 100 while Rust clamps to 0..=100 (C4 tax limits are only 15/5/25, so in-domain inputs agree); the observer's owned check is owner_clan_id.is_some() vs JS owner truthiness, so Some(0) would be treated as owned natively.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-buy-shop",
+        "l2solo-js-castle-finance",
+        "l2solo-js-castle-services",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-js-purchase",
+        "l2solo-js-seven-signs",
+        "l2solo-js-seven-signs-rules",
+        "lisvus-castle",
+        "lisvus-request-buy-item"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shop-tax.json"
       ],
@@ -1852,7 +2292,17 @@
       "classification": "implementation_edge",
       "severity": "low",
       "summary": "tx_save_castle_finance resets malformed castle_sieges state: unreadable/non-object state JSON or a non-object residence is treated as {} and replaced with a minimal {\"residence\":{\"tax\",\"treasury\"}} object on the next finance write (load skips unreadable rows); pre-cutover JS JSON.parse would throw and preserve/abort instead. Valid JS-shaped states keep all unknown fields.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-buy-shop",
+        "l2solo-js-castle-finance",
+        "l2solo-js-castle-services",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-js-purchase",
+        "l2solo-js-seven-signs",
+        "l2solo-js-seven-signs-rules",
+        "lisvus-castle",
+        "lisvus-request-buy-item"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shop-tax.json"
       ],
@@ -1885,7 +2335,22 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Runtime f64 multiplication, JS Math.round and the f32 hot snapshot are tested-only; C4Spec/Npc.lean proves the exact rational round-half-up/max(1) model and npc-strong-type-hp.json pins all 588 data rows plus formula boundaries.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-effect-stats",
+        "l2solo-js-half-npc-data",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npc",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-skill-knowledgebase",
+        "l2solo-js-strong-type-half-skills-data",
+        "l2solo-js-strong-type-legacy-skills-data",
+        "l2solo-js-world-data-native",
+        "lisvus-npcskills-sql"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/npc-strong-type-hp.json"
       ],
@@ -1899,7 +2364,22 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "C4 permanent NPC skill bindings have no maxHpAdd: the audit scans every raw NPC skill binding plus the raw skill-rule table (maxHpAddSkillIds: [211], the Boost HP passive), because skill 211 is absent from the KnowledgeBase semantic table; 0 bindings reference any maxHpAdd skill. The runtime and C4Spec model the maxHpAdd = 0 arm of JS effectAdjusted; the generic effectAdjustedMaxHp model still covers maxHpAdd for future data.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-effect-stats",
+        "l2solo-js-half-npc-data",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npc",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-skill-knowledgebase",
+        "l2solo-js-strong-type-half-skills-data",
+        "l2solo-js-strong-type-legacy-skills-data",
+        "l2solo-js-world-data-native",
+        "lisvus-npcskills-sql"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/npc-strong-type-hp.json"
       ],
@@ -1913,7 +2393,22 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Native production cold bots run through living_world::build_spots and do not register or read l2-cold-world-core NpcColdRecord/progression_for_fight; the D3a observation that NpcColdRecord.max_hp_mul is only registered by a test is true for that pure-core/test seam, which production does not consume. Cold parity is fixed in build_spots: max HP, the reward EXP coefficient (tmpl.exp, a level^2 coefficient) and base SP are scaled by Strong Type maxHpMul. The pre-existing native cold-bot level^2 approximation (mob_exp is consumed without the level^2 factor) remains issue 302. (Issue 302 is a parked cold-bot track outside C4 player-core coverage; prose reference only, not a rule/row issue link.)",
-      "citations": [],
+      "citations": [
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-effect-stats",
+        "l2solo-js-half-npc-data",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npc",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-skill-knowledgebase",
+        "l2solo-js-strong-type-half-skills-data",
+        "l2solo-js-strong-type-legacy-skills-data",
+        "l2solo-js-world-data-native",
+        "lisvus-npcskills-sql"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/npc-strong-type-hp.json"
       ],
@@ -1927,7 +2422,22 @@
       "classification": "documented_exception",
       "severity": "low",
       "summary": "JS-parity behavior (not a reference divergence): the pre-cutover Npc.fetchMaxHp formula is applied to every hot NPC, so fractional template base maxHp values round with JS Math.round even at 1.0x. Round-ups include Dicor 12056 (19819.52 -> 19820), Raikel/Riba 12170/12172 (10241.56 -> 10242) and the 17 default teleporters 12325-12341 (1724.68 -> 1725); round-downs include quest-content rows and Temp/Mass Teleporters and Teleport Cubes with 2444.46819 -> 2444 (and Royal Gatekeepers 3862.31 -> 3862). Integer-base 1.0x controls such as Gremlin 5198 (62) are unchanged.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-effect-stats",
+        "l2solo-js-half-npc-data",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npc",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-skill-knowledgebase",
+        "l2solo-js-strong-type-half-skills-data",
+        "l2solo-js-strong-type-legacy-skills-data",
+        "l2solo-js-world-data-native",
+        "lisvus-npcskills-sql"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/npc-strong-type-hp.json"
       ],
@@ -1941,7 +2451,21 @@
       "classification": "implementation_gap",
       "severity": "high",
       "summary": "Recipe reference closure: 133 of 782 recipes reference 179 distinct item ids absent from the full catalog (634 references: 101 recipe scrolls, 108 materials, 58 products, 101 NPC-fee scrolls). Affected recipes cannot be learned when the scroll item is missing or crafted when a material/product is missing; pre-cutover JS had the same data. Tracked in issue 318.",
-      "citations": [],
+      "citations": [
+        "l2solo-data-grand-bosses",
+        "l2solo-data-items-tree",
+        "l2solo-data-npcs-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-data-rewards-tree",
+        "l2solo-data-shop-buy-lists",
+        "l2solo-js-c4-late-town-gatekeepers",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-datacache",
+        "l2solo-js-item",
+        "l2solo-js-item-template-index",
+        "l2solo-js-npc-shop-buy-lists",
+        "l2solo-rust-data-loader"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/item-data-invariants.json"
       ],
@@ -1955,7 +2479,21 @@
       "classification": "implementation_edge",
       "severity": "medium",
       "summary": "Five duplicate catalog selfIds (5550-5554) appear in data/Items/Others/others.json and data/Items/Others/c4_a_grade.json with the same name and stackable flag but different template.class2 (5 in others.json, 0 in c4_a_grade.json). The native loader order and the pre-cutover DataCache order both select others.json first, so class2=5 is effective and the shadowed class2=0 rows are dead data; resolve or document in issue 318.",
-      "citations": [],
+      "citations": [
+        "l2solo-data-grand-bosses",
+        "l2solo-data-items-tree",
+        "l2solo-data-npcs-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-data-rewards-tree",
+        "l2solo-data-shop-buy-lists",
+        "l2solo-js-c4-late-town-gatekeepers",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-datacache",
+        "l2solo-js-item",
+        "l2solo-js-item-template-index",
+        "l2solo-js-npc-shop-buy-lists",
+        "l2solo-rust-data-loader"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/item-data-invariants.json"
       ],
@@ -1969,7 +2507,21 @@
       "classification": "implementation_edge",
       "severity": "low",
       "summary": "1,670 unique data/Items templates carry no explicit etc.stackable flag across 19 equipment kinds (Armor.Wear 363, Weapon.Blunt 210, Weapon.Sword 136, Weapon.Dual 117, Armor.Jewel 113, Weapon.Knife 95, Armor.Fabric 87, Armor.Shield 77, Weapon.Pole 76, Armor.Chain 71, Armor.Leather 66, Weapon.Bow 64, Weapon.DualFist 52, Weapon.Etc 42, Weapon.GreatSword 31, Armor.Pet 30, Weapon.Pet 30, Weapon.Fist 9, Armor.None 1), and the three grand-boss items (6660-6662) also omit it. Hot item semantics default an absent flag to non-stackable while other loaders default it to stackable, so the absence is load-bearing; issue 318 tracks explicit flags.",
-      "citations": [],
+      "citations": [
+        "l2solo-data-grand-bosses",
+        "l2solo-data-items-tree",
+        "l2solo-data-npcs-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-data-rewards-tree",
+        "l2solo-data-shop-buy-lists",
+        "l2solo-js-c4-late-town-gatekeepers",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-datacache",
+        "l2solo-js-item",
+        "l2solo-js-item-template-index",
+        "l2solo-js-npc-shop-buy-lists",
+        "l2solo-rust-data-loader"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/item-data-invariants.json"
       ],
@@ -1983,7 +2535,21 @@
       "classification": "implementation_edge",
       "severity": "low",
       "summary": "Embedded shop buy list 71 is declared in the data table but not referenced by any NPC shop or fallback key (lists 80 and 83 are fallback-only). This is not a reference failure; noted for provenance and data cleanup.",
-      "citations": [],
+      "citations": [
+        "l2solo-data-grand-bosses",
+        "l2solo-data-items-tree",
+        "l2solo-data-npcs-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-data-rewards-tree",
+        "l2solo-data-shop-buy-lists",
+        "l2solo-js-c4-late-town-gatekeepers",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-datacache",
+        "l2solo-js-item",
+        "l2solo-js-item-template-index",
+        "l2solo-js-npc-shop-buy-lists",
+        "l2solo-rust-data-loader"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/item-data-invariants.json"
       ],
@@ -1997,7 +2563,21 @@
       "classification": "reference_gap",
       "severity": "low",
       "summary": "The embedded buy-list data module has no tracked provenance generator in this tree; its generation source remains a follow-up under issue 318. The audit parses the data table only and never executes Rust code.",
-      "citations": [],
+      "citations": [
+        "l2solo-data-grand-bosses",
+        "l2solo-data-items-tree",
+        "l2solo-data-npcs-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-data-rewards-tree",
+        "l2solo-data-shop-buy-lists",
+        "l2solo-js-c4-late-town-gatekeepers",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-datacache",
+        "l2solo-js-item",
+        "l2solo-js-item-template-index",
+        "l2solo-js-npc-shop-buy-lists",
+        "l2solo-rust-data-loader"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/item-data-invariants.json"
       ],
@@ -2011,7 +2591,21 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "Canonical C4 numeric reconciliation of item price/mass/stackable values and shop lists (D2-11, issue 359) has not been performed; this audit verifies internal invariants and reference closure only. D2-6 pet-metadata guards are registered under item.pet_locked_guards and item.drop_restrictions_and_pet_metadata (issue 337) and are outside this data audit.",
-      "citations": [],
+      "citations": [
+        "l2solo-data-grand-bosses",
+        "l2solo-data-items-tree",
+        "l2solo-data-npcs-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-data-rewards-tree",
+        "l2solo-data-shop-buy-lists",
+        "l2solo-js-c4-late-town-gatekeepers",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-datacache",
+        "l2solo-js-item",
+        "l2solo-js-item-template-index",
+        "l2solo-js-npc-shop-buy-lists",
+        "l2solo-rust-data-loader"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/item-data-invariants.json"
       ],
@@ -2025,7 +2619,21 @@
       "classification": "documented_exception",
       "severity": "low",
       "summary": "Reward groups with overall > 100 (11 groups, max 200) are valid yield semantics (guaranteed repeats) and must not be rejected as bound errors; the audit pins them as data entries.",
-      "citations": [],
+      "citations": [
+        "l2solo-data-grand-bosses",
+        "l2solo-data-items-tree",
+        "l2solo-data-npcs-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-data-rewards-tree",
+        "l2solo-data-shop-buy-lists",
+        "l2solo-js-c4-late-town-gatekeepers",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-datacache",
+        "l2solo-js-item",
+        "l2solo-js-item-template-index",
+        "l2solo-js-npc-shop-buy-lists",
+        "l2solo-rust-data-loader"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/item-data-invariants.json"
       ],
@@ -2039,7 +2647,12 @@
       "classification": "implementation_gap",
       "severity": "high",
       "summary": "133 of 782 recipes reference item ids absent from the item catalog (see item.data_reference_integrity): missing scrolls make recipes unlearnable and missing products or materials block crafting. Pre-cutover JS had the same data; tracked in issue 318.",
-      "citations": [],
+      "citations": [
+        "l2solo-data-items-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-item-template-index"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/item-data-invariants.json"
       ],
@@ -2053,7 +2666,12 @@
       "classification": "implementation_edge",
       "severity": "medium",
       "summary": "Duplicate recipeItemId 5008 maps recipe 138 and recipe 436 to the same scroll; the rows are identical except recipeId. C4RecipeItems.loadRecipeItems and native load_recipes keep the first row per scroll (138), so recipe 436 cannot be selected by scroll use; resolve or document under issue 318.",
-      "citations": [],
+      "citations": [
+        "l2solo-data-items-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-item-template-index"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/item-data-invariants.json"
       ],
@@ -2067,7 +2685,12 @@
       "classification": "reference_gap",
       "severity": "low",
       "summary": "The native parser parses numeric columns through f64 and truncates to i32 while the current CSV has only integer text (0 bad numeric fields); no fractional value exists to compare. Malformed tokens are silently ignored, so the audit asserts zero malformed rows and lists on the current data.",
-      "citations": [],
+      "citations": [
+        "l2solo-data-items-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-item-template-index"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/item-data-invariants.json"
       ],
@@ -2081,7 +2704,12 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "npcFee is parsed and audited for reference closure but is unused by the native craft runtime, matching pre-cutover JS; no runtime behavior is claimed for it.",
-      "citations": [],
+      "citations": [
+        "l2solo-data-items-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-item-template-index"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/item-data-invariants.json"
       ],
@@ -2095,7 +2723,12 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Hit-chance arithmetic, the -10 night modifier and the RNG hit check are f64/RNG; hit-crit.json pins day/night/behind/front/z cases and the roll boundary, and a hot-melee runtime test forces day/night to prove the call-site wiring. No Lean theorem is claimed for the runtime context wiring.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-formulas",
+        "l2solo-js-game-time",
+        "l2solo-js-hit-rules"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-crit.json"
       ],
@@ -2109,7 +2742,12 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Cold bot hit resolution and l2-matchup-core expected hit chance remain context-free (they do not model position or night); this slice wires the three hot position_context call sites only. The JS is_facing/isBehindTarget head=0 edge remains a separate B1 residual.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-formulas",
+        "l2solo-js-game-time",
+        "l2solo-js-hit-rules"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-crit.json"
       ],
@@ -2123,7 +2761,12 @@
       "classification": "testing_note",
       "severity": "low",
       "summary": "Runtime day/night tests cover player normal melee and hot bot melee (night_hit_chance_penalty_applies_to_hot_melee, bot_melee_night_penalty_applies_to_hit_chance). NPC melee night wiring calls the same stat_sources::is_game_night_now() into position_context and is inspection-only, not separately runtime-tested.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-formulas",
+        "l2solo-js-game-time",
+        "l2solo-js-hit-rules"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-crit.json"
       ],
@@ -2137,7 +2780,15 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "Situational behind-target crit rate (C4EquipmentItemSkills.pCritRateMul/Add and EffectStats.situationalMultiplier pCritRateMul/pCritDamageMul, G-D3a-9) is not applied; hot uses the collective crit rate and non-situational pCritDamageMul/Add. Tracked under issue 330 and cross-linked to issue 293.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-weapon-sa-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-crit.json"
       ],
@@ -2151,7 +2802,15 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "C4WeaponSA.criticalAnger also drains 12 HP on a 4681 critical and Attack.meleeHit runs WeaponSA.onCritical procs; hot applies only the +248 damage add. The HP drain and on-crit weapon procs remain D3b sa.weapon_procs scope (issue 293).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-weapon-sa-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-crit.json"
       ],
@@ -2165,7 +2824,15 @@
       "classification": "documented_exception",
       "severity": "low",
       "summary": "Non-blow physical skills pass pCritDamageMul/Add into calc_melee_damage with critical=false, matching HitRules.physicalSkill -> calcPhysicalDamage; only blow formulas apply those parameters directly. The skill critical (crit.physical_skill) doubles rounded damage and is tested by vectors and hot runtime tests.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-weapon-sa-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-crit.json"
       ],
@@ -2179,7 +2846,15 @@
       "classification": "testing_note",
       "severity": "low",
       "summary": "Runtime melee tests cover player normal melee and hot bot melee (bot_melee_uses_cached_view_crit_damage_modifiers, bot_melee_applies_critical_anger_from_equipped_weapon) and the shield-succeed/perfect-block Critical Anger branch is covered by the resolve_melee_hit helper test. Bot-view tests inject cached view combat/paperdoll fields directly rather than building persisted gear; NPC melee reads active npc_effects and shares resolve_melee_hit with no separate NPC crit runtime test.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-weapon-sa-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-crit.json"
       ],
@@ -2193,7 +2868,12 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "Generic physical skill resolution still uses the legacy fixed-angle shield path rather than the general shield/shieldDefAngle slice (G-D3a-5/6/7); target/PvP modifiers and soulshot flags are wired by the stacked D3a target/PvP and D3b shot slices. This rule covers the BaseCritRate critical roll and post-round double; shield/perfect-block remains open under issue 330 and cross-linked to issue 293.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-crit.json"
       ],
@@ -2207,7 +2887,12 @@
       "classification": "documented_exception",
       "severity": "low",
       "summary": "Current blow skills have no BaseCritRate in skill_rules_data; blow crit is implemented and covered by synthetic vectors so future blow-crit data activates it, but no current blow runtime case can crit today. Runtime tests use Shock Blast 361 and Spoil Crush 348, each with crit and non-crit seeds.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-crit.json"
       ],
@@ -2221,7 +2906,13 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "Equipment items 6657 Necklace of Valakas (skill 3557) and 6616 Infinity Scepter (skill 3595) carry flat item-skill mCritRate values (2.0 and 1.54) that EffectStatModifiers does not map (it handles mCritRateAdd); they remain an open stat-key residual recorded in stats.effect_stat_keys and the hit-crit.json data audit.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-crit.json"
       ],
@@ -2235,7 +2926,13 @@
       "classification": "documented_exception",
       "severity": "low",
       "summary": "The weapon gate uses combat_stats.weapon_kind.is_armed(); pre-cutover JS uses !!actor.backpack.fetchEquippedWeapon(). Current weapon kinds match, and the full armed/ETC edge has not been separately pinned.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-crit.json"
       ],
@@ -2249,7 +2946,13 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "Magic full/half resist outcomes and magic-critical ordering (crit rolled after resist, half-resist then crit scaling, R-D3a-2) are unchanged from existing hot behavior; this slice changes only the mCritRateMul/Add inputs to magic_critical_rate.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-crit.json"
       ],
@@ -2263,7 +2966,13 @@
       "classification": "testing_note",
       "severity": "low",
       "summary": "The bot magic test injects a synthetic cached view mCritRateMul=4.0 (Wild Magic-shaped) directly into the bot view rather than applying a persisted bot buff; the hot player test casts real Wild Magic 1303 lvl 2 and Wind Strike 1177.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-crit.json"
       ],
@@ -2277,7 +2986,16 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "Remaining modifier-family keys are still ignored by EffectStatModifiers::apply_stat: armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, absorbDamMul, shieldDefAngle, atkReuseMul, flat mCritRate (items 6657/6616, skills 3557/3595), reflectSkillPhysic/reflectSkillMagic, skill-rule valakasVuln/valakasPhysDmg, cancelVuln and trait effect vulnerabilities (stunVuln, rootVuln, sleepVuln, bleedVuln, poisonVuln, paralyzeVuln, confusionVuln, derangementVuln, debuffVuln, mentalVuln). reflectDam is already handled by apply_stat and is excluded from the unhandled lists; physicalDmg/magicalDmg do not occur in these data sources. They belong to the effect-land, shield and reflection slices and are tracked under https://github.com/TON14/L2Solo/issues/330 / cross-link https://github.com/TON14/L2Solo/issues/293; damage-modifiers.json exposes the full handled/unhandled target/PvP census and hit-crit.json records flat mCritRate residuals.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-effect-stats",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-weapon-sa-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-modifiers.json",
         "oracle-vectors/hit-crit.json"
@@ -2292,7 +3010,16 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Trait *Resist keys are accumulated by EffectStatModifiers for the future full snapshot, but no hot consumer reads the accumulator yet: current effect land reads active-effect stats directly. Only 6 of the 13 resist keys (bleed, poison, root, sleep, mental and stun) have a current data source; cancelResist and the six elemental resists are snapshot-only. G-D3a-11 effect-land parity remains open for another slice.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-effect-stats",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-weapon-sa-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-modifiers.json",
         "oracle-vectors/hit-crit.json"
@@ -2307,7 +3034,16 @@
       "classification": "testing_note",
       "severity": "low",
       "summary": "Crit keys and target/PvP keys share EffectStatModifiers::apply_stat; crit vectors live in hit-crit.json and target/PvP vectors in damage-modifiers.json, with no duplicate vectors. Crit keys are also separately registered under hit.night, crit.physical, crit.physical_skill and crit.magic.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-effect-stats",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-weapon-sa-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-modifiers.json",
         "oracle-vectors/hit-crit.json"
@@ -2322,7 +3058,16 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Stat accumulation is f64 multiplication/addition and source gating; hit-crit.json pins representative crit aggregates and a full data audit (16 weapon_sa pCritDamageAdd entries, SituationalStats rows, flat mCritRate items), damage-modifiers.json pins multiplicative/additive target/PvP accumulation and the handled/unhandled key-domain census, and stat_sources tests pin 6602 pvp 1.05, 6657 fireVuln 0.85, Vicious Stance 312 and Ring of Baium 6658. No Lean model is claimed.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-effect-stats",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-weapon-sa-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-modifiers.json",
         "oracle-vectors/hit-crit.json"
@@ -2356,7 +3101,18 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Runtime f64 evaluation order (cast hit time/cool time), JSON item-template lookup, SQLite item consumption and packet timing are tested-only; C4Spec/Shots.lean proves the integer/rational catalog, compatibility, load/consume state machine, melee discharge, grade flags and multiplier values. Oracle vectors pin the f64 formula outputs from the pinned reference formulas.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shots.json"
       ],
@@ -2370,7 +3126,18 @@
       "classification": "documented_exception",
       "severity": "low",
       "summary": "WeaponRank::parse trims surrounding whitespace and lowercases the rank token while pre-cutover ShotStock.normalizeRank only lowercases (no trim); item meta rank strings are clean, and unknown ranks fall back to none in both. The runtime auto-shot set is unordered and selects the lowest compatible item id per kind, whereas JS fetchAutoShot walks insertion order; with one enabled shot per kind the selection is identical.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shots.json"
       ],
@@ -2403,7 +3170,18 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Runtime f64 evaluation order (cast hit time/cool time), JSON item-template lookup, SQLite item consumption and packet timing are tested-only; C4Spec/Shots.lean proves the integer/rational catalog, compatibility, load/consume state machine, melee discharge, grade flags and multiplier values. Oracle vectors pin the f64 formula outputs from the pinned reference formulas.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shots.json"
       ],
@@ -2417,7 +3195,18 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Weapon SA Miser/Cheap Shot cost modifiers are deferred to the separate shot.cost_modifiers rule (B4 open gap); this slice always consumes the weapon etc.soulshot/etc.spiritshot count. Pet/NPC soulshot loading in JS prepareNpcMeleeHit and the cold-bot simplified one-shot-per-action supply (D3b-15, issue 293) are outside this hot player slice; NPC/bot hot melee keeps soulshot false as in JS for non-pets.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shots.json"
       ],
@@ -2450,7 +3239,18 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Runtime f64 evaluation order (cast hit time/cool time), JSON item-template lookup, SQLite item consumption and packet timing are tested-only; C4Spec/Shots.lean proves the integer/rational catalog, compatibility, load/consume state machine, melee discharge, grade flags and multiplier values. Oracle vectors pin the f64 formula outputs from the pinned reference formulas.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shots.json"
       ],
@@ -2464,7 +3264,18 @@
       "classification": "implementation_bug",
       "severity": "medium",
       "summary": "Remaining S2 gap: hot heal execution does not yet exist, so the 1.3/1.5 heal multiplier is proven and vector-pinned but not applied by a hot heal branch; casting a heal with an auto spiritshot currently consumes and clears the shot and applies the 0.70 cast-time rule. The heal boost is tracked under issue 293 item 1/S2 and issue 331.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shots.json"
       ],
@@ -2835,7 +3646,23 @@
       "classification": "reference_data",
       "severity": "low",
       "summary": "C4 NPC data has no separate template natural-vulnerability block (only traits.race and traits.undead), so Lisvus getTemplate().getVulnerability is vacuous for loaded L2Solo data; NPC target weaknesses come from bound passive skills and active npc_effects.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-alligator-island-data",
+        "l2solo-js-ancient-battleground-data",
+        "l2solo-js-antharas-lair-data",
+        "l2solo-js-attack",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-hit-rules",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-npc-traits",
+        "l2solo-js-npcs-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-raid-bosses-data",
+        "l2solo-js-skill-knowledgebase",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-modifiers.json"
       ],
@@ -2849,7 +3676,23 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "The cold simulation fight_loop/matchup expected-damage side keeps its own mob_vulns/bot_race_bonus_mul/bot_pAtkUndeadMul model and is not fed by the hot loader snapshot; this slice wires the hot paths only (cold parity residual is a parked cold-bot track outside C4 player-core coverage, issue 302; hot-skill follow-up is issue 293). Issue 302 is a parked cold-bot track outside C4 player-core coverage (prose reference only, not a rule/row issue link); issue 293 is the hot-skill follow-up.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-alligator-island-data",
+        "l2solo-js-ancient-battleground-data",
+        "l2solo-js-antharas-lair-data",
+        "l2solo-js-attack",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-hit-rules",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-npc-traits",
+        "l2solo-js-npcs-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-raid-bosses-data",
+        "l2solo-js-skill-knowledgebase",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-modifiers.json"
       ],
@@ -2863,7 +3706,23 @@
       "classification": "testing_note",
       "severity": "low",
       "summary": "NPC melee (NPC attacker, player target) target-modifier wiring is inspection-only; runtime tests cover player melee, player physical/magic skills and drains, blow, charge-spender, bot melee/magic, grand-boss fire/holy passives and player/NPC PvP negative controls.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-alligator-island-data",
+        "l2solo-js-ancient-battleground-data",
+        "l2solo-js-antharas-lair-data",
+        "l2solo-js-attack",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-hit-rules",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-npc-traits",
+        "l2solo-js-npcs-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-raid-bosses-data",
+        "l2solo-js-skill-knowledgebase",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-modifiers.json"
       ],
@@ -2877,7 +3736,23 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "Target modifier products and damage application are f64/RNG tested-only; oracle vectors and deterministic seeds pin the expected values but no Lean theorem covers the runtime pipeline.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-alligator-island-data",
+        "l2solo-js-ancient-battleground-data",
+        "l2solo-js-antharas-lair-data",
+        "l2solo-js-attack",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-hit-rules",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-npc-traits",
+        "l2solo-js-npcs-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-raid-bosses-data",
+        "l2solo-js-skill-knowledgebase",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-modifiers.json"
       ],
@@ -2891,7 +3766,13 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Hot playable classification uses entity kind (live player session or cached bot view) rather than the JS raw id >= 2,000,000 heuristic; is_playable_entity_id pins the JS threshold and vectors assert both player and bot actors are playable. C4 L2PlayableInstance also includes summons/pets, which are not hot damage attackers in this slice.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-weapon-sa-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-modifiers.json"
       ],
@@ -2905,7 +3786,13 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "No hot player-vs-player melee path exists (hot melee resolves bots and NPCs); runtime PvP coverage is player-vs-bot and bot-vs-player melee/magic. Player-vs-player enemy skill targets are rejected by existing target legality; PvP defence/flags/karma/relations, CP absorption and kill tallies remain D5/D1.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-weapon-sa-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-modifiers.json"
       ],
@@ -2919,7 +3806,13 @@
       "classification": "f64_tested_only",
       "severity": "low",
       "summary": "PvP multiplier arithmetic and final damage application are f64/RNG tested-only; no Lean theorem is claimed. There is no blanket C4 PvP damage halving in Lisvus/JS and none is applied.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-weapon-sa-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-modifiers.json"
       ],
@@ -5411,7 +6304,13 @@
       "classification": "reference_data",
       "severity": "low",
       "summary": "Pre-cutover JS at 559c85a0b used float base-stat tables; the final b7df731ac reference uses integer percent tables. Existing QA vectors use DEX 20 where both tables agree; the oracle vectors pin the b7df integer table.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-rules-native",
+        "l2solo-js-formulas",
+        "lisvus-basestats-xml",
+        "lisvus-basestats-wit",
+        "l2solo-rust-c4-rules-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/stats-base.json"
       ],
@@ -5425,7 +6324,12 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "Hot uses EffectStatModifiers (58 handled keys at the discovery baseline) and stat_sources instead of the full 68-stat l2-stat-core accumulator; keys not known to apply_stat are silently dropped (see stats.effect_stat_keys).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-effect-stats",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-rust-c4-rules-verified"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/stats-base.json"
       ],
@@ -5439,7 +6343,13 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Hot recomputes player max HP/MP/CP in packets/stat_sources; NPC Strong Type max HP is applied at load/spawn, and non-Strong-Type NPC effect-adjusted vitals are not modeled in the hot spawn path.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-effect-stats",
+        "l2solo-data-class-vitals",
+        "l2solo-js-npc",
+        "l2solo-rust-c4-rules-core"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/stats-base.json"
       ],
@@ -5453,7 +6363,13 @@
       "classification": "implementation_gap",
       "severity": "high",
       "summary": "Hot stat_sources always passes behind_target: None and melee/skill paths ignore situational crit multipliers, so behind-target SA/equipment blocks and positional pCritRateMul/pCritDamageMul are not applied.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-effect-stats",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/stats-base.json"
       ],
@@ -5467,7 +6383,13 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Pre-cutover JS isFacing/isBehindTarget treat a target with falsy head (0) as facing, while hot is_facing computes heading 0; an edge parity difference for zero headings.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-effect-stats",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/stats-base.json"
       ],
@@ -5481,7 +6403,14 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Cold bot hit_chance and l2-matchup-core expected_hit_chance use accuracy/evasion only (no position or night context); hot melee uses the full context.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-formulas",
+        "l2solo-js-game-time",
+        "l2solo-js-cold-combat-profile",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5495,7 +6424,14 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Pre-cutover JS isFacing treats a target with falsy head (0) as facing; hot is_facing uses heading 0, an edge parity difference.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-formulas",
+        "l2solo-js-game-time",
+        "l2solo-js-cold-combat-profile",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5509,7 +6445,13 @@
       "classification": "reference_divergence",
       "severity": "medium",
       "summary": "R-D3a-1: pre-cutover JS rolls a 5% unconditional perfect block before the block roll (shieldChances = {perfect: .05, succeed: .95*rate/100}); Lisvus rolls block first then a 4% conditional perfect block. Existing JS/QA vectors encode JS; canonical decision required.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-attack",
+        "l2solo-js-hit-rules",
+        "l2solo-js-c4-armor-sets",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5523,7 +6465,13 @@
       "classification": "implementation_gap",
       "severity": "high",
       "summary": "G-D3a-5/6/7: generic physical skills skip shield and perfect block; hot NPC defenders always get shield_rate 0 and no shield P.Def; shieldDefAngle (skills 316/318 = 360 degrees) is ignored with a fixed 120-degree facing angle.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-attack",
+        "l2solo-js-hit-rules",
+        "l2solo-js-c4-armor-sets",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5537,7 +6485,13 @@
       "classification": "reference_divergence",
       "severity": "medium",
       "summary": "R-D3a-6: pre-cutover JS ignores skill blowChance and uses condition bits with 70/60/50 by position and DEX/blowRateMul; Lisvus calcBlow uses BLOW_RATE * chance * (1 + (DEX-20)/100) with a handler chance. Canonical decision required.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-cold-combat-profile",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5551,7 +6505,13 @@
       "classification": "reference_divergence",
       "severity": "medium",
       "summary": "R-D3a-5: Lisvus calcMagicSuccess ignores levelDepend; JS/native calc_magic_success_rate includes it. Equal when levelDepend is absent/0 (most magic damage skills) but differs for skills with explicit LevelDepend.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5565,7 +6525,13 @@
       "classification": "reference_divergence",
       "severity": "medium",
       "summary": "R-D3a-2: Lisvus sets full-failure magic damage to 1 and applies x4 magic crit only on success; pre-cutover JS and native hot deal 0 on resisted and may roll magic crit before halving.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-attack",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5579,7 +6545,14 @@
       "classification": "implementation_gap",
       "severity": "high",
       "summary": "G-D3a-11: debuff save-stat mapping drops 93 of 193 entries to no stat, fear/mute map to MEN vs Lisvus WIT, stat+resist are applied at the end before clamp vs Lisvus stat then clamp then resist, and hot target stats omit passive/equipment base stats and resist/vuln.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-formulas",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-effect-stats",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5593,7 +6566,14 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "Hot target data parity: NPC targets use unmodified template M.Def, bot targets use fixed 20 baseline stats and trait resist 1.0, and caster_land_stats resolves players only (NPC/summon casters would auto-land).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-formulas",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-effect-stats",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5607,7 +6587,14 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "R-D3b-1: Rust preserves an explicit finite levelDepend 0, while pre-cutover JS semantic.levelDepend || default falls back to 1/2; current data has only 1.0/2.0/3.0 so live data is unaffected.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-formulas",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-effect-stats",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5621,7 +6608,14 @@
       "classification": "reference_data",
       "severity": "medium",
       "summary": "Six debuff entries lack BaseLandRate; hot defaults to 100 while JS/C4 default is 80 (or 50 paralyze / 40 fear).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-formulas",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-effect-stats",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5635,7 +6629,13 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "Hot blow/skill paths never apply lethal; only the cold helper/fight loop rolls Lethal Blow/Shot i_death. Tracked by issue 293 item 5.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-active-skills-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5649,7 +6649,13 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "The middle band delta in [-9,-3) uses Java integer division in the reference and evaluates to 0%; implementations must preserve truncation rather than f64 division.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-active-skills-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5663,7 +6669,11 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "Native hot has no cast-break chance helper or interruption-on-damage hook; cancelAdd is dropped by the current stat accumulation (issue 330).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-attack",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5677,7 +6687,11 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Pre-cutover JS tryBreakCast applies only to magic casts; physical/item casts are not interrupted. Config default for cancelling bow attacks must be confirmed before porting.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-attack",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/hit-land.json"
       ],
@@ -5691,7 +6705,14 @@
       "classification": "reference_divergence",
       "severity": "medium",
       "summary": "R-D3a-3: JS/native use weapon pAtkRnd as a symmetric percent spread (1 +/- variation/100); Lisvus adds 0..10% of post-P.Def damage and Mobius uses a random-damage multiplier. Existing QA vectors encode JS.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-weapon-sa-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5705,7 +6726,14 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "R-D3a-4: Lisvus physical/blow returns at least 1 for positive damage while JS/native round and floor at 0.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-weapon-sa-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5719,7 +6747,14 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "pDef <= 0/non-finite: native/hot guards pDef to 1, while pre-cutover JS Formulas.calcMeleeDamage divides by raw pDef (Infinity/NaN). The melee-pdef-zero/negative vectors pin the native guard; no known live input reaches this edge because item/monster P.Def is positive.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-weapon-sa-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5733,7 +6768,15 @@
       "classification": "implementation_gap",
       "severity": "high",
       "summary": "G-D3a-5: generic physical skills skip shields and perfect blocks; only blow_skills handles shields. NPC defenders also expose no shield data.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-formulas",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5747,7 +6790,15 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "R-D3a-2/R-D3a-4 affect magic and minimum damage respectively; physical-skill rounding follows JS half-up then max(0) in hot.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-formulas",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5761,7 +6812,15 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "pDef' <= 0/non-finite: native/hot guards pDef' to 1, while pre-cutover JS non-blow physicalSkill calls calcPhysicalDamage/calcMeleeDamage which divides by raw pDef (blow already uses max(1,pDef)). No current weapon/monster P.Def is non-positive; the non-blow guard is native behavior.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-formulas",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5775,7 +6834,14 @@
       "classification": "reference_divergence",
       "severity": "medium",
       "summary": "R-D3a-3: Mobius C4 blow constants (77/6.1 and soulshot 1.458) are H5-derived and non-canonical; pre-cutover JS and Lisvus use 70/6.5.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5789,7 +6855,14 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "R-D3a-4: minimum damage 1 (Lisvus) vs JS/native max(0).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5803,7 +6876,14 @@
       "classification": "reference_divergence",
       "severity": "medium",
       "summary": "R-D3a-2: Lisvus full-failure magic damage = 1 and mcrit only in the success branch; JS/native deal 0 on resisted and may apply mcrit before halving.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5817,7 +6897,14 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "mDef <= 0/non-finite: native/hot guards mDef to 1, while pre-cutover JS Formulas.calcMagicDamage divides by raw mDef (Infinity/NaN). The magic-mdef-zero/negative vectors pin the native guard; no known live input reaches this edge because item/monster M.Def is positive.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5831,7 +6918,13 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "G-D3a-10: hot callers pass reflect_pct=0 and reflected damage is never applied, so the proven split property is not exercised by live data.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-received-hit",
+        "l2solo-js-c4-skill-effects",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5845,7 +6938,13 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; those guards and packet semantics are not modeled on hot yet.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-received-hit",
+        "l2solo-js-c4-skill-effects",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5859,7 +6958,13 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "Hot has no life-steal consumer and absorbDam/absorbDamMul keys are dropped; only the cold bot fight loop applies absorbed_hp.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-weapon-sa-data",
+        "l2solo-js-c4-skill-effects"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5873,7 +6978,13 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Pre-cutover JS applies life steal only to non-bow normal melee (not skills); skill HP-drain is a separate handler and must not be merged into this rule.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-weapon-sa-data",
+        "l2solo-js-c4-skill-effects"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5887,7 +6998,13 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "JS excludes summon/pet attackers and matches an encounter/attacker context; hot records attacker id only and relies on the cast caller for overHit, with the no-eligible-participant stale-context edge tracked in issue 361.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-overhit",
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-npc-died",
+        "l2solo-js-npc-rewards"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5901,7 +7018,12 @@
       "classification": "reference_divergence",
       "severity": "medium",
       "summary": "R-D3a-4: Lisvus returns at least 1 for positive physical/blow damage and sets full magic failure to 1; pre-cutover JS/native round and floor at 0. Low practical impact at C4 stat ranges but changes edge vectors.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-attack",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/damage-formulas.json"
       ],
@@ -5915,7 +7037,14 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "Hot passive gating ignores weapons_allowed/item_kind (no current passive data uses them); active/toggle gating waits for siege/clan/seeds conditions (issue 293 item 8); RequiresDef.condition/condition_value is used only by blow land.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-skill-requirements",
+        "l2solo-js-weapon-mask",
+        "l2solo-js-toggle-skills",
+        "l2solo-js-c4-skill-rules",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-attack"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/requirements.json"
       ],
@@ -5929,7 +7058,12 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "The proven bitmask helper is unwired and models a different interface than hot RequiresDef gating; COVERAGE/README wiring statements should not imply hot use.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-skill-requirements",
+        "l2solo-js-effect-stats",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-rust-c4-rules-core"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/requirements.json"
       ],
@@ -5943,7 +7077,12 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Hot uses ConditionDef/CondStatConditionDef with direct field checks, while l2-stat-core RuleGuard uses bit flags and watched masks; the two models are not unified and RuleGuard is unwired.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-skill-requirements",
+        "l2solo-js-effect-stats",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-toggle-skills"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/requirements.json"
       ],
@@ -5957,7 +7096,13 @@
       "classification": "implementation_gap",
       "severity": "high",
       "summary": "D3b-4: hot hot collapses party/ally/aura/corpse_ally to self and never fans out area/front_area beyond the primary target; party buffs/heals and enemy AoE are wrong for players and NPCs.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-rules",
+        "l2solo-js-skill-exec",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-targets-summon.json"
       ],
@@ -5971,7 +7116,13 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "R-D3b-8: solo-player-core currently treats party/ally target kinds as self; JS resolves party/clan/ally lists. Recorded as deliberate scope simplification until party runtime lands.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-skill-rules",
+        "l2solo-js-skill-exec",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-targets-summon.json"
       ],
@@ -5985,7 +7136,14 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "R-D3b-3: C4/Lisvus calcHealAmount is power*1.3/1.5 with no M.Atk; Mobius C4 uses sqrt(M.Atk) from a later chronicle and is not canonical.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-backpack",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-restore.json"
       ],
@@ -5999,7 +7157,14 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "R-D3b-6: healHot is included in is_effect_skill_type for forward compatibility but no current rule entry uses it; JS HEAL_HOT would apply an immediate heal plus the periodic effect.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-backpack",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-restore.json"
       ],
@@ -6013,7 +7178,12 @@
       "classification": "implementation_gap",
       "severity": "high",
       "summary": "D3b-2: hot skill dispatch has no manaRecharge/manaHeal/manaHealPercent branch, so Recharge/MP-restore skills do nothing; issue 192 also notes Master Recharge 4025 data/template gaps.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-restore.json"
       ],
@@ -6027,7 +7197,12 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "D3b-2: combatPointHeal/combatPointDamage/balanceLife branches and CP potion use are absent on hot; balanceLife depends on missing party target fanout.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-attack"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-restore.json"
       ],
@@ -6041,7 +7216,13 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "Party/ally-target HoTs (Chant of Life/Heart of Paagrio) heal only the caster/primary target because target fanout is missing; potion item skills are unreachable.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-effect-ticker",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-skill-exec"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-restore.json"
       ],
@@ -6055,7 +7236,13 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "R-D3b-6: healHot is accepted by is_effect_skill_type but has no current rule entry; JS HEAL_HOT would also apply an immediate heal, which the native branch does not.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-effect-ticker",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-skill-exec"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-restore.json"
       ],
@@ -6069,7 +7256,14 @@
       "classification": "implementation_gap",
       "severity": "high",
       "summary": "D3b-2: consumables, escape scrolls, SP scroll, pet food and utility items fail with ActionFailed; the 431-entry catalog is unused by hot.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-backpack",
+        "l2solo-js-c4-item-skills",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-item-skills-data",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-received-hit"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-restore.json"
       ],
@@ -6083,7 +7277,14 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Manual shot load is now wired by the D3b hot shot slice; other item-skill handlers remain deferred to D2/D1 slices where noted.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-backpack",
+        "l2solo-js-c4-item-skills",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-item-skills-data",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-received-hit"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-restore.json"
       ],
@@ -6097,7 +7298,13 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "D3b-2: cancel and bane casts execute no effect branch on hot; cleanse is implemented and tested per JS/native semantics (no dispellable filter).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-effect-store",
+        "l2solo-js-effect-restrictions",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-active-skills-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-restore.json"
       ],
@@ -6111,7 +7318,13 @@
       "classification": "reference_divergence",
       "severity": "medium",
       "summary": "C4/Lisvus effect-removal semantics vs pre-cutover JS/native: JS removeByCategory/removeBySkillId and native apply_skill_cleanse have NO dispellable check (non-dispellable matching effects are removed), while C4/Lisvus handlers can gate removal by a dispellable flag; JS cancel is split into applyNegate (negateStats present: type match + negatePower gate, no maxCancelled) and applyCancel (buff-only per-effect rate clamp(150/(1+level),25,75) with maxCancelled), which may differ from C4/Lisvus cancel rules. Vectors pin pre-cutover JS/native behavior; canonical decision belongs with the cancel/bane implementation slice.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-effect-store",
+        "l2solo-js-effect-restrictions",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-active-skills-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-restore.json"
       ],
@@ -6125,7 +7338,13 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "D3b-2: aggro skill types and aggroPoints are absent, and hot NPCs keep no hate list, so aggro skills cannot affect targeting until D4 lands a hate model.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-hit-rules",
+        "l2solo-js-c4-skill-rules",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-targets-summon.json"
       ],
@@ -6139,7 +7358,13 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "D3b-2: recall/escape skills and scrolls are unimplemented on hot; escape scrolls fail UseItem with ActionFailed.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-item-skills",
+        "l2solo-js-item-skills-data",
+        "l2solo-js-active-skills-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-targets-summon.json"
       ],
@@ -6153,7 +7378,13 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "D3b-8: hot blow/damage never applies lethal; only cold hit_rules/fight_loop implement it. Lethal Blow 344 currently deals normal blow damage on hot.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-hit-rules",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-attack",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-active-skills-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-restore.json"
       ],
@@ -6167,7 +7398,12 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "D3b-12: native hot NPCs execute no active skills; NPC skill data is used only for Strong Type max HP/reward multipliers.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-active-skills-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-targets-summon.json"
       ],
@@ -6181,7 +7417,12 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "D3b-11: effect-land target/caster data parity for NPCs/bots is incomplete (base template M.Def, fixed bot stats, player-only caster stats).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-active-skills-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-targets-summon.json"
       ],
@@ -6195,7 +7436,13 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "Servitor Attack mode and summon-specific skill actions are not ported; cubics are rejected; D1 servitor EXP penalty is proven but unwired in kill rewards.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-summon-control",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-npc-skills",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-targets-summon.json"
       ],
@@ -6209,7 +7456,14 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "Native runtime has no pet or cubic domain; cubic summons are rejected and pet control/feed/revive are absent. Feature gap, not a numeric formula bug.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-cubic-control",
+        "l2solo-js-summon-control",
+        "l2solo-js-pet-runtime",
+        "l2solo-js-pet-rules",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-pet-stats-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skill-targets-summon.json"
       ],
@@ -6223,7 +7477,12 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "D3b-5: debuffs, toggles and DoT/HoT/mana tick state are not persisted across relogin; regression-matrix wording claims DoT fields round-trip.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-effect-store",
+        "l2solo-js-effect-ticker",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-c4-skill-effects"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/effects.json"
       ],
@@ -6237,7 +7496,13 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "D3b-6: player periodic DoT sets HP directly and bypasses CP absorption, receivedHit, Fake Death and kill semantics; JS routes character DoT through receivedHit with kills forwarded.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-effect-ticker",
+        "l2solo-js-received-hit",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/effects.json"
       ],
@@ -6251,7 +7516,13 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "D3b-5: periodic tick state is not persisted across relogin (remaining count/next tick/expires lost).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-effect-ticker",
+        "l2solo-js-received-hit",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/effects.json"
       ],
@@ -6265,7 +7536,14 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "G-D3b-7: hot melee passes reflect_pct=0 and reflected damage is never applied; reflectSkillMagic/Physic and reflectsSkill are unimplemented.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-received-hit",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-attack",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-c4-armor-sets",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/effects.json"
       ],
@@ -6279,7 +7557,14 @@
       "classification": "simplification",
       "severity": "low",
       "summary": "Pre-cutover JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; skill reflection targets the caster except raid bosses.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-received-hit",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-attack",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-c4-armor-sets",
+        "lisvus-formulas-combat"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/effects.json"
       ],
@@ -6293,7 +7578,13 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "D3b-3: Cheap Shot and Miser data is ignored by the native loader and hot shot/bow cost paths; hot always consumes the weapon per-action count.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-weapon-sa-data",
+        "l2solo-js-attack",
+        "l2solo-js-backpack",
+        "l2solo-js-shot-stock"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/shots.json"
       ],
@@ -6307,7 +7598,13 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "Hall/castle recovery multipliers are absent from player regen (#297 item 1); hot integrates per-second while JS ticks every 3 seconds (cadence/partial-tick differences).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-automation",
+        "l2solo-js-formulas",
+        "l2solo-data-revitalize",
+        "l2solo-data-class-vitals",
+        "l2solo-js-npc"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/regen.json"
       ],
@@ -6321,7 +7618,12 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "Hall/castle recovery multipliers are absent (#297 item 1); is_relaxing has no consumer; sit/stand sends a UserInfo/CharInfo superset of JS (#297 item 2).",
-      "citations": [],
+      "citations": [
+        "l2solo-js-automation",
+        "l2solo-js-formulas",
+        "l2solo-js-toggle-skills",
+        "l2solo-js-c4-skill-effects"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/regen.json"
       ],
@@ -6335,7 +7637,13 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "D3b-9: hot grade computation uses an unproven f64 duplicate in l2-bot-party-core instead of the proven l2-c4-rules-verified::weight_penalty_grade; block helpers are also duplicated in stat_sources.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-weight-penalty",
+        "l2solo-js-inventory-limits",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-rust-c4-rules-verified",
+        "l2solo-js-formulas"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/weight-penalty.json"
       ],
@@ -6349,7 +7657,13 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "R-D3b-2: JS C4WeightPenalty keeps runSpdMul 0.5 for Lv2-4; the proven run_spd_pct(4)=0 encodes the Lv4 immobility block (not the wire stat). Both must be pinned separately.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-weight-penalty",
+        "l2solo-js-inventory-limits",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-rust-c4-rules-verified",
+        "l2solo-js-formulas"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/weight-penalty.json"
       ],
@@ -6363,7 +7677,14 @@
       "classification": "implementation_gap",
       "severity": "medium",
       "summary": "HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats are lost in the hot stat pipeline; active proc/angle fields are ignored.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-weapon-sa-data",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-effect-stats",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-attack"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/sa-sets-enchant.json"
       ],
@@ -6377,7 +7698,14 @@
       "classification": "implementation_gap",
       "severity": "high",
       "summary": "D3b-3: all 36 procs, 49 oncrit and 55 oncast weapon-SA active effects are dead data in native hot; WEAPON_SA.md combat behavior is not implemented.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-weapon-sa-data",
+        "l2solo-js-attack",
+        "l2solo-js-received-hit",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-hit-rules"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/sa-sets-enchant.json"
       ],
@@ -6391,7 +7719,14 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "R-D3b-5: skills 3075/3079 (weapon-SA magic paralyze) use a 15s compatibility duration because public C4 sources lack an effect body/duration; treat as policy, not verified retail C4.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-weapon-sa-data",
+        "l2solo-js-attack",
+        "l2solo-js-received-hit",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-hit-rules"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/sa-sets-enchant.json"
       ],
@@ -6405,7 +7740,12 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "D3b-3: per-weapon attackAngle data is unused and polearm multi-target fanout is absent on hot; melee is single-target.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-weapon-sa-data",
+        "l2solo-js-attack",
+        "l2solo-js-c4-armor-sets"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/sa-sets-enchant.json"
       ],
@@ -6419,7 +7759,13 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "C4Spec/Enchant proves the scaling model but no refinement theorem links it to the extracted l2-c4-rules-verified functions; classification and negative-level edges are tested-only. Runtime enchant config options (chances/max/safe) are D2 issue 321.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-c4-enchant-rules",
+        "l2solo-js-formulas",
+        "l2solo-js-c4-rules-native",
+        "l2solo-rust-c4-rules-verified",
+        "l2solo-rust-c4-rules-core"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/sa-sets-enchant.json"
       ],
@@ -6433,7 +7779,15 @@
       "classification": "implementation_gap",
       "severity": "low",
       "summary": "condition.elementalSeeds is not enforced (seed effects 1285-1287 missing); clanLeader/siegeAttacker remain siege-runtime gates; RequiresDef.condition/condition_value is unconsumed except blow land.",
-      "citations": [],
+      "citations": [
+        "l2solo-js-attack",
+        "l2solo-js-skill-requirements",
+        "l2solo-js-skill-item-requirements",
+        "l2solo-js-charge-lifecycle",
+        "l2solo-js-toggle-skills",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-rules-data"
+      ],
       "canonicalOutcome": [
         "oracle-vectors/skillreq.json"
       ],
