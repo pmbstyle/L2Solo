@@ -4,6 +4,10 @@ import C4Spec.Proofs.DataSchema
 import C4Spec.QuestFlow
 import C4Spec.Content
 import C4Spec.DataSchema
+import C4Spec.Events
+import C4Spec.Proofs.Events
+import C4Spec.Social
+import C4Spec.Proofs.Social
 import C4Spec.Proofs.QuestRuntime
 import C4Spec.QuestRuntime
 import C4Spec.Proofs.Manor

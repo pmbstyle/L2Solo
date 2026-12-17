@@ -490,4 +490,31 @@ def applyPriestEffect (period : Nat) (controlsGnosis registered isWinnerSide mag
   | some existing => some existing
   | none => priestEffect period controlsGnosis registered isWinnerSide false mage distance
 
+/-! ## Festival window, registration, admission and prize gates -/
+
+/-- Festival timing unit: 60,000 ms, or `min(60,000, phaseMinutes*60,000/80)` when accelerated. -/
+def festivalUnitMs (accelerated : Bool) (phaseMinutes : Nat) : Nat :=
+  if accelerated then min 60000 (phaseMinutes * 60000 / 80) else 60000
+
+/-- Festival window start: 38-unit cycle aligned so the window opens 20 units into the cycle
+(`opening + ((now - opening) / (38*unit))*(38*unit) + 20*unit`). -/
+def festivalWindowStart (opening unit now : Nat) : Nat :=
+  opening + ((now - opening) / (38 * unit)) * (38 * unit) + 20 * unit
+
+/-- Festival window end: start + 18 units (an 18-unit opening). -/
+def festivalWindowEnd (start unit : Nat) : Nat := start + 18 * unit
+
+/-- Festival registration gate: COMPETE only, window not yet open (`now < start`) and the
+window ends within the current cycle (`end <= stateNext`). -/
+def festivalRegistrationAllowed (period slotStart slotEnd stateNext now : Nat) : Bool :=
+  decide (period = COMPETE ∧ now < slotStart ∧ slotEnd ≤ stateNext)
+
+/-- Admission filter: keep only eligible party members (party size remains bounded by the
+caller's party list). -/
+def festivalAdmit (members : List Nat) (eligible : Nat → Bool) : List Nat :=
+  members.filter eligible
+
+/-- Festival prize share per member (`floor(pot / members)`) and residual (see `potResidual`). -/
+def festivalPrizeShare (pot members : Nat) : Nat := potShare pot members
+
 end C4Spec.SevenSigns

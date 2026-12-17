@@ -836,4 +836,64 @@ theorem forge_upgrade_yields_zero :
 theorem forge_free_upgrade_price :
     (applyForge false held156Zero { to := 167, fromId := 156, hasPrice := false, currency := 0, price := 0 }).priceAA = 0 := by decide
 
+/-! ## Festival window, admission and prize proofs -/
+
+theorem festivalUnitMs_normal : festivalUnitMs false 1000 = 60000 := by decide
+theorem festivalUnitMs_accelerated : festivalUnitMs true 10 = 7500 := by decide
+theorem festivalUnitMs_accelerated_clamp : festivalUnitMs true 1000 = 60000 := by decide
+theorem festivalWindowEnd_eq (start unit : Nat) :
+    festivalWindowEnd start unit = start + 18 * unit := rfl
+theorem festivalWindowStart_aligned (opening unit now : Nat) (ho : opening ≤ now)
+    (hu : 0 < unit) :
+    festivalWindowStart opening unit now =
+      opening + ((now - opening) / (38 * unit)) * (38 * unit) + 20 * unit := rfl
+theorem festivalRegistrationAllowed_iff (period slotStart slotEnd stateNext now : Nat) :
+    festivalRegistrationAllowed period slotStart slotEnd stateNext now = true ↔
+      period = COMPETE ∧ now < slotStart ∧ slotEnd ≤ stateNext := by
+  unfold festivalRegistrationAllowed; simp
+theorem festivalRegistration_wrong_period (slotStart slotEnd stateNext now : Nat)
+    (h : slotStart < now) :
+    festivalRegistrationAllowed RESULTS slotStart slotEnd stateNext now = false := by
+  unfold festivalRegistrationAllowed
+  have h' : ¬ (now < slotStart) := by omega
+  simp [h']
+theorem festivalRegistration_after_open (slotStart slotEnd stateNext now : Nat)
+    (h : slotStart ≤ now) :
+    festivalRegistrationAllowed COMPETE slotStart slotEnd stateNext now = false := by
+  unfold festivalRegistrationAllowed
+  have h' : ¬ (now < slotStart) := by omega
+  simp [h']
+theorem festivalRegistration_past_cycle (slotStart slotEnd stateNext now : Nat)
+    (h : stateNext < slotEnd) :
+    festivalRegistrationAllowed COMPETE slotStart slotEnd stateNext now = false := by
+  unfold festivalRegistrationAllowed
+  have h' : ¬ (slotEnd ≤ stateNext) := by omega
+  simp [h']
+theorem festivalRegistration_ok (slotStart slotEnd stateNext now : Nat)
+    (h1 : now < slotStart) (h2 : slotEnd ≤ stateNext) :
+    festivalRegistrationAllowed COMPETE slotStart slotEnd stateNext now = true := by
+  unfold festivalRegistrationAllowed; simp [h1, h2]
+theorem festivalAdmit_subset (members : List Nat) (eligible : Nat → Bool) {x : Nat}
+    (h : x ∈ festivalAdmit members eligible) :
+    x ∈ members ∧ eligible x = true := by
+  unfold festivalAdmit at h
+  exact List.mem_filter.mp h
+theorem festivalAdmit_length_le (members : List Nat) (eligible : Nat → Bool) :
+    (festivalAdmit members eligible).length ≤ members.length := by
+  unfold festivalAdmit
+  exact List.length_filter_le eligible members
+theorem festivalPrizeShare_eq (pot members : Nat) :
+    festivalPrizeShare pot members = (if members = 0 then 0 else pot / members) := rfl
+theorem festival_prize_conservation (pot members : Nat) (hm : 0 < members) :
+    festivalPrizeShare pot members * members + potResidual pot members = pot := by
+  unfold festivalPrizeShare
+  have h := pot_distribution_conservation pot members hm
+  unfold potDistributed at h
+  exact h
+theorem festival_prize_residual_lt (pot members : Nat) (hm : 0 < members) :
+    potResidual pot members < members := potResidual_lt_members pot members hm
+theorem festival_prize_known :
+    festivalPrizeShare 1000 3 = 333 ∧ festivalPrizeShare 1000 0 = 0 ∧
+    festivalPrizeShare 100 8 = 12 := by decide
+
 end C4Spec.Proofs.SevenSigns

@@ -1,4 +1,5 @@
 import C4Spec.Siege
+import C4Spec.Clan
 
 set_option linter.unusedVariables false
 set_option linter.deprecated false
@@ -1035,5 +1036,64 @@ theorem hallExpRestore_known :
     hallExpRestore HallFunctionKind.exp 50 = 50 ∧
     hallExpRestore HallFunctionKind.hp 180 = 0 ∧
     hallExpRestore HallFunctionKind.mp 30 = 0 := by decide
+
+/-! ## General viewer-relative siege relation-bit characterization -/
+
+theorem relationBits_active (attacker viewerActive viewerParticipant viewerAttacker sameClan : Bool) :
+    relationBits true true attacker viewerActive viewerParticipant viewerAttacker sameClan =
+      512 + (if attacker = true then 1024 else 0) +
+      (if viewerActive = true ∧ viewerParticipant = true then
+        (if sameClan = false ∧ (attacker = true ∨ viewerAttacker = true) then 4096 else 2048)
+       else 0) := by
+  unfold relationBits
+  by_cases hatt : attacker = true <;> by_cases hva : viewerActive = true <;>
+    by_cases hvp : viewerParticipant = true <;> by_cases hsc : sameClan = false <;>
+    by_cases hvat : viewerAttacker = true <;>
+    simp_all [bitParticipant, bitAttacker, bitAlly, bitEnemy]
+theorem relationBits_active_positive (attacker viewerActive viewerParticipant viewerAttacker sameClan : Bool) :
+    relationBits true true attacker viewerActive viewerParticipant viewerAttacker sameClan ≠ 0 := by
+  intro h
+  cases attacker <;> cases viewerActive <;> cases viewerParticipant <;> cases viewerAttacker <;>
+    cases sameClan <;> simp_all [relationBits, bitParticipant, bitAttacker, bitAlly, bitEnemy]
+theorem relationBits_zero_iff (active participant attacker viewerActive viewerParticipant
+    viewerAttacker sameClan : Bool) :
+    relationBits active participant attacker viewerActive viewerParticipant viewerAttacker sameClan = 0 ↔
+      active = false ∨ participant = false := by
+  by_cases ha : active = true
+  · by_cases hp : participant = true
+    · have hpos := relationBits_active_positive attacker viewerActive viewerParticipant viewerAttacker sameClan
+      have hrel : relationBits active participant attacker viewerActive viewerParticipant viewerAttacker sameClan =
+          relationBits true true attacker viewerActive viewerParticipant viewerAttacker sameClan := by
+        rw [ha, hp]
+      rw [hrel]
+      simp [hpos, ha, hp]
+    · have hp' : participant = false := by cases participant <;> simp_all
+      unfold relationBits; simp [ha, hp']
+  · have ha' : active = false := by cases active <;> simp_all
+    unfold relationBits; simp [ha']
+theorem relationBits_enemy_iff (active participant attacker viewerActive viewerParticipant
+    viewerAttacker sameClan : Bool) :
+    C4Spec.Clan.bitSet (relationBits active participant attacker viewerActive viewerParticipant
+        viewerAttacker sameClan) bitEnemy = true ↔
+      active = true ∧ participant = true ∧ viewerActive = true ∧ viewerParticipant = true ∧
+        sameClan = false ∧ (attacker = true ∨ viewerAttacker = true) := by
+  unfold relationBits
+  by_cases ha : active = true <;> by_cases hp : participant = true <;>
+    by_cases hva : viewerActive = true <;> by_cases hvp : viewerParticipant = true <;>
+    by_cases hsc : sameClan = true <;> by_cases hatt : attacker = true <;>
+    by_cases hvat : viewerAttacker = true <;>
+    simp_all [C4Spec.Clan.bitSet, bitParticipant, bitAttacker, bitAlly, bitEnemy]
+theorem relationBits_ally_iff (active participant attacker viewerActive viewerParticipant
+    viewerAttacker sameClan : Bool) :
+    C4Spec.Clan.bitSet (relationBits active participant attacker viewerActive viewerParticipant
+        viewerAttacker sameClan) bitAlly = true ↔
+      active = true ∧ participant = true ∧ viewerActive = true ∧ viewerParticipant = true ∧
+        (sameClan = true ∨ (attacker = false ∧ viewerAttacker = false)) := by
+  unfold relationBits
+  by_cases ha : active = true <;> by_cases hp : participant = true <;>
+    by_cases hva : viewerActive = true <;> by_cases hvp : viewerParticipant = true <;>
+    by_cases hsc : sameClan = true <;> by_cases hatt : attacker = true <;>
+    by_cases hvat : viewerAttacker = true <;>
+    simp_all [C4Spec.Clan.bitSet, bitParticipant, bitAttacker, bitAlly, bitEnemy]
 
 end C4Spec.Proofs.Siege

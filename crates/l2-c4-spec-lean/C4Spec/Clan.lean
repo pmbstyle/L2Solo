@@ -1,4 +1,5 @@
 import C4Spec.Rewards
+import C4Spec.DeathPenalty
 
 /-! # Chronicle 4 clan, clan-war and alliance specification
 
@@ -664,5 +665,52 @@ def isCastleClan (allianceClans : List Nat) (castleOwnerClanId memberClanId : Na
 a castle clan must join Dawn; all other clans may choose either side. -/
 def castleClanDawnOnly (castleRules : Bool) (rank : Nat) (castleClan : Bool) (side : Nat) : Bool :=
   if castleRules && 2 ≤ rank && castleClan then side = 2 else true
+
+/-! ## Name normalization (`String.prototype.trim`), level-cost table and quartering bridge -/
+
+/-- ECMAScript WhiteSpace + LineTerminator code units trimmed by JS `String.prototype.trim()`
+(including the BOM `U+FEFF`). -/
+def isJsWhitespace (c : Nat) : Bool :=
+  c = 0x09 || c = 0x0A || c = 0x0B || c = 0x0C || c = 0x0D || c = 0x20 || c = 0xA0 ||
+  c = 0x1680 || (0x2000 ≤ c && c ≤ 0x200A) || c = 0x2028 || c = 0x2029 ||
+  c = 0x202F || c = 0x205F || c = 0x3000 || c = 0xFEFF
+
+def trimFront : List Nat → List Nat
+  | [] => []
+  | c :: rest => if isJsWhitespace c then trimFront rest else c :: rest
+
+def trimBack (units : List Nat) : List Nat := (trimFront units.reverse).reverse
+
+/-- JS `trim()` normalization over UTF-16 code units. -/
+def normalizeName (units : List Nat) : List Nat := trimBack (trimFront units)
+
+/-- Normalize then validate a clan name, returning the stored (trimmed) code units or the
+first error code `name_too_short` / `name_too_long` / `name_invalid`. -/
+def validateName (units : List Nat) : Except String (List Nat) :=
+  let normalized := normalizeName units
+  if normalized.length < 2 then .error "name_too_short"
+  else if 16 < normalized.length then .error "name_too_long"
+  else if !nameCharsValid normalized then .error "name_invalid"
+  else .ok normalized
+
+/-- Resolve the attacking clan for a death: summons/pets use their owner's clan. -/
+def resolveKillerClan (isSummon : Bool) (killerClan summonerClan : Nat) : Nat :=
+  if isSummon then summonerClan else killerClan
+
+/-- D6 quartering predicate: the resolved killer clan has an outgoing declaration against
+the victim clan, or the death is a Seven Signs festival death. Mutual war is not required
+and an incoming-only declaration does not quarter the death. -/
+def quarteringForDeath (isSummon : Bool) (killerClan summonerClan victimClan : Nat)
+    (festival : Bool) (store : WarState) : Bool :=
+  let killer := resolveKillerClan isSummon killerClan summonerClan
+  quarteringInput (warDeclActive store killer victimClan) festival
+
+/-- D6 -> D1 handoff: the `clanWar`/`festival` fields of `DeathPenaltyContext`.
+`DeathPenaltyContext.quarterPenalty` is `clanWar || festival` (D1 owns the penalty
+formula and no-penalty priority). -/
+def deathPenaltyContextOf (isSummon : Bool) (killerClan summonerClan victimClan : Nat)
+    (festival : Bool) (store : WarState) : C4Spec.DeathPenalty.DeathPenaltyContext :=
+  let killer := resolveKillerClan isSummon killerClan summonerClan
+  { clanWar := warDeclActive store killer victimClan, festival := festival }
 
 end C4Spec.Clan

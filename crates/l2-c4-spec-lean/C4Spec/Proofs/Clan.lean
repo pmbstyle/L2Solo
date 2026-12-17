@@ -1,4 +1,5 @@
 import C4Spec.Clan
+import C4Spec.PvpParty
 
 set_option linter.unusedVariables false
 set_option linter.deprecated false
@@ -1252,5 +1253,231 @@ theorem castleClanDawnOnly_iff (castleRules : Bool) (rank : Nat) (castleClan : B
       simp [h1, h2']
   · have h1' : castleRules = false := by cases castleRules <;> simp_all
     simp [h1']
+
+/-! ## Name normalization/validation, level-cost table and quartering bridge -/
+
+theorem trimFront_length_le (l : List Nat) : (trimFront l).length ≤ l.length := by
+  induction l with
+  | nil => simp [trimFront]
+  | cons c rest ih =>
+    cases hc : isJsWhitespace c with
+    | true =>
+      have hstep : trimFront (c :: rest) = trimFront rest := by simp [trimFront, hc]
+      rw [hstep, List.length_cons]
+      omega
+    | false =>
+      have hstep : trimFront (c :: rest) = c :: rest := by simp [trimFront, hc]
+      rw [hstep]
+      exact Nat.le_refl _
+theorem trimBack_length_le (l : List Nat) : (trimBack l).length ≤ l.length := by
+  unfold trimBack
+  have h := trimFront_length_le l.reverse
+  simpa using h
+theorem normalizeName_length_le (l : List Nat) : (normalizeName l).length ≤ l.length := by
+  unfold normalizeName
+  exact Nat.le_trans (trimBack_length_le _) (trimFront_length_le _)
+theorem trimFront_idempotent (l : List Nat) : trimFront (trimFront l) = trimFront l := by
+  induction l with
+  | nil => rfl
+  | cons c rest ih =>
+    cases hc : isJsWhitespace c with
+    | true =>
+      have hstep : trimFront (c :: rest) = trimFront rest := by simp [trimFront, hc]
+      rw [hstep, ih]
+    | false =>
+      have hstep : trimFront (c :: rest) = c :: rest := by simp [trimFront, hc]
+      rw [hstep, hstep]
+theorem trimFront_append_nonws (xs : List Nat) {c : Nat} (h : isJsWhitespace c = false) :
+    trimFront (xs ++ [c]) = trimFront xs ++ [c] := by
+  induction xs with
+  | nil => simp [trimFront, h]
+  | cons x rest ih =>
+    cases hx : isJsWhitespace x with
+    | true =>
+      rw [List.cons_append]
+      have hstep : trimFront (x :: (rest ++ [c])) = trimFront (rest ++ [c]) := by simp [trimFront, hx]
+      have hstep2 : trimFront (x :: rest) = trimFront rest := by simp [trimFront, hx]
+      rw [hstep, ih, hstep2]
+    | false =>
+      simp [List.cons_append, trimFront, hx]
+theorem trimBack_cons_nonws (c : Nat) (rest : List Nat) (h : isJsWhitespace c = false) :
+    trimBack (c :: rest) = c :: trimBack rest := by
+  unfold trimBack
+  rw [List.reverse_cons, trimFront_append_nonws rest.reverse h]
+  simp [List.reverse_append]
+theorem trimBack_idempotent (l : List Nat) : trimBack (trimBack l) = trimBack l := by
+  unfold trimBack
+  rw [List.reverse_reverse, trimFront_idempotent]
+theorem trimFront_head_nonws (l : List Nat) {c : Nat} {rest : List Nat}
+    (h : trimFront l = c :: rest) : isJsWhitespace c = false := by
+  induction l with
+  | nil => simp [trimFront] at h
+  | cons x xs ih =>
+    cases hx : isJsWhitespace x with
+    | true =>
+      have hstep : trimFront (x :: xs) = trimFront xs := by simp [trimFront, hx]
+      rw [hstep] at h
+      exact ih h
+    | false =>
+      have hstep : trimFront (x :: xs) = x :: xs := by simp [trimFront, hx]
+      rw [hstep] at h
+      simp only [List.cons.injEq] at h
+      rcases h with ⟨rfl, _⟩
+      exact hx
+theorem normalizeName_idempotent (l : List Nat) :
+    normalizeName (normalizeName l) = normalizeName l := by
+  unfold normalizeName
+  cases h : trimFront l with
+  | nil => simp [trimBack, trimFront]
+  | cons c rest =>
+    have hc : isJsWhitespace c = false := trimFront_head_nonws l h
+    rw [trimBack_cons_nonws c rest hc]
+    have htf : trimFront (c :: trimBack rest) = c :: trimBack rest := by
+      show (if isJsWhitespace c then trimFront (trimBack rest) else c :: trimBack rest) =
+        c :: trimBack rest
+      simp [hc]
+    rw [htf, trimBack_cons_nonws c (trimBack rest) hc, trimBack_idempotent]
+theorem normalizeName_known :
+    normalizeName [32, 32, 65, 108, 112, 104, 97, 48, 49, 32, 32] = [65, 108, 112, 104, 97, 48, 49] ∧
+    normalizeName [65279, 65, 66, 65279] = [65, 66] ∧
+    normalizeName [32, 65279, 9] = [] ∧
+    normalizeName [65, 32, 66] = [65, 32, 66] := by decide
+
+theorem validateName_eq_ok_iff (units : List Nat) (out : List Nat) :
+    validateName units = .ok out ↔
+      out = normalizeName units ∧ nameValid (normalizeName units) = true := by
+  unfold validateName nameValid nameLengthValid
+  by_cases h1 : (normalizeName units).length < 2
+  · have h2 : ¬ (2 ≤ (normalizeName units).length) := by omega
+    simp [h1, h2]
+  · by_cases h2 : 16 < (normalizeName units).length
+    · have h3 : ¬ ((normalizeName units).length ≤ 16) := by omega
+      simp [h1, h2, h3]
+    · have h3 : 2 ≤ (normalizeName units).length := by omega
+      have h4 : (normalizeName units).length ≤ 16 := by omega
+      cases hc : nameCharsValid (normalizeName units) with
+      | true => simp [h1, h2, hc, h3, h4, eq_comm]
+      | false => simp [h1, h2, hc, h3, h4]
+theorem validateName_too_short {units : List Nat} (h : (normalizeName units).length < 2) :
+    validateName units = .error "name_too_short" := by
+  unfold validateName; simp [h]
+theorem validateName_too_long {units : List Nat}
+    (h1 : ¬ (normalizeName units).length < 2) (h2 : 16 < (normalizeName units).length) :
+    validateName units = .error "name_too_long" := by
+  unfold validateName; simp [h1, h2]
+theorem validateName_invalid {units : List Nat}
+    (h1 : ¬ (normalizeName units).length < 2) (h2 : ¬ 16 < (normalizeName units).length)
+    (h3 : nameCharsValid (normalizeName units) = false) :
+    validateName units = .error "name_invalid" := by
+  unfold validateName; simp [h1, h2, h3]
+theorem validateName_known_ok :
+    validateName [32, 32, 65, 108, 112, 104, 97, 48, 49, 32, 32] = .ok [65, 108, 112, 104, 97, 48, 49] ∧
+    validateName [65279, 65, 108, 112, 104, 97, 48, 49] = .ok [65, 108, 112, 104, 97, 48, 49] := by
+  constructor
+  · rw [validateName_eq_ok_iff]; decide
+  · rw [validateName_eq_ok_iff]; decide
+theorem validateName_known_errors :
+    validateName [97] = .error "name_too_short" ∧
+    validateName [32, 32] = .error "name_too_short" ∧
+    validateName [65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81] =
+      .error "name_too_long" ∧
+    validateName [67, 108, 97, 110, 95, 49] = .error "name_invalid" ∧
+    validateName [65, 32, 66] = .error "name_invalid" ∧
+    validateName [196, 108, 112, 104, 97] = .error "name_invalid" := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · apply validateName_too_short; decide
+  · apply validateName_too_short; decide
+  · apply validateName_too_long <;> decide
+  · apply validateName_invalid <;> decide
+  · apply validateName_invalid <;> decide
+  · apply validateName_invalid <;> decide
+
+theorem levelCost_exhaustive (level : Nat) :
+    (level = 0 ∧ levelSp 0 = 30000 ∧ levelAdena 0 = 650000 ∧ levelProofItem 0 = none) ∨
+    (level = 1 ∧ levelSp 1 = 150000 ∧ levelAdena 1 = 2500000 ∧ levelProofItem 1 = none) ∨
+    (level = 2 ∧ levelSp 2 = 500000 ∧ levelAdena 2 = 0 ∧ levelProofItem 2 = some 1419) ∨
+    (level = 3 ∧ levelSp 3 = 1400000 ∧ levelAdena 3 = 0 ∧ levelProofItem 3 = some 3874) ∨
+    (level = 4 ∧ levelSp 4 = 3500000 ∧ levelAdena 4 = 0 ∧ levelProofItem 4 = some 3870) ∨
+    (5 ≤ level ∧ levelSp level = 0 ∧ levelAdena level = 0 ∧ levelProofItem level = none) := by
+  by_cases h0 : level = 0
+  · subst h0; decide
+  · by_cases h1 : level = 1
+    · subst h1; decide
+    · by_cases h2 : level = 2
+      · subst h2; decide
+      · by_cases h3 : level = 3
+        · subst h3; decide
+        · by_cases h4 : level = 4
+          · subst h4; decide
+          · have h5 : 5 ≤ level := by omega
+            have hsp : levelSp level = 0 := by unfold levelSp; split <;> omega
+            have had : levelAdena level = 0 := by unfold levelAdena; split <;> omega
+            have hpi : levelProofItem level = none := by
+              unfold levelProofItem
+              by_cases h2' : level = 2
+              · exact absurd h2' h2
+              · by_cases h3' : level = 3
+                · exact absurd h3' h3
+                · by_cases h4' : level = 4
+                  · exact absurd h4' h4
+                  · simp [h2', h3', h4']
+            exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨h5, hsp, had, hpi⟩))))
+
+theorem resolveKillerClan_isSummon (killerClan summonerClan : Nat) :
+    resolveKillerClan true killerClan summonerClan = summonerClan := rfl
+theorem resolveKillerClan_isKiller (killerClan summonerClan : Nat) :
+    resolveKillerClan false killerClan summonerClan = killerClan := rfl
+theorem quarteringForDeath_iff (isSummon : Bool) (killerClan summonerClan victimClan : Nat)
+    (festival : Bool) (store : WarState) :
+    quarteringForDeath isSummon killerClan summonerClan victimClan festival store = true ↔
+      warDeclActive store (resolveKillerClan isSummon killerClan summonerClan) victimClan = true ∨
+      festival = true := by
+  unfold quarteringForDeath quarteringInput
+  simp [Bool.or_eq_true]
+theorem quarteringForDeath_outgoing_only :
+    quarteringForDeath false 1 0 2 false (warDeclare emptyWarState 1 2) = true := by decide
+theorem quarteringForDeath_incoming_only_false :
+    quarteringForDeath false 1 0 2 false (warDeclare emptyWarState 2 1) = false := by decide
+theorem quarteringForDeath_mutual_not_required :
+    warDeclActive (warDeclare emptyWarState 1 2) 2 1 = false ∧
+    quarteringForDeath false 1 0 2 false (warDeclare emptyWarState 1 2) = true := by decide
+theorem quarteringForDeath_festival_only :
+    quarteringForDeath false 1 0 2 true emptyWarState = true := by decide
+theorem quarteringForDeath_summon_uses_owner :
+    quarteringForDeath true 3 1 2 false (warDeclare emptyWarState 1 2) = true ∧
+    quarteringForDeath true 3 1 2 false (warDeclare emptyWarState 3 2) = false := by decide
+theorem quarteringForDeath_no_war_no_festival :
+    quarteringForDeath false 1 0 2 false emptyWarState = false := by decide
+theorem deathPenaltyContextOf_quarterPenalty_iff (isSummon : Bool) (killerClan summonerClan
+    victimClan : Nat) (festival : Bool) (store : WarState) :
+    (deathPenaltyContextOf isSummon killerClan summonerClan victimClan festival store).quarterPenalty = true ↔
+      quarteringForDeath isSummon killerClan summonerClan victimClan festival store = true := by
+  unfold deathPenaltyContextOf quarteringForDeath quarteringInput
+  unfold C4Spec.DeathPenalty.DeathPenaltyContext.quarterPenalty
+  rfl
+theorem deathPenaltyContextOf_clanWar (isSummon : Bool) (killerClan summonerClan victimClan : Nat)
+    (festival : Bool) (store : WarState) :
+    (deathPenaltyContextOf isSummon killerClan summonerClan victimClan festival store).clanWar =
+      warDeclActive store (resolveKillerClan isSummon killerClan summonerClan) victimClan := rfl
+
+/-! ## D5 auto-attackable link and war-bit characterization -/
+
+theorem war_declaration_autoAttackable {store : WarState} {a b : Nat}
+    (h : warDeclActive store a b = true ∨ warDeclActive store b a = true) :
+    C4Spec.PvpParty.autoAttackable false false false false false false false false false false
+      false false false (warDeclActive store a b || warDeclActive store b a) false false = true := by
+  have hb : (warDeclActive store a b || warDeclActive store b a) = true := by
+    rcases h with h | h <;> simp [h]
+  simp [C4Spec.PvpParty.autoAttackable, hb]
+theorem warBits_declared_iff (outgoing incoming : Bool) :
+    bitSet (warBits outgoing incoming) warDeclaredBit = outgoing := by
+  cases outgoing <;> cases incoming <;> decide
+theorem warBits_mutual_iff (outgoing incoming : Bool) :
+    bitSet (warBits outgoing incoming) warMutualBit = (outgoing && incoming) := by
+  cases outgoing <;> cases incoming <;> decide
+theorem warBits_full_spec (outgoing incoming : Bool) :
+    warBits outgoing incoming =
+      (if outgoing then 65536 else 0) + (if outgoing && incoming then 32768 else 0) := rfl
+theorem warBits_incoming_only_zero : warBits false true = 0 := rfl
 
 end C4Spec.Proofs.Clan
