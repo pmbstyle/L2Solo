@@ -122,4 +122,27 @@ theorem tallyAfterKill_karma_le_max (pvp pk karma lv vl : Nat)
     show karma + pkKillKarma pk lv vl ≤ karma + maxKarma
     exact Nat.add_le_add_left (pkKillKarma_le_max pk lv vl) karma
 
+-- Exact pkKillKarma awards (delegated from the Karma proof module; claimed
+-- by pvp.kill_tally so the exact award formula is part of the rule evidence)
+theorem pkKillKarma_known_values :
+    pkKillKarma 0 40 20 = 480 ∧
+      pkKillKarma 4 10 10 = 480 ∧
+      pkKillKarma 20 80 1 = 10000 ∧
+      pkKillKarma 0 10 80 = 240 ∧
+      pkKillKarma 0 0 0 = 240 ∧
+      pkKillKarma 0 40 0 = 9600 := C4Spec.Proofs.Karma.pkKillKarma_known_values
+
+theorem pkKillKarma_le_max (actorPk actorLevel victimLevel : Nat) :
+    pkKillKarma actorPk actorLevel victimLevel ≤ maxKarma :=
+  C4Spec.Proofs.Karma.pkKillKarma_le_max actorPk actorLevel victimLevel
+
+theorem pkKillKarma_ge_min (actorPk actorLevel victimLevel : Nat) :
+    minKarma ≤ pkKillKarma actorPk actorLevel victimLevel :=
+  C4Spec.Proofs.Karma.pkKillKarma_ge_min actorPk actorLevel victimLevel
+
+theorem pkKillKarma_eq_min_of_low_pk {actorPk actorLevel victimLevel : Nat}
+    (hpk : actorPk ≤ 3) (hlv : actorLevel ≤ victimLevel) :
+    pkKillKarma actorPk actorLevel victimLevel = minKarma :=
+  C4Spec.Proofs.Karma.pkKillKarma_eq_min_of_low_pk hpk hlv
+
 end C4Spec.Proofs.Pvp

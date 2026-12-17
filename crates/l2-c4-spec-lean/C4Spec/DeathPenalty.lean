@@ -110,4 +110,88 @@ def deathPenaltyLoss (expBefore level maxLevel : Nat)
     let bps := deathExpLossBps level ctx.quarterPenalty
     Nat.min expBefore ((deathExpLoss interval bps).getD 0)
 
+-- ## Death penalty context derivation (`death.penalty_context_derivation`)
+
+/-- Raw damage source kind after summon/pet owner resolution. -/
+inductive DeathSourceKind where
+  | none
+  | selfSource
+  | playable
+  | ownedSummon
+  | npc
+  | siegeGuard
+  deriving Repr, DecidableEq
+
+/-- A playable acting character other than the victim: an online player/bot or
+an owned summon/pet resolved to its playable owner. -/
+def DeathSourceKind.killerPlayable : DeathSourceKind → Bool
+  | .playable => true
+  | .ownedSummon => true
+  | _ => false
+
+/-- A siege guard NPC source (`killer.siegeType == 'guard'`). -/
+def DeathSourceKind.killerSiegeNpc : DeathSourceKind → Bool
+  | .siegeGuard => true
+  | _ => false
+
+/-- Inputs to the `Die.js`/`ReceivedHit.js`/`DeathExperience` no-penalty context
+derivation. -/
+structure DeathContextInputs where
+  source : DeathSourceKind := .none
+  victimClanId : Nat := 0
+  killerClanId : Nat := 0
+  clanWarOutgoing : Bool := false
+  activeSiegeParticipant : Bool := false
+  arena : Bool := false
+  explicitDuel : Bool := false
+  event : Bool := false
+  festival : Bool := false
+  pvpZone : Bool := false
+  explicitClanWar : Bool := false
+  explicitSiegeZone : Bool := false
+  explicitSiegeParticipant : Bool := false
+  explicitKillerSiegeNpc : Bool := false
+  explicitNoPenalty : Bool := false
+  explicitReason : Option String := none
+  lucky : Bool := false
+  luckySkill : Bool := false
+  deriving Repr, DecidableEq
+
+/-- Derived `DeathPenaltyContext` plus the `Die.js` PK-drop suppression bit
+(active siege or arena/duel participant). -/
+structure DerivedDeathContext where
+  context : DeathPenaltyContext
+  pkDropSuppressed : Bool
+  deriving Repr, DecidableEq
+
+/-- Full death-context derivation from source/clan/war/siege/arena state:
+summon/pet sources resolve to a playable owner, outgoing clan war needs a
+playable killer and both clan ids, active siege participation sets both siege
+flags, explicit flags pass through, and the PK-drop skip follows the same
+active-siege/arena state. -/
+def deriveDeathPenaltyContext (i : DeathContextInputs) : DerivedDeathContext :=
+  let killerPlayable := i.source.killerPlayable
+  let killerSiegeNpc := i.source.killerSiegeNpc || i.explicitKillerSiegeNpc
+  let clanWar := i.explicitClanWar ||
+    (killerPlayable && decide (0 < i.victimClanId) && decide (0 < i.killerClanId) &&
+      i.clanWarOutgoing)
+  let siegeZone := i.activeSiegeParticipant || i.explicitSiegeZone
+  let siegeParticipant := i.activeSiegeParticipant || i.explicitSiegeParticipant
+  { context :=
+      { explicitNoPenalty := i.explicitNoPenalty,
+        explicitReason := if i.explicitNoPenalty then i.explicitReason else none,
+        arena := i.arena,
+        event := i.event,
+        duel := i.explicitDuel,
+        pvpZone := i.pvpZone,
+        siegeZone := siegeZone,
+        siegeParticipant := siegeParticipant,
+        killerPlayable := killerPlayable,
+        killerSiegeNpc := killerSiegeNpc,
+        clanWar := clanWar,
+        festival := i.festival,
+        lucky := i.lucky,
+        luckySkill := i.luckySkill },
+    pkDropSuppressed := i.activeSiegeParticipant || i.arena }
+
 end C4Spec.DeathPenalty

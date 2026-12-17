@@ -382,6 +382,315 @@
       }
     },
     {
+      "id": "stack-no-family-debuff-higher-blocks",
+      "ruleId": "effect.stack_displacement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "existing": [
+          {
+            "key": "k",
+            "family": null,
+            "order": 2,
+            "debuff": true,
+            "level": 3
+          }
+        ],
+        "incoming": {
+          "key": "k",
+          "family": null,
+          "order": 2,
+          "debuff": true,
+          "level": 2
+        }
+      },
+      "expected": {
+        "blocked": true,
+        "removedKeys": [],
+        "keptKeys": [
+          "k"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "stack-no-family-buff-higher-blocks",
+      "ruleId": "effect.stack_displacement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "existing": [
+          {
+            "key": "k",
+            "family": null,
+            "order": 2,
+            "debuff": false,
+            "level": 3
+          }
+        ],
+        "incoming": {
+          "key": "k",
+          "family": null,
+          "order": 2,
+          "debuff": false,
+          "level": 2
+        }
+      },
+      "expected": {
+        "blocked": true,
+        "removedKeys": [],
+        "keptKeys": [
+          "k"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "stack-no-family-buff-equal-replaces",
+      "ruleId": "effect.stack_displacement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "existing": [
+          {
+            "key": "k",
+            "family": null,
+            "order": 2,
+            "debuff": false,
+            "level": 2
+          }
+        ],
+        "incoming": {
+          "key": "k",
+          "family": null,
+          "order": 2,
+          "debuff": false,
+          "level": 2
+        }
+      },
+      "expected": {
+        "blocked": false,
+        "removedKeys": [
+          "k"
+        ],
+        "keptKeys": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "stack-no-family-level-zero-fallback",
+      "ruleId": "effect.stack_displacement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "existing": [
+          {
+            "key": "k",
+            "family": null,
+            "debuff": true,
+            "level": 0
+          }
+        ],
+        "incoming": {
+          "key": "k",
+          "family": null,
+          "debuff": true,
+          "level": 0
+        }
+      },
+      "expected": {
+        "blocked": false,
+        "removedKeys": [
+          "k"
+        ],
+        "keptKeys": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "stack-no-family-multiple-same-key",
+      "ruleId": "effect.stack_displacement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "existing": [
+          {
+            "key": "k",
+            "family": null,
+            "debuff": true,
+            "level": 1
+          },
+          {
+            "key": "k",
+            "family": null,
+            "debuff": true,
+            "level": 3
+          }
+        ],
+        "incoming": {
+          "key": "k",
+          "family": null,
+          "debuff": true,
+          "level": 3
+        }
+      },
+      "expected": {
+        "blocked": true,
+        "removedKeys": [],
+        "keptKeys": [
+          "k",
+          "k"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "stack-family-level-fallback-blocks",
+      "ruleId": "effect.stack_displacement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "existing": [
+          {
+            "key": "a",
+            "family": "atk",
+            "debuff": false,
+            "level": 5
+          }
+        ],
+        "incoming": {
+          "key": "b",
+          "family": "atk",
+          "debuff": false,
+          "level": 3
+        }
+      },
+      "expected": {
+        "blocked": true,
+        "removedKeys": [],
+        "keptKeys": [
+          "a"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "stack-family-order-overrides-level",
+      "ruleId": "effect.stack_displacement",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "existing": [
+          {
+            "key": "a",
+            "family": "atk",
+            "order": 3,
+            "debuff": false,
+            "level": 9
+          }
+        ],
+        "incoming": {
+          "key": "b",
+          "family": "atk",
+          "order": 5,
+          "debuff": false,
+          "level": 1
+        }
+      },
+      "expected": {
+        "blocked": false,
+        "removedKeys": [
+          "a"
+        ],
+        "keptKeys": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
       "id": "stack-family-order-audit",
       "ruleId": "effect.stack_displacement",
       "arithmetic": "integer+data",
@@ -3164,7 +3473,7 @@
           "silenced": false,
           "physicalMuted": false,
           "magicMuted": false,
-          "immobile": false
+          "slowed": false
         },
         "canAttack": false,
         "canMove": false,
@@ -3207,7 +3516,7 @@
           "silenced": false,
           "physicalMuted": false,
           "magicMuted": false,
-          "immobile": false
+          "slowed": false
         },
         "canAttack": false,
         "canMove": false,
@@ -3250,7 +3559,7 @@
           "silenced": false,
           "physicalMuted": false,
           "magicMuted": false,
-          "immobile": false
+          "slowed": false
         },
         "canAttack": false,
         "canMove": false,
@@ -3293,7 +3602,7 @@
           "silenced": false,
           "physicalMuted": false,
           "magicMuted": false,
-          "immobile": false
+          "slowed": false
         },
         "canAttack": false,
         "canMove": false,
@@ -3336,7 +3645,7 @@
           "silenced": false,
           "physicalMuted": false,
           "magicMuted": false,
-          "immobile": false
+          "slowed": false
         },
         "canAttack": true,
         "canMove": false,
@@ -3379,7 +3688,7 @@
           "silenced": true,
           "physicalMuted": false,
           "magicMuted": false,
-          "immobile": false
+          "slowed": false
         },
         "canAttack": true,
         "canMove": true,
@@ -3422,7 +3731,7 @@
           "silenced": false,
           "physicalMuted": false,
           "magicMuted": false,
-          "immobile": false
+          "slowed": false
         },
         "canAttack": true,
         "canMove": true,
@@ -3468,11 +3777,11 @@
           "silenced": false,
           "physicalMuted": true,
           "magicMuted": false,
-          "immobile": false
+          "slowed": false
         },
-        "canAttack": true,
+        "canAttack": false,
         "canMove": true,
-        "canCastPhysical": false,
+        "canCastPhysical": true,
         "canCastMagic": true,
         "canBasic": true
       },
@@ -3514,11 +3823,11 @@
           "silenced": false,
           "physicalMuted": false,
           "magicMuted": true,
-          "immobile": false
+          "slowed": false
         },
         "canAttack": true,
         "canMove": true,
-        "canCastPhysical": true,
+        "canCastPhysical": false,
         "canCastMagic": false,
         "canBasic": true
       },
@@ -3560,7 +3869,54 @@
           "silenced": false,
           "physicalMuted": false,
           "magicMuted": false,
-          "immobile": true
+          "slowed": false
+        },
+        "canAttack": true,
+        "canMove": true,
+        "canCastPhysical": true,
+        "canCastMagic": true,
+        "canBasic": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "impairment-immobile-bool-buff",
+      "ruleId": "effect.impairment_gates",
+      "arithmetic": "boolean",
+      "inputs": {
+        "effects": [
+          {
+            "key": "snipe",
+            "debuff": false,
+            "boolStats": {
+              "immobile": true
+            }
+          }
+        ]
+      },
+      "expected": {
+        "impairments": {
+          "disabled": false,
+          "afraid": false,
+          "confused": false,
+          "rooted": false,
+          "silenced": false,
+          "physicalMuted": false,
+          "magicMuted": false,
+          "slowed": false
         },
         "canAttack": true,
         "canMove": false,
@@ -3603,7 +3959,51 @@
           "silenced": false,
           "physicalMuted": false,
           "magicMuted": false,
-          "immobile": false
+          "slowed": true
+        },
+        "canAttack": true,
+        "canMove": true,
+        "canCastPhysical": true,
+        "canCastMagic": true,
+        "canBasic": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "impairment-buff-stun",
+      "ruleId": "effect.impairment_gates",
+      "arithmetic": "boolean",
+      "inputs": {
+        "effects": [
+          {
+            "key": "stun",
+            "debuff": false
+          }
+        ]
+      },
+      "expected": {
+        "impairments": {
+          "disabled": false,
+          "afraid": false,
+          "confused": false,
+          "rooted": false,
+          "silenced": false,
+          "physicalMuted": false,
+          "magicMuted": false,
+          "slowed": false
         },
         "canAttack": true,
         "canMove": true,
@@ -3649,7 +4049,91 @@
           "silenced": false,
           "physicalMuted": false,
           "magicMuted": false,
-          "immobile": false
+          "slowed": false
+        },
+        "canAttack": false,
+        "canMove": false,
+        "canCastPhysical": false,
+        "canCastMagic": false,
+        "canBasic": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "impairment-fake-death-stun",
+      "ruleId": "effect.impairment_gates",
+      "arithmetic": "boolean",
+      "inputs": {
+        "effects": [
+          {
+            "key": "stun"
+          }
+        ],
+        "fakeDeath": true
+      },
+      "expected": {
+        "impairments": {
+          "disabled": true,
+          "afraid": false,
+          "confused": false,
+          "rooted": false,
+          "silenced": false,
+          "physicalMuted": false,
+          "magicMuted": false,
+          "slowed": false
+        },
+        "canAttack": false,
+        "canMove": false,
+        "canCastPhysical": false,
+        "canCastMagic": false,
+        "canBasic": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "impairment-fake-death-empty",
+      "ruleId": "effect.impairment_gates",
+      "arithmetic": "boolean",
+      "inputs": {
+        "effects": [],
+        "fakeDeath": true
+      },
+      "expected": {
+        "impairments": {
+          "disabled": false,
+          "afraid": false,
+          "confused": false,
+          "rooted": false,
+          "silenced": false,
+          "physicalMuted": false,
+          "magicMuted": false,
+          "slowed": false
         },
         "canAttack": false,
         "canMove": false,

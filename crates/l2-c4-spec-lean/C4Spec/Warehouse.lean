@@ -1,4 +1,5 @@
 import Init
+import C4Spec.Items
 
 /-! # Chronicle 4 personal warehouse and ExStorage limit specification
 
@@ -137,5 +138,75 @@ same "zero new slots always fits" rule (`added_slots > 0 && current + added >
 limit`). -/
 def inventoryWithdrawFits (capacity occupied newSlots : Nat) : Prop :=
   newSlots = 0 ∨ occupied + newSlots ≤ capacity
+
+-- ## Personal warehouse item eligibility and NPC/window guards
+
+/-- Inventory item metadata checked by `WarehouseItemRules.canDeposit` / `canWithdraw`. -/
+structure WarehouseItem where
+  selfId : Nat := 0
+  amount : Nat := 0
+  equipped : Bool := false
+  petLocked : Bool := false
+  class2 : Nat := 0
+  isQuestKind : Bool := false
+  deriving Repr, DecidableEq
+
+/-- Deposit eligibility: positive amount, not equipped, not pet-locked, not
+castle regalia (6834..=6841), `class2 != 3`, kind not `Other.Quest` (Adena is
+depositable and beginner shots are not restricted for warehouse deposit). -/
+def warehouseCanDeposit (item : WarehouseItem) : Bool :=
+  decide (0 < item.amount) && !item.equipped && !item.petLocked &&
+    !C4Spec.Items.isCastleRegalia item.selfId && decide (item.class2 ≠ 3) &&
+    !item.isQuestKind
+
+/-- One warehouse row as checked by withdraw: the account owns the row, the
+row is not pet-locked, stackable rows may request `1..=rowAmount`, and
+non-stackable rows may only request exactly 1. -/
+structure WithdrawRow where
+  ownedByAccount : Bool := true
+  petLocked : Bool := false
+  stackable : Bool := false
+  rowAmount : Nat := 0
+  requested : Nat := 0
+  deriving Repr, DecidableEq
+
+/-- Withdraw eligibility. -/
+def warehouseCanWithdraw (row : WithdrawRow) : Bool :=
+  row.ownedByAccount && !row.petLocked &&
+    (if row.stackable then
+      decide (1 ≤ row.requested ∧ row.requested ≤ row.rowAmount)
+    else decide (row.requested = 1))
+
+/-- Warehouse talk state blocked conditions (dead, leaving, private store,
+active enchant or active trade). -/
+def warehouseBlocked (dead leaving privateStore activeEnchant activeTrade : Bool) : Bool :=
+  dead || leaving || privateStore || activeEnchant || activeTrade
+
+/-- Warehouse NPC/window guard: living player, open warehouse window, NPC title
+Warehouse Keeper / Warehouse Chief / Freightman, distance `<= 300`, and the
+Arena Manager (8225) exclusion. -/
+def warehouseNpcAllowed (living windowOpen arenaManager : Bool) (title : String)
+    (distance : Nat) : Bool :=
+  living && windowOpen &&
+    (title = "Warehouse Keeper" || title = "Warehouse Chief" || title = "Freightman") &&
+    decide (distance ≤ 300) && !arenaManager
+
+/-- Full personal warehouse deposit admission: item eligibility, unblocked
+state and NPC/window guard all hold. -/
+def warehouseDepositAllowed (item : WarehouseItem) (dead leaving privateStore
+    activeEnchant activeTrade : Bool) (living windowOpen arenaManager : Bool)
+    (title : String) (distance : Nat) : Bool :=
+  warehouseCanDeposit item &&
+    !warehouseBlocked dead leaving privateStore activeEnchant activeTrade &&
+    warehouseNpcAllowed living windowOpen arenaManager title distance
+
+/-- Full personal warehouse withdraw admission: row eligibility, unblocked
+state and NPC/window guard all hold. -/
+def warehouseWithdrawAllowed (row : WithdrawRow) (dead leaving privateStore
+    activeEnchant activeTrade : Bool) (living windowOpen arenaManager : Bool)
+    (title : String) (distance : Nat) : Bool :=
+  warehouseCanWithdraw row &&
+    !warehouseBlocked dead leaving privateStore activeEnchant activeTrade &&
+    warehouseNpcAllowed living windowOpen arenaManager title distance
 
 end C4Spec.Warehouse

@@ -173,17 +173,17 @@
   ],
   "counts": {
     "rules": 316,
-    "rulesWithDivergences": 218,
-    "divergences": 398,
+    "rulesWithDivergences": 220,
+    "divergences": 401,
     "byClassification": {
       "f64_tested_only": 26,
-      "reference_divergence": 83,
+      "reference_divergence": 85,
       "implementation_bug": 16,
       "runtime_gap": 31,
       "implementation_detail": 1,
       "tested_only": 8,
       "documented_exception": 24,
-      "simplification": 23,
+      "simplification": 24,
       "implementation_gap": 109,
       "implementation_edge": 26,
       "reference_gap": 12,
@@ -1528,7 +1528,7 @@
       "domain": "D2",
       "classification": "f64_tested_only",
       "severity": "low",
-      "summary": "Rate selection is a finite f64 lookup and invalid/negative configured values fall back through numberOr; vectors pin the matrix and the D1 profile vectors pin profile construction. No Lean model is claimed for f64 profile lookup.",
+      "summary": "Rate selection is pinned by exact-rational C4Spec/Drops.lean groupRate/groupRateOf and 11 audited theorems (exhaustive selector, epic-before-Adena precedence for drops, epic ignored for spoils, seven branch equalities and known vector values). f64 profile lookup, invalid/negative configured-value fallbacks (numberOr) and env/preset construction remain oracle-vector pinned; profile construction is rates.progression_profile.",
       "citations": [
         "l2solo-js-progression-rates",
         "lisvus-rates-properties"
@@ -1972,7 +1972,7 @@
       "domain": "D2",
       "classification": "reference_gap",
       "severity": "low",
-      "summary": "The C4 patch-notes capacity table is the authority cited by the D2 discovery notes, but no content-verified public patch-notes URL was pinned in citations.json for this batch; vectors and runtime match the pre-cutover JS InventoryLimits formula. Lisvus Expand Inventory skill 1372 symbol verification is also pending.",
+      "summary": "Bounded authority: no content-verified public patch-notes URL for the C4 capacity table is pinned in citations.json for this batch, and this rule does not claim a patch-notes citation. The public C4 skill 1372 (Expand Inventory) reference is the bounded authority for +6 slots per level, and Lisvus skill 1372 symbol verification remains pending; the verified basis for this pass is the pre-cutover JS InventoryLimits formula plus oracle vectors.",
       "citations": [
         "l2hub-c4-skill-1372-expand-inventory",
         "l2solo-js-inventory-limits"
@@ -3432,6 +3432,24 @@
       "issue": "https://github.com/TON14/L2Solo/issues/323"
     },
     {
+      "id": "restart.revive_state#4",
+      "ruleId": "restart.revive_state",
+      "domain": "D4",
+      "classification": "reference_divergence",
+      "severity": "medium",
+      "summary": "Runtime-vs-model revive HP divergence: runtime JS and both Rust helpers (l2-world-data::restart::respawn_hp and the stacked l2-cold-world-core::resurrect::respawn_hp) evaluate max(1, Math.round(maxHp * 0.7)) in IEEE-754 f64 (e.g. 45 -> 31, 85 -> 59, 165 -> 115, 175 -> 122, 325 -> 227), while the C4Spec exact-rational respawnHp model uses round-half-up max(1, floor((maxHp * 7 + 5) / 10)) (45 -> 32, 85 -> 60, 165 -> 116, 175 -> 123, 325 -> 228). 36 mismatches in maxHp 1..2000 at binary half boundaries. Oracle vectors are restricted to values where runtime/Rust f64 and the rational model agree (maxHp 1, 5, 10, 15, 100, 101, 1000); the runtime f64 fix is out of model scope.",
+      "citations": [
+        "l2solo-js-formulas",
+        "l2solo-js-revive",
+        "l2solo-js-restart-point"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/restart-destination.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/323"
+    },
+    {
       "id": "movement.validate_position#1",
       "ruleId": "movement.validate_position",
       "domain": "D4",
@@ -4717,6 +4735,26 @@
       ],
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/218"
+    },
+    {
+      "id": "quest.definition_integrity#1",
+      "ruleId": "quest.definition_integrity",
+      "domain": "D7",
+      "classification": "reference_divergence",
+      "severity": "low",
+      "summary": "Legacy oracle vector validate-deliver-no-takes (oracle-vectors/quest-declarative.json) expects valid=false for a Deliver stage with empty takes and no deliveries field. Pre-cutover JS at b7df731 delegates validate to the same Rust has_deliveries_field code (declarative.rs:513-520), so Rust accepts the no-deliveries-field case; the rule formula and Lean model follow Rust (definitionValid_deliver_no_field_empty_takes) and the vector is retained as a legacy reference outlier (not used as a model counterexample).",
+      "citations": [
+        "l2solo-rust-quest-declarative",
+        "l2solo-rust-quest-low-level",
+        "l2solo-rust-quest-beginner",
+        "l2solo-js-declarative-quest",
+        "l2solo-js-quest-registry"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/quest-declarative.json"
+      ],
+      "gapStatus": "closed",
+      "issue": null
     },
     {
       "id": "progression.level_up_skills#1",
@@ -7530,6 +7568,26 @@
       "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
+      "id": "effect.impairment_gates#1",
+      "ruleId": "effect.impairment_gates",
+      "domain": "D3",
+      "classification": "simplification",
+      "severity": "low",
+      "summary": "Reference includes every active effect boolean immobile (buffs such as Snipe/UD) in canMove, ignores numeric immobile and does not list petrification in disabled; C4/Lisvus petrification semantics remain unverified.",
+      "citations": [
+        "l2solo-js-effect-restrictions",
+        "l2solo-js-effect-store",
+        "l2solo-js-toggle-skills",
+        "l2solo-js-effect-ticker",
+        "l2solo-js-skill-rules-data"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/effects.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
+    },
+    {
       "id": "effect.damage_reflection#1",
       "ruleId": "effect.damage_reflection",
       "domain": "D3",
@@ -7556,7 +7614,7 @@
       "domain": "D3",
       "classification": "simplification",
       "severity": "low",
-      "summary": "Pre-cutover JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; skill reflection targets the caster except raid bosses.",
+      "summary": "Pre-cutover JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; skill reflection targets the caster except raid bosses. Reflection split aligned to reference HitResult formula.",
       "citations": [
         "l2solo-js-received-hit",
         "l2solo-js-c4-skill-effects",
@@ -7798,7 +7856,7 @@
       "domain": "D3",
       "classification": "implementation_gap",
       "severity": "low",
-      "summary": "condition.elementalSeeds is not enforced (seed effects 1285-1287 missing); clanLeader/siegeAttacker remain siege-runtime gates; RequiresDef.condition/condition_value is unconsumed except blow land.",
+      "summary": "condition.elementalSeeds is modelled as presence only (full five-field seed-power allocation and seed effects 1285-1287 missing); clanLeader/siegeAttacker remain siege-runtime gates; RequiresDef.condition/condition_value is unconsumed except blow land.",
       "citations": [
         "l2solo-js-attack",
         "l2solo-js-skill-requirements",

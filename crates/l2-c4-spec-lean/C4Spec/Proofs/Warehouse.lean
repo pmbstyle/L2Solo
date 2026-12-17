@@ -298,4 +298,117 @@ theorem exStorageMaxCount_dwarf_expanded :
 theorem exStorageMaxCount_legacy_override :
     (exStorageMaxCount false 0 0 8 0 0 (some 300)).warehouse = 300 := rfl
 
+-- ## Personal warehouse item eligibility, blocked state and NPC guards
+
+theorem warehouseCanDeposit_iff (item : WarehouseItem) :
+    warehouseCanDeposit item = true ↔
+      0 < item.amount ∧ item.equipped = false ∧ item.petLocked = false ∧
+      ¬ C4Spec.Items.isCastleRegalia item.selfId ∧ item.class2 ≠ 3 ∧
+      item.isQuestKind = false := by
+  unfold warehouseCanDeposit
+  simp [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+
+theorem warehouseCanDeposit_known_values :
+    warehouseCanDeposit { selfId := 1060, amount := 5, equipped := false, petLocked := false, class2 := 5 } = true ∧
+    warehouseCanDeposit { selfId := 51, amount := 1, equipped := true, petLocked := false, class2 := 0 } = false ∧
+    warehouseCanDeposit { selfId := 2375, amount := 1, equipped := false, petLocked := true, class2 := 5 } = false ∧
+    warehouseCanDeposit { selfId := 6834, amount := 1, equipped := false, petLocked := false, class2 := 1 } = false ∧
+    warehouseCanDeposit { selfId := 1000, amount := 1, equipped := false, petLocked := false, class2 := 3, isQuestKind := true } = false ∧
+    warehouseCanDeposit { selfId := 1060, amount := 1, equipped := false, petLocked := false, class2 := 3 } = false ∧
+    warehouseCanDeposit { selfId := 57, amount := 100, equipped := false, petLocked := false, class2 := 4 } = true ∧
+    warehouseCanDeposit { selfId := 1060, amount := 0, equipped := false, petLocked := false, class2 := 5 } = false ∧
+    warehouseCanDeposit { selfId := 5789, amount := 10, equipped := false, petLocked := false, class2 := 5 } = true := by
+  decide
+
+theorem warehouseCanWithdraw_iff (row : WithdrawRow) :
+    warehouseCanWithdraw row = true ↔
+      row.ownedByAccount = true ∧ row.petLocked = false ∧
+      ((row.stackable = true ∧ 1 ≤ row.requested ∧ row.requested ≤ row.rowAmount) ∨
+        (row.stackable = false ∧ row.requested = 1)) := by
+  unfold warehouseCanWithdraw
+  cases row.stackable <;>
+    simp [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+
+theorem warehouseCanWithdraw_known_values :
+    warehouseCanWithdraw { ownedByAccount := true, petLocked := false, stackable := true, rowAmount := 10, requested := 4 } = true ∧
+    warehouseCanWithdraw { ownedByAccount := true, petLocked := false, stackable := true, rowAmount := 10, requested := 10 } = true ∧
+    warehouseCanWithdraw { ownedByAccount := true, petLocked := false, stackable := true, rowAmount := 10, requested := 11 } = false ∧
+    warehouseCanWithdraw { ownedByAccount := true, petLocked := false, stackable := false, rowAmount := 1, requested := 1 } = true ∧
+    warehouseCanWithdraw { ownedByAccount := true, petLocked := false, stackable := false, rowAmount := 1, requested := 0 } = false ∧
+    warehouseCanWithdraw { ownedByAccount := true, petLocked := true, stackable := true, rowAmount := 10, requested := 1 } = false ∧
+    warehouseCanWithdraw { ownedByAccount := false, petLocked := false, stackable := true, rowAmount := 10, requested := 1 } = false := by
+  decide
+
+theorem warehouseBlocked_iff (dead leaving privateStore activeEnchant activeTrade : Bool) :
+    warehouseBlocked dead leaving privateStore activeEnchant activeTrade = true ↔
+      dead = true ∨ leaving = true ∨ privateStore = true ∨ activeEnchant = true ∨
+      activeTrade = true := by
+  cases dead <;> cases leaving <;> cases privateStore <;> cases activeEnchant <;>
+    cases activeTrade <;> simp [warehouseBlocked]
+
+theorem warehouseBlocked_known_values :
+    warehouseBlocked false false false false false = false ∧
+    warehouseBlocked true false false false false = true ∧
+    warehouseBlocked false true false false false = true ∧
+    warehouseBlocked false false true false false = true ∧
+    warehouseBlocked false false false true false = true ∧
+    warehouseBlocked false false false false true = true := by
+  decide
+
+theorem warehouseNpcAllowed_iff (living windowOpen arenaManager : Bool)
+    (title : String) (distance : Nat) :
+    warehouseNpcAllowed living windowOpen arenaManager title distance = true ↔
+      living = true ∧ windowOpen = true ∧
+      (title = "Warehouse Keeper" ∨ title = "Warehouse Chief" ∨ title = "Freightman") ∧
+      distance ≤ 300 ∧ arenaManager = false := by
+  unfold warehouseNpcAllowed
+  simp [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, and_assoc]
+  grind
+
+theorem warehouseNpcAllowed_known_values :
+    warehouseNpcAllowed true true false "Warehouse Keeper" 10 = true ∧
+    warehouseNpcAllowed true true false "Warehouse Chief" 300 = true ∧
+    warehouseNpcAllowed true true false "Freightman" 100 = true ∧
+    warehouseNpcAllowed true true false "Warehouse Keeper" 301 = false ∧
+    warehouseNpcAllowed true true false "Merchant" 10 = false ∧
+    warehouseNpcAllowed false true false "Warehouse Keeper" 10 = false ∧
+    warehouseNpcAllowed true false false "Warehouse Keeper" 10 = false ∧
+    warehouseNpcAllowed true true true "Warehouse Keeper" 10 = false := by
+  decide
+
+theorem warehouseDepositAllowed_iff (item : WarehouseItem) (dead leaving privateStore
+    activeEnchant activeTrade : Bool) (living windowOpen arenaManager : Bool)
+    (title : String) (distance : Nat) :
+    warehouseDepositAllowed item dead leaving privateStore activeEnchant activeTrade
+      living windowOpen arenaManager title distance = true ↔
+      warehouseCanDeposit item = true ∧
+      warehouseBlocked dead leaving privateStore activeEnchant activeTrade = false ∧
+      warehouseNpcAllowed living windowOpen arenaManager title distance = true := by
+  unfold warehouseDepositAllowed
+  cases warehouseCanDeposit item <;>
+    cases warehouseBlocked dead leaving privateStore activeEnchant activeTrade <;>
+    cases warehouseNpcAllowed living windowOpen arenaManager title distance <;>
+    simp [Bool.and_eq_true]
+
+theorem warehouseWithdrawAllowed_iff (row : WithdrawRow) (dead leaving privateStore
+    activeEnchant activeTrade : Bool) (living windowOpen arenaManager : Bool)
+    (title : String) (distance : Nat) :
+    warehouseWithdrawAllowed row dead leaving privateStore activeEnchant activeTrade
+      living windowOpen arenaManager title distance = true ↔
+      warehouseCanWithdraw row = true ∧
+      warehouseBlocked dead leaving privateStore activeEnchant activeTrade = false ∧
+      warehouseNpcAllowed living windowOpen arenaManager title distance = true := by
+  unfold warehouseWithdrawAllowed
+  cases warehouseCanWithdraw row <;>
+    cases warehouseBlocked dead leaving privateStore activeEnchant activeTrade <;>
+    cases warehouseNpcAllowed living windowOpen arenaManager title distance <;>
+    simp [Bool.and_eq_true]
+
+theorem warehouseNpcAllowed_out_of_range (living windowOpen arenaManager : Bool)
+    (title : String) {distance : Nat} (h : 301 ≤ distance) :
+    warehouseNpcAllowed living windowOpen arenaManager title distance = false := by
+  unfold warehouseNpcAllowed
+  have hd : ¬ distance ≤ 300 := by omega
+  simp [hd]
+
 end C4Spec.Proofs.Warehouse

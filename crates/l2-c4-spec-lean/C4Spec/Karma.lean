@@ -52,4 +52,11 @@ actually held. -/
 def karmaLostForExperience (karmaHeld expMagnitude : Nat) : Nat :=
   min karmaHeld (karmaWashForExperience expMagnitude)
 
+/-- Karma actually washed by a death: a PvP-zone death EXP loss suppresses the
+karma wash (`pvpZone` death path loses EXP without washing karma). -/
+def karmaApplied (pvpZone : Bool) (wash : Nat) : Nat := if pvpZone then 0 else wash
+
+/-- Karma remaining after a death: `max(0, held - applied)` (natural subtraction). -/
+def karmaAfter (held applied : Nat) : Nat := held - applied
+
 end C4Spec.Karma

@@ -6307,7 +6307,7 @@
       ]
     },
     "oracle-vectors/clan-lifecycle.json": {
-      "sha256": "f269df3403cc69c22a4e03c7ef8a0a2621d8b92f104e7e8069845e0e31dbd70c",
+      "sha256": "06fa57d30894a3abd6412a3bdc83ba1ef6be0b66e2d93bb554b782b5acf880a3",
       "rules": [
         "clan.creation_requirements",
         "clan.name_validation",
@@ -6591,7 +6591,7 @@
       ]
     },
     "oracle-vectors/effects.json": {
-      "sha256": "72015e77379bbf83933899bf07b64e80a37fd480850dc0976f3781da3f9b0913",
+      "sha256": "651520ea124930652f40f1e132f3cd003d49a2269e1a089bcc9a6c5ff2e251b3",
       "rules": [
         "effect.stack_displacement",
         "effect.buff_slot_limits",
@@ -7681,7 +7681,7 @@
       ]
     },
     "oracle-vectors/sa-sets-enchant.json": {
-      "sha256": "dd86a750b6e85fca3b56c34dfead24cd392ee3a0ad9357ff403de1672065c0a6",
+      "sha256": "42362c170c4ea73e64540bb3f83aeca5d598dede2173ca909e2d35204607436e",
       "rules": [
         "sa.weapon_passives",
         "sa.weapon_procs",
@@ -7719,7 +7719,7 @@
       ]
     },
     "oracle-vectors/seven-signs.json": {
-      "sha256": "1b4eb19d744544bd4e9d0f3db54c3841a82a31f3194cc2d5899741d024664ab8",
+      "sha256": "c037f4672698597ffdbffc452e5c92321dd63a19bcf3e9b791602d5d44380ed9",
       "rules": [
         "seven_signs.cycle_periods",
         "seven_signs.standings_and_seals",
@@ -7854,7 +7854,7 @@
       ]
     },
     "oracle-vectors/skill-restore.json": {
-      "sha256": "83c0140122aa6eb6e5bca821cce54cbe3fdd9485f2616c87075a4bf50b93ee4a",
+      "sha256": "de0dd9f1b599a92a6bd3c6bc667f9c9c90a7500a516a84788babb6639256a07d",
       "rules": [
         "skill.cast_timeline",
         "skill.heal",
@@ -7903,7 +7903,7 @@
       ]
     },
     "oracle-vectors/skillreq.json": {
-      "sha256": "08874447eb4978d62924a190e0d9b4d06677698dad9491bff5c7ab8bd53ed003",
+      "sha256": "1ad6f5b7148ac02dc1771d91ed65872cc0e57c7353cefd53339b2287f5010529",
       "rules": [
         "skillreq.weapon_mask_and_weapons_allowed",
         "skillreq.conditions_and_reagents"
