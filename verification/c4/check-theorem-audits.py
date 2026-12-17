@@ -245,15 +245,18 @@ def main():
         raw = parse_axioms(proj)
         names, unresolved = resolve_audited(raw, declared_names)
         audited[proj['name']] = set(names)
+        unresolved_first = set()
         for entry, candidates in unresolved:
             errors.append(f"{proj['name']}: {proj['axioms']} has an unresolvable short #print axioms entry {entry[0]!r} (tried {', '.join(candidates) or 'no namespace'})")
+            if candidates:
+                unresolved_first.add(candidates[0])
         for d in decls:
             if d['private']:
                 errors.append(f"{proj['name']}: private {d['kind']} {d['full']} ({d['file']}) cannot be axiom-audited; make it public and list it in {proj['axioms']}")
             elif d['full'] not in audited[proj['name']]:
                 errors.append(f"{proj['name']}: declared {d['kind']} {d['full']} ({d['file']}) is not listed in {proj['axioms']}")
         for name in audited[proj['name']]:
-            if name not in declared_names:
+            if name not in declared_names and name not in unresolved_first:
                 errors.append(f"{proj['name']}: {proj['axioms']} audits undeclared theorem {name}")
 
     def project_for(name):
@@ -311,6 +314,7 @@ def main():
                 continue
             if name not in audited[proj['name']]:
                 errors.append(f'rule {rule_id}: refinement theorem {name} is not in {proj["axioms"]} (unaudited axiom dependency)')
+            by_project[proj['name']] = by_project.get(proj['name'], 0) + 1
             if ref_module_proj is not None and ref_module_proj['name'] != proj['name']:
                 errors.append(f'rule {rule_id}: refinement theorem {name} belongs to {proj["name"]} but refinementModule is in {ref_module_proj["name"]}')
 

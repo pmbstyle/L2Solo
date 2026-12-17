@@ -140,6 +140,9 @@ for key in $TARGETS; do
     # make sure every declared theorem is audited in CheckAxioms.lean.
     AXIOMS_FILE="$LEAN_DIR/$MODULE/CheckAxioms.lean"
     REQUIRED_FULL=""
+    # Dynamic projects (c4-spec, c4-refinement) are expected to use fully
+    # qualified "#print axioms" entries; static projects may use open-qualified
+    # short names (the static checker resolves both).
     if ! DECL_LIST="$(python3 "$HERE/c4/check-theorem-audits.py" --list-declared "$key")"; then
       echo "error: cannot enumerate declared theorems for $key" >&2
       exit 1
