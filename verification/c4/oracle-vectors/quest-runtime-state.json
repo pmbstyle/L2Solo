@@ -1,0 +1,1435 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "quest.registry_activation",
+    "quest.family_runtime_adapters",
+    "quest.talk_selection",
+    "quest.bypass_event_gating",
+    "quest.hook_dispatch",
+    "quest.client_journal_condition",
+    "quest.abort_cleanup",
+    "quest.first_profession_transfer",
+    "quest.quest_spawn_ownership"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "pre_cutover_js_transcribed",
+      "reference_data_audit"
+    ],
+    "citationIds": [
+      "l2solo-js-forest-watch",
+      "l2solo-js-npc-died",
+      "l2solo-js-npc-object-index",
+      "l2solo-js-npc-received-hit",
+      "l2solo-js-npc-talk",
+      "l2solo-js-quest-abort",
+      "l2solo-js-quest-list",
+      "l2solo-js-quest-registry",
+      "l2solo-js-quest-service",
+      "l2solo-js-quest-state",
+      "l2solo-js-quest-step",
+      "l2solo-js-recipe-contract",
+      "l2solo-js-scripted-quest",
+      "l2solo-js-second-prof-quest",
+      "l2solo-js-spawn-npcs",
+      "l2solo-js-spoil-sweep",
+      "l2solo-rust-quest-beginner",
+      "l2solo-rust-quest-declarative",
+      "l2solo-rust-quest-low-level"
+    ]
+  },
+  "references": {
+    "note": "Quest runtime/state rules: 41 of 164 active quests are registered natively; 123 family entries are unreachable (issue 327); hooks have no live non-declarative consumers and quest spawns/radar are absent (D7-G1/G6/G7/G8)."
+  },
+  "vectors": [
+    {
+      "id": "registry-census",
+      "ruleId": "quest.registry_activation",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "l2-quest-core definitions and QuestRegistry::build at develop ecc75441a"
+      },
+      "expected": {
+        "defined": 180,
+        "families": {
+          "beginner": 5,
+          "lowLevel": 36,
+          "scripted": 82,
+          "mid": 17,
+          "secondProf": 25,
+          "forest": 5,
+          "recipe": 7,
+          "thirdProf": 1,
+          "clan": 2
+        },
+        "disabled": 16,
+        "active": 164,
+        "registered": 41,
+        "unregistered": 123,
+        "familyActive": {
+          "scripted": 66,
+          "mid": 17,
+          "secondProf": 25,
+          "forest": 5,
+          "lowLevel": 36,
+          "beginner": 5,
+          "recipe": 7,
+          "thirdProf": 1,
+          "clan": 2
+        }
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-registry",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "disabled-reason-closure",
+      "ruleId": "quest.registry_activation",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "crates/l2-quest-core/src/registry.rs DISABLED_QUEST_REASONS and template/spawn audit"
+      },
+      "expected": {
+        "disabledIds": [
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          31,
+          32,
+          33,
+          35,
+          37,
+          38,
+          39
+        ],
+        "staleReasons": {
+          "32": "135 part stale; only 8706 still missing",
+          "35": "135 template now present with 8 spawn areas",
+          "38": "1100/1101 present and spawned",
+          "39": "925 present and spawned"
+        },
+        "stillMissing": {
+          "11": [
+            8371
+          ],
+          "12": [
+            8378
+          ],
+          "13": [
+            8539
+          ],
+          "14": [
+            8538
+          ],
+          "15": [
+            8517,
+            8518
+          ],
+          "16": [
+            8517,
+            8512,
+            8513,
+            8514,
+            8515,
+            8516
+          ],
+          "17": [
+            8517,
+            8508,
+            8509,
+            8510,
+            8511
+          ],
+          "18": [
+            8555
+          ],
+          "19": [
+            8537
+          ],
+          "31": [
+            8555,
+            8661,
+            8662,
+            8663,
+            8664,
+            8665
+          ],
+          "33": [
+            8520
+          ],
+          "37": [
+            8520,
+            8521,
+            8627
+          ]
+        }
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-registry"
+        ]
+      }
+    },
+    {
+      "id": "registry-handles-npc",
+      "ruleId": "quest.registry_activation",
+      "arithmetic": "boolean+data",
+      "inputs": {
+        "handlesNpc": {
+          "325": true,
+          "501": false,
+          "1002": false
+        },
+        "registryHandlers": 41
+      },
+      "expected": {
+        "handlesNpcForNonDeclarative": false,
+        "hiddenQuestLinks": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-registry",
+          "l2solo-js-npc-talk"
+        ]
+      }
+    },
+    {
+      "id": "context-scripted",
+      "ruleId": "quest.family_runtime_adapters",
+      "arithmetic": "data",
+      "inputs": {
+        "family": "scripted",
+        "requiredContextFields": [
+          "equipped_weapon_id",
+          "formal_cond",
+          "npc_is_spoil",
+          "int_vars"
+        ]
+      },
+      "expected": {
+        "family": "scripted",
+        "requiredContextFields": [
+          "equipped_weapon_id",
+          "formal_cond",
+          "npc_is_spoil",
+          "int_vars"
+        ],
+        "hostAdapterPresent": false,
+        "registered": false
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-scripted-quest"
+        ]
+      }
+    },
+    {
+      "id": "context-mid",
+      "ruleId": "quest.family_runtime_adapters",
+      "arithmetic": "data",
+      "inputs": {
+        "family": "midQuest",
+        "requiredContextFields": [
+          "pk_count",
+          "sin_eater_level",
+          "active_quest_count",
+          "active_npc_talk_id",
+          "kill_npc_level",
+          "owned_spawns",
+          "quest_adena_rate"
+        ]
+      },
+      "expected": {
+        "family": "midQuest",
+        "requiredContextFields": [
+          "pk_count",
+          "sin_eater_level",
+          "active_quest_count",
+          "active_npc_talk_id",
+          "kill_npc_level",
+          "owned_spawns",
+          "quest_adena_rate"
+        ],
+        "hostAdapterPresent": false,
+        "registered": false
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-recipe-contract"
+        ]
+      }
+    },
+    {
+      "id": "context-second-prof",
+      "ruleId": "quest.family_runtime_adapters",
+      "arithmetic": "data",
+      "inputs": {
+        "family": "secondProf",
+        "requiredContextFields": [
+          "actor_id",
+          "coords",
+          "mounted",
+          "equipped_weapon_id",
+          "active_npc",
+          "target_npc",
+          "has_living_personal_spawn",
+          "has_active_summon",
+          "pet_fields",
+          "quest_adena_rate"
+        ]
+      },
+      "expected": {
+        "family": "secondProf",
+        "requiredContextFields": [
+          "actor_id",
+          "coords",
+          "mounted",
+          "equipped_weapon_id",
+          "active_npc",
+          "target_npc",
+          "has_living_personal_spawn",
+          "has_active_summon",
+          "pet_fields",
+          "quest_adena_rate"
+        ],
+        "hostAdapterPresent": false,
+        "registered": false
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-recipe-contract"
+        ]
+      }
+    },
+    {
+      "id": "context-forest",
+      "ruleId": "quest.family_runtime_adapters",
+      "arithmetic": "data",
+      "inputs": {
+        "family": "forestWatch",
+        "requiredContextFields": [
+          "kills",
+          "prev_completed",
+          "next_started_or_completed",
+          "unequipped_counts"
+        ]
+      },
+      "expected": {
+        "family": "forestWatch",
+        "requiredContextFields": [
+          "kills",
+          "prev_completed",
+          "next_started_or_completed",
+          "unequipped_counts"
+        ],
+        "hostAdapterPresent": false,
+        "registered": false
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-recipe-contract"
+        ]
+      }
+    },
+    {
+      "id": "context-third-prof",
+      "ruleId": "quest.family_runtime_adapters",
+      "arithmetic": "data",
+      "inputs": {
+        "family": "thirdProf",
+        "requiredContextFields": [
+          "class",
+          "cond",
+          "kills",
+          "target_class"
+        ]
+      },
+      "expected": {
+        "family": "thirdProf",
+        "requiredContextFields": [
+          "class",
+          "cond",
+          "kills",
+          "target_class"
+        ],
+        "hostAdapterPresent": false,
+        "registered": false
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-recipe-contract"
+        ]
+      }
+    },
+    {
+      "id": "context-recipe",
+      "ruleId": "quest.family_runtime_adapters",
+      "arithmetic": "data",
+      "inputs": {
+        "family": "recipeContract",
+        "requiredContextFields": [
+          "kills",
+          "reward_choice",
+          "completed_once",
+          "required_contract"
+        ]
+      },
+      "expected": {
+        "family": "recipeContract",
+        "requiredContextFields": [
+          "kills",
+          "reward_choice",
+          "completed_once",
+          "required_contract"
+        ],
+        "hostAdapterPresent": false,
+        "registered": false
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-recipe-contract"
+        ]
+      }
+    },
+    {
+      "id": "talk-started-first",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "candidates": [
+          {
+            "id": 1,
+            "started": true
+          },
+          {
+            "id": 2,
+            "started": false
+          }
+        ],
+        "npc": 100
+      },
+      "expected": {
+        "selected": 1,
+        "alternativesShown": false,
+        "stateAdvanced": false,
+        "hasTalk": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "talk-not-started-candidates",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "candidates": [
+          {
+            "id": 1,
+            "started": false
+          },
+          {
+            "id": 2,
+            "started": false
+          }
+        ],
+        "npc": 100,
+        "nonCompleted": 2
+      },
+      "expected": {
+        "selected": 1,
+        "alternativesShown": true,
+        "stateAdvanced": false,
+        "hasTalk": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "talk-none",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "candidates": [],
+        "npc": 100
+      },
+      "expected": {
+        "selected": null,
+        "alternativesShown": false,
+        "stateAdvanced": false,
+        "hasTalk": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "talk-has-talk-readonly",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasTalk": true,
+        "stateChanged": false
+      },
+      "expected": {
+        "selected": null,
+        "alternativesShown": false,
+        "stateAdvanced": false,
+        "hasTalk": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "bypass-valid-start",
+      "ruleId": "quest.bypass_event_gating",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "start",
+        "npcInQuest": true,
+        "eventPermitted": true,
+        "talkCandidate": true,
+        "personalAllowed": true,
+        "spawnOwned": true
+      },
+      "expected": {
+        "allowed": true,
+        "currentNativeBehavior": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-registry",
+          "l2solo-js-npc-talk"
+        ]
+      }
+    },
+    {
+      "id": "bypass-forged-show-quest-nonstart",
+      "ruleId": "quest.bypass_event_gating",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "show_quest",
+        "npcInQuest": true,
+        "eventPermitted": true,
+        "talkCandidate": false,
+        "personalAllowed": true,
+        "spawnOwned": true,
+        "npcId": 7434,
+        "questId": 325
+      },
+      "expected": {
+        "allowed": false,
+        "currentNativeBehavior": "accepts identity-level show_quest at 7434 (D7-G7)"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-registry",
+          "l2solo-js-npc-talk"
+        ]
+      }
+    },
+    {
+      "id": "bypass-npc-not-bound",
+      "ruleId": "quest.bypass_event_gating",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "show_quest",
+        "npcInQuest": false,
+        "eventPermitted": true,
+        "talkCandidate": true,
+        "personalAllowed": true,
+        "spawnOwned": true
+      },
+      "expected": {
+        "allowed": false,
+        "currentNativeBehavior": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-registry",
+          "l2solo-js-npc-talk"
+        ]
+      }
+    },
+    {
+      "id": "bypass-event-not-permitted",
+      "ruleId": "quest.bypass_event_gating",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "event",
+        "npcInQuest": true,
+        "eventPermitted": false,
+        "talkCandidate": true,
+        "personalAllowed": true,
+        "spawnOwned": true
+      },
+      "expected": {
+        "allowed": false,
+        "currentNativeBehavior": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-registry",
+          "l2solo-js-npc-talk"
+        ]
+      }
+    },
+    {
+      "id": "bypass-personal-npc-disallowed",
+      "ruleId": "quest.bypass_event_gating",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "event",
+        "npcInQuest": true,
+        "eventPermitted": true,
+        "talkCandidate": true,
+        "personalAllowed": false,
+        "spawnOwned": true
+      },
+      "expected": {
+        "allowed": false,
+        "currentNativeBehavior": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-registry",
+          "l2solo-js-npc-talk"
+        ]
+      }
+    },
+    {
+      "id": "bypass-spawn-not-owned",
+      "ruleId": "quest.bypass_event_gating",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "event",
+        "npcInQuest": true,
+        "eventPermitted": true,
+        "talkCandidate": true,
+        "personalAllowed": true,
+        "spawnOwned": false
+      },
+      "expected": {
+        "allowed": false,
+        "currentNativeBehavior": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-registry",
+          "l2solo-js-npc-talk"
+        ]
+      }
+    },
+    {
+      "id": "hook-kill-owner",
+      "ruleId": "quest.hook_dispatch",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "hook": "kill",
+        "started": true,
+        "killerLiving": true,
+        "actorIsOwner": true,
+        "spawnOwnerMatches": true,
+        "partyEligible": true,
+        "bot": false
+      },
+      "expected": {
+        "eligible": false,
+        "dispatchOrder": [
+          "kill",
+          "partyKill",
+          "attack",
+          "skillSee",
+          "summonDeath"
+        ],
+        "rewardedSetControlsPartyKillCredit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-died",
+          "l2solo-js-npc-received-hit",
+          "l2solo-js-spoil-sweep"
+        ]
+      }
+    },
+    {
+      "id": "hook-kill-unstarted",
+      "ruleId": "quest.hook_dispatch",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "hook": "kill",
+        "started": false,
+        "killerLiving": true,
+        "actorIsOwner": true,
+        "spawnOwnerMatches": true,
+        "partyEligible": true,
+        "bot": false
+      },
+      "expected": {
+        "eligible": false,
+        "dispatchOrder": [
+          "kill",
+          "partyKill",
+          "attack",
+          "skillSee",
+          "summonDeath"
+        ],
+        "rewardedSetControlsPartyKillCredit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-died",
+          "l2solo-js-npc-received-hit",
+          "l2solo-js-spoil-sweep"
+        ]
+      }
+    },
+    {
+      "id": "hook-kill-bot-party-credit",
+      "ruleId": "quest.hook_dispatch",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "hook": "kill",
+        "started": true,
+        "killerLiving": true,
+        "actorIsOwner": true,
+        "spawnOwnerMatches": true,
+        "partyEligible": true,
+        "bot": true
+      },
+      "expected": {
+        "eligible": false,
+        "dispatchOrder": [
+          "kill",
+          "partyKill",
+          "attack",
+          "skillSee",
+          "summonDeath"
+        ],
+        "rewardedSetControlsPartyKillCredit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-died",
+          "l2solo-js-npc-received-hit",
+          "l2solo-js-spoil-sweep"
+        ]
+      }
+    },
+    {
+      "id": "hook-party-too-far",
+      "ruleId": "quest.hook_dispatch",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "hook": "kill",
+        "started": true,
+        "killerLiving": true,
+        "actorIsOwner": true,
+        "spawnOwnerMatches": true,
+        "partyEligible": false,
+        "distance": 2501,
+        "zDiff": 0,
+        "bot": false
+      },
+      "expected": {
+        "eligible": true,
+        "dispatchOrder": [
+          "kill",
+          "partyKill",
+          "attack",
+          "skillSee",
+          "summonDeath"
+        ],
+        "rewardedSetControlsPartyKillCredit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-died",
+          "l2solo-js-npc-received-hit",
+          "l2solo-js-spoil-sweep"
+        ]
+      }
+    },
+    {
+      "id": "hook-party-z-out",
+      "ruleId": "quest.hook_dispatch",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "hook": "kill",
+        "started": true,
+        "killerLiving": true,
+        "actorIsOwner": true,
+        "spawnOwnerMatches": true,
+        "partyEligible": true,
+        "distance": 100,
+        "zDiff": 401,
+        "bot": false
+      },
+      "expected": {
+        "eligible": false,
+        "dispatchOrder": [
+          "kill",
+          "partyKill",
+          "attack",
+          "skillSee",
+          "summonDeath"
+        ],
+        "rewardedSetControlsPartyKillCredit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-died",
+          "l2solo-js-npc-received-hit",
+          "l2solo-js-spoil-sweep"
+        ]
+      }
+    },
+    {
+      "id": "hook-attack-ok",
+      "ruleId": "quest.hook_dispatch",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "hook": "attack",
+        "started": true,
+        "resolvedDamageBeforeDeath": true,
+        "foreignAttackerRedirectedToOwner": true
+      },
+      "expected": {
+        "eligible": true,
+        "dispatchOrder": [
+          "kill",
+          "partyKill",
+          "attack",
+          "skillSee",
+          "summonDeath"
+        ],
+        "rewardedSetControlsPartyKillCredit": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-died",
+          "l2solo-js-npc-received-hit",
+          "l2solo-js-spoil-sweep"
+        ]
+      }
+    },
+    {
+      "id": "hook-skill-see-spoil",
+      "ruleId": "quest.hook_dispatch",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "hook": "skill_see",
+        "started": true,
+        "landedSpoil": true,
+        "targetAlive": true,
+        "sourceIsActor": true
+      },
+      "expected": {
+        "eligible": true,
+        "dispatchOrder": [
+          "kill",
+          "partyKill",
+          "attack",
+          "skillSee",
+          "summonDeath"
+        ],
+        "rewardedSetControlsPartyKillCredit": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-died",
+          "l2solo-js-npc-received-hit",
+          "l2solo-js-spoil-sweep"
+        ]
+      }
+    },
+    {
+      "id": "hook-summon-death",
+      "ruleId": "quest.hook_dispatch",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "hook": "summon_death",
+        "started": true,
+        "ownerActiveQuest": true
+      },
+      "expected": {
+        "eligible": true,
+        "dispatchOrder": [
+          "kill",
+          "partyKill",
+          "attack",
+          "skillSee",
+          "summonDeath"
+        ],
+        "rewardedSetControlsPartyKillCredit": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-died",
+          "l2solo-js-npc-received-hit",
+          "l2solo-js-spoil-sweep"
+        ]
+      }
+    },
+    {
+      "id": "journal-visible",
+      "ruleId": "quest.client_journal_condition",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "started": true,
+        "registered": true,
+        "clientJournal": true,
+        "clientCondition": null,
+        "cond": 3
+      },
+      "expected": {
+        "visible": true,
+        "condition": 3,
+        "sentOnLogin": true,
+        "sentAfterActiveSetChange": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-list",
+          "l2solo-js-forest-watch",
+          "l2solo-js-second-prof-quest"
+        ]
+      }
+    },
+    {
+      "id": "journal-forest-hidden",
+      "ruleId": "quest.client_journal_condition",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "started": true,
+        "registered": true,
+        "clientJournal": false,
+        "clientCondition": null,
+        "cond": 1
+      },
+      "expected": {
+        "visible": false,
+        "condition": 1,
+        "sentOnLogin": true,
+        "sentAfterActiveSetChange": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-list",
+          "l2solo-js-forest-watch",
+          "l2solo-js-second-prof-quest"
+        ]
+      }
+    },
+    {
+      "id": "journal-second-prof-condition",
+      "ruleId": "quest.client_journal_condition",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "started": true,
+        "registered": true,
+        "clientJournal": true,
+        "clientCondition": "cond_override",
+        "cond": 1
+      },
+      "expected": {
+        "visible": true,
+        "condition": "clientCondition(state)",
+        "sentOnLogin": true,
+        "sentAfterActiveSetChange": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-list",
+          "l2solo-js-forest-watch",
+          "l2solo-js-second-prof-quest"
+        ]
+      }
+    },
+    {
+      "id": "journal-unregistered-row-dropped",
+      "ruleId": "quest.client_journal_condition",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "started": true,
+        "registered": false,
+        "clientJournal": true,
+        "clientCondition": null,
+        "cond": 1
+      },
+      "expected": {
+        "visible": false,
+        "condition": 1,
+        "sentOnLogin": true,
+        "sentAfterActiveSetChange": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-list",
+          "l2solo-js-forest-watch",
+          "l2solo-js-second-prof-quest"
+        ]
+      }
+    },
+    {
+      "id": "journal-not-started",
+      "ruleId": "quest.client_journal_condition",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "started": false,
+        "registered": true,
+        "clientJournal": true,
+        "clientCondition": null,
+        "cond": 0
+      },
+      "expected": {
+        "visible": false,
+        "condition": 0,
+        "sentOnLogin": true,
+        "sentAfterActiveSetChange": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-list",
+          "l2solo-js-forest-watch",
+          "l2solo-js-second-prof-quest"
+        ]
+      }
+    },
+    {
+      "id": "abort-abort-started",
+      "ruleId": "quest.abort_cleanup",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "started": true,
+        "heldUnequipped": {
+          "123": 2,
+          "456": 1
+        },
+        "equippedHeld": {
+          "789": 1
+        },
+        "receiptVars": {
+          "reward:a": "1"
+        },
+        "counters": {
+          "completions": 2,
+          "cashouts": 1
+        }
+      },
+      "expected": {
+        "ok": true,
+        "taken": {
+          "123": 2,
+          "456": 1
+        },
+        "equippedRetained": {
+          "789": 1
+        },
+        "keptReceiptVars": {
+          "reward:a": "1"
+        },
+        "keptCounters": {
+          "completions": 2,
+          "cashouts": 1
+        },
+        "status": "created",
+        "questListSent": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-abort",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "abort-abort-nonstarted",
+      "ruleId": "quest.abort_cleanup",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "started": false,
+        "heldUnequipped": {
+          "123": 2
+        },
+        "equippedHeld": {},
+        "receiptVars": {},
+        "counters": {}
+      },
+      "expected": {
+        "ok": false,
+        "taken": [],
+        "stateUnchanged": true,
+        "questListSent": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-abort",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "abort-abort-cas-fail",
+      "ruleId": "quest.abort_cleanup",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "started": true,
+        "casFails": true,
+        "heldUnequipped": {
+          "123": 2
+        },
+        "equippedHeld": {},
+        "receiptVars": {},
+        "counters": {}
+      },
+      "expected": {
+        "ok": false,
+        "actionFailed": true,
+        "taken": [],
+        "stateUnchanged": true,
+        "questListSent": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-abort",
+          "l2solo-js-quest-step"
+        ]
+      }
+    },
+    {
+      "id": "transfer-ok",
+      "ruleId": "quest.first_profession_transfer",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "currentClassId": 0,
+        "targetClassId": 1,
+        "level": 20,
+        "targetInFirstProfessionMap": true,
+        "persistenceOk": true
+      },
+      "expected": {
+        "transferred": true,
+        "oldClassRestoredOnFailure": false,
+        "questCompletionCommitted": true,
+        "refreshAfterTransfer": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-scripted-quest",
+          "l2solo-js-quest-service"
+        ]
+      }
+    },
+    {
+      "id": "transfer-level-19",
+      "ruleId": "quest.first_profession_transfer",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "currentClassId": 0,
+        "targetClassId": 1,
+        "level": 19,
+        "targetInFirstProfessionMap": true,
+        "persistenceOk": true
+      },
+      "expected": {
+        "transferred": false,
+        "oldClassRestoredOnFailure": false,
+        "questCompletionCommitted": false,
+        "refreshAfterTransfer": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-scripted-quest",
+          "l2solo-js-quest-service"
+        ]
+      }
+    },
+    {
+      "id": "transfer-wrong-class-path",
+      "ruleId": "quest.first_profession_transfer",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "currentClassId": 0,
+        "targetClassId": 99,
+        "level": 20,
+        "targetInFirstProfessionMap": false,
+        "persistenceOk": true
+      },
+      "expected": {
+        "transferred": false,
+        "oldClassRestoredOnFailure": false,
+        "questCompletionCommitted": false,
+        "refreshAfterTransfer": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-scripted-quest",
+          "l2solo-js-quest-service"
+        ]
+      }
+    },
+    {
+      "id": "transfer-persistence-fails",
+      "ruleId": "quest.first_profession_transfer",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "currentClassId": 0,
+        "targetClassId": 1,
+        "level": 20,
+        "targetInFirstProfessionMap": true,
+        "persistenceOk": false
+      },
+      "expected": {
+        "transferred": false,
+        "oldClassRestoredOnFailure": true,
+        "questCompletionCommitted": false,
+        "refreshAfterTransfer": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-scripted-quest",
+          "l2solo-js-quest-service"
+        ]
+      }
+    },
+    {
+      "id": "spawn-owner-only",
+      "ruleId": "quest.quest_spawn_ownership",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "ownerActor": 7,
+        "actor": 7,
+        "ownerQuest": 501,
+        "quest": 501,
+        "staticRespawn": false
+      },
+      "expected": {
+        "visible": true,
+        "despawned": false,
+        "persisted": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-quest-state",
+          "l2solo-js-npc-object-index"
+        ]
+      }
+    },
+    {
+      "id": "spawn-other-actor-hidden",
+      "ruleId": "quest.quest_spawn_ownership",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "ownerActor": 7,
+        "actor": 8,
+        "ownerQuest": 501,
+        "quest": 501,
+        "staticRespawn": false
+      },
+      "expected": {
+        "visible": false,
+        "despawned": false,
+        "persisted": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-quest-state",
+          "l2solo-js-npc-object-index"
+        ]
+      }
+    },
+    {
+      "id": "spawn-other-quest-hidden",
+      "ruleId": "quest.quest_spawn_ownership",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "ownerActor": 7,
+        "actor": 7,
+        "ownerQuest": 501,
+        "quest": 503,
+        "staticRespawn": false
+      },
+      "expected": {
+        "visible": false,
+        "despawned": false,
+        "persisted": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-quest-state",
+          "l2solo-js-npc-object-index"
+        ]
+      }
+    },
+    {
+      "id": "spawn-despawn-on-timer",
+      "ruleId": "quest.quest_spawn_ownership",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "ownerActor": 7,
+        "actor": 7,
+        "ownerQuest": 501,
+        "quest": 501,
+        "despawnDelay": 60000,
+        "elapsed": 60000
+      },
+      "expected": {
+        "visible": false,
+        "despawned": true,
+        "persisted": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-quest-state",
+          "l2solo-js-npc-object-index"
+        ]
+      }
+    },
+    {
+      "id": "spawn-radar-session-local",
+      "ruleId": "quest.quest_spawn_ownership",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "armingKey": "501:radar",
+        "persisted": false
+      },
+      "expected": {
+        "visible": null,
+        "despawned": false,
+        "persisted": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-quest-state",
+          "l2solo-js-npc-object-index"
+        ]
+      }
+    },
+    {
+      "id": "spawn-q501-chest-template",
+      "ruleId": "quest.quest_spawn_ownership",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "npcId": 7989,
+        "staticSpawn": false,
+        "questExclusive": true
+      },
+      "expected": {
+        "visible": null,
+        "despawned": false,
+        "persisted": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-quest-state",
+          "l2solo-js-npc-object-index"
+        ]
+      }
+    }
+  ]
+}

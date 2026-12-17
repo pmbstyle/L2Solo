@@ -2902,9 +2902,1444 @@
       ],
       "contentSha256": "7c30f6662f94e9411bb49c0ab529a335e8f812c3f159ae6ba989504776f84fcc",
       "notes": "Pre-cutover cold background drop resolver: item snapshots use strict etc.stackable === true (missing flag is non-stackable) and rewards use single-killer Deep Blue context; symbols verified at the cited commit (no itemSnapshot or rollDropForFight export)."
+    },
+    "l2solo-js-clan-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanRules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/ClanRules.js",
+      "symbols": [
+        "memberLimit",
+        "normalizeName",
+        "validateClanName",
+        "hasPrivilege",
+        "CP_CL_JOIN_CLAN",
+        "CP_CL_GIVE_TITLE",
+        "CP_CL_MANAGE_CREST",
+        "CP_CL_CLAN_WAR",
+        "CP_ALL",
+        "JOIN_COOLDOWN_MS",
+        "LEVEL_REQUIREMENTS"
+      ],
+      "contentSha256": "11c7a982fb2669aeaf0a51965aa55d8a53c048e77b62eb622bdab849adc57822",
+      "notes": "Pre-cutover clan rules: member-limit table, name validation, privilege bits, 24h join cooldown and level-up cost table."
+    },
+    "l2solo-js-clan-service": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanService.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/ClanService.js",
+      "symbols": [
+        "canCreate",
+        "create",
+        "canInvite",
+        "addMember",
+        "removeMember",
+        "removeMemberById",
+        "setMemberTitle",
+        "dissolve",
+        "setPrivileges",
+        "setSmallCrest",
+        "changeLevel"
+      ],
+      "contentSha256": "b6cad11c68a5bad6e41b38e0db96ced6259daec8cb6bd1c2755b606981236527",
+      "notes": "Pre-cutover clan lifecycle service: create/invite/join/leave/oust/dissolve/title/crest/privilege rules."
+    },
+    "l2solo-js-clan-invite": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanInviteService.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/ClanInviteService.js",
+      "symbols": [
+        "accept",
+        "notifyRejection",
+        "FAILURE_MESSAGES",
+        "isBotSession"
+      ],
+      "contentSha256": "e04e846eb19d24c1f038a42adba1c0a965518d15c83a820d2b46e8c85b2766e3",
+      "notes": "Pre-cutover invite acceptance/rejection matrix (C4/Lisvus CheckClanJoinCondition ordering) and bot auto-accept."
+    },
+    "l2solo-js-clan-bypass": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/NpcBypasses/Clan.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/Generics/NpcBypasses/Clan.js",
+      "symbols": [
+        "levelUp",
+        "spendLevelCost",
+        "levelInfo",
+        "dissolveConfirm"
+      ],
+      "contentSha256": "d2bdbb9060494371d58f38f680ffd4946ef349c00760bc45d393d3af7ef6298b",
+      "notes": "Pre-cutover clan manager bypass: creation, level-up cost spending, level info and dissolve confirmation."
+    },
+    "l2solo-js-clan-level-sp": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanLevelSpRepository.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/ClanLevelSpRepository.js",
+      "symbols": [
+        "check",
+        "spend",
+        "publish"
+      ],
+      "contentSha256": "dcde30b04a79d7e6a5b79d2bc9d8c4f40936c45cbba6e3ef7b6e035930ee2d5d",
+      "notes": "Pre-cutover clan level-up SP/SQL serialization repository."
+    },
+    "l2solo-js-clan-alliance-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanAllianceRules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/ClanAllianceRules.js",
+      "symbols": [
+        "NPC",
+        "HERBS",
+        "ITEMS",
+        "CHEST_HP",
+        "DROP_CHANCE",
+        "SP_COST",
+        "SP_REWARD"
+      ],
+      "contentSha256": "b3775c93586b5646fbe746cb68ec65aaf0ef5c111e62650d405ba3e18be2f203",
+      "notes": "Pre-cutover clan-alliance quest rules and chest constants (Q501)."
+    },
+    "l2solo-js-clan-wars-doc": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/CLAN_WARS.md",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/CLAN_WARS.md",
+      "symbols": [
+        "Native rules",
+        "RelationChanged",
+        "0x10000",
+        "0x08000",
+        "0x04000"
+      ],
+      "contentSha256": "5e421767e6757257fdadb5270a4f0e3a60f7c9bd2c9fbb149eeda453180cc177",
+      "notes": "Pre-cutover clan-war native rules: directed declarations, level-3/30-outgoing limits, manual vs autonomous member minimum, relation bits and outgoing-declaration quartering."
+    },
+    "l2solo-js-clan-war-config": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanWarConfig.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/ClanWarConfig.js",
+      "symbols": [
+        "redeclareCooldownMs",
+        "quietWithdrawMs",
+        "operationMs"
+      ],
+      "contentSha256": "40d6c14e739172cf3740586eab7227d7f5db486ea985f455ce3a77655f9f2d66",
+      "notes": "Pre-cutover bot clan-war policy timers (simulation policy, not C4 war duration)."
+    },
+    "l2solo-js-clan-war-combat": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanWarCombat.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/ClanWarCombat.js",
+      "symbols": [
+        "hot",
+        "cold",
+        "install",
+        "persist",
+        "pressure"
+      ],
+      "contentSha256": "9c11a746fb0b50d5d8ef803c31c976ea1487a1139ec7d4cc4d83bf0e158d9ace",
+      "notes": "Pre-cutover clan-war combat pressure tracking (simulation policy)."
+    },
+    "l2solo-js-clan-war-director": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanWarDirector.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/ClanWarDirector.js",
+      "symbols": [
+        "ClanWarDirector",
+        "near"
+      ],
+      "contentSha256": "a04e0123b4c456c74cd2a9e4a9977e9a59ea38eb4f2f305985d3e1d8930d521a",
+      "notes": "Pre-cutover autonomous clan-war director (simulation policy, out of C4 scope)."
+    },
+    "l2solo-js-clan-war-policy": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanWarPolicy.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/ClanWarPolicy.js",
+      "symbols": [
+        "threshold",
+        "grievance",
+        "accepts",
+        "ceasefires",
+        "canDeclare",
+        "lossResponse",
+        "available",
+        "operationOutcome",
+        "roster"
+      ],
+      "contentSha256": "14b4842a6ecf3e782f1004cb0b39490b721eac931fc9091fa54faea8ef64aecb",
+      "notes": "Pre-cutover autonomous clan-war policy (simulation policy, out of C4 scope)."
+    },
+    "l2solo-js-clan-request-join": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/RequestJoinPledge.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/RequestJoinPledge.js",
+      "symbols": [
+        "RequestJoinPledge"
+      ],
+      "contentSha256": "8731a3ed7fa3077c4f14f29c74cb3b342153355539a5a22d9a4de819531300d0",
+      "notes": "Pre-cutover RequestJoinPledge handler including bot auto-accept."
+    },
+    "l2solo-js-clan-request-answer": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/RequestAnswerJoinPledge.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/RequestAnswerJoinPledge.js",
+      "symbols": [
+        "RequestAnswerJoinPledge"
+      ],
+      "contentSha256": "cf0351789ac7746c5f592dfcb59461e61a8e1153475124f1f450cad54cc1cf97",
+      "notes": "Pre-cutover RequestAnswerJoinPledge handler."
+    },
+    "l2solo-js-clan-request-withdraw": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/RequestWithdrawalPledge.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/RequestWithdrawalPledge.js",
+      "symbols": [
+        "RequestWithdrawalPledge"
+      ],
+      "contentSha256": "04d9903ea49f8f39ab5641cdb1bd2c20f164d391852b408f37c741c86357cc50",
+      "notes": "Pre-cutover clan withdrawal request handler."
+    },
+    "l2solo-js-clan-request-oust": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/RequestOustPledgeMember.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/RequestOustPledgeMember.js",
+      "symbols": [
+        "RequestOustPledgeMember"
+      ],
+      "contentSha256": "3e20edece637f1f435fb5187e5f6b085c89b4d8bd8093855dd8aed8306ede2ba",
+      "notes": "Pre-cutover clan oust request handler."
+    },
+    "l2solo-js-clan-request-crest": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/RequestSetPledgeCrest.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/RequestSetPledgeCrest.js",
+      "symbols": [
+        "RequestSetPledgeCrest"
+      ],
+      "contentSha256": "4d4bcc0acde03230731a2de0b7e9add36aa68cb845c409f46dc3a279c5640dd9",
+      "notes": "Pre-cutover clan crest upload request handler."
+    },
+    "l2solo-js-clan-request-title": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/RequestGiveNickName.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/RequestGiveNickName.js",
+      "symbols": [
+        "RequestGiveNickName"
+      ],
+      "contentSha256": "284013a6b0ee3830eefbe7ca931b0ed23c17b57ec7234dd8eaa5ab08e4ac800c",
+      "notes": "Pre-cutover clan member title request handler."
+    },
+    "l2solo-js-clan-request-power": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/RequestPledgePower.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/RequestPledgePower.js",
+      "symbols": [
+        "RequestPledgePower"
+      ],
+      "contentSha256": "9ee6d00260df98921582a0b942227f20e56771f3d45ff3a8117105cf9894e22c",
+      "notes": "Pre-cutover clan privilege query/update request handler."
+    },
+    "l2solo-js-siege-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/Rules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Siege/Rules.js",
+      "symbols": [
+        "side",
+        "contains",
+        "territoryCastleId",
+        "freshBattle",
+        "nextStartAt",
+        "firstWindow",
+        "settings",
+        "exitRestart",
+        "MIN_CLAN_LEVEL",
+        "SEAL",
+        "HEADQUARTERS",
+        "SIEGE_SUMMONS",
+        "SIEGE_WEAPON_SKILLS"
+      ],
+      "contentSha256": "f5f223e0e26f640e9866aefcd3eb4cf1b9cb872c3cb756e6caebfa647c4f95fe",
+      "notes": "Pre-cutover siege rules: side truth table, zone containment, tax territory lookup, battle shape, window math and skill constants."
+    },
+    "l2solo-js-siege-herald": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/Herald.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Siege/Herald.js",
+      "symbols": [
+        "render",
+        "handle",
+        "escapeHtml"
+      ],
+      "contentSha256": "d3c354f066ee0032e44d7d0174ca71f1068e2912381db41b7ce1e3d51441f0b4",
+      "notes": "Pre-cutover herald registration/approval UI and bypass handler."
+    },
+    "l2solo-js-siege-player": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/PlayerSiege.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Siege/PlayerSiege.js",
+      "symbols": [
+        "authorized",
+        "execute",
+        "snapshot",
+        "resolve",
+        "entrance",
+        "tick",
+        "stop",
+        "canAttackStructure"
+      ],
+      "contentSha256": "04e080fcf47bd2adcc21c69173b268df20a92773626322ade12bd7bbcf859b04",
+      "notes": "Pre-cutover player siege service: authorization, capture/resolve, entrance and structure attack rules."
+    },
+    "l2solo-js-clan-hall-policy": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ClanHall/Policy.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/ClanHall/Policy.js",
+      "symbols": [
+        "hallForNpc",
+        "DAY",
+        "WEEK",
+        "AUCTION_DURATION",
+        "catalog",
+        "functions"
+      ],
+      "contentSha256": "cf844f0db8a4dfde66b1fa00395962f0e3ab25611bf0272aa328dcb6814db608",
+      "notes": "Pre-cutover clan-hall policy: auction/rent timing constants and grade function fee/level tables."
+    },
+    "l2solo-js-clan-hall-npc": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ClanHall/Npc.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/ClanHall/Npc.js",
+      "symbols": [
+        "handles",
+        "render",
+        "handle",
+        "validNpc"
+      ],
+      "contentSha256": "a6290d0a8210ce992b91e96061ab92708d8d57c9b0b0f1d44701e9fb3ab623a7",
+      "notes": "Pre-cutover clan-hall NPC dialog and bypass handler."
+    },
+    "l2solo-js-clan-hall-runtime": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ClanHall/Runtime.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/ClanHall/Runtime.js",
+      "symbols": [
+        "Policy",
+        "applyRows",
+        "owned",
+        "forActor",
+        "tick",
+        "financeSummary"
+      ],
+      "contentSha256": "2a1ea523cc89f245590f29112c28a8f5e9e18ae9e1cf6762182fdd74a8fa541a",
+      "notes": "Pre-cutover clan-hall runtime: ownership, rent tick, finance summary and regen/exp restore."
+    },
+    "l2solo-js-clan-hall-repository": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ClanHall/Repository.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/ClanHall/Repository.js",
+      "symbols": [
+        "repository"
+      ],
+      "contentSha256": "3eb6021501cba1f920187a3a339346c22ec47cf09bfa624afff511a1199cabe1",
+      "notes": "Pre-cutover clan-hall persistence/repository queries."
+    },
+    "l2solo-js-clan-hall-services": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ClanHall/Services.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/ClanHall/Services.js",
+      "symbols": [
+        "skillFor",
+        "available",
+        "manager",
+        "point",
+        "near",
+        "effectFor"
+      ],
+      "contentSha256": "4018cc60f36ba3dbd7108a218e47b905644e68376e553befee63655bf38109fc",
+      "notes": "Pre-cutover clan-hall service functions and support buffs."
+    },
+    "l2solo-js-clan-hall-doors": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ClanHall/Doors.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/ClanHall/Doors.js",
+      "symbols": [
+        "start",
+        "sync",
+        "change",
+        "canManage",
+        "setOpen",
+        "packets",
+        "all"
+      ],
+      "contentSha256": "9d11b2ec0cadb959dcdb84c7b801e4aa1961fb608f05e74781512e36d93f521b",
+      "notes": "Pre-cutover clan-hall door open/close and ownership permission rules."
+    },
+    "l2solo-js-castle-manor": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/CastleManor.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Siege/CastleManor.js",
+      "symbols": [
+        "render",
+        "handle",
+        "ownerMenu",
+        "configure",
+        "tick",
+        "claim"
+      ],
+      "contentSha256": "f17232f965b2b78015c96589add8dd6fc08b7d8eac7a2bb50e2394f7bbfdd64a",
+      "notes": "Pre-cutover castle manor order/trade/turnover/claim rules."
+    },
+    "l2solo-js-castle-manor-bypass": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/NpcBypasses/CastleManor.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/Generics/NpcBypasses/CastleManor.js",
+      "symbols": [
+        "CastleManor"
+      ],
+      "contentSha256": "0065ecb268d835f4b2709f0d32f24bdc25fa884356e3d9bd7e4291a0847038d4",
+      "notes": "Pre-cutover castle manor NPC bypass entry."
+    },
+    "l2solo-js-manor-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Manor/ManorData.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Manor/ManorData.js",
+      "symbols": [
+        "seedById",
+        "sowSuccessChance",
+        "harvestSuccessChance",
+        "harvestItems"
+      ],
+      "contentSha256": "13e1daa020363082b460f4141fcb1b8d08ee7526ac53b185744f2ff6b53693eb",
+      "notes": "Pre-cutover manor data wrapper; note the stale flat-5 sow variant versus the canonical Rust/C4 per-level band penalty (issue 211)."
+    },
+    "l2solo-js-seven-signs-status": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/Status.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Events/SevenSigns/Status.js",
+      "symbols": [
+        "status"
+      ],
+      "contentSha256": "9deb1538e8a208d2ac78ef307af9f6205f2dd71a2dded89aec7959ea47396760",
+      "notes": "Pre-cutover Seven Signs status page builder (pages 1-4)."
+    },
+    "l2solo-js-seven-signs-festival": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/Festival.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Events/SevenSigns/Festival.js",
+      "symbols": [
+        "windowFor",
+        "enter",
+        "admit",
+        "kill",
+        "finish",
+        "sync"
+      ],
+      "contentSha256": "0402b05adbb03948c9fb8bab1237be6c687b04029982ad68ce3a7ddcee3d6387",
+      "notes": "Pre-cutover Seven Signs festival round window, admission, scoring and prize rules."
+    },
+    "l2solo-js-seven-signs-mammon": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/Mammon.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Events/SevenSigns/Mammon.js",
+      "symbols": [
+        "Mammon"
+      ],
+      "contentSha256": "e52d36bd5384f31d0c4c29b475598d380f04b9965944a047e2970ff2be35785c",
+      "notes": "Pre-cutover Mammon merchant/smith services and rotation."
+    },
+    "l2solo-js-seven-signs-dialog": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/Dialog.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Events/SevenSigns/Dialog.js",
+      "symbols": [
+        "dialog",
+        "canUse"
+      ],
+      "contentSha256": "55954e23df1f9a411f60a419335670775435f811914ed5ab6a3b485d3af8ee67",
+      "notes": "Pre-cutover Seven Signs NPC dialog actions (join/fee/certificates/record/mammon)."
+    },
+    "l2solo-js-seven-signs-catalog": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/Catalog.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Events/SevenSigns/Catalog.js",
+      "symbols": [
+        "items",
+        "npcs"
+      ],
+      "contentSha256": "42923c073d0f1d6b75825b3a9b85f7754b8bbea4a77a15003d1c99118fe980d6",
+      "notes": "Pre-cutover Seven Signs catalog (items, certificates, NPC ids)."
+    },
+    "l2solo-js-seven-signs-world": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/World.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Events/SevenSigns/World.js",
+      "symbols": [
+        "applySigns",
+        "populate"
+      ],
+      "contentSha256": "0a269ae13c435c1ea6ab0a2ad92c48bd60dc93245157c8529fe4df71bc22872c",
+      "notes": "Pre-cutover Seven Signs world effects: priest blessings/curses and NPC/Mammon population."
+    },
+    "l2solo-js-diamond-catalog": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/DimensionalDiamondCatalog.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Items/DimensionalDiamondCatalog.js",
+      "symbols": [
+        "data",
+        "recipe",
+        "hasRecipe",
+        "hasNpc"
+      ],
+      "contentSha256": "9a2ef1e7ac76b9eaa62a6a6ee76f3dc3aeafd4a303df98292e8dd744c0fb7f0f",
+      "notes": "Pre-cutover Dimensional Diamond exchange catalog/recipe lookup."
+    },
+    "l2solo-js-diamond-exchange": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/NpcBypasses/DiamondExchange.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/Generics/NpcBypasses/DiamondExchange.js",
+      "symbols": [
+        "DiamondExchange"
+      ],
+      "contentSha256": "ac811da8864988927aaba22320b4e6c1067ef9e866e2803f92f6312ba485e9ed",
+      "notes": "Pre-cutover Dimensional Diamond exchange handler: NPC proximity, busy checks, diamond consumption, capacity/stack/weight checks."
+    },
+    "l2solo-js-c4-extractable": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4ExtractableItems.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Items/C4ExtractableItems.js",
+      "symbols": [
+        "EXTRACTABLE_DATA_PATH",
+        "loadExtractableItems",
+        "resolve",
+        "rollProducts"
+      ],
+      "contentSha256": "85eee62bf054eb5ec6962c127931f9a0f214b9a082a381c274820caee910ce1f",
+      "notes": "Pre-cutover extractable container parser/roller wrapper."
+    },
+    "l2solo-js-quest-registry": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/QuestRegistry.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Quest/QuestRegistry.js",
+      "symbols": [
+        "entries",
+        "activeQuests",
+        "createQuestForEntry",
+        "byId",
+        "equipmentTools"
+      ],
+      "contentSha256": "4e5d14b12dd6b524544862e4b2d65f55ca6010b075f99969f2311814442bc34c",
+      "notes": "Pre-cutover quest registry: active/disabled entries and family routing (164 active of 180 defined)."
+    },
+    "l2solo-js-quest-state": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/QuestState.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Quest/QuestState.js",
+      "symbols": [
+        "QuestState"
+      ],
+      "contentSha256": "bfea333234cd4e84ce9dfdaceaa53a66a15b81739c93ad78850f5d1799e35e94",
+      "notes": "Pre-cutover quest state machine (created/started/completed, variables, quest items, radar/spawn helpers)."
+    },
+    "l2solo-js-scripted-quest": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/ScriptedQuest.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Quest/ScriptedQuest.js",
+      "symbols": [
+        "create"
+      ],
+      "contentSha256": "fe83cdb5da01ed41a45988b197014b6b94ca8f7dfbaa124a341d17de2c95377c",
+      "notes": "Pre-cutover scripted quest adapter."
+    },
+    "l2solo-js-mid-quest": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/MidQuest.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Quest/MidQuest.js",
+      "symbols": [
+        "create"
+      ],
+      "contentSha256": "ec8d3149db6ae7aed163dadf6116e717c4dfb4b3600a576ac95ee57e186c9102",
+      "notes": "Pre-cutover mid-quest adapter."
+    },
+    "l2solo-js-second-prof-quest": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/SecondProfQuest.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Quest/SecondProfQuest.js",
+      "symbols": [
+        "create"
+      ],
+      "contentSha256": "4090c985028b75b7df8a59da1dcbf4296420f2fa46ce87bbaef1f387143a93db",
+      "notes": "Pre-cutover second-profession quest adapter."
+    },
+    "l2solo-js-forest-watch": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/ForestWatchQuests.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Quest/ForestWatchQuests.js",
+      "symbols": [
+        "create"
+      ],
+      "contentSha256": "df89402e9fd41a73c67ee7d40fb860ef5b1d83f351ec06608ff1ebfa512560b4",
+      "notes": "Pre-cutover forest-watch chapter chain (Q1002-Q1006, clientJournal false)."
+    },
+    "l2solo-js-recipe-contract": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/RecipeFieldContract.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Quest/RecipeFieldContract.js",
+      "symbols": [
+        "create"
+      ],
+      "contentSha256": "e159eefc0648e964422f94ff966b86785813eff55915d1f4fcbf402fbf2497c5",
+      "notes": "Pre-cutover recipe field-contract quest adapter (Q1007-Q1013)."
+    },
+    "l2solo-js-recipe-field-contracts": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/RecipeFieldContracts.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Items/RecipeFieldContracts.js",
+      "symbols": [
+        "contracts"
+      ],
+      "contentSha256": "c3c787e00c99df7490f40041fc8d615821657e50bd7337d935896fe84fbfd09c",
+      "notes": "Pre-cutover recipe field-contract definition pool builder."
+    },
+    "l2solo-js-third-prof-trial": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/ThirdProfessionTrial.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Quest/ThirdProfessionTrial.js",
+      "symbols": [
+        "id",
+        "minLevel",
+        "forClass",
+        "killNpcs",
+        "readyToFinish"
+      ],
+      "contentSha256": "193d5dcc2d1966b8cc46d55c2232ac0a23309e894afaa2368ec5285226e1550c",
+      "notes": "Pre-cutover third-profession trial routing and ready-to-finish checks."
+    },
+    "l2solo-js-quest-abort": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/QuestAbort.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/QuestAbort.js",
+      "symbols": [
+        "QuestAbort"
+      ],
+      "contentSha256": "43a2199c977d44619c6e46366c582ff649a700f66fccac18fac9184f896dd8ae",
+      "notes": "Pre-cutover QuestAbort request handler."
+    },
+    "l2solo-js-quest-list": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/QuestList.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/QuestList.js",
+      "symbols": [
+        "QuestList"
+      ],
+      "contentSha256": "b329655de820d7a93428b8af97af54ef80a06124c26ab075b7f4c5117ed6c6b3",
+      "notes": "Pre-cutover QuestList request handler."
+    },
+    "l2solo-js-npc-talk": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/NpcTalk.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/Generics/NpcTalk.js",
+      "symbols": [
+        "npcTalk"
+      ],
+      "contentSha256": "b83e9c99e332398eb94c09b3bd710c968abc6bbaadfc5ee12b466c7d38bd35b1",
+      "notes": "Pre-cutover NPC talk orchestration selecting quest pages."
+    },
+    "l2solo-js-spawn-npcs": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/SpawnNpcs.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/Generics/SpawnNpcs.js",
+      "symbols": [
+        "spawnNpc",
+        "spawnQuestNpc",
+        "despawnQuestNpc",
+        "clearQuestSpawn",
+        "notifyNearby",
+        "catalogueSpawns"
+      ],
+      "contentSha256": "1483e94ebdceb777ffc0084f5333f8ff7184ce2947d4e1e8e9cb652d02fcc9c5",
+      "notes": "Pre-cutover spawn catalogue and dynamic quest-spawn ownership lifetime."
+    },
+    "l2solo-js-day-night": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/DayNightSpawnManager.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/DayNightSpawnManager.js",
+      "symbols": [
+        "changeMode",
+        "start",
+        "stop",
+        "broadcast"
+      ],
+      "contentSha256": "b77d2fefd1a33ce640fb5c0006291ae2c0be5ee409061e2efd515841876720ca",
+      "notes": "Pre-cutover day/night spawn period manager."
+    },
+    "l2solo-js-npc-object-index": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/NpcObjectIndex.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/NpcObjectIndex.js",
+      "symbols": [
+        "reset",
+        "add",
+        "remove",
+        "find",
+        "nearbyTalkNpc",
+        "nearTemplate",
+        "isIndexed",
+        "ofTemplate"
+      ],
+      "contentSha256": "486b3a772cdbe9f7c057056f487a4e159ca9acb6041adb733a47031e40ee9890",
+      "notes": "Pre-cutover live NPC object index used by talk/event ownership checks."
+    },
+    "l2solo-js-giran-mammon": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/GiranMammon.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/GiranMammon.js",
+      "symbols": [
+        "npcId",
+        "loc",
+        "npcs",
+        "spawns"
+      ],
+      "contentSha256": "71cc48b9dabe513a5dd6f0f74b5553b8bfa8075588bd3f01b8d8802f6d10b128",
+      "notes": "Pre-cutover Giran Mammon 8126 service NPC template/spawn overlay."
+    },
+    "l2solo-js-crystal-station": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/GiranCrystallizationStation.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/GiranCrystallizationStation.js",
+      "symbols": [
+        "npcId",
+        "loc",
+        "npcs",
+        "spawns"
+      ],
+      "contentSha256": "cae29efdfc84bf2824b795e9234400d439966673a570eeac11a2b6845bb1f07b",
+      "notes": "Pre-cutover Crystallization Station 90001 custom service NPC overlay (L2Solo extension)."
+    },
+    "l2solo-js-giants-surveyor": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/GiantsCaveSurveyor.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/GiantsCaveSurveyor.js",
+      "symbols": [
+        "npcId",
+        "template",
+        "spawn"
+      ],
+      "contentSha256": "691307ca55c36af2102f9ca24277563ce2e88bf03b826c8f242201d81a5970e9",
+      "notes": "Pre-cutover Giants Cave Surveyor Mara 90002 overlay (Q1012/Q1013 contract NPC)."
+    },
+    "l2solo-js-seven-signs-dungeon-teleports": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/C4SevenSignsDungeonTeleports.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/C4SevenSignsDungeonTeleports.js",
+      "symbols": [
+        "DUNGEONS",
+        "destination",
+        "html",
+        "npcs",
+        "spawns"
+      ],
+      "contentSha256": "ea59c9ef8fa455819d0844cc89047c4395228c88cf505d5504016b24e3ef33a7",
+      "notes": "Pre-cutover Seven Signs ziggurat/dungeon gatekeeper overlays."
+    },
+    "l2solo-js-beginner-defs": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/BeginnerQuestDefinitions.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Quest/BeginnerQuestDefinitions.js",
+      "symbols": [
+        "exportBeginnerDefs"
+      ],
+      "contentSha256": "d8eefe33f7c960db2c1a8845acc5d8f485fab0db80fd74ecc3b165d800739c17",
+      "notes": "Pre-cutover beginner declarative quest definition export."
+    },
+    "l2solo-js-low-level-defs": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/LowLevelDefinitions.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Quest/LowLevelDefinitions.js",
+      "symbols": [
+        "exportLowLevelDefs"
+      ],
+      "contentSha256": "fdd8bb8146f35f34b67bbab97aa78324ecad45e3967addf2fff01647740bdb32",
+      "notes": "Pre-cutover low-level declarative quest definition export."
+    },
+    "l2solo-data-castle-services": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/World/c4_castle_services.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/World/c4_castle_services.json",
+      "symbols": [
+        "support",
+        "taxRegions",
+        "castles",
+        "seeds",
+        "manorNpcs",
+        "mercenaries",
+        "gates"
+      ],
+      "contentSha256": "bb49699f65b8ec3c5c83cb32cb7590f6d1c59c9cf2f04a829fa1ce2d87e501ce",
+      "notes": "Castle services/manor data snapshot: support tiers, 87 tax-region cells, 7 castles with seeds/manor NPCs/mercenaries/gates."
+    },
+    "l2solo-data-seven-signs": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/World/c4_seven_signs.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/World/c4_seven_signs.json",
+      "symbols": [
+        "locations",
+        "festival",
+        "monsters",
+        "store",
+        "merchant",
+        "unseal",
+        "upgrade",
+        "travel",
+        "mercenaries"
+      ],
+      "contentSha256": "36050d960eec3473f95023f59bbc18143e99a4c9c410b4de4eac0ff7c4c7864a",
+      "notes": "Seven Signs content snapshot: 37 locations, 8 festival keys, 60 monsters, 28 store rows, 73 merchant rows, 68 unseal rows, 3,033 upgrade rows, 14 travel rows, 20 mercenaries."
+    },
+    "l2solo-data-clan-halls-catalog": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/ClanHalls/catalog.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/ClanHalls/catalog.json",
+      "symbols": [
+        "revision",
+        "source",
+        "halls",
+        "auctioneerIds"
+      ],
+      "contentSha256": "0b16e25db1a880e6e293e3118726ebb124a0c15c4ed71a5462fd5eda7bb9eb66",
+      "notes": "Clan-hall catalog snapshot: 27 halls, auctioneer ids 7767-7771."
+    },
+    "l2solo-data-clan-halls-doors": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/ClanHalls/doors.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/ClanHalls/doors.json",
+      "symbols": [
+        "doors"
+      ],
+      "contentSha256": "f4ee2ea02c79c9986902744a7430d1c55c90f2cfb6d5f9be6b090af5613d333e",
+      "notes": "Clan-hall door snapshot: 58 doors with HP/position."
+    },
+    "l2solo-data-clan-halls-support": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/ClanHalls/support.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/ClanHalls/support.json",
+      "symbols": [
+        "support"
+      ],
+      "contentSha256": "e6037d250ff54e786a2da9a83631ceca73b29ddbd018e259583f24586e578f02",
+      "notes": "Clan-hall support buff snapshot: 8 tiers."
+    },
+    "l2solo-data-clan-hall-npcs": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Npcs/clan_halls.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/Npcs/clan_halls.json",
+      "symbols": [
+        "npcs"
+      ],
+      "contentSha256": "bb315bd069175f47df8bb9b4140bb0f62ca62a05350f41c28be181863d41e049",
+      "notes": "Clan-hall NPC template snapshot: 34 NPCs (managers/doormen)."
+    },
+    "l2solo-data-dimensional-diamonds": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Items/dimensional_diamond_exchanges.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/Items/dimensional_diamond_exchanges.json",
+      "symbols": [
+        "npcs",
+        "recipes"
+      ],
+      "contentSha256": "4c2c05a0a001a1e583785a2c282df57a42323b6be7a8c94d22b8fd5e414dfa3c",
+      "notes": "Dimensional Diamond exchange snapshot: 18 NPCs and 18 Scroll of Escape recipes (cost 5 or 8 diamonds)."
+    },
+    "l2solo-data-extractable-items": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/ExtractableItems/extractable_items.csv",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/ExtractableItems/extractable_items.csv",
+      "symbols": [
+        "extractable"
+      ],
+      "contentSha256": "c2ea3e3d4456e45f98e0787e53ec7235ae12582b69c34def1e6aecc83621bd12",
+      "notes": "Extractable container CSV snapshot: 246 data rows with single/bracket product groups and chance rolls."
+    },
+    "l2solo-data-quest-content": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Npcs/c4_quest_content.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/Npcs/c4_quest_content.json",
+      "symbols": [
+        "npcs"
+      ],
+      "contentSha256": "784211a3d69eb6cce7134538a9857742f7e982e5c627317125713224cd840f08",
+      "notes": "Quest-content NPC template snapshot: 28 NPCs used by quest content."
+    },
+    "l2solo-data-quest-content-spawns": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Npcs/Spawns/c4_quest_content.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/Npcs/Spawns/c4_quest_content.json",
+      "symbols": [
+        "spawns"
+      ],
+      "contentSha256": "1ab1a82738df5b0b73e3eb5cce7491c9791502f9077d94974ffa1881aaa5a50b",
+      "notes": "Quest-content static spawn snapshot: 27 spawn definitions in one area (7989 chest is quest-spawn-only)."
+    },
+    "l2solo-data-wolf-quiz": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Pets/c4-wolf-quiz.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/Pets/c4-wolf-quiz.json",
+      "symbols": [
+        "questions",
+        "tutorials"
+      ],
+      "contentSha256": "cbf84dc22e127b5fa4fadb94cc8838dddc909bc4898c3fc5bec63e86dc7e4044",
+      "notes": "Wolf quiz snapshot: 14 questions and 3 tutorial entries for Q419."
+    },
+    "l2solo-data-recipe-quests": {
+      "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/Recipes/c4_high_grade_recipe_quests.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+      "path": "data/Recipes/c4_high_grade_recipe_quests.json",
+      "symbols": [
+        "quests"
+      ],
+      "contentSha256": "0858f3ce593c6f8f598536734f8b5e9e0641f5cba5717bf4d6221f8e53d104ad",
+      "notes": "High-grade recipe field-contract source catalog: 11 source quests with drops/exchanges/outcomes."
+    },
+    "l2hub-c4-skill-4302": {
+      "url": "https://l2hub.info/c4/skills/4302",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4302 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4303": {
+      "url": "https://l2hub.info/c4/skills/4303",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4303 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4304": {
+      "url": "https://l2hub.info/c4/skills/4304",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4304 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4305": {
+      "url": "https://l2hub.info/c4/skills/4305",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4305 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4306": {
+      "url": "https://l2hub.info/c4/skills/4306",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4306 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4307": {
+      "url": "https://l2hub.info/c4/skills/4307",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4307 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4308": {
+      "url": "https://l2hub.info/c4/skills/4308",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4308 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4309": {
+      "url": "https://l2hub.info/c4/skills/4309",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4309 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4310": {
+      "url": "https://l2hub.info/c4/skills/4310",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4310 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4311": {
+      "url": "https://l2hub.info/c4/skills/4311",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4311 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4312": {
+      "url": "https://l2hub.info/c4/skills/4312",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4312 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-2181": {
+      "url": "https://l2hub.info/c4/skills/2181",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 2181 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-2182": {
+      "url": "https://l2hub.info/c4/skills/2182",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 2182 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-2183": {
+      "url": "https://l2hub.info/c4/skills/2183",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 2183 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-2184": {
+      "url": "https://l2hub.info/c4/skills/2184",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 2184 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-2185": {
+      "url": "https://l2hub.info/c4/skills/2185",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 2185 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-2186": {
+      "url": "https://l2hub.info/c4/skills/2186",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 2186 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4361": {
+      "url": "https://l2hub.info/c4/skills/4361",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4361 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4362": {
+      "url": "https://l2hub.info/c4/skills/4362",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4362 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4363": {
+      "url": "https://l2hub.info/c4/skills/4363",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4363 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4364": {
+      "url": "https://l2hub.info/c4/skills/4364",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4364 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4365": {
+      "url": "https://l2hub.info/c4/skills/4365",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4365 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-246": {
+      "url": "https://l2hub.info/c4/skills/246",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 246 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-247": {
+      "url": "https://l2hub.info/c4/skills/247",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 247 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-299": {
+      "url": "https://l2hub.info/c4/skills/299",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 299 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4079": {
+      "url": "https://l2hub.info/c4/skills/4079",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4079 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-4230": {
+      "url": "https://l2hub.info/c4/skills/4230",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 4230 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "l2hub-c4-skill-13": {
+      "url": "https://l2hub.info/c4/skills/13",
+      "kind": "public_c4_database",
+      "notes": "Public C4 skill page for skill 13 (Strong Type / fishing shot / siege / Seven Signs effect data)."
+    },
+    "lisvus-quest-q003": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/scripts/quests/Q003_WillTheSealBeBroken/Q003_WillTheSealBeBroken.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/scripts/quests/Q003_WillTheSealBeBroken/Q003_WillTheSealBeBroken.java",
+      "symbols": [
+        "quest"
+      ],
+      "notes": "Q003 Will the Seal be Broken reference: 4,900 Adena + 5,000 EXP and no scroll (diverges from Mobius/current item 956 only; issue 335)."
+    },
+    "lisvus-quest-q215": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/scripts/quests/Q215_TrialOfPilgrim/Q215_TrialOfPilgrim.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/scripts/quests/Q215_TrialOfPilgrim/Q215_TrialOfPilgrim.java",
+      "symbols": [
+        "quest"
+      ],
+      "notes": "Q215 Trial of the Pilgrim reference: addExpAndSp(77832, 16000), 8x item 7562; current uses 77,382 (issue 335)."
+    },
+    "lisvus-quest-q216": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/scripts/quests/216_TrialOfGuildsman/__init__.py",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/scripts/quests/216_TrialOfGuildsman/__init__.py",
+      "symbols": [
+        "quest"
+      ],
+      "notes": "Q216 Trial of the Guildsman reference: addExpAndSp(80933, 12250) (diverges from Mobius/current 80,993; issue 335)."
+    },
+    "lisvus-quest-q402": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/scripts/quests/Q402_PathToKnight/Q402_PathToKnight.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/scripts/quests/Q402_PathToKnight/Q402_PathToKnight.java",
+      "symbols": [
+        "quest"
+      ],
+      "notes": "Q402 Path to Knight reference: no EXP/SP, Sword of Ritual/profession only (diverges from Mobius 3,200 EXP + SP; issue 335)."
+    },
+    "lisvus-quest-q401": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/scripts/quests/Q401_PathToWarrior/Q401_PathToWarrior.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/scripts/quests/Q401_PathToWarrior/Q401_PathToWarrior.java",
+      "symbols": [
+        "quest"
+      ],
+      "notes": "Q401 Path to Warrior reference: 3,200 EXP + class-path SP."
+    },
+    "lisvus-quest-q303": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/scripts/quests/303_CollectArrowheads/__init__.py",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/scripts/quests/303_CollectArrowheads/__init__.py",
+      "symbols": [
+        "quest"
+      ],
+      "notes": "Q303 Collect Arrowheads reference: 1,000 Adena + 2,000 EXP."
+    },
+    "mobius-quest-q003": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00003_WillTheSealBeBroken/Q00003_WillTheSealBeBroken.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00003_WillTheSealBeBroken/Q00003_WillTheSealBeBroken.java",
+      "symbols": [
+        "quest"
+      ],
+      "notes": "Mobius C4 Q003 reference: item 956 only (current follows this; Lisvus differs; issue 335)."
+    },
+    "mobius-quest-q215": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00215_TrialOfThePilgrim/Q00215_TrialOfThePilgrim.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00215_TrialOfThePilgrim/Q00215_TrialOfThePilgrim.java",
+      "symbols": [
+        "quest"
+      ],
+      "notes": "Mobius C4 Q215 reference: addExpAndSp(77382, 16000)."
+    },
+    "mobius-quest-q216": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00216_TrialOfTheGuildsman/Q00216_TrialOfTheGuildsman.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00216_TrialOfTheGuildsman/Q00216_TrialOfTheGuildsman.java",
+      "symbols": [
+        "quest"
+      ],
+      "notes": "Mobius C4 Q216 reference: addExpAndSp(80993, 12250)."
+    },
+    "mobius-quest-q402": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00402_PathOfTheHumanKnight/Q00402_PathOfTheHumanKnight.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00402_PathOfTheHumanKnight/Q00402_PathOfTheHumanKnight.java",
+      "symbols": [
+        "quest"
+      ],
+      "notes": "Mobius C4 Q402 reference: 3,200 EXP + SP (current follows Lisvus no-EXP/SP; issue 335)."
+    },
+    "mobius-quest-q401": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00401_PathOfTheWarrior/Q00401_PathOfTheWarrior.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00401_PathOfTheWarrior/Q00401_PathOfTheWarrior.java",
+      "symbols": [
+        "quest"
+      ],
+      "notes": "Mobius C4 Q401 reference: 3,200 EXP + class-path SP."
+    },
+    "mobius-quest-q303": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00303_CollectArrowheads/Q00303_CollectArrowheads.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00303_CollectArrowheads/Q00303_CollectArrowheads.java",
+      "symbols": [
+        "quest"
+      ],
+      "notes": "Mobius C4 Q303 reference: 1,000 Adena + 2,000 EXP."
     }
   },
   "oracleVectorFiles": {
+    "oracle-vectors/clan-hall.json": {
+      "sha256": "6ecc5e4ed1b1b419ed86ef384c8d9a5e39c600853341123a6cfab297c89dfc37",
+      "rules": [
+        "clan_hall.auction_and_rent",
+        "clan_hall.functions"
+      ],
+      "citationIds": [
+        "l2solo-data-clan-hall-npcs",
+        "l2solo-data-clan-halls-catalog",
+        "l2solo-data-clan-halls-doors",
+        "l2solo-data-clan-halls-support",
+        "l2solo-js-clan-hall-doors",
+        "l2solo-js-clan-hall-npc",
+        "l2solo-js-clan-hall-policy",
+        "l2solo-js-clan-hall-repository",
+        "l2solo-js-clan-hall-runtime",
+        "l2solo-js-clan-hall-services",
+        "l2solo-js-clan-service"
+      ]
+    },
+    "oracle-vectors/clan-level.json": {
+      "sha256": "e12fd0868ace1a10f89a3db940a5af9a44452023cf2c7101d3e263bc388399ac",
+      "rules": [
+        "clan.level_requirements",
+        "clan.level_up_cost"
+      ],
+      "citationIds": [
+        "l2solo-js-clan-alliance-rules",
+        "l2solo-js-clan-bypass",
+        "l2solo-js-clan-level-sp",
+        "l2solo-js-clan-rules",
+        "l2solo-rust-quest-low-level"
+      ]
+    },
+    "oracle-vectors/clan-lifecycle.json": {
+      "sha256": "f269df3403cc69c22a4e03c7ef8a0a2621d8b92f104e7e8069845e0e31dbd70c",
+      "rules": [
+        "clan.creation_requirements",
+        "clan.name_validation",
+        "clan.member_limit",
+        "clan.invite_conditions",
+        "clan.join_cooldown",
+        "clan.invite_acceptance",
+        "clan.membership_exit",
+        "clan.dissolve",
+        "clan.privileges",
+        "clan.title_and_crest"
+      ],
+      "citationIds": [
+        "l2solo-js-clan-alliance-rules",
+        "l2solo-js-clan-bypass",
+        "l2solo-js-clan-invite",
+        "l2solo-js-clan-level-sp",
+        "l2solo-js-clan-request-answer",
+        "l2solo-js-clan-request-crest",
+        "l2solo-js-clan-request-join",
+        "l2solo-js-clan-request-oust",
+        "l2solo-js-clan-request-power",
+        "l2solo-js-clan-request-title",
+        "l2solo-js-clan-request-withdraw",
+        "l2solo-js-clan-rules",
+        "l2solo-js-clan-service",
+        "l2solo-rust-c4-rules-core",
+        "lisvus-npc-sql"
+      ]
+    },
+    "oracle-vectors/clan-war.json": {
+      "sha256": "1440aa9f74a9d2d94bf286cf0f82c39cbc8e1cdf878c8991d92080e13d6804c4",
+      "rules": [
+        "clan_war.declaration_requirements",
+        "clan_war.direction_and_state",
+        "clan_war.relation_bits",
+        "clan_war.quartering_input",
+        "clan_war.period_and_cooldown",
+        "alliance.identity_and_relations",
+        "alliance.management"
+      ],
+      "citationIds": [
+        "l2solo-js-castle-siege",
+        "l2solo-js-clan-alliance-rules",
+        "l2solo-js-clan-service",
+        "l2solo-js-clan-war-combat",
+        "l2solo-js-clan-war-config",
+        "l2solo-js-clan-war-director",
+        "l2solo-js-clan-war-policy",
+        "l2solo-js-clan-war-rules",
+        "l2solo-js-clan-war-runtime",
+        "l2solo-js-clan-wars-doc",
+        "l2solo-js-death-experience",
+        "l2solo-js-die",
+        "l2solo-js-seven-signs-dialog",
+        "l2solo-rust-c4-rules-verified"
+      ]
+    },
+    "oracle-vectors/content-audit.json": {
+      "sha256": "ae23b91a28cc105c574e3c4b2f28deea646c14d23c8c2fac1acffdf20dff0717",
+      "rules": [
+        "content.cross_reference_integrity",
+        "content.hash_manifest",
+        "content.audit_coverage"
+      ],
+      "citationIds": [
+        "l2solo-data-castle-services",
+        "l2solo-data-clan-halls-catalog",
+        "l2solo-data-clan-halls-doors",
+        "l2solo-data-clan-halls-support",
+        "l2solo-data-dimensional-diamonds",
+        "l2solo-data-extractable-items",
+        "l2solo-data-grand-bosses",
+        "l2solo-data-items-tree",
+        "l2solo-data-npcs-tree",
+        "l2solo-data-quest-content",
+        "l2solo-data-quest-content-spawns",
+        "l2solo-data-recipe-quests",
+        "l2solo-data-recipes-csv",
+        "l2solo-data-seven-signs",
+        "l2solo-data-wolf-quiz",
+        "l2solo-js-ai-data",
+        "l2solo-js-datacache",
+        "l2solo-js-npc-skills",
+        "l2solo-js-quest-registry",
+        "l2solo-js-recipe-field-contracts",
+        "l2solo-rust-data-loader"
+      ]
+    },
     "oracle-vectors/craft.json": {
       "sha256": "425257306a3d0ff1d529d1228312a5669c1786ae6529569be58227d6472d29fc",
       "rules": [
@@ -3274,6 +4709,39 @@
         "lisvus-pvp-properties"
       ]
     },
+    "oracle-vectors/manor-fishing-rift.json": {
+      "sha256": "b7c1e370d21a55cd706c8790ce8aaf0205d6c4d117f9ee7d11187b4b4cf5ca30",
+      "rules": [
+        "manor.seed_catalog",
+        "manor.sow_chance",
+        "manor.harvest_chance_and_yield",
+        "manor.order_and_trade",
+        "fishing.rod_and_shot",
+        "fishing.extractable_catch",
+        "fishing.activity",
+        "rift.diamond_exchange",
+        "rift.passage_access"
+      ],
+      "citationIds": [
+        "l2solo-data-castle-services",
+        "l2solo-data-dimensional-diamonds",
+        "l2solo-data-extractable-items",
+        "l2solo-data-items-tree",
+        "l2solo-data-npcs-tree",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-extractable",
+        "l2solo-js-castle-manor",
+        "l2solo-js-castle-manor-bypass",
+        "l2solo-js-castle-services",
+        "l2solo-js-datacache",
+        "l2solo-js-diamond-catalog",
+        "l2solo-js-diamond-exchange",
+        "l2solo-js-manor-data",
+        "l2solo-rust-c4-rules-core",
+        "l2solo-rust-quest-second-prof"
+      ]
+    },
     "oracle-vectors/movement-validate-fall.json": {
       "sha256": "c8e3f4e3a61be51236a40da35942fcffe6b991a26a0f5c254f6d9ad0c231a6c2",
       "rules": [
@@ -3306,6 +4774,53 @@
         "mobius-npc-18300",
         "mobius-npc-20000",
         "mobius-npc-20700"
+      ]
+    },
+    "oracle-vectors/npc-content-audit.json": {
+      "sha256": "10fe6ec76f64092b66b5bc923f770109908c7a1c9ddb5eac710ad0ec69d8c34b",
+      "rules": [
+        "npc.template_precedence",
+        "npc.raid_entity_balance",
+        "npc.strong_type_max_hp_mul",
+        "npc.skill_binding_integrity",
+        "npc.skill_catalogue_composition",
+        "npc.ai_type_assignment",
+        "npc.quest_npc_availability",
+        "npc.spawn_catalogue_integrity",
+        "npc.quest_content_bindings",
+        "npc.dynamic_service_npcs"
+      ],
+      "citationIds": [
+        "l2solo-data-npcs-tree",
+        "l2solo-data-quest-content",
+        "l2solo-data-quest-content-spawns",
+        "l2solo-data-recipe-quests",
+        "l2solo-data-wolf-quiz",
+        "l2solo-js-ai-data",
+        "l2solo-js-c4-late-town-gatekeepers",
+        "l2solo-js-crystal-station",
+        "l2solo-js-datacache",
+        "l2solo-js-day-night",
+        "l2solo-js-giants-surveyor",
+        "l2solo-js-giran-mammon",
+        "l2solo-js-grand-boss-rules",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-mob-experience",
+        "l2solo-js-npc",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-npcs-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-quest-registry",
+        "l2solo-js-raid-boss-balance",
+        "l2solo-js-raid-bosses-data",
+        "l2solo-js-recipe-field-contracts",
+        "l2solo-js-seven-signs-dungeon-teleports",
+        "l2solo-js-spawn-npcs",
+        "l2solo-js-strong-type-half-skills-data",
+        "l2solo-js-strong-type-legacy-skills-data",
+        "l2solo-rust-data-loader"
       ]
     },
     "oracle-vectors/npc-strong-type-hp.json": {
@@ -3349,6 +4864,21 @@
         "l2solo-js-raid-boss-balance",
         "lisvus-npc-sql",
         "lisvus-npcskills-sql"
+      ]
+    },
+    "oracle-vectors/olympiad-noblesse.json": {
+      "sha256": "e3077f4298327008795828294aaef82a8e636eeeb99f1ff4b452392fec5e24e7",
+      "rules": [
+        "olympiad.competition",
+        "olympiad.hero_selection_and_status",
+        "noblesse.grant_and_status"
+      ],
+      "citationIds": [
+        "l2solo-data-items-tree",
+        "l2solo-data-npcs-tree",
+        "l2solo-js-datacache",
+        "l2solo-js-npcs-data",
+        "l2solo-rust-quest-second-prof"
       ]
     },
     "oracle-vectors/pk-item-drop.json": {
@@ -3415,6 +4945,63 @@
         "lisvus-rates-properties"
       ]
     },
+    "oracle-vectors/quest-content.json": {
+      "sha256": "8967421fad2ab3e50a73a95c5f88a6070f1018b8d50ea2b454b130e1c90acc02",
+      "rules": [
+        "quest.authored_reward_data",
+        "quest.forest_watch_chain",
+        "quest.recipe_field_contract",
+        "quest.third_profession_routes"
+      ],
+      "citationIds": [
+        "l2solo-data-items-tree",
+        "l2solo-data-recipe-quests",
+        "l2solo-js-forest-watch",
+        "l2solo-js-quest-service",
+        "l2solo-js-quest-state",
+        "l2solo-js-quest-step",
+        "l2solo-js-recipe-contract",
+        "l2solo-js-recipe-field-contracts",
+        "l2solo-js-third-prof-trial",
+        "l2solo-rust-quest-beginner",
+        "l2solo-rust-quest-declarative",
+        "l2solo-rust-quest-forest-watch",
+        "l2solo-rust-quest-low-level",
+        "l2solo-rust-quest-second-prof",
+        "lisvus-quest-q003",
+        "lisvus-quest-q215",
+        "lisvus-quest-q216",
+        "lisvus-quest-q303",
+        "lisvus-quest-q401",
+        "lisvus-quest-q402",
+        "mobius-quest-q003",
+        "mobius-quest-q215",
+        "mobius-quest-q216",
+        "mobius-quest-q303",
+        "mobius-quest-q401",
+        "mobius-quest-q402"
+      ]
+    },
+    "oracle-vectors/quest-declarative.json": {
+      "sha256": "2c7c813eeb124e1dfc448cb0b4f7cb2aa80271a2259f5178659b3b0269113ee6",
+      "rules": [
+        "quest.declarative_requirements",
+        "quest.declarative_drop_rules",
+        "quest.declarative_deliver_gather",
+        "quest.declarative_exchange_convert",
+        "quest.declarative_cashout_bonus",
+        "quest.declarative_reward_choice",
+        "quest.definition_integrity"
+      ],
+      "citationIds": [
+        "l2solo-js-declarative-quest",
+        "l2solo-js-quest-state",
+        "l2solo-js-quest-step",
+        "l2solo-rust-quest-beginner",
+        "l2solo-rust-quest-declarative",
+        "l2solo-rust-quest-low-level"
+      ]
+    },
     "oracle-vectors/quest-reward-scaling.json": {
       "sha256": "301ba7325dabb45e73023e66be39a69463ee345d76a1fd6be4fa5308380c23d1",
       "rules": [
@@ -3427,6 +5014,41 @@
         "l2solo-rust-quest-forest-watch",
         "l2solo-rust-quest-low-level",
         "l2solo-rust-quest-second-prof"
+      ]
+    },
+    "oracle-vectors/quest-runtime-state.json": {
+      "sha256": "94d1ee4189551ed59b09a17a19f96a58938f43c591baefd18cce0ff3770f3cf4",
+      "rules": [
+        "quest.registry_activation",
+        "quest.family_runtime_adapters",
+        "quest.talk_selection",
+        "quest.bypass_event_gating",
+        "quest.hook_dispatch",
+        "quest.client_journal_condition",
+        "quest.abort_cleanup",
+        "quest.first_profession_transfer",
+        "quest.quest_spawn_ownership"
+      ],
+      "citationIds": [
+        "l2solo-js-forest-watch",
+        "l2solo-js-npc-died",
+        "l2solo-js-npc-object-index",
+        "l2solo-js-npc-received-hit",
+        "l2solo-js-npc-talk",
+        "l2solo-js-quest-abort",
+        "l2solo-js-quest-list",
+        "l2solo-js-quest-registry",
+        "l2solo-js-quest-service",
+        "l2solo-js-quest-state",
+        "l2solo-js-quest-step",
+        "l2solo-js-recipe-contract",
+        "l2solo-js-scripted-quest",
+        "l2solo-js-second-prof-quest",
+        "l2solo-js-spawn-npcs",
+        "l2solo-js-spoil-sweep",
+        "l2solo-rust-quest-beginner",
+        "l2solo-rust-quest-declarative",
+        "l2solo-rust-quest-low-level"
       ]
     },
     "oracle-vectors/rates-profile.json": {
@@ -3529,6 +5151,46 @@
         "lisvus-summon-instance"
       ]
     },
+    "oracle-vectors/seven-signs.json": {
+      "sha256": "1b4eb19d744544bd4e9d0f3db54c3841a82a31f3194cc2d5899741d024664ab8",
+      "rules": [
+        "seven_signs.cycle_periods",
+        "seven_signs.standings_and_seals",
+        "seven_signs.faction_join",
+        "seven_signs.contribution_exchange",
+        "seven_signs.claim_and_cash",
+        "seven_signs.dungeon_access",
+        "seven_signs.festival_round",
+        "seven_signs.certificates",
+        "seven_signs.mammon_market_forge",
+        "seven_signs.record_item",
+        "seven_signs.strife_effects",
+        "seven_signs.priest_blessing"
+      ],
+      "citationIds": [
+        "l2hub-c4-skill-4361",
+        "l2hub-c4-skill-4362",
+        "l2hub-c4-skill-4364",
+        "l2hub-c4-skill-4365",
+        "l2solo-data-items-tree",
+        "l2solo-data-seven-signs",
+        "l2solo-js-backpack",
+        "l2solo-js-castle-finance",
+        "l2solo-js-castle-services",
+        "l2solo-js-castle-siege",
+        "l2solo-js-clan-alliance-rules",
+        "l2solo-js-die",
+        "l2solo-js-game-time",
+        "l2solo-js-seven-signs",
+        "l2solo-js-seven-signs-catalog",
+        "l2solo-js-seven-signs-dialog",
+        "l2solo-js-seven-signs-festival",
+        "l2solo-js-seven-signs-mammon",
+        "l2solo-js-seven-signs-rules",
+        "l2solo-js-seven-signs-status",
+        "l2solo-js-seven-signs-world"
+      ]
+    },
     "oracle-vectors/shop-rules.json": {
       "sha256": "9dc7f66d9d5449ab584a940ba0fb47ba61b8a8ce2844ff6195fc03ff71314d02",
       "rules": [
@@ -3591,6 +5253,34 @@
         "l2solo-js-response-index",
         "l2solo-js-shot-stock",
         "lisvus-formulas-combat"
+      ]
+    },
+    "oracle-vectors/siege-rules.json": {
+      "sha256": "ba3c2b03681477b39324a4538d84946db2c6273b585231849e9c67922e0604f2",
+      "rules": [
+        "siege.registration_eligibility",
+        "siege.side_and_participant",
+        "siege.relation_bits",
+        "siege.zone_and_territory",
+        "siege.artifacts_and_capture",
+        "siege.headquarters_and_siege_skills",
+        "siege.structures_and_guards",
+        "siege.castle_services_and_recovery",
+        "siege.death_and_restart"
+      ],
+      "citationIds": [
+        "l2solo-data-castle-services",
+        "l2solo-js-castle-finance",
+        "l2solo-js-castle-services",
+        "l2solo-js-castle-siege",
+        "l2solo-js-death-experience",
+        "l2solo-js-die",
+        "l2solo-js-restart-point",
+        "l2solo-js-siege-herald",
+        "l2solo-js-siege-player",
+        "l2solo-js-siege-rules",
+        "l2solo-js-siege-runtime",
+        "l2solo-rust-economy-verified"
       ]
     },
     "oracle-vectors/spoil.json": {

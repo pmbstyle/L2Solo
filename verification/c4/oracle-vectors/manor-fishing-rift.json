@@ -1,0 +1,2177 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "manor.seed_catalog",
+    "manor.sow_chance",
+    "manor.harvest_chance_and_yield",
+    "manor.order_and_trade",
+    "fishing.rod_and_shot",
+    "fishing.extractable_catch",
+    "fishing.activity",
+    "rift.diamond_exchange",
+    "rift.passage_access"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "pre_cutover_js_transcribed",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-data-castle-services",
+      "l2solo-data-dimensional-diamonds",
+      "l2solo-data-extractable-items",
+      "l2solo-data-items-tree",
+      "l2solo-data-npcs-tree",
+      "l2solo-js-active-skills-data",
+      "l2solo-js-backpack",
+      "l2solo-js-c4-extractable",
+      "l2solo-js-castle-manor",
+      "l2solo-js-castle-manor-bypass",
+      "l2solo-js-castle-services",
+      "l2solo-js-datacache",
+      "l2solo-js-diamond-catalog",
+      "l2solo-js-diamond-exchange",
+      "l2solo-js-manor-data",
+      "l2solo-rust-c4-rules-core",
+      "l2solo-rust-quest-second-prof"
+    ]
+  },
+  "references": {
+    "note": "Canonical manor sow uses the Rust/C4 per-level band penalty (issue 211); the pre-cutover JS flat -5 values are annotated as stale. Manor/fishing/rift runtimes are unwired (new issue)."
+  },
+  "vectors": [
+    {
+      "id": "manor-catalog-census",
+      "ruleId": "manor.seed_catalog",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "data/World/c4_castle_services.json castles[].seeds"
+      },
+      "expected": {
+        "totalSeeds": 190,
+        "perCastle": {
+          "1": 32,
+          "2": 24,
+          "3": 32,
+          "4": 36,
+          "5": 30,
+          "6": 20,
+          "7": 16
+        },
+        "disjointSeedIds": true,
+        "perCastleKeys": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7"
+        ],
+        "nonC4SeedsAbsent": true,
+        "missingSeedItems": [],
+        "missingCropItems": [],
+        "seed5016": {
+          "castleId": 1,
+          "seedId": 5016,
+          "cropId": 5073,
+          "matureId": 5103,
+          "primary": 1864,
+          "secondary": 1878,
+          "seedLimit": 8100,
+          "cropLimit": 9000
+        },
+        "seed6734": {
+          "castleId": 7,
+          "seedId": 6734,
+          "cropId": 6549,
+          "matureId": 6563,
+          "primary": 1888,
+          "secondary": 4040,
+          "seedLimit": 439,
+          "cropLimit": 167
+        }
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-castle-services",
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor"
+        ]
+      }
+    },
+    {
+      "id": "sow-5016-at-band",
+      "ruleId": "manor.sow_chance",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedLevel": 10,
+        "alternative": false,
+        "playerLevel": 10,
+        "targetLevel": 10
+      },
+      "expected": {
+        "chance": 90
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "sow-5016-target0-player0",
+      "ruleId": "manor.sow_chance",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedLevel": 10,
+        "alternative": false,
+        "playerLevel": 0,
+        "targetLevel": 0
+      },
+      "expected": {
+        "chance": 65
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      },
+      "currentL2SoloBehavior": {
+        "preCutoverJsStale": 85,
+        "note": "Pre-cutover ManorData.sowSuccessChance applies a flat -5 outside the band; canonical Rust/C4 uses -5 per level (issue 211)."
+      }
+    },
+    {
+      "id": "sow-5016-player10-target20",
+      "ruleId": "manor.sow_chance",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedLevel": 10,
+        "alternative": false,
+        "playerLevel": 10,
+        "targetLevel": 20
+      },
+      "expected": {
+        "chance": 40
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      },
+      "currentL2SoloBehavior": {
+        "preCutoverJsStale": 60,
+        "note": "Pre-cutover JS flat -5 gives 60 (90-5-25); canonical Rust/C4 gives 40."
+      }
+    },
+    {
+      "id": "sow-5016-player0-target4",
+      "ruleId": "manor.sow_chance",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedLevel": 10,
+        "alternative": false,
+        "playerLevel": 0,
+        "targetLevel": 4
+      },
+      "expected": {
+        "chance": 85
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "sow-5016-player4-target4",
+      "ruleId": "manor.sow_chance",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedLevel": 10,
+        "alternative": false,
+        "playerLevel": 4,
+        "targetLevel": 4
+      },
+      "expected": {
+        "chance": 85
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "sow-5016-target5",
+      "ruleId": "manor.sow_chance",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedLevel": 10,
+        "alternative": false,
+        "playerLevel": 10,
+        "targetLevel": 5
+      },
+      "expected": {
+        "chance": 90
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "sow-5016-target6",
+      "ruleId": "manor.sow_chance",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedLevel": 10,
+        "alternative": false,
+        "playerLevel": 10,
+        "targetLevel": 6
+      },
+      "expected": {
+        "chance": 90
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "sow-5650-alt-at-band",
+      "ruleId": "manor.sow_chance",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedLevel": 10,
+        "alternative": true,
+        "playerLevel": 10,
+        "targetLevel": 10
+      },
+      "expected": {
+        "chance": 20
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "sow-5650-alt-target0-player0",
+      "ruleId": "manor.sow_chance",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedLevel": 10,
+        "alternative": true,
+        "playerLevel": 0,
+        "targetLevel": 0
+      },
+      "expected": {
+        "chance": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "sow-clamp-one",
+      "ruleId": "manor.sow_chance",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedLevel": 10,
+        "alternative": false,
+        "playerLevel": 100,
+        "targetLevel": -100
+      },
+      "expected": {
+        "chance": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "sow-unknown-seed",
+      "ruleId": "manor.sow_chance",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedId": 999999,
+        "playerLevel": 10,
+        "targetLevel": 10
+      },
+      "expected": {
+        "chance": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "harvest-chance-diff-5",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "playerLevel": 10,
+        "targetLevel": 15
+      },
+      "expected": {
+        "chance": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor"
+        ]
+      }
+    },
+    {
+      "id": "harvest-chance-diff-6",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "playerLevel": 10,
+        "targetLevel": 4
+      },
+      "expected": {
+        "chance": 95
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor"
+        ]
+      }
+    },
+    {
+      "id": "harvest-chance-diff-10",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "playerLevel": 10,
+        "targetLevel": 0
+      },
+      "expected": {
+        "chance": 75
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor"
+        ]
+      }
+    },
+    {
+      "id": "harvest-chance-diff-35",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "playerLevel": 10,
+        "targetLevel": -25
+      },
+      "expected": {
+        "chance": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor"
+        ]
+      }
+    },
+    {
+      "id": "harvest-chance-same",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "playerLevel": 10,
+        "targetLevel": 10
+      },
+      "expected": {
+        "chance": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor"
+        ]
+      }
+    },
+    {
+      "id": "strong-mult-none",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillIds": []
+      },
+      "expected": {
+        "multiplier": 1,
+        "expected": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "strong-mult-4303",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillIds": [
+          4303
+        ]
+      },
+      "expected": {
+        "multiplier": 2,
+        "expected": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "strong-mult-4303-4304",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillIds": [
+          4303,
+          4304
+        ]
+      },
+      "expected": {
+        "multiplier": 6,
+        "expected": 6
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "strong-mult-4311",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillIds": [
+          4311
+        ]
+      },
+      "expected": {
+        "multiplier": 10,
+        "expected": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "strong-mult-4305-4311",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillIds": [
+          4305,
+          4311
+        ]
+      },
+      "expected": {
+        "multiplier": 40,
+        "expected": 40
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "strong-mult-4312-control",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillIds": [
+          4312
+        ]
+      },
+      "expected": {
+        "multiplier": 1,
+        "expected": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "strong-mult-4302-control",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillIds": [
+          4302
+        ]
+      },
+      "expected": {
+        "multiplier": 1,
+        "expected": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "harvest-items-5650-4305",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedId": 5650,
+        "seedLevel": 10,
+        "targetLevel": 10,
+        "skillIds": [
+          4305
+        ],
+        "cropId": 5818
+      },
+      "expected": {
+        "cropId": 5818,
+        "amount": 9,
+        "multiplier": 4,
+        "targetBonus": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "harvest-items-5016-none",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedId": 5016,
+        "seedLevel": 10,
+        "targetLevel": 10,
+        "skillIds": [],
+        "cropId": 5073
+      },
+      "expected": {
+        "cropId": 5073,
+        "amount": 6,
+        "multiplier": 1,
+        "targetBonus": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "harvest-items-6734-none",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedId": 6734,
+        "seedLevel": 70,
+        "targetLevel": 70,
+        "skillIds": [],
+        "cropId": 6549
+      },
+      "expected": {
+        "cropId": 6549,
+        "amount": 6,
+        "multiplier": 1,
+        "targetBonus": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "harvest-items-bonus-above",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedId": 5016,
+        "seedLevel": 10,
+        "targetLevel": 15,
+        "skillIds": [],
+        "cropId": 5073
+      },
+      "expected": {
+        "cropId": 5073,
+        "amount": 11,
+        "multiplier": 1,
+        "targetBonus": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "harvest-items-at-band-no-bonus",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "seedId": 5016,
+        "seedLevel": 10,
+        "targetLevel": 5,
+        "skillIds": [],
+        "cropId": 5073
+      },
+      "expected": {
+        "cropId": 5073,
+        "amount": 1,
+        "multiplier": 1,
+        "targetBonus": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data",
+          "l2solo-js-castle-manor",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "unknown-seed",
+      "ruleId": "manor.harvest_chance_and_yield",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "seedId": 999999,
+        "targetLevel": 10,
+        "skillIds": []
+      },
+      "expected": {
+        "item": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-manor-data"
+        ]
+      }
+    },
+    {
+      "id": "trade-buy-ok",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "seed",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 10,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 0,
+        "maxAdena": 2147483647
+      },
+      "expected": {
+        "ok": true,
+        "cost": 1000,
+        "rewardType": null,
+        "rewardCount": null,
+        "treasuryDelta": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-manor",
+          "l2solo-js-castle-manor-bypass",
+          "l2solo-js-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "trade-amount-over-50000",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "seed",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 50001,
+        "quantity": 50001,
+        "price": 100,
+        "rewardType": 0,
+        "maxAdena": 2147483647
+      },
+      "expected": {
+        "ok": false,
+        "cost": 5000100,
+        "rewardType": null,
+        "rewardCount": null,
+        "treasuryDelta": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-manor",
+          "l2solo-js-castle-manor-bypass",
+          "l2solo-js-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "trade-crop-bad-reward-type",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "crop",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 1,
+        "quantity": 1,
+        "price": 100,
+        "rewardType": 3,
+        "maxAdena": 2147483647
+      },
+      "expected": {
+        "ok": false,
+        "cost": 100,
+        "rewardType": "primary",
+        "rewardCount": 1,
+        "treasuryDelta": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-manor",
+          "l2solo-js-castle-manor-bypass",
+          "l2solo-js-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "trade-crop-ok-primary",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "crop",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 10,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 1,
+        "maxAdena": 2147483647
+      },
+      "expected": {
+        "ok": true,
+        "cost": 1000,
+        "rewardType": "primary",
+        "rewardCount": 10,
+        "treasuryDelta": -1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-manor",
+          "l2solo-js-castle-manor-bypass",
+          "l2solo-js-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "trade-price-over-1000000",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "seed",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 1,
+        "quantity": 1,
+        "price": 1000001,
+        "rewardType": 0,
+        "maxAdena": 2147483647
+      },
+      "expected": {
+        "ok": false,
+        "cost": 1000001,
+        "rewardType": null,
+        "rewardCount": null,
+        "treasuryDelta": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-manor",
+          "l2solo-js-castle-manor-bypass",
+          "l2solo-js-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "tick-pending",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "now": 1000,
+        "starts": 1001,
+        "quantity": 10
+      },
+      "expected": {
+        "active": false,
+        "deleted": false,
+        "pending": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-manor"
+        ]
+      }
+    },
+    {
+      "id": "tick-active-zero-delete",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "now": 1001,
+        "starts": 1001,
+        "quantity": 0
+      },
+      "expected": {
+        "active": false,
+        "deleted": true,
+        "pending": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-manor"
+        ]
+      }
+    },
+    {
+      "id": "tick-active",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "now": 1001,
+        "starts": 1001,
+        "quantity": 10
+      },
+      "expected": {
+        "active": true,
+        "deleted": false,
+        "pending": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-manor"
+        ]
+      }
+    },
+    {
+      "id": "turnover-daily-boundary",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+time",
+      "inputs": {
+        "nowMs": 72361000,
+        "dayMs": 86400000,
+        "boundaryMs": 72360000
+      },
+      "expected": {
+        "turnover": 0,
+        "nextTurnover": 86400000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-manor"
+        ]
+      }
+    },
+    {
+      "id": "js-treasury-direction-audit",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "data",
+      "inputs": {
+        "seedBuyTreasuryDelta": 1,
+        "cropSellTreasuryDelta": -1
+      },
+      "expected": {
+        "seedBuy": "owner treasury credited",
+        "cropSell": "owner treasury debited in JS (direction needs C4 confirmation)",
+        "authority": "unresolved"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-manor"
+        ]
+      }
+    },
+    {
+      "id": "rod-grades",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "data_census",
+      "inputs": {
+        "rodIds": [
+          6529,
+          6530,
+          6531,
+          6532,
+          6533,
+          6534,
+          7560
+        ],
+        "grades": {
+          "6529": "none",
+          "6530": "d",
+          "6531": "c",
+          "6532": "b",
+          "6533": "a",
+          "6534": "s",
+          "7560": "none"
+        },
+        "itemTemplatesPresent": []
+      },
+      "expected": {
+        "grades": {
+          "6529": "none",
+          "6530": "d",
+          "6531": "c",
+          "6532": "b",
+          "6533": "a",
+          "6534": "s",
+          "7560": "none"
+        },
+        "missingRodItemTemplates": [
+          6529,
+          6530,
+          6531,
+          6532,
+          6533,
+          6534,
+          7560
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "enchant-immune-6529",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean",
+      "inputs": {
+        "itemId": 6529
+      },
+      "expected": {
+        "enchantImmune": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "enchant-immune-6530",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean",
+      "inputs": {
+        "itemId": 6530
+      },
+      "expected": {
+        "enchantImmune": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "enchant-immune-6531",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean",
+      "inputs": {
+        "itemId": 6531
+      },
+      "expected": {
+        "enchantImmune": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "enchant-immune-6532",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean",
+      "inputs": {
+        "itemId": 6532
+      },
+      "expected": {
+        "enchantImmune": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "enchant-immune-6533",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean",
+      "inputs": {
+        "itemId": 6533
+      },
+      "expected": {
+        "enchantImmune": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "enchant-immune-6534",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean",
+      "inputs": {
+        "itemId": 6534
+      },
+      "expected": {
+        "enchantImmune": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "enchant-immune-7560",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean",
+      "inputs": {
+        "itemId": 7560
+      },
+      "expected": {
+        "enchantImmune": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "enchant-immune-7816",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean",
+      "inputs": {
+        "itemId": 7816
+      },
+      "expected": {
+        "enchantImmune": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "enchant-immune-7831",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean",
+      "inputs": {
+        "itemId": 7831
+      },
+      "expected": {
+        "enchantImmune": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "enchant-immune-7815",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean",
+      "inputs": {
+        "itemId": 7815
+      },
+      "expected": {
+        "enchantImmune": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "enchant-immune-7832",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean",
+      "inputs": {
+        "itemId": 7832
+      },
+      "expected": {
+        "enchantImmune": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "enchant-immune-1",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean",
+      "inputs": {
+        "itemId": 1
+      },
+      "expected": {
+        "enchantImmune": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "shot-ok",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "hasRod": true,
+        "rodGrade": "d",
+        "shotGrade": "d",
+        "rodCharged": false
+      },
+      "expected": {
+        "consumed": true,
+        "rodCharged": true,
+        "itemRetained": false,
+        "skillStartedBroadcast": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "shot-no-rod",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "hasRod": false,
+        "rodGrade": null,
+        "shotGrade": "d",
+        "rodCharged": false
+      },
+      "expected": {
+        "consumed": false,
+        "rodCharged": false,
+        "itemRetained": true,
+        "skillStartedBroadcast": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "shot-grade-mismatch",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "hasRod": true,
+        "rodGrade": "c",
+        "shotGrade": "d",
+        "rodCharged": false
+      },
+      "expected": {
+        "consumed": false,
+        "rodCharged": false,
+        "itemRetained": true,
+        "skillStartedBroadcast": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "shot-already-charged",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "hasRod": true,
+        "rodGrade": "d",
+        "shotGrade": "d",
+        "rodCharged": true
+      },
+      "expected": {
+        "consumed": false,
+        "rodCharged": false,
+        "itemRetained": true,
+        "skillStartedBroadcast": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "shot-skill-catalog",
+      "ruleId": "fishing.rod_and_shot",
+      "arithmetic": "data_census",
+      "inputs": {
+        "skillIds": [
+          2181,
+          2182,
+          2183,
+          2184,
+          2185,
+          2186
+        ]
+      },
+      "expected": {
+        "presentInActiveSkills": true,
+        "expected": 6
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "csv-census",
+      "ruleId": "fishing.extractable_catch",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "data/ExtractableItems/extractable_items.csv"
+      },
+      "expected": {
+        "rows": 246,
+        "sample6481": {
+          "selfId": 6481,
+          "groups": [
+            {
+              "item": 6905,
+              "amount": 1,
+              "chance": 14
+            },
+            {
+              "item": 6910,
+              "amount": 2,
+              "chance": 26
+            },
+            {
+              "item": 6912,
+              "amount": 16,
+              "chance": 15
+            },
+            {
+              "item": 7686,
+              "amount": 1,
+              "chance": 15
+            },
+            {
+              "item": -1,
+              "amount": 0,
+              "chance": 30
+            }
+          ]
+        },
+        "sample7631": {
+          "selfId": 7631,
+          "groups": [
+            {
+              "item": 6701,
+              "amount": 1,
+              "chance": 20
+            },
+            {
+              "item": 6702,
+              "amount": 1,
+              "chance": 20
+            },
+            {
+              "item": 6707,
+              "amount": 1,
+              "chance": 20
+            },
+            {
+              "item": 6711,
+              "amount": 1,
+              "chance": 20
+            },
+            {
+              "item": 57,
+              "amount": 93000,
+              "chance": 20
+            }
+          ]
+        },
+        "sample7757": {
+          "selfId": 7757,
+          "groups": [
+            {
+              "item": 6908,
+              "amount": 16,
+              "chance": 8
+            },
+            {
+              "item": 6909,
+              "amount": 2,
+              "chance": 8
+            },
+            {
+              "item": 6911,
+              "amount": 2,
+              "chance": 19
+            },
+            {
+              "item": 6921,
+              "amount": 2,
+              "chance": 20
+            },
+            {
+              "item": 6904,
+              "amount": 1,
+              "chance": 1
+            },
+            {
+              "item": -1,
+              "amount": 0,
+              "chance": 44
+            }
+          ]
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-extractable-items",
+          "l2solo-js-c4-extractable"
+        ]
+      }
+    },
+    {
+      "id": "roll-zero",
+      "ruleId": "fishing.extractable_catch",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "rng": 0,
+        "groupChancesPercent": [
+          10,
+          20,
+          30
+        ]
+      },
+      "expected": {
+        "roll": 0,
+        "selectedIndex": 0,
+        "selectedChance": 10,
+        "products": [
+          {
+            "item": 1000,
+            "amount": 1
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-extractable",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "roll-first-upper-inclusive",
+      "ruleId": "fishing.extractable_catch",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "rng": 0.1,
+        "groupChancesPercent": [
+          10,
+          20,
+          30
+        ]
+      },
+      "expected": {
+        "roll": 10,
+        "selectedIndex": 0,
+        "selectedChance": 10,
+        "products": [
+          {
+            "item": 1000,
+            "amount": 1
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-extractable",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "roll-second-lower",
+      "ruleId": "fishing.extractable_catch",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "rng": 0.11,
+        "groupChancesPercent": [
+          10,
+          20,
+          30
+        ]
+      },
+      "expected": {
+        "roll": 11,
+        "selectedIndex": 1,
+        "selectedChance": 20,
+        "products": [
+          {
+            "item": 1001,
+            "amount": 1
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-extractable",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "roll-third-boundary-inclusive",
+      "ruleId": "fishing.extractable_catch",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "rng": 0.6,
+        "groupChancesPercent": [
+          10,
+          20,
+          30
+        ]
+      },
+      "expected": {
+        "roll": 60,
+        "selectedIndex": 2,
+        "selectedChance": 30,
+        "products": [
+          {
+            "item": 1002,
+            "amount": 1
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-extractable",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "roll-no-match",
+      "ruleId": "fishing.extractable_catch",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "rng": 0.61,
+        "groupChancesPercent": [
+          10,
+          20,
+          30
+        ]
+      },
+      "expected": {
+        "roll": 61,
+        "selectedIndex": null,
+        "selectedChance": null,
+        "products": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-extractable",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "roll-max-rng",
+      "ruleId": "fishing.extractable_catch",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "rng": 0.999,
+        "groupChancesPercent": [
+          10,
+          20,
+          30
+        ]
+      },
+      "expected": {
+        "roll": 99,
+        "selectedIndex": null,
+        "selectedChance": null,
+        "products": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-extractable",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "fishing-gap-audit",
+      "ruleId": "fishing.activity",
+      "arithmetic": "data_census",
+      "inputs": {
+        "fishingSkillTypes": 0,
+        "catchTableRows": 0,
+        "zoneRows": 0,
+        "rodItemTemplates": []
+      },
+      "expected": {
+        "implemented": false,
+        "catchTableRows": 0,
+        "fishingSkillTypePresent": false,
+        "authority": "unresolved"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-npcs-tree",
+          "l2solo-js-backpack",
+          "l2solo-js-active-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "diamond-catalog-census",
+      "ruleId": "rift.diamond_exchange",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "data/Items/dimensional_diamond_exchanges.json"
+      },
+      "expected": {
+        "npcs": 18,
+        "npcIds": [
+          7006,
+          7059,
+          7080,
+          7134,
+          7146,
+          7177,
+          7233,
+          7237,
+          7256,
+          7320,
+          7540,
+          7576,
+          7836,
+          7848,
+          7878,
+          7899,
+          8275,
+          8320
+        ],
+        "recipes": 18,
+        "costs": {
+          "5": 5,
+          "8": 13
+        },
+        "item7562Present": true,
+        "scrollsPresent": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-diamond-catalog",
+          "l2solo-js-diamond-exchange",
+          "l2solo-data-dimensional-diamonds",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "exchange-ok",
+      "ruleId": "rift.diamond_exchange",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "nearNpc": true,
+        "inCatalog": true,
+        "busy": false,
+        "diamondsHeld": 5,
+        "cost": 5,
+        "recipeExists": true,
+        "rewardStackable": true,
+        "freeSlot": true,
+        "currentLoad": 0,
+        "deltaMass": 0,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "ok": true,
+        "diamondsAfter": 0,
+        "scrollsAfter": 1,
+        "scrollMass": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-diamond-catalog",
+          "l2solo-js-diamond-exchange",
+          "l2solo-data-dimensional-diamonds",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "exchange-not-near",
+      "ruleId": "rift.diamond_exchange",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "nearNpc": false,
+        "inCatalog": true,
+        "busy": false,
+        "diamondsHeld": 5,
+        "cost": 5,
+        "recipeExists": true,
+        "rewardStackable": true,
+        "freeSlot": true,
+        "currentLoad": 0,
+        "deltaMass": 0,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "ok": false,
+        "diamondsAfter": 5,
+        "scrollsAfter": 0,
+        "scrollMass": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-diamond-catalog",
+          "l2solo-js-diamond-exchange",
+          "l2solo-data-dimensional-diamonds",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "exchange-busy",
+      "ruleId": "rift.diamond_exchange",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "nearNpc": true,
+        "inCatalog": true,
+        "busy": true,
+        "diamondsHeld": 5,
+        "cost": 5,
+        "recipeExists": true,
+        "rewardStackable": true,
+        "freeSlot": true,
+        "currentLoad": 0,
+        "deltaMass": 0,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "ok": false,
+        "diamondsAfter": 5,
+        "scrollsAfter": 0,
+        "scrollMass": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-diamond-catalog",
+          "l2solo-js-diamond-exchange",
+          "l2solo-data-dimensional-diamonds",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "exchange-insufficient-diamonds",
+      "ruleId": "rift.diamond_exchange",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "nearNpc": true,
+        "inCatalog": true,
+        "busy": false,
+        "diamondsHeld": 4,
+        "cost": 5,
+        "recipeExists": true,
+        "rewardStackable": true,
+        "freeSlot": true,
+        "currentLoad": 0,
+        "deltaMass": 0,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "ok": false,
+        "diamondsAfter": 4,
+        "scrollsAfter": 0,
+        "scrollMass": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-diamond-catalog",
+          "l2solo-js-diamond-exchange",
+          "l2solo-data-dimensional-diamonds",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "exchange-overweight",
+      "ruleId": "rift.diamond_exchange",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "nearNpc": true,
+        "inCatalog": true,
+        "busy": false,
+        "diamondsHeld": 5,
+        "cost": 5,
+        "recipeExists": true,
+        "rewardStackable": false,
+        "freeSlot": true,
+        "currentLoad": 995,
+        "deltaMass": 10,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "ok": false,
+        "diamondsAfter": 5,
+        "scrollsAfter": 0,
+        "scrollMass": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-diamond-catalog",
+          "l2solo-js-diamond-exchange",
+          "l2solo-data-dimensional-diamonds",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "exchange-no-free-slot",
+      "ruleId": "rift.diamond_exchange",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "nearNpc": true,
+        "inCatalog": true,
+        "busy": false,
+        "diamondsHeld": 5,
+        "cost": 5,
+        "recipeExists": true,
+        "rewardStackable": false,
+        "freeSlot": false,
+        "currentLoad": 0,
+        "deltaMass": 0,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "ok": false,
+        "diamondsAfter": 5,
+        "scrollsAfter": 0,
+        "scrollMass": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-diamond-catalog",
+          "l2solo-js-diamond-exchange",
+          "l2solo-data-dimensional-diamonds",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "conservation",
+      "ruleId": "rift.diamond_exchange",
+      "arithmetic": "integer",
+      "inputs": {
+        "cases": [
+          {
+            "itemId": 7117,
+            "cost": 5,
+            "diamondsBefore": 8,
+            "diamondsAfter": 3,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7118,
+            "cost": 5,
+            "diamondsBefore": 8,
+            "diamondsAfter": 3,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7119,
+            "cost": 5,
+            "diamondsBefore": 8,
+            "diamondsAfter": 3,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7120,
+            "cost": 5,
+            "diamondsBefore": 8,
+            "diamondsAfter": 3,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7121,
+            "cost": 5,
+            "diamondsBefore": 8,
+            "diamondsAfter": 3,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7122,
+            "cost": 8,
+            "diamondsBefore": 8,
+            "diamondsAfter": 0,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7123,
+            "cost": 8,
+            "diamondsBefore": 8,
+            "diamondsAfter": 0,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7124,
+            "cost": 8,
+            "diamondsBefore": 8,
+            "diamondsAfter": 0,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7125,
+            "cost": 8,
+            "diamondsBefore": 8,
+            "diamondsAfter": 0,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7126,
+            "cost": 8,
+            "diamondsBefore": 8,
+            "diamondsAfter": 0,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7127,
+            "cost": 8,
+            "diamondsBefore": 8,
+            "diamondsAfter": 0,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7128,
+            "cost": 8,
+            "diamondsBefore": 8,
+            "diamondsAfter": 0,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7129,
+            "cost": 8,
+            "diamondsBefore": 8,
+            "diamondsAfter": 0,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7130,
+            "cost": 8,
+            "diamondsBefore": 8,
+            "diamondsAfter": 0,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7131,
+            "cost": 8,
+            "diamondsBefore": 8,
+            "diamondsAfter": 0,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7132,
+            "cost": 8,
+            "diamondsBefore": 8,
+            "diamondsAfter": 0,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7133,
+            "cost": 8,
+            "diamondsBefore": 8,
+            "diamondsAfter": 0,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          },
+          {
+            "itemId": 7134,
+            "cost": 8,
+            "diamondsBefore": 8,
+            "diamondsAfter": 0,
+            "scrollsBefore": 0,
+            "scrollsAfter": 1
+          }
+        ]
+      },
+      "expected": {
+        "allConserved": true,
+        "noNegativeDiamonds": true,
+        "rewardCount": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-diamond-catalog",
+          "l2solo-js-diamond-exchange",
+          "l2solo-data-dimensional-diamonds",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "rift-gap-audit",
+      "ruleId": "rift.passage_access",
+      "arithmetic": "data_census",
+      "inputs": {
+        "q635PureEngine": true,
+        "q635Registered": false,
+        "riftRoomState": false
+      },
+      "expected": {
+        "implemented": false,
+        "questRegistered": false,
+        "riftRoomState": false,
+        "authority": "unresolved"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-quest-second-prof",
+          "l2solo-js-datacache"
+        ]
+      }
+    }
+  ]
+}

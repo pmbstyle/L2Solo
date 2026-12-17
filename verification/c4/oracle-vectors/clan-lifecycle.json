@@ -1,0 +1,2848 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "clan.creation_requirements",
+    "clan.name_validation",
+    "clan.member_limit",
+    "clan.invite_conditions",
+    "clan.join_cooldown",
+    "clan.invite_acceptance",
+    "clan.membership_exit",
+    "clan.dissolve",
+    "clan.privileges",
+    "clan.title_and_crest"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "pre_cutover_js_transcribed"
+    ],
+    "citationIds": [
+      "l2solo-js-clan-alliance-rules",
+      "l2solo-js-clan-bypass",
+      "l2solo-js-clan-invite",
+      "l2solo-js-clan-level-sp",
+      "l2solo-js-clan-request-answer",
+      "l2solo-js-clan-request-crest",
+      "l2solo-js-clan-request-join",
+      "l2solo-js-clan-request-oust",
+      "l2solo-js-clan-request-power",
+      "l2solo-js-clan-request-title",
+      "l2solo-js-clan-request-withdraw",
+      "l2solo-js-clan-rules",
+      "l2solo-js-clan-service",
+      "l2solo-rust-c4-rules-core",
+      "lisvus-npc-sql"
+    ]
+  },
+  "references": {
+    "note": "Transcribed from the pinned pre-cutover ClanRules/ClanService/ClanInviteService and C4/Lisvus CheckClanJoinCondition ordering; C4 max member limits 10/15/20/30/40."
+  },
+  "vectors": [
+    {
+      "id": "member-limit-neg1",
+      "ruleId": "clan.member_limit",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": -1
+      },
+      "expected": {
+        "limit": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "member-limit-0",
+      "ruleId": "clan.member_limit",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 0
+      },
+      "expected": {
+        "limit": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "member-limit-1",
+      "ruleId": "clan.member_limit",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 1
+      },
+      "expected": {
+        "limit": 15
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "member-limit-2",
+      "ruleId": "clan.member_limit",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 2
+      },
+      "expected": {
+        "limit": 20
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "member-limit-3",
+      "ruleId": "clan.member_limit",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 3
+      },
+      "expected": {
+        "limit": 30
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "member-limit-4",
+      "ruleId": "clan.member_limit",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 4
+      },
+      "expected": {
+        "limit": 40
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "member-limit-5",
+      "ruleId": "clan.member_limit",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": 5
+      },
+      "expected": {
+        "limit": 40
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "member-limit-NaN",
+      "ruleId": "clan.member_limit",
+      "arithmetic": "integer",
+      "inputs": {
+        "level": "NaN"
+      },
+      "expected": {
+        "limit": 40
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "name-alpha",
+      "ruleId": "clan.name_validation",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "name": "Alpha01"
+      },
+      "expected": {
+        "ok": true,
+        "name": "Alpha01"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "name-trimmed",
+      "ruleId": "clan.name_validation",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "name": "  Alpha01  "
+      },
+      "expected": {
+        "ok": true,
+        "name": "Alpha01"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "name-bom",
+      "ruleId": "clan.name_validation",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "name": "﻿Alpha01"
+      },
+      "expected": {
+        "ok": true,
+        "name": "Alpha01"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "name-too-short-one",
+      "ruleId": "clan.name_validation",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "name": "A"
+      },
+      "expected": {
+        "ok": false,
+        "error": "name_too_short",
+        "name": "A"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "name-too-short-trimmed",
+      "ruleId": "clan.name_validation",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "name": " a "
+      },
+      "expected": {
+        "ok": false,
+        "error": "name_too_short",
+        "name": "a"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "name-sixteen",
+      "ruleId": "clan.name_validation",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "name": "Abcdefghijklmnop"
+      },
+      "expected": {
+        "ok": true,
+        "name": "Abcdefghijklmnop"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "name-seventeen",
+      "ruleId": "clan.name_validation",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "name": "Abcdefghijklmnopq"
+      },
+      "expected": {
+        "ok": false,
+        "error": "name_too_long",
+        "name": "Abcdefghijklmnopq"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "name-underscore",
+      "ruleId": "clan.name_validation",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "name": "Clan_1"
+      },
+      "expected": {
+        "ok": false,
+        "error": "name_invalid",
+        "name": "Clan_1"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "name-space",
+      "ruleId": "clan.name_validation",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "name": "Clan 1"
+      },
+      "expected": {
+        "ok": false,
+        "error": "name_invalid",
+        "name": "Clan 1"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "name-unicode",
+      "ruleId": "clan.name_validation",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "name": "Älpha"
+      },
+      "expected": {
+        "ok": false,
+        "error": "name_invalid",
+        "name": "Älpha"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "name-digits",
+      "ruleId": "clan.name_validation",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "name": "123456"
+      },
+      "expected": {
+        "ok": true,
+        "name": "123456"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "name-empty",
+      "ruleId": "clan.name_validation",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "name": "   "
+      },
+      "expected": {
+        "ok": false,
+        "error": "name_too_short",
+        "name": ""
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-rust-c4-rules-core"
+        ]
+      }
+    },
+    {
+      "id": "create-ok-l10",
+      "ruleId": "clan.creation_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 10,
+        "clanId": 0,
+        "name": "Alpha01",
+        "now": 1000,
+        "joinExpiry": 0,
+        "createExpiry": 0,
+        "nameExists": false
+      },
+      "expected": {
+        "ok": true,
+        "name": "Alpha01",
+        "level": 0,
+        "privileges": 2047,
+        "joinExpiry": 0,
+        "createExpiry": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "create-level-9",
+      "ruleId": "clan.creation_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 9,
+        "clanId": 0,
+        "name": "Alpha01",
+        "now": 1000,
+        "joinExpiry": 0,
+        "createExpiry": 0,
+        "nameExists": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "level_too_low"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "create-already-in-clan",
+      "ruleId": "clan.creation_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 10,
+        "clanId": 5,
+        "name": "Alpha01",
+        "now": 1000,
+        "joinExpiry": 0,
+        "createExpiry": 0,
+        "nameExists": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "already_in_clan"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "create-name-exists-case-insensitive",
+      "ruleId": "clan.creation_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 10,
+        "clanId": 0,
+        "name": "alpha01",
+        "now": 1000,
+        "joinExpiry": 0,
+        "createExpiry": 0,
+        "nameExists": true
+      },
+      "expected": {
+        "ok": false,
+        "code": "name_exists"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "create-join-cooldown-active",
+      "ruleId": "clan.creation_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 10,
+        "clanId": 0,
+        "name": "Alpha01",
+        "now": 1000,
+        "joinExpiry": 1001,
+        "createExpiry": 0,
+        "nameExists": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "join_cooldown"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "create-join-cooldown-expired",
+      "ruleId": "clan.creation_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 10,
+        "clanId": 0,
+        "name": "Alpha01",
+        "now": 1000,
+        "joinExpiry": 1000,
+        "createExpiry": 0,
+        "nameExists": false
+      },
+      "expected": {
+        "ok": true,
+        "name": "Alpha01",
+        "level": 0,
+        "privileges": 2047,
+        "joinExpiry": 0,
+        "createExpiry": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "create-create-cooldown-active",
+      "ruleId": "clan.creation_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 10,
+        "clanId": 0,
+        "name": "Alpha01",
+        "now": 1000,
+        "joinExpiry": 0,
+        "createExpiry": 1001,
+        "nameExists": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "create_cooldown"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "create-invalid-name",
+      "ruleId": "clan.creation_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 10,
+        "clanId": 0,
+        "name": "Clan_1",
+        "now": 1000,
+        "joinExpiry": 0,
+        "createExpiry": 0,
+        "nameExists": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "name_invalid",
+        "name": "Clan_1"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "invite-ok",
+      "ruleId": "clan.invite_conditions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inClan": true,
+        "privileges": 1,
+        "targetExists": true,
+        "targetSelf": false,
+        "clanInvitePenalty": 0,
+        "targetClanId": 0,
+        "targetJoinExpiry": 0,
+        "memberCount": 9,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "invite-no-clan",
+      "ruleId": "clan.invite_conditions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inClan": false,
+        "privileges": 1,
+        "targetExists": true,
+        "targetSelf": false,
+        "clanInvitePenalty": 0,
+        "targetClanId": 0,
+        "targetJoinExpiry": 0,
+        "memberCount": 0,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "no_clan"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "invite-no-privilege",
+      "ruleId": "clan.invite_conditions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inClan": true,
+        "privileges": 0,
+        "targetExists": true,
+        "targetSelf": false,
+        "clanInvitePenalty": 0,
+        "targetClanId": 0,
+        "targetJoinExpiry": 0,
+        "memberCount": 0,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "no_privilege"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "invite-self-target",
+      "ruleId": "clan.invite_conditions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inClan": true,
+        "privileges": 1,
+        "targetExists": true,
+        "targetSelf": true,
+        "clanInvitePenalty": 0,
+        "targetClanId": 0,
+        "targetJoinExpiry": 0,
+        "memberCount": 0,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "invalid_target"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "invite-target-in-clan",
+      "ruleId": "clan.invite_conditions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inClan": true,
+        "privileges": 1,
+        "targetExists": true,
+        "targetSelf": false,
+        "clanInvitePenalty": 0,
+        "targetClanId": 7,
+        "targetJoinExpiry": 0,
+        "memberCount": 0,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "target_has_clan"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "invite-target-cooldown-before-capacity",
+      "ruleId": "clan.invite_conditions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inClan": true,
+        "privileges": 1,
+        "targetExists": true,
+        "targetSelf": false,
+        "clanInvitePenalty": 0,
+        "targetClanId": 0,
+        "targetJoinExpiry": 101,
+        "memberCount": 10,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "target_join_cooldown"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "invite-clan-full-l0-10",
+      "ruleId": "clan.invite_conditions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inClan": true,
+        "privileges": 1,
+        "targetExists": true,
+        "targetSelf": false,
+        "clanInvitePenalty": 0,
+        "targetClanId": 0,
+        "targetJoinExpiry": 0,
+        "memberCount": 10,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "clan_full"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "invite-clan-full-l1-15",
+      "ruleId": "clan.invite_conditions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inClan": true,
+        "privileges": 1,
+        "targetExists": true,
+        "targetSelf": false,
+        "clanInvitePenalty": 0,
+        "targetClanId": 0,
+        "targetJoinExpiry": 0,
+        "memberCount": 15,
+        "clanLevel": 1,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "clan_full"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "invite-clan-full-l2-20",
+      "ruleId": "clan.invite_conditions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inClan": true,
+        "privileges": 1,
+        "targetExists": true,
+        "targetSelf": false,
+        "clanInvitePenalty": 0,
+        "targetClanId": 0,
+        "targetJoinExpiry": 0,
+        "memberCount": 20,
+        "clanLevel": 2,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "clan_full"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "invite-clan-full-l3-30",
+      "ruleId": "clan.invite_conditions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inClan": true,
+        "privileges": 1,
+        "targetExists": true,
+        "targetSelf": false,
+        "clanInvitePenalty": 0,
+        "targetClanId": 0,
+        "targetJoinExpiry": 0,
+        "memberCount": 30,
+        "clanLevel": 3,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "clan_full"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "invite-clan-full-l4-40",
+      "ruleId": "clan.invite_conditions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inClan": true,
+        "privileges": 1,
+        "targetExists": true,
+        "targetSelf": false,
+        "clanInvitePenalty": 0,
+        "targetClanId": 0,
+        "targetJoinExpiry": 0,
+        "memberCount": 40,
+        "clanLevel": 4,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "clan_full"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "invite-under-limit-l4-39",
+      "ruleId": "clan.invite_conditions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inClan": true,
+        "privileges": 1,
+        "targetExists": true,
+        "targetSelf": false,
+        "clanInvitePenalty": 0,
+        "targetClanId": 0,
+        "targetJoinExpiry": 0,
+        "memberCount": 39,
+        "clanLevel": 4,
+        "now": 100
+      },
+      "expected": {
+        "ok": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "invite-clan-invite-penalty",
+      "ruleId": "clan.invite_conditions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inClan": true,
+        "privileges": 1,
+        "targetExists": true,
+        "targetSelf": false,
+        "clanInvitePenalty": 200,
+        "targetClanId": 0,
+        "targetJoinExpiry": 0,
+        "memberCount": 0,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "clan_invite_cooldown"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "cooldown-just-removed",
+      "ruleId": "clan.join_cooldown",
+      "arithmetic": "integer+time",
+      "inputs": {
+        "removedAt": 1000,
+        "now": 1000
+      },
+      "expected": {
+        "joinExpiry": 86401000,
+        "remainingMs": 86400000,
+        "canJoin": false,
+        "canCreate": false,
+        "remainingText": "24h 0m"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "cooldown-23h59m59s",
+      "ruleId": "clan.join_cooldown",
+      "arithmetic": "integer+time",
+      "inputs": {
+        "removedAt": 1000,
+        "now": 86400999
+      },
+      "expected": {
+        "joinExpiry": 86401000,
+        "remainingMs": 1,
+        "canJoin": false,
+        "canCreate": false,
+        "remainingText": "0h 1m"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "cooldown-24h-exact",
+      "ruleId": "clan.join_cooldown",
+      "arithmetic": "integer+time",
+      "inputs": {
+        "removedAt": 1000,
+        "now": 86401000
+      },
+      "expected": {
+        "joinExpiry": 86401000,
+        "remainingMs": 0,
+        "canJoin": true,
+        "canCreate": true,
+        "remainingText": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "cooldown-24h-plus",
+      "ruleId": "clan.join_cooldown",
+      "arithmetic": "integer+time",
+      "inputs": {
+        "removedAt": 1000,
+        "now": 86401001
+      },
+      "expected": {
+        "joinExpiry": 86401000,
+        "remainingMs": 0,
+        "canJoin": true,
+        "canCreate": true,
+        "remainingText": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "accept-accept-ok",
+      "ruleId": "clan.invite_acceptance",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "answer": 1,
+        "inviteValid": true,
+        "targetStillClanless": true,
+        "inviterStillInClan": true,
+        "inviterPrivileges": 1,
+        "targetJoinExpiry": 0,
+        "memberCount": 5,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "applied": true,
+        "privileges": 0,
+        "joinExpiry": 0,
+        "createExpiry": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "accept-decline",
+      "ruleId": "clan.invite_acceptance",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "answer": 0,
+        "inviteValid": true,
+        "targetStillClanless": true,
+        "inviterStillInClan": true,
+        "inviterPrivileges": 1,
+        "targetJoinExpiry": 0,
+        "memberCount": 5,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "declined",
+        "applied": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "accept-missing-invite",
+      "ruleId": "clan.invite_acceptance",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "answer": 1,
+        "inviteValid": false,
+        "targetStillClanless": true,
+        "inviterStillInClan": true,
+        "inviterPrivileges": 1,
+        "targetJoinExpiry": 0,
+        "memberCount": 5,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "missing_invite",
+        "applied": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "accept-target-joined-meanwhile",
+      "ruleId": "clan.invite_acceptance",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "answer": 1,
+        "inviteValid": true,
+        "targetStillClanless": false,
+        "inviterStillInClan": true,
+        "inviterPrivileges": 1,
+        "targetJoinExpiry": 0,
+        "memberCount": 5,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "target_has_clan",
+        "applied": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "accept-inviter-left-clan",
+      "ruleId": "clan.invite_acceptance",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "answer": 1,
+        "inviteValid": true,
+        "targetStillClanless": true,
+        "inviterStillInClan": false,
+        "inviterPrivileges": 1,
+        "targetJoinExpiry": 0,
+        "memberCount": 5,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "no_clan",
+        "applied": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "accept-inviter-lost-privilege",
+      "ruleId": "clan.invite_acceptance",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "answer": 1,
+        "inviteValid": true,
+        "targetStillClanless": true,
+        "inviterStillInClan": true,
+        "inviterPrivileges": 0,
+        "targetJoinExpiry": 0,
+        "memberCount": 5,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "no_privilege",
+        "applied": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "accept-capacity-filled",
+      "ruleId": "clan.invite_acceptance",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "answer": 1,
+        "inviteValid": true,
+        "targetStillClanless": true,
+        "inviterStillInClan": true,
+        "inviterPrivileges": 1,
+        "targetJoinExpiry": 0,
+        "memberCount": 10,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "clan_full",
+        "applied": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "accept-target-cooldown",
+      "ruleId": "clan.invite_acceptance",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "answer": 1,
+        "inviteValid": true,
+        "targetStillClanless": true,
+        "inviterStillInClan": true,
+        "inviterPrivileges": 1,
+        "targetJoinExpiry": 101,
+        "memberCount": 5,
+        "clanLevel": 0,
+        "now": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "target_join_cooldown",
+        "applied": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "exit-leave-ok",
+      "ruleId": "clan.membership_exit",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "action": "leave",
+        "inClan": true,
+        "isLeader": false,
+        "actorIsLeader": false,
+        "targetSelf": false,
+        "targetExists": true,
+        "now": 5000
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "clanId": 0,
+        "privileges": 0,
+        "title": "",
+        "joinExpiry": 86405000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "exit-leave-leader-refused",
+      "ruleId": "clan.membership_exit",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "action": "leave",
+        "inClan": true,
+        "isLeader": true,
+        "actorIsLeader": true,
+        "targetSelf": true,
+        "targetExists": true,
+        "now": 5000
+      },
+      "expected": {
+        "ok": false,
+        "code": "leader_cannot_leave"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "exit-oust-ok-offline",
+      "ruleId": "clan.membership_exit",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "action": "oust",
+        "inClan": true,
+        "isLeader": false,
+        "actorIsLeader": true,
+        "targetSelf": false,
+        "targetExists": true,
+        "now": 5000
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "clanId": 0,
+        "privileges": 0,
+        "title": "",
+        "joinExpiry": 86405000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "exit-oust-non-leader",
+      "ruleId": "clan.membership_exit",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "action": "oust",
+        "inClan": true,
+        "isLeader": false,
+        "actorIsLeader": false,
+        "targetSelf": false,
+        "targetExists": true,
+        "now": 5000
+      },
+      "expected": {
+        "ok": false,
+        "code": "not_authorized"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "exit-oust-self",
+      "ruleId": "clan.membership_exit",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "action": "oust",
+        "inClan": true,
+        "isLeader": true,
+        "actorIsLeader": true,
+        "targetSelf": true,
+        "targetExists": true,
+        "now": 5000
+      },
+      "expected": {
+        "ok": false,
+        "code": "leader_cannot_leave"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "exit-oust-not-member",
+      "ruleId": "clan.membership_exit",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "action": "oust",
+        "inClan": true,
+        "isLeader": false,
+        "actorIsLeader": true,
+        "targetSelf": false,
+        "targetExists": false,
+        "now": 5000
+      },
+      "expected": {
+        "ok": false,
+        "code": "not_member"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "dissolve-leader-ok",
+      "ruleId": "clan.dissolve",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "inClan": true,
+        "isLeader": true,
+        "hallOwnedOrBid": false
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "memberClanId": 0,
+        "memberPrivileges": 0,
+        "memberTitle": "",
+        "memberJoinExpiry": 0,
+        "memberCreateExpiry": 0,
+        "nameReusable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "dissolve-non-leader",
+      "ruleId": "clan.dissolve",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "inClan": true,
+        "isLeader": false,
+        "hallOwnedOrBid": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "not_leader"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "dissolve-no-clan",
+      "ruleId": "clan.dissolve",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "inClan": false,
+        "isLeader": true,
+        "hallOwnedOrBid": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "no_clan"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "dissolve-hall-block",
+      "ruleId": "clan.dissolve",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "inClan": true,
+        "isLeader": true,
+        "hallOwnedOrBid": true
+      },
+      "expected": {
+        "ok": false,
+        "code": "clan_hall_owned_or_bid"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "privilege-constants",
+      "ruleId": "clan.privileges",
+      "arithmetic": "integer",
+      "inputs": {
+        "constants": {
+          "JOIN": 1,
+          "GIVE_TITLE": 2,
+          "VIEW_WAREHOUSE": 4,
+          "MANAGE_CREST": 8,
+          "CH_OPEN_DOOR": 16,
+          "CS_OPEN_DOOR": 128,
+          "CS_OTHER_RIGHTS": 256,
+          "CS_DISMISS": 512,
+          "CL_CLAN_WAR": 1024,
+          "ALL": 2047
+        }
+      },
+      "expected": {
+        "constants": {
+          "JOIN": 1,
+          "GIVE_TITLE": 2,
+          "VIEW_WAREHOUSE": 4,
+          "MANAGE_CREST": 8,
+          "CH_OPEN_DOOR": 16,
+          "CS_OPEN_DOOR": 128,
+          "CS_OTHER_RIGHTS": 256,
+          "CS_DISMISS": 512,
+          "CL_CLAN_WAR": 1024,
+          "ALL": 2047
+        },
+        "mask": 2047
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules"
+        ]
+      }
+    },
+    {
+      "id": "set-leader-sets-join",
+      "ruleId": "clan.privileges",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isLeader": true,
+        "actorInClan": true,
+        "targetSelf": false,
+        "targetInClan": true,
+        "raw": 1
+      },
+      "expected": {
+        "ok": true,
+        "value": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "set-leader-masks-cpall",
+      "ruleId": "clan.privileges",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isLeader": true,
+        "actorInClan": true,
+        "targetSelf": false,
+        "targetInClan": true,
+        "raw": 4095
+      },
+      "expected": {
+        "ok": true,
+        "value": 2047
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "set-self-refused",
+      "ruleId": "clan.privileges",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isLeader": true,
+        "actorInClan": true,
+        "targetSelf": true,
+        "targetInClan": true,
+        "raw": 1
+      },
+      "expected": {
+        "ok": false,
+        "code": "cannot_change_self"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "set-non-member",
+      "ruleId": "clan.privileges",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isLeader": true,
+        "actorInClan": true,
+        "targetSelf": false,
+        "targetInClan": false,
+        "raw": 1
+      },
+      "expected": {
+        "ok": false,
+        "code": "not_member"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "set-negative",
+      "ruleId": "clan.privileges",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isLeader": true,
+        "actorInClan": true,
+        "targetSelf": false,
+        "targetInClan": true,
+        "raw": -1
+      },
+      "expected": {
+        "ok": false,
+        "code": "invalid_privileges"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "set-non-integer",
+      "ruleId": "clan.privileges",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isLeader": true,
+        "actorInClan": true,
+        "targetSelf": false,
+        "targetInClan": true,
+        "raw": 1.5
+      },
+      "expected": {
+        "ok": false,
+        "code": "invalid_privileges"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "set-non-leader",
+      "ruleId": "clan.privileges",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isLeader": false,
+        "actorInClan": true,
+        "targetSelf": false,
+        "targetInClan": true,
+        "raw": 1
+      },
+      "expected": {
+        "ok": false,
+        "code": "not_authorized"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "title-ok",
+      "ruleId": "clan.title_and_crest",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "inClan": true,
+        "privileges": 2,
+        "clanLevel": 3,
+        "targetInClan": true,
+        "title": "Knight"
+      },
+      "expected": {
+        "ok": true,
+        "title": "Knight"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "title-no-privilege",
+      "ruleId": "clan.title_and_crest",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "inClan": true,
+        "privileges": 0,
+        "clanLevel": 3,
+        "targetInClan": true,
+        "title": "Knight"
+      },
+      "expected": {
+        "ok": false,
+        "code": "no_privilege"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "title-level-2",
+      "ruleId": "clan.title_and_crest",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "inClan": true,
+        "privileges": 2,
+        "clanLevel": 2,
+        "targetInClan": true,
+        "title": "Knight"
+      },
+      "expected": {
+        "ok": false,
+        "code": "level_too_low"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "title-not-member",
+      "ruleId": "clan.title_and_crest",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "inClan": true,
+        "privileges": 2,
+        "clanLevel": 3,
+        "targetInClan": false,
+        "title": "Knight"
+      },
+      "expected": {
+        "ok": false,
+        "code": "not_member"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "title-length-32",
+      "ruleId": "clan.title_and_crest",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "inClan": true,
+        "privileges": 2,
+        "clanLevel": 3,
+        "targetInClan": true,
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expected": {
+        "ok": true,
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "title-length-33",
+      "ruleId": "clan.title_and_crest",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "inClan": true,
+        "privileges": 2,
+        "clanLevel": 3,
+        "targetInClan": true,
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expected": {
+        "ok": false,
+        "code": "title_too_long"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "crest-ok-256",
+      "ruleId": "clan.title_and_crest",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "inClan": true,
+        "privileges": 8,
+        "dissolving": false,
+        "clanLevel": 3,
+        "length": 256
+      },
+      "expected": {
+        "ok": true,
+        "deleted": false,
+        "highRange": true,
+        "byteLength": 256
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "crest-empty-clear",
+      "ruleId": "clan.title_and_crest",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "inClan": true,
+        "privileges": 8,
+        "dissolving": false,
+        "clanLevel": 0,
+        "length": 0
+      },
+      "expected": {
+        "ok": true,
+        "deleted": true,
+        "crestId": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "crest-level-2",
+      "ruleId": "clan.title_and_crest",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "inClan": true,
+        "privileges": 8,
+        "dissolving": false,
+        "clanLevel": 2,
+        "length": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "level_too_low"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "crest-oversize-257",
+      "ruleId": "clan.title_and_crest",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "inClan": true,
+        "privileges": 8,
+        "dissolving": false,
+        "clanLevel": 3,
+        "length": 257
+      },
+      "expected": {
+        "ok": false,
+        "code": "crest_too_large"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "crest-dissolving",
+      "ruleId": "clan.title_and_crest",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "inClan": true,
+        "privileges": 8,
+        "dissolving": true,
+        "clanLevel": 3,
+        "length": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "clan_dissolving"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "crest-no-privilege",
+      "ruleId": "clan.title_and_crest",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "inClan": true,
+        "privileges": 0,
+        "dissolving": false,
+        "clanLevel": 3,
+        "length": 100
+      },
+      "expected": {
+        "ok": false,
+        "code": "no_privilege"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    }
+  ]
+}

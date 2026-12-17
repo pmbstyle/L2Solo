@@ -1,0 +1,922 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "npc.template_precedence",
+    "npc.raid_entity_balance",
+    "npc.strong_type_max_hp_mul",
+    "npc.skill_binding_integrity",
+    "npc.skill_catalogue_composition",
+    "npc.ai_type_assignment",
+    "npc.quest_npc_availability",
+    "npc.spawn_catalogue_integrity",
+    "npc.quest_content_bindings",
+    "npc.dynamic_service_npcs"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_data_audit"
+    ],
+    "citationIds": [
+      "l2solo-data-npcs-tree",
+      "l2solo-data-quest-content",
+      "l2solo-data-quest-content-spawns",
+      "l2solo-data-recipe-quests",
+      "l2solo-data-wolf-quiz",
+      "l2solo-js-ai-data",
+      "l2solo-js-c4-late-town-gatekeepers",
+      "l2solo-js-crystal-station",
+      "l2solo-js-datacache",
+      "l2solo-js-day-night",
+      "l2solo-js-giants-surveyor",
+      "l2solo-js-giran-mammon",
+      "l2solo-js-grand-boss-rules",
+      "l2solo-js-legacy-npc-data",
+      "l2solo-js-mob-experience",
+      "l2solo-js-npc",
+      "l2solo-js-npc-data",
+      "l2solo-js-npc-skills",
+      "l2solo-js-npc-skills-data",
+      "l2solo-js-npcs-data",
+      "l2solo-js-quest-npcs-data",
+      "l2solo-js-quest-registry",
+      "l2solo-js-raid-boss-balance",
+      "l2solo-js-raid-bosses-data",
+      "l2solo-js-recipe-field-contracts",
+      "l2solo-js-seven-signs-dungeon-teleports",
+      "l2solo-js-spawn-npcs",
+      "l2solo-js-strong-type-half-skills-data",
+      "l2solo-js-strong-type-legacy-skills-data",
+      "l2solo-rust-data-loader"
+    ]
+  },
+  "references": {
+    "note": "Read-only content audits against the repository data snapshot at develop ecc75441a; Grand Boss overlay is registered separately as data-verified npc.grand_boss_overlay (issue 328); RaidBossBalance 0.75 policy and service-NPC/AI overlays remain open (issue 335/new issue)."
+  },
+  "vectors": [
+    {
+      "id": "precedence-census",
+      "ruleId": "npc.template_precedence",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "data/Npcs top-level templates and c4-quest-npcs overlay"
+      },
+      "expected": {
+        "dataUniqueIds": 3750,
+        "nativeSynthetic": 32,
+        "nativeTotal": 3782,
+        "preCutoverTotal": 3785,
+        "winnerDiffs": 0,
+        "missingIds": [
+          8126,
+          90001,
+          90002
+        ],
+        "serviceNpcs": [
+          {
+            "id": 8126,
+            "present": false
+          },
+          {
+            "id": 90001,
+            "present": false
+          },
+          {
+            "id": 90002,
+            "present": false
+          }
+        ],
+        "excludedFiles": [
+          "c4_*shops",
+          "c4_goddard_rune_source"
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-datacache",
+          "l2solo-js-ai-data",
+          "l2solo-js-npcs-data",
+          "l2solo-js-npc-data",
+          "l2solo-js-npc-skills",
+          "l2solo-js-npc-skills-data",
+          "l2solo-js-strong-type-legacy-skills-data",
+          "l2solo-js-strong-type-half-skills-data",
+          "l2solo-js-legacy-npc-data",
+          "l2solo-js-quest-npcs-data",
+          "l2solo-js-raid-bosses-data",
+          "l2solo-data-npcs-tree",
+          "l2solo-data-quest-content",
+          "l2solo-data-quest-content-spawns",
+          "l2solo-data-wolf-quiz",
+          "l2solo-data-recipe-quests",
+          "l2solo-js-c4-late-town-gatekeepers",
+          "l2solo-js-giran-mammon",
+          "l2solo-js-crystal-station",
+          "l2solo-js-giants-surveyor",
+          "l2solo-js-seven-signs-dungeon-teleports",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "service-npc-presence",
+      "ruleId": "npc.template_precedence",
+      "arithmetic": "data_census",
+      "inputs": {
+        "ids": [
+          8126,
+          90001,
+          90002
+        ],
+        "presentInData": [],
+        "preCutoverOverlays": {
+          "8126": "GiranMammon",
+          "90001": "GiranCrystallizationStation",
+          "90002": "GiantsCaveSurveyor"
+        }
+      },
+      "expected": {
+        "missingFromNative": [
+          8126,
+          90001,
+          90002
+        ],
+        "syntheticGatekeepersPresent": 32
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-giran-mammon",
+          "l2solo-js-crystal-station",
+          "l2solo-js-giants-surveyor",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "affected-templates",
+      "ruleId": "npc.raid_entity_balance",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "data/Npcs/*.json raidBoss flags and Minions/*.json + grand-boss minions"
+      },
+      "expected": {
+        "raidBossRows": 179,
+        "minionIds": 408,
+        "minionIdsResolvedToTemplates": 407,
+        "unresolvedMinionIds": [
+          1437
+        ],
+        "affectedUnion": 586,
+        "discoveryExpected": 586,
+        "scale": 0.75,
+        "sample10001": {
+          "selfId": 10001,
+          "raw": {
+            "pAtk": 61,
+            "pDef": 857,
+            "mAtk": 6,
+            "mDef": 348,
+            "maxHp": 23712,
+            "revHp": 117.62
+          },
+          "weakened": {
+            "pAtk": 46,
+            "pDef": 643,
+            "mAtk": 5,
+            "mDef": 261,
+            "maxHp": 17784,
+            "revHp": 88
+          }
+        },
+        "policy": "unresolved (issue 335)"
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-raid-boss-balance",
+          "l2solo-js-datacache",
+          "l2solo-js-raid-bosses-data",
+          "l2solo-js-grand-boss-rules"
+        ]
+      }
+    },
+    {
+      "id": "weaken-pAtk",
+      "ruleId": "npc.raid_entity_balance",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "selfId": 10001,
+        "field": "pAtk",
+        "rawValue": 61,
+        "scale": 0.75
+      },
+      "expected": {
+        "weakened": 46
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-raid-boss-balance"
+        ]
+      }
+    },
+    {
+      "id": "weaken-pDef",
+      "ruleId": "npc.raid_entity_balance",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "selfId": 10001,
+        "field": "pDef",
+        "rawValue": 857,
+        "scale": 0.75
+      },
+      "expected": {
+        "weakened": 643
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-raid-boss-balance"
+        ]
+      }
+    },
+    {
+      "id": "weaken-mAtk",
+      "ruleId": "npc.raid_entity_balance",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "selfId": 10001,
+        "field": "mAtk",
+        "rawValue": 6,
+        "scale": 0.75
+      },
+      "expected": {
+        "weakened": 5
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-raid-boss-balance"
+        ]
+      }
+    },
+    {
+      "id": "weaken-mDef",
+      "ruleId": "npc.raid_entity_balance",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "selfId": 10001,
+        "field": "mDef",
+        "rawValue": 348,
+        "scale": 0.75
+      },
+      "expected": {
+        "weakened": 261
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-raid-boss-balance"
+        ]
+      }
+    },
+    {
+      "id": "weaken-maxHp",
+      "ruleId": "npc.raid_entity_balance",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "selfId": 10001,
+        "field": "maxHp",
+        "rawValue": 23712,
+        "scale": 0.75
+      },
+      "expected": {
+        "weakened": 17784
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-raid-boss-balance"
+        ]
+      }
+    },
+    {
+      "id": "weaken-revHp",
+      "ruleId": "npc.raid_entity_balance",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "selfId": 10001,
+        "field": "revHp",
+        "rawValue": 117.62,
+        "scale": 0.75
+      },
+      "expected": {
+        "weakened": 88
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-raid-boss-balance"
+        ]
+      }
+    },
+    {
+      "id": "negative-controls",
+      "ruleId": "npc.raid_entity_balance",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "cases": [
+          {
+            "template": {
+              "raidBoss": false
+            },
+            "minion": false,
+            "field": "maxHp",
+            "value": 100
+          },
+          {
+            "template": {
+              "raidBoss": true
+            },
+            "field": "maxMp",
+            "value": 1000
+          },
+          {
+            "template": {
+              "raidBoss": true
+            },
+            "field": "exp",
+            "value": 10
+          }
+        ]
+      },
+      "expected": {
+        "unaffected": true,
+        "maxMpUnchanged": 1000,
+        "expUnchanged": 10,
+        "maxHpWeakened": 75
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-raid-boss-balance"
+        ]
+      }
+    },
+    {
+      "id": "strong-type-census",
+      "ruleId": "npc.strong_type_max_hp_mul",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "data/Npcs/Skills/*.json and data/Pets/c4-quest-npcs.json skills[] where skillId in 4303..=4311"
+      },
+      "expected": {
+        "uniqueNpcs": 588,
+        "bindings": 588,
+        "skills": [
+          4303,
+          4304,
+          4305,
+          4306,
+          4307,
+          4310,
+          4311
+        ],
+        "multiStrong": 0,
+        "canonicalMultipliers": {
+          "4303": 2,
+          "4304": 3,
+          "4305": 4,
+          "4306": 5,
+          "4307": 6,
+          "4310": 9,
+          "4311": 0.5
+        },
+        "samples": {
+          "794": 2,
+          "798": 2,
+          "919": 0.5,
+          "920": 0.5,
+          "921": 0.5,
+          "5189": 0.5,
+          "5198": 1
+        }
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-npc-skills",
+          "l2solo-js-npc-skills-data",
+          "l2solo-js-strong-type-legacy-skills-data",
+          "l2solo-js-strong-type-half-skills-data",
+          "l2solo-js-quest-npcs-data",
+          "l2solo-js-raid-bosses-data",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "reward-runtime-cross-link",
+      "ruleId": "npc.strong_type_max_hp_mul",
+      "arithmetic": "data",
+      "inputs": {
+        "runtimeCombatMaxHp": "npc.strong_type_max_hp (D3a, issue 316 closed)",
+        "runtimeRewardScaling": "exp.strong_type_reward (D1, PR #434)",
+        "dataRule": "npc.strong_type_max_hp_mul"
+      },
+      "expected": {
+        "hotRewardScalingWired": true,
+        "hotCombatHpWiredByD3": true,
+        "dataExtractionComplete": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-npc",
+          "l2solo-js-npc-skills",
+          "l2solo-js-mob-experience"
+        ]
+      }
+    },
+    {
+      "id": "binding-census",
+      "ruleId": "npc.skill_binding_integrity",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "data/Npcs/Skills/*.json (74 files)"
+      },
+      "expected": {
+        "files": 74,
+        "rows": 9781,
+        "distinctTriples": 9314,
+        "duplicateTriples": 467,
+        "npcs": 2367,
+        "skills": 513,
+        "npcTemplateLessSkillIds": 48,
+        "petOnlyNpcIds": [
+          12526,
+          12527
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-npc-skills",
+          "l2solo-js-npc-skills-data",
+          "l2solo-js-quest-npcs-data",
+          "l2solo-data-npcs-tree"
+        ]
+      }
+    },
+    {
+      "id": "duplicate-handling",
+      "ruleId": "npc.skill_binding_integrity",
+      "arithmetic": "data_census",
+      "inputs": {
+        "duplicateTriples": 467,
+        "legacyAndPhantomFiltering": "skills.json legacy/phantom rows excluded, then c4_legacy_monsters.json and c4_phantom_summons.json appended",
+        "goldMultiplier": 1
+      },
+      "expected": {
+        "duplicateTriplesMustNotMultiplyDamage": true,
+        "preCutoverFilteringRequired": true,
+        "expectedDuplicateTriples": 467
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-npc-skills",
+          "l2solo-js-legacy-npc-data"
+        ]
+      }
+    },
+    {
+      "id": "source-composition",
+      "ruleId": "npc.skill_catalogue_composition",
+      "arithmetic": "data_census",
+      "inputs": {
+        "sources": [
+          "data/Skills/Active/active.json",
+          "data/Skills/Passive/passive.json",
+          "data/Npcs/Skills/active.json",
+          "zone *_templates.json",
+          "Pets/c4-skills.json",
+          "Pets/c4-quest-npcs.json skills",
+          "c4_phantom_summons.json templates",
+          "c4_grand_bosses.json skillTemplates"
+        ],
+        "bindingsFrom": [
+          "guardSkills",
+          "quest-NPC skills",
+          "skills.json",
+          "phantom rows",
+          "legacy rows",
+          "zone files",
+          "epic skillRows"
+        ]
+      },
+      "expected": {
+        "preCutoverSelectedSkillTemplates": 465,
+        "preCutoverSelectedSkillIds": 513,
+        "specialPetSkillRows": [
+          12311,
+          12526,
+          12312,
+          12527,
+          12780,
+          12781,
+          12782
+        ],
+        "nativeFullCatalogueLoaded": false,
+        "nativeStrongTypeSubsetLoaded": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-npc-skills",
+          "l2solo-js-npc-skills-data",
+          "l2solo-js-quest-npcs-data",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-bosses-data"
+        ]
+      }
+    },
+    {
+      "id": "threat-and-combat-filter",
+      "ruleId": "npc.skill_catalogue_composition",
+      "arithmetic": "data",
+      "inputs": {
+        "filter": [
+          "passive",
+          "notUsedInC4",
+          "skillType",
+          "target",
+          "distance",
+          "auraException"
+        ],
+        "summary": "threat membership prepared for every loaded NPC; combat skills filter passive/notUsedInC4/type/target/distance"
+      },
+      "expected": {
+        "threatMembershipPrepared": true,
+        "nativeNpcActiveSkillExecution": false,
+        "crossLink": [
+          "skill.npc_skill_execution",
+          "npc.ai.combat_skill_choice"
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-npc-skills",
+          "l2solo-js-npc"
+        ]
+      }
+    },
+    {
+      "id": "ai-census",
+      "ruleId": "npc.ai_type_assignment",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "data/Npcs/ai.json"
+      },
+      "expected": {
+        "entries": 5863,
+        "distribution": {
+          "FIGHTER": 4169,
+          "ARCHER": 253,
+          "BALANCED": 1337,
+          "MAGE": 103,
+          "CORPSE": 1
+        },
+        "loadedRowsWithTemplateAi": 0,
+        "coveredRows": 3421,
+        "uniqueRows": 3742,
+        "uncovered": 321,
+        "nativeReadsAiJson": false
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-ai-data",
+          "l2solo-js-datacache",
+          "l2solo-js-npc-skills"
+        ]
+      }
+    },
+    {
+      "id": "explicit-vs-derived",
+      "ruleId": "npc.ai_type_assignment",
+      "arithmetic": "data",
+      "inputs": {
+        "explicitTypes": [
+          "FIGHTER",
+          "MAGE",
+          "BALANCED",
+          "ARCHER",
+          "CORPSE"
+        ],
+        "coldDerivation": "npc_choice::ai_type_for falls back to skills/attack radius"
+      },
+      "expected": {
+        "canonicalDecision": "unresolved",
+        "doNotClaimBoth": true,
+        "crossLink": [
+          "npc.ai.combat_skill_choice"
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-ai-data",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "live-quest-npc-closure",
+      "ruleId": "npc.quest_npc_availability",
+      "arithmetic": "data_census",
+      "inputs": {
+        "liveDeclarativeQuests": 41,
+        "distinctReferencedNpcs": 153
+      },
+      "expected": {
+        "templatesMissing": 0,
+        "spawnsMissing": 0,
+        "checkedQuests": 41,
+        "expectedRefs": 153
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-registry",
+          "l2solo-rust-data-loader",
+          "l2solo-js-npcs-data",
+          "l2solo-js-quest-npcs-data"
+        ]
+      }
+    },
+    {
+      "id": "disabled-reason-closure",
+      "ruleId": "npc.quest_npc_availability",
+      "arithmetic": "data_census",
+      "inputs": {
+        "disabled": 16,
+        "presentNow": {
+          "135": true,
+          "925": true,
+          "1100": true,
+          "1101": true,
+          "8706": false
+        }
+      },
+      "expected": {
+        "staleDisabled": [
+          35,
+          38,
+          39
+        ],
+        "partlyStale": [
+          32
+        ],
+        "stillMissing": {
+          "11": [
+            8371
+          ],
+          "12": [
+            8378
+          ],
+          "13": [
+            8539
+          ],
+          "14": [
+            8538
+          ],
+          "15": [
+            8517,
+            8518
+          ],
+          "16": [
+            8517,
+            8512,
+            8513,
+            8514,
+            8515,
+            8516
+          ],
+          "17": [
+            8517,
+            8508,
+            8509,
+            8510,
+            8511
+          ],
+          "18": [
+            8555
+          ],
+          "19": [
+            8537
+          ],
+          "31": [
+            8555,
+            8661,
+            8662,
+            8663,
+            8664,
+            8665
+          ],
+          "33": [
+            8520
+          ],
+          "37": [
+            8520,
+            8521,
+            8627
+          ]
+        },
+        "questExclusive": [
+          7989
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-registry",
+          "l2solo-js-spawn-npcs",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "spawn-census",
+      "ruleId": "npc.spawn_catalogue_integrity",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "data/Npcs/Spawns/*.json"
+      },
+      "expected": {
+        "files": 10,
+        "areas": 3337,
+        "definitions": 10320,
+        "instances": 22348,
+        "missingTemplates": 0,
+        "discoveryExpected": {
+          "files": 10,
+          "areas": 3337,
+          "definitions": 10320,
+          "instances": 22348,
+          "missingTemplates": 0,
+          "noRespawnDefinitions": 3,
+          "day": 21,
+          "night": 35
+        }
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-day-night",
+          "l2solo-data-npcs-tree",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "synthetic-and-quest-spawns",
+      "ruleId": "npc.spawn_catalogue_integrity",
+      "arithmetic": "data_census",
+      "inputs": {
+        "syntheticGatekeepers": 32,
+        "questContentArea": 27
+      },
+      "expected": {
+        "syntheticGatekeepers": 32,
+        "lateTown": 4,
+        "ziggurat": 28,
+        "questContentDefinitions": 27,
+        "noMissingTemplates": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-c4-late-town-gatekeepers",
+          "l2solo-js-seven-signs-dungeon-teleports",
+          "l2solo-data-quest-content-spawns"
+        ]
+      }
+    },
+    {
+      "id": "quest-content-census",
+      "ruleId": "npc.quest_content_bindings",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": [
+          "data/Npcs/c4_quest_content.json",
+          "data/Npcs/Spawns/c4_quest_content.json",
+          "data/Pets/c4-quest-npcs.json",
+          "data/Pets/c4-wolf-quiz.json",
+          "data/Recipes/c4_high_grade_recipe_quests.json"
+        ]
+      },
+      "expected": {
+        "questContentNpcs": 28,
+        "questContentSpawns": 27,
+        "chest7989StaticSpawn": false,
+        "questNpcTemplates": 8,
+        "questNpcSkillRows": 20,
+        "questNpcRewards": 8,
+        "questNpcRewardItemsResolve": true,
+        "wolfQuizQuestions": 14,
+        "wolfQuizTutorials": 3,
+        "recipeSourceQuests": 11,
+        "recipeSourceRefs": 123,
+        "recipeMissingRefs": 62
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-data-quest-content",
+          "l2solo-data-quest-content-spawns",
+          "l2solo-js-quest-npcs-data",
+          "l2solo-data-wolf-quiz",
+          "l2solo-data-recipe-quests",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-spawn-npcs"
+        ]
+      }
+    },
+    {
+      "id": "chest-7989-quest-spawn-only",
+      "ruleId": "npc.quest_content_bindings",
+      "arithmetic": "data_census",
+      "inputs": {
+        "npcId": 7989,
+        "templatePresent": true,
+        "staticSpawn": false,
+        "quest": 340
+      },
+      "expected": {
+        "templatePresent": true,
+        "staticSpawn": false,
+        "questExclusive": true,
+        "crossLink": "quest.quest_spawn_ownership"
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-data-quest-content",
+          "l2solo-data-quest-content-spawns",
+          "l2solo-js-spawn-npcs"
+        ]
+      }
+    },
+    {
+      "id": "service-overlay-census",
+      "ruleId": "npc.dynamic_service_npcs",
+      "arithmetic": "data_census",
+      "inputs": {
+        "preCutoverSynthetic": {
+          "lateTown": [
+            8275,
+            8320,
+            8256,
+            8300
+          ],
+          "zigguratCount": 28,
+          "giranMammon": 8126,
+          "crystallizationStation": 90001,
+          "giantsSurveyor": 90002
+        }
+      },
+      "expected": {
+        "lateTownPresent": false,
+        "zigguratSynthetic": 28,
+        "mammon8126Present": false,
+        "crystal90001Present": false,
+        "mara90002Present": false,
+        "missing": [
+          8126,
+          90001,
+          90002
+        ],
+        "nativeTotal": 3782,
+        "preCutoverTotal": 3785
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-giran-mammon",
+          "l2solo-js-crystal-station",
+          "l2solo-js-giants-surveyor",
+          "l2solo-js-c4-late-town-gatekeepers",
+          "l2solo-js-seven-signs-dungeon-teleports",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    }
+  ]
+}

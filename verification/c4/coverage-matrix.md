@@ -4,15 +4,15 @@
 
 Schema version: 1 - Generated: 2026-12-17 - Registry: `rule-registry.json` - Matrix base commit: `ecc75441a9cdf84b8c7d94a70227aaf276ca1678`
 
-Scope: C4 reference model coverage across domains D1-D8; D2 coverage complete across the 40 discovery proposals (A-I: adena/items/stacks, inventory capacity/slots/weight/pickup, drops/spoil/Deep Blue/scatter, NPC shops/tax/buy/sell, warehouse capacity/fee/conservation/eligibility, player trade eligibility/escrow/settlement/capacity, craft recipe/level/limits/station, enchant target/chance/safe/outcome/crystal, private-store limits/settlement); D1 progression/rewards, D3 combat/skills/shots, D4 world, D7 Grand Boss overlay and D8 data/process rows remain as registered
+Scope: C4 reference model coverage across domains D1-D8; D2 coverage complete across the 40 discovery proposals (A-I: adena/items/stacks, inventory capacity/slots/weight/pickup, drops/spoil/Deep Blue/scatter, NPC shops/tax/buy/sell, warehouse capacity/fee/conservation/eligibility, player trade eligibility/escrow/settlement/capacity, craft recipe/level/limits/station, enchant target/chance/safe/outcome/crystal, private-store limits/settlement); D1 progression/rewards, D3 combat/skills/shots, D4 world, D7 Grand Boss overlay and D8 data/process rows remain as registered; D6 social/events and D7 quests/NPC/content coverage (stacked on cov-d2)
 
 ## Summary
 
-- Rows: **151**
-- Registry rules mapped: **91**
-- Open-gap rows: **54**
-- Data-verified rows: **5**
-- Out-of-scope boundaries: **7**
+- Rows: **241**
+- Registry rules mapped: **178**
+- Open-gap rows: **68**
+- Data-verified rows: **24**
+- Out-of-scope boundaries: **10**
 - Domains present: **8/8**
 - Unmapped rows: **0** (enforced by `check-coverage.py`)
 
@@ -25,10 +25,10 @@ Scope: C4 reference model coverage across domains D1-D8; D2 coverage complete ac
 | D3 | Combat / stats / skills / effects / enchant | 22 | 11 | 11 | 0 | 0 |
 | D4 | World / actor rules | 14 | 6 | 7 | 0 | 1 |
 | D5 | PvP / karma / PK, party / raid | 6 | 0 | 6 | 0 | 0 |
-| D6 | Social / events | 6 | 0 | 6 | 0 | 0 |
-| D7 | Quests / NPC / content rules | 5 | 1 | 4 | 1 | 0 |
+| D6 | Social / events | 62 | 54 | 13 | 4 | 2 |
+| D7 | Quests / NPC / content rules | 39 | 34 | 11 | 16 | 1 |
 | D8 | Data & cross-cutting | 12 | 0 | 4 | 2 | 6 |
-| **Total** | | **151** | **91** | **54** | **5** | **7** |
+| **Total** | | **241** | **178** | **68** | **24** | **10** |
 
 ### Rows by classification
 
@@ -36,11 +36,11 @@ Scope: C4 reference model coverage across domains D1-D8; D2 coverage complete ac
 | --- | --- | --- |
 | `proven` | 12 | Lean 4 theorems prove the rule model and the rule is classified proven; requires a Lean module and non-empty theorem evidence. |
 | `refined` | 0 | A Lean refinement theorem links an extracted Rust implementation to the proven model; requires Lean module/theorems plus refinement module/theorems. |
-| `tested-only` | 73 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
-| `modeled-invariant` | 0 | The rule or invariant is expressed as a Lean model without a full behavioural proof. |
-| `data-verified` | 5 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
-| `out-of-scope` | 7 | Implementation/platform boundary intentionally excluded from the C4 reference/Lean model; requires an explicit reason. |
-| `open-gap` | 54 | Not yet modelled/registered or a known open gap; requires a concrete plan and, where known, an issue. |
+| `tested-only` | 99 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
+| `modeled-invariant` | 28 | The rule or invariant is expressed as a Lean model without a full behavioural proof. |
+| `data-verified` | 24 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
+| `out-of-scope` | 10 | Implementation/platform boundary intentionally excluded from the C4 reference/Lean model; requires an explicit reason. |
+| `open-gap` | 68 | Not yet modelled/registered or a known open gap; requires a concrete plan and, where known, an issue. |
 
 ### Status vocabulary for Lean, refinement and gap fields
 
@@ -73,6 +73,9 @@ Scope: C4 reference model coverage across domains D1-D8; D2 coverage complete ac
 | `D8.oos-ui-localization` | D8 | Out-of-scope: UI, HTML and localization | UI, HTML and localization behavior is presentation, not C4 rule semantics; excluded from the C4 reference/Lean model. | lead |
 | `D8.oos-anticheat-security` | D8 | Out-of-scope: anticheat and security | Anticheat and security enforcement are platform/policy behavior, not C4 rule semantics; excluded from the C4 reference/Lean model. | lead |
 | `D8.oos-performance` | D8 | Out-of-scope: performance as such | Performance engineering and benchmarks are non-functional concerns, not C4 rule semantics; excluded from the C4 reference/Lean model. | lead |
+| `D6.oos-bot-clan-simulation` | D6 | Out-of-scope: bot clan simulation and event scripts | L2Solo bot simulation/autonomy policy (autonomous clan goals/equipment/raid planning, war director/grievance/ceasefire, dues/contribution, bot siege readiness/tactics, bot clan-hall finance and Seven Signs bot voting/travel) is not C4 semantics. | cov-d67 |
+| `D6.oos-event-timers-scripts` | D6 | Out-of-scope: bot clan simulation and event scripts | Scheduling, timers, dialog scripts and presentation are handled by D8 event-loop/UI boundaries and platform code; rule-level state/formulas/eligibility stay in D6. | cov-d67 |
+| `D7.oos-full-quest-scripts` | D7 | Out-of-scope: full per-quest scripts | 180 defined / 164 active quests are content-defined handlers; proving each script line-by-line in Lean is high-churn and low-ROI, and l2-quest-core is not an Aeneas extraction target. D7 models generic engines, representative invariants and data audits. | cov-d67 |
 
 ## Domains
 
@@ -2929,23 +2932,80 @@ Goal scope: Clans/alliances, clan wars, sieges/castles/clan halls, Seven Signs, 
 
 | Area | Rows |
 | --- | --- |
-| Clans and alliances | `D6.clans-alliances` |
-| Clan wars | `D6.clan-wars` |
-| Sieges, castles and clan halls | `D6.sieges-castles-clan-halls` |
-| Seven Signs | `D6.seven-signs` |
-| Olympiad, heroes and noblesse | `D6.olympiad-heroes-noblesse` |
-| Manor, fishing and dimensional rift | `D6.manor-fishing-rift` |
+| Clans and alliances | `D6.clans-alliances`, `clan.creation_requirements`, `clan.name_validation`, `clan.member_limit`, `clan.invite_conditions`, `clan.join_cooldown`, `clan.invite_acceptance`, `clan.membership_exit`, `clan.dissolve`, `clan.privileges`, `clan.title_and_crest`, `clan.level_requirements`, `clan.level_up_cost`, `alliance.identity_and_relations`, `alliance.management` |
+| Clan wars | `D6.clan-wars`, `clan_war.declaration_requirements`, `clan_war.direction_and_state`, `clan_war.relation_bits`, `clan_war.quartering_input`, `clan_war.period_and_cooldown` |
+| Sieges, castles and clan halls | `D6.sieges-castles-clan-halls`, `siege.registration_eligibility`, `siege.side_and_participant`, `siege.relation_bits`, `siege.zone_and_territory`, `siege.artifacts_and_capture`, `siege.headquarters_and_siege_skills`, `siege.structures_and_guards`, `siege.castle_services_and_recovery`, `siege.death_and_restart`, `clan_hall.auction_and_rent`, `clan_hall.functions` |
+| Seven Signs | `D6.seven-signs`, `seven_signs.cycle_periods`, `seven_signs.standings_and_seals`, `seven_signs.faction_join`, `seven_signs.contribution_exchange`, `seven_signs.claim_and_cash`, `seven_signs.dungeon_access`, `seven_signs.festival_round`, `seven_signs.certificates`, `seven_signs.mammon_market_forge`, `seven_signs.record_item`, `seven_signs.strife_effects`, `seven_signs.priest_blessing` |
+| Olympiad, heroes and noblesse | `D6.olympiad-heroes-noblesse`, `olympiad.competition`, `olympiad.hero_selection_and_status`, `noblesse.grant_and_status` |
+| Manor, fishing and dimensional rift | `D6.manor-fishing-rift`, `manor.seed_catalog`, `manor.sow_chance`, `manor.harvest_chance_and_yield`, `manor.order_and_trade`, `fishing.rod_and_shot`, `fishing.extractable_catch`, `fishing.activity`, `rift.diamond_exchange`, `rift.passage_access` |
+| Out-of-scope: bot clan simulation and event scripts | `D6.oos-bot-clan-simulation`, `D6.oos-event-timers-scripts` |
 
 #### Rows
 
 | Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `D6.clans-alliances` | - | Clans and alliances | open-gap | yes | not-modeled | none | - | planned | lead | [#297](https://github.com/TON14/L2Solo/issues/297) |
-| `D6.clan-wars` | - | Clan wars | open-gap | yes | not-modeled | none | - | planned | lead | [#297](https://github.com/TON14/L2Solo/issues/297) |
-| `D6.sieges-castles-clan-halls` | - | Sieges, castles and clan halls | open-gap | yes | not-modeled | none | - | planned | lead | [#297](https://github.com/TON14/L2Solo/issues/297) |
-| `D6.seven-signs` | - | Seven Signs | open-gap | yes | not-modeled | none | - | planned | lead | - |
-| `D6.olympiad-heroes-noblesse` | - | Olympiad, heroes and noblesse | open-gap | yes | not-modeled | none | - | planned | lead | - |
-| `D6.manor-fishing-rift` | - | Manor, fishing and dimensional rift | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D6.clans-alliances` | - | Clans and alliances | open-gap | yes | not-modeled | none | 3 | partial | lead | [#325](https://github.com/TON14/L2Solo/issues/325) |
+| `D6.clan-wars` | - | Clan wars | open-gap | yes | not-modeled | none | 1 | open | lead | [#334](https://github.com/TON14/L2Solo/issues/334) |
+| `D6.sieges-castles-clan-halls` | - | Sieges, castles and clan halls | open-gap | yes | not-modeled | none | 2 | open | lead | [#334](https://github.com/TON14/L2Solo/issues/334) |
+| `D6.seven-signs` | - | Seven Signs | open-gap | yes | not-modeled | none | 1 | open | lead | [#333](https://github.com/TON14/L2Solo/issues/333) |
+| `D6.olympiad-heroes-noblesse` | - | Olympiad, heroes and noblesse | open-gap | yes | not-modeled | none | 1 | open | lead | [#350](https://github.com/TON14/L2Solo/issues/350) |
+| `D6.manor-fishing-rift` | - | Manor, fishing and dimensional rift | open-gap | yes | not-modeled | none | 1 | open | lead | [#348](https://github.com/TON14/L2Solo/issues/348) |
+| `clan.creation_requirements` | `clan.creation_requirements` | Clans and alliances | tested-only | yes | not-modeled | none | 1 | partial | cov-d67 | [#325](https://github.com/TON14/L2Solo/issues/325) |
+| `clan.name_validation` | `clan.name_validation` | Clans and alliances | modeled-invariant | yes | proven-component | none | 1 | closed | cov-d67 | - |
+| `clan.member_limit` | `clan.member_limit` | Clans and alliances | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#325](https://github.com/TON14/L2Solo/issues/325) |
+| `clan.invite_conditions` | `clan.invite_conditions` | Clans and alliances | tested-only | yes | not-modeled | none | 1 | partial | cov-d67 | [#325](https://github.com/TON14/L2Solo/issues/325) |
+| `clan.join_cooldown` | `clan.join_cooldown` | Clans and alliances | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#325](https://github.com/TON14/L2Solo/issues/325) |
+| `clan.invite_acceptance` | `clan.invite_acceptance` | Clans and alliances | tested-only | yes | not-modeled | none | 1 | partial | cov-d67 | [#325](https://github.com/TON14/L2Solo/issues/325) |
+| `clan.membership_exit` | `clan.membership_exit` | Clans and alliances | tested-only | yes | not-modeled | none | 1 | partial | cov-d67 | [#325](https://github.com/TON14/L2Solo/issues/325) |
+| `clan.dissolve` | `clan.dissolve` | Clans and alliances | tested-only | yes | not-modeled | none | 1 | partial | cov-d67 | [#325](https://github.com/TON14/L2Solo/issues/325) |
+| `clan.privileges` | `clan.privileges` | Clans and alliances | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#334](https://github.com/TON14/L2Solo/issues/334) |
+| `clan.title_and_crest` | `clan.title_and_crest` | Clans and alliances | tested-only | yes | not-modeled | none | 1 | partial | cov-d67 | [#325](https://github.com/TON14/L2Solo/issues/325) |
+| `clan.level_requirements` | `clan.level_requirements` | Clans and alliances | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#326](https://github.com/TON14/L2Solo/issues/326) |
+| `clan.level_up_cost` | `clan.level_up_cost` | Clans and alliances | tested-only | yes | not-modeled | none | 1 | partial | cov-d67 | [#326](https://github.com/TON14/L2Solo/issues/326) |
+| `alliance.identity_and_relations` | `alliance.identity_and_relations` | Clans and alliances | tested-only | yes | not-modeled | none | 1 | partial | cov-d67 | [#334](https://github.com/TON14/L2Solo/issues/334) |
+| `alliance.management` | `alliance.management` | Clans and alliances | open-gap | yes | not-modeled | none | 1 | open | cov-d67 | [#349](https://github.com/TON14/L2Solo/issues/349) |
+| `clan_war.declaration_requirements` | `clan_war.declaration_requirements` | Clan wars | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#334](https://github.com/TON14/L2Solo/issues/334) |
+| `clan_war.direction_and_state` | `clan_war.direction_and_state` | Clan wars | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#334](https://github.com/TON14/L2Solo/issues/334) |
+| `clan_war.relation_bits` | `clan_war.relation_bits` | Clan wars | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#334](https://github.com/TON14/L2Solo/issues/334) |
+| `clan_war.quartering_input` | `clan_war.quartering_input` | Clan wars | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `clan_war.period_and_cooldown` | `clan_war.period_and_cooldown` | Clan wars | open-gap | yes | not-modeled | none | 1 | open | cov-d67 | [#334](https://github.com/TON14/L2Solo/issues/334) |
+| `siege.registration_eligibility` | `siege.registration_eligibility` | Sieges, castles and clan halls | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#334](https://github.com/TON14/L2Solo/issues/334) |
+| `siege.side_and_participant` | `siege.side_and_participant` | Sieges, castles and clan halls | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#334](https://github.com/TON14/L2Solo/issues/334) |
+| `siege.relation_bits` | `siege.relation_bits` | Sieges, castles and clan halls | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#334](https://github.com/TON14/L2Solo/issues/334) |
+| `siege.zone_and_territory` | `siege.zone_and_territory` | Sieges, castles and clan halls | tested-only | yes | not-modeled | none | 1 | partial | cov-d67 | [#212](https://github.com/TON14/L2Solo/issues/212) |
+| `siege.artifacts_and_capture` | `siege.artifacts_and_capture` | Sieges, castles and clan halls | modeled-invariant | yes | proven-component | none | 1 | open | cov-d67 | [#334](https://github.com/TON14/L2Solo/issues/334) |
+| `siege.headquarters_and_siege_skills` | `siege.headquarters_and_siege_skills` | Sieges, castles and clan halls | tested-only | yes | proven-component | none | 1 | open | cov-d67 | [#334](https://github.com/TON14/L2Solo/issues/334) |
+| `siege.structures_and_guards` | `siege.structures_and_guards` | Sieges, castles and clan halls | data-verified | yes | not-modeled | none | 1 | partial | cov-d67 | [#212](https://github.com/TON14/L2Solo/issues/212) |
+| `siege.castle_services_and_recovery` | `siege.castle_services_and_recovery` | Sieges, castles and clan halls | modeled-invariant | yes | proven-component | none | 1 | open | cov-d67 | [#212](https://github.com/TON14/L2Solo/issues/212) |
+| `siege.death_and_restart` | `siege.death_and_restart` | Sieges, castles and clan halls | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `clan_hall.auction_and_rent` | `clan_hall.auction_and_rent` | Sieges, castles and clan halls | modeled-invariant | yes | proven-component | none | 1 | open | cov-d67 | [#349](https://github.com/TON14/L2Solo/issues/349) |
+| `clan_hall.functions` | `clan_hall.functions` | Sieges, castles and clan halls | tested-only | yes | not-modeled | none | 1 | open | cov-d67 | [#349](https://github.com/TON14/L2Solo/issues/349) |
+| `seven_signs.cycle_periods` | `seven_signs.cycle_periods` | Seven Signs | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#333](https://github.com/TON14/L2Solo/issues/333) |
+| `seven_signs.standings_and_seals` | `seven_signs.standings_and_seals` | Seven Signs | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#333](https://github.com/TON14/L2Solo/issues/333) |
+| `seven_signs.faction_join` | `seven_signs.faction_join` | Seven Signs | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#333](https://github.com/TON14/L2Solo/issues/333) |
+| `seven_signs.contribution_exchange` | `seven_signs.contribution_exchange` | Seven Signs | modeled-invariant | yes | proven-component | none | 1 | open | cov-d67 | [#333](https://github.com/TON14/L2Solo/issues/333) |
+| `seven_signs.claim_and_cash` | `seven_signs.claim_and_cash` | Seven Signs | modeled-invariant | yes | proven-component | none | 1 | open | cov-d67 | [#333](https://github.com/TON14/L2Solo/issues/333) |
+| `seven_signs.dungeon_access` | `seven_signs.dungeon_access` | Seven Signs | modeled-invariant | yes | proven-component | none | 1 | open | cov-d67 | [#333](https://github.com/TON14/L2Solo/issues/333) |
+| `seven_signs.festival_round` | `seven_signs.festival_round` | Seven Signs | tested-only | yes | proven-component | none | 1 | open | cov-d67 | [#333](https://github.com/TON14/L2Solo/issues/333) |
+| `seven_signs.certificates` | `seven_signs.certificates` | Seven Signs | modeled-invariant | yes | proven-component | none | 1 | open | cov-d67 | [#333](https://github.com/TON14/L2Solo/issues/333) |
+| `seven_signs.mammon_market_forge` | `seven_signs.mammon_market_forge` | Seven Signs | data-verified | yes | not-modeled | none | 1 | open | cov-d67 | [#333](https://github.com/TON14/L2Solo/issues/333) |
+| `seven_signs.record_item` | `seven_signs.record_item` | Seven Signs | tested-only | yes | not-modeled | none | 1 | partial | cov-d67 | [#333](https://github.com/TON14/L2Solo/issues/333) |
+| `seven_signs.strife_effects` | `seven_signs.strife_effects` | Seven Signs | modeled-invariant | yes | proven-component | none | 1 | open | cov-d67 | [#333](https://github.com/TON14/L2Solo/issues/333) |
+| `seven_signs.priest_blessing` | `seven_signs.priest_blessing` | Seven Signs | tested-only | yes | not-modeled | none | 1 | open | cov-d67 | [#333](https://github.com/TON14/L2Solo/issues/333) |
+| `olympiad.competition` | `olympiad.competition` | Olympiad, heroes and noblesse | open-gap | yes | not-modeled | none | 1 | open | cov-d67 | [#350](https://github.com/TON14/L2Solo/issues/350) |
+| `olympiad.hero_selection_and_status` | `olympiad.hero_selection_and_status` | Olympiad, heroes and noblesse | open-gap | yes | not-modeled | none | 1 | open | cov-d67 | [#350](https://github.com/TON14/L2Solo/issues/350) |
+| `noblesse.grant_and_status` | `noblesse.grant_and_status` | Olympiad, heroes and noblesse | open-gap | yes | not-modeled | none | 1 | open | cov-d67 | [#350](https://github.com/TON14/L2Solo/issues/350) |
+| `manor.seed_catalog` | `manor.seed_catalog` | Manor, fishing and dimensional rift | data-verified | yes | not-modeled | none | 1 | partial | cov-d67 | [#348](https://github.com/TON14/L2Solo/issues/348) |
+| `manor.sow_chance` | `manor.sow_chance` | Manor, fishing and dimensional rift | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#348](https://github.com/TON14/L2Solo/issues/348) |
+| `manor.harvest_chance_and_yield` | `manor.harvest_chance_and_yield` | Manor, fishing and dimensional rift | modeled-invariant | yes | proven-component | none | 1 | partial | cov-d67 | [#348](https://github.com/TON14/L2Solo/issues/348) |
+| `manor.order_and_trade` | `manor.order_and_trade` | Manor, fishing and dimensional rift | tested-only | yes | not-modeled | none | 1 | open | cov-d67 | [#348](https://github.com/TON14/L2Solo/issues/348) |
+| `fishing.rod_and_shot` | `fishing.rod_and_shot` | Manor, fishing and dimensional rift | modeled-invariant | yes | proven-component | none | 1 | open | cov-d67 | [#348](https://github.com/TON14/L2Solo/issues/348) |
+| `fishing.extractable_catch` | `fishing.extractable_catch` | Manor, fishing and dimensional rift | data-verified | yes | not-modeled | none | 1 | partial | cov-d67 | [#220](https://github.com/TON14/L2Solo/issues/220) |
+| `fishing.activity` | `fishing.activity` | Manor, fishing and dimensional rift | open-gap | yes | not-modeled | none | 1 | open | cov-d67 | [#348](https://github.com/TON14/L2Solo/issues/348) |
+| `rift.diamond_exchange` | `rift.diamond_exchange` | Manor, fishing and dimensional rift | modeled-invariant | yes | proven-component | none | 1 | open | cov-d67 | [#348](https://github.com/TON14/L2Solo/issues/348) |
+| `rift.passage_access` | `rift.passage_access` | Manor, fishing and dimensional rift | open-gap | yes | not-modeled | none | 1 | open | cov-d67 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `D6.oos-bot-clan-simulation` | - | Out-of-scope: bot clan simulation and event scripts | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | cov-d67 | - |
+| `D6.oos-event-timers-scripts` | - | Out-of-scope: bot clan simulation and event scripts | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | cov-d67 | - |
 
 #### Row details
 
@@ -2954,125 +3014,1297 @@ Goal scope: Clans/alliances, clan wars, sieges/castles/clan halls, Seven Signs, 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Clans and alliances
 - In scope: yes
-- Formula: TBD: clan/alliance membership, privileges, crest/ally transitions and contribution rules
-- Model: Planned: clan/alliance state invariant model.
+- Formula: Clan creation/name/member limits, invite/join/cooldown/acceptance, exit/dissolve, privileges, title/crest and alliance identity/management rules (54 D6 rules registered under this and peer rows).
+- Model: C4Spec.Clan component model + vector/data audits per child rule row; see rows clan.*, alliance.*.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-clan-core / l2-server clan paths; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-clan-rules`, `l2solo-js-clan-service`, `l2solo-js-clan-invite`, `l2solo-js-clan-wars-doc`, `l2solo-rust-c4-rules-core`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: `oracle-vectors/clan-lifecycle.json`, `oracle-vectors/clan-level.json`, `oracle-vectors/clan-war.json`
 - Rust implementation: Discovery target: crates/l2-clan-core and l2-server clan paths; issue 297 clan maintenance/parity residuals.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Clan/ClanRules.js, src/GameServer/Clan/ClanMembershipPolicy.js, src/GameServer/Clan/ClanAllianceRules.js, src/GameServer/Clan/ClanAllianceService.js
-- Data audit: Planned: audit clan/alliance data and privilege tables.
-- Gap status: `planned`
-- Issue: [#297](https://github.com/TON14/L2Solo/issues/297)
+- Data audit: See child rows; clan/alliance data audits and vectors listed on each rule row.
+- Gap status: `partial`
+- Issue: [#325](https://github.com/TON14/L2Solo/issues/325)
 - Cross domains: D5
-- Plan: Model clan/alliance membership, privileges, crest/ally transitions and contribution rules; issue 297 tracks clan maintenance/parity residuals; add state invariants and data audits.
+- Plan: Hot join/leave lifecycle/capacity/cooldown gaps tracked in issue 325; clan level-up in issue 326; general alliance management in issue 349. Child rule rows carry the formal model/vectors.
 
 ##### `D6.clan-wars` - Clan wars
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Clan wars
 - In scope: yes
-- Formula: TBD: clan war declaration/period/relation rules and death-penalty quartering interaction
-- Model: Planned: clan war state/relation and quartering-interaction model.
+- Formula: Directed clan-war declaration predicate, state/relation/revision, viewer-relative relation bits, outgoing-declaration quartering input and unresolved period/cooldown.
+- Model: C4Spec.Clan war predicates/bits model + vectors (oracle-vectors/clan-war.json).
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-clan-core / l2-server clan war paths; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-clan-wars-doc`, `l2solo-js-clan-war-rules`, `l2solo-js-clan-war-runtime`, `l2solo-js-clan-war-config`, `l2solo-js-death-experience`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: `oracle-vectors/clan-war.json`
 - Rust implementation: Discovery target: l2-server clan war relation paths; issue 297 player RelationChanged clan-war bits.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Clan/ClanWarRules.js, src/GameServer/Clan/ClanWarConfig.js, src/GameServer/Clan/ClanWarRuntime.js, src/GameServer/Clan/ClanWarPolicy.js
-- Data audit: Planned: audit clan-war period/relation data and rules.
-- Gap status: `planned`
-- Issue: [#297](https://github.com/TON14/L2Solo/issues/297)
+- Data audit: Clan-war matrix/relation vectors; no data table.
+- Gap status: `open`
+- Issue: [#334](https://github.com/TON14/L2Solo/issues/334)
 - Cross domains: D1, D5
-- Plan: Model clan war declaration/period/relation rules and quartering interaction (cross-link D1 death.quarter_penalty runtime gap in issue 295); issue 297 tracks player clan-war relation bits; add rule models and vectors.
+- Plan: Player war state/relation/list commands unwired (issue 334); manual member minimum and war period authority unresolved (R-D6-2/R-D6-3). Child rows carry rule models/vectors.
 
 ##### `D6.sieges-castles-clan-halls` - Sieges, castles and clan halls
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Sieges, castles and clan halls
 - In scope: yes
-- Formula: TBD: siege participation/relation, castle/clan-hall ownership and recovery multipliers, restart flags
-- Model: Planned: siege/castle/clan-hall state and recovery invariant model.
+- Formula: Siege registration/side/relation/zones/capture/headquarters/structures/services/death-restart and clan-hall auction/functions rules.
+- Model: C4Spec.Siege component model + vectors (oracle-vectors/siege-rules.json, clan-hall.json) + data audits.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-siege-core / l2-server siege and castle paths; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-siege-rules`, `l2solo-js-castle-siege`, `l2solo-js-siege-runtime`, `l2solo-js-castle-services`, `l2solo-js-clan-hall-policy`, `l2solo-data-castle-services`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: `oracle-vectors/siege-rules.json`, `oracle-vectors/clan-hall.json`
 - Rust implementation: Discovery target: crates/l2-siege-core and l2-server siege/castle/clan-hall paths; issue 297 relation sync and recovery; issue 295 restart flags.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Siege/Rules.js, src/GameServer/Siege/CastleSiege.js, src/GameServer/Siege/PlayerSiege.js, src/GameServer/ClanHall/Policy.js, src/GameServer/ClanHall/Runtime.js
-- Data audit: Planned: audit siege/castle/clan-hall data and recovery values.
-- Gap status: `planned`
-- Issue: [#297](https://github.com/TON14/L2Solo/issues/297)
+- Data audit: Siege/clan-hall data counts and tables audited in oracle-vectors/siege-rules.json and clan-hall.json.
+- Gap status: `open`
+- Issue: [#334](https://github.com/TON14/L2Solo/issues/334)
 - Cross domains: D1, D4
-- Plan: Model siege participation/relation, castle/clan-hall ownership and recovery multipliers, and restart flags; issues 297 (relation sync/recovery) and 295 (restart destinations) track residuals; add invariants.
+- Plan: Player siege registration/capture/ownership (issue 334); castle services data errors (issue 212) and recovery follow-ups (issue 297); clan-hall auction/functions and alliance management (issue 349).
 
 ##### `D6.seven-signs` - Seven Signs rules
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Seven Signs
 - In scope: yes
-- Formula: TBD: Seven Signs registration, seal/victory state and reward rules
-- Model: Planned: rule-level Seven Signs state and reward model.
+- Formula: Seven Signs cycle, standings/seals, join gates, contribution/claim/cash, dungeon access, festival, certificates, Mammon/forge, record item, Strife effects and priest blessing.
+- Model: C4Spec.SevenSigns component model + vectors (oracle-vectors/seven-signs.json) + data audits.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-server Seven Signs paths; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-seven-signs-rules`, `l2solo-js-seven-signs`, `l2solo-js-seven-signs-festival`, `l2solo-js-seven-signs-dialog`, `l2solo-data-seven-signs`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: `oracle-vectors/seven-signs.json`
 - Rust implementation: Discovery target: l2-server Seven Signs paths.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Events/SevenSigns/Rules.js, src/GameServer/Events/SevenSigns/Status.js, src/GameServer/Events/SevenSigns/Festival.js, src/GameServer/Events/SevenSigns/Mammon.js
-- Data audit: Planned: audit Seven Signs data and reward rules.
-- Gap status: `planned`
-- Issue: none
-- Cross domains: D7
-- Plan: Inventory C4 Seven Signs registration, seal/victory state and reward rules; add data audits and vectors; cross-link D2/D7 rewards.
+- Data audit: Seven Signs tables (37 locations, 8 festival keys, 60 monsters, 28 store, 73 merchant, 68 unseal, 3,033 upgrade, 14 travel, 20 mercenaries) audited in oracle-vectors/seven-signs.json.
+- Gap status: `open`
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Cross domains: D2, D7
+- Plan: Seven Signs runtime incomplete (issue 333); timezone divergence R-D6-5 recorded; child rows carry rule models/vectors.
 
 ##### `D6.olympiad-heroes-noblesse` - Olympiad, heroes and noblesse
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Olympiad, heroes and noblesse
 - In scope: yes
-- Formula: TBD: Olympiad match/points, hero and noblesse status rules
-- Model: Planned: rule-level Olympiad/hero/noblesse state model.
+- Formula: Olympiad competition, hero selection/status and Noblesse grant/status (authority blocked; no numeric formulas invented).
+- Model: No Lean model: authority-blocked; gap-audit vectors only.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-server Olympiad/noblesse paths; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-data-npcs-tree`, `l2solo-data-items-tree`, `l2solo-js-datacache`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: `oracle-vectors/olympiad-noblesse.json`
 - Rust implementation: Discovery target: l2-server Olympiad/hero/noblesse paths.
 - JS reference: No pre-cutover JS files for Olympiad, heroes or noblesse found under src/GameServer at commit b7df731ac2c00d773611f4e354ed4615398aa414; confirm scope in discovery.
-- Data audit: Planned: audit Olympiad and noblesse data/rules.
-- Gap status: `planned`
-- Issue: none
+- Data audit: Spawns 8688/8690 present; no Olympiad/hero/Noblesse state or hero items 6611-6621.
+- Gap status: `open`
+- Issue: [#350](https://github.com/TON14/L2Solo/issues/350)
 - Cross domains: D5
-- Plan: Inventory Olympiad match/points, hero and noblesse status rules; add data audits and vectors; record unimplemented subsystems honestly as open-gap.
+- Plan: Pin C4/Lisvus/Mobius authority and decide scope; open-gap tracked by issue 350.
 
 ##### `D6.manor-fishing-rift` - Manor, fishing and dimensional rift
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Manor, fishing and dimensional rift
 - In scope: yes
-- Formula: TBD: rule-level manor, fishing and dimensional rift mechanics
-- Model: Planned: rule-level subsystem models; unimplemented subsystems stay open-gap.
+- Formula: Manor seed/sow/harvest/order-trade, fishing rod/extractable/activity and dimensional diamond exchange/rift access rules.
+- Model: C4Spec.Manor component model + vectors (oracle-vectors/manor-fishing-rift.json) + data audits.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-server manor/fishing/rift paths; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-manor-data`, `l2solo-js-castle-manor`, `l2solo-js-diamond-catalog`, `l2solo-js-diamond-exchange`, `l2solo-js-c4-extractable`, `l2solo-data-castle-services`, `l2solo-data-dimensional-diamonds`, `l2solo-data-extractable-items`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: `oracle-vectors/manor-fishing-rift.json`
 - Rust implementation: Discovery target: l2-server manor, fishing and dimensional rift paths.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Manor/ManorData.js, src/GameServer/Siege/CastleManor.js, src/GameServer/Items/DimensionalDiamondCatalog.js; no dedicated fishing or rift JS files found under src/GameServer.
-- Data audit: Planned: audit manor/fishing/rift data and rule tables.
-- Gap status: `planned`
+- Data audit: Manor 190 seeds/32-24-32-36-30-20-16, 246 extractable rows, 18 diamond NPCs/18 recipes audited in oracle-vectors/manor-fishing-rift.json.
+- Gap status: `open`
+- Issue: [#348](https://github.com/TON14/L2Solo/issues/348)
+- Cross domains: D2
+- Plan: Manor/fishing/extractable/diamond cores unwired and diamond link dead (issue 348); fishing activity and Rift passage authority-blocked (issue 350/348); stale JS sow divergence R-D6-1 recorded.
+
+##### `clan.creation_requirements` - Clan creation requirements and initial clan state
+
+- Rule mapping: registry rule `clan.creation_requirements`
+- Area: Clans and alliances
+- In scope: yes
+- Formula: A character may create a clan iff level >= 10, clanId == 0, the trimmed name validates 2..16 ASCII alphanumeric and is unique case-insensitively, and no create/join cooldown is active; the new clan has level 0, the creator is leader with privileges 2047, and join/create expiries reset to 0.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core membership/privilege/war kernels and l2-server clan paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-rules`, `l2solo-js-clan-service`, `l2solo-js-clan-bypass`, `l2solo-rust-c4-rules-core`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-lifecycle.json`
+- Rust implementation: pureCore: `crates/l2-clan-core/src/rules.rs::validate_clan_name`; runtime: `crates/l2-server/src/game_server/clan.rs::handle_bypass_clan`, `crates/l2-server/src/persistence.rs::create_clan`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanService.js`, `src/GameServer/Clan/ClanRules.js`, `src/GameServer/World/Generics/NpcBypasses/Clan.js`; symbols `canCreate`, `create`, `validateClanName`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Hot create checks level >= 10, current clan and a case-insensitive unique name; it does not read clanCreateExpiryTime/clanJoinExpiryTime because the 24h cooldown is never written (issue 325).
+- Issue: [#325](https://github.com/TON14/L2Solo/issues/325)
+- Cross domains: D7
+- Plan: Wire the join-cooldown read once issue 325 lands and add a TCP create/precondition test.
+
+##### `clan.name_validation` - Clan name normalization and validation
+
+- Rule mapping: registry rule `clan.name_validation`
+- Area: Clans and alliances
+- In scope: yes
+- Formula: Trim JS whitespace/BOM, require UTF-16 length 2..16 and ASCII alphanumeric only; errors name_too_short / name_too_long / name_invalid; stored name is trimmed; uniqueness is case-insensitive.
+- Model: Clean-room C4Spec model with 14 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core membership/privilege/war kernels and l2-server clan paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-rules`, `l2solo-rust-c4-rules-core`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Clan.lean`; status `proven-component`; theorems `C4Spec.Proofs.Clan.nameValid_alpha`, `C4Spec.Proofs.Clan.nameValid_too_short`, `C4Spec.Proofs.Clan.nameValid_too_long`, `C4Spec.Proofs.Clan.nameValid_invalid_char`, `C4Spec.Proofs.Clan.nameValid_space_invalid`, `C4Spec.Proofs.Clan.nameValid_implies_length`, `C4Spec.Proofs.Clan.nameValid_implies_ascii`, `C4Spec.Proofs.Clan.nameLengthValid_two`, `C4Spec.Proofs.Clan.nameLengthValid_sixteen`, `C4Spec.Proofs.Clan.nameLengthValid_seventeen`, `C4Spec.Proofs.Clan.asciiAlnum_digit`, `C4Spec.Proofs.Clan.asciiAlnum_upper`, `C4Spec.Proofs.Clan.asciiAlnum_lower`, `C4Spec.Proofs.Clan.asciiAlnum_punct`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-lifecycle.json`
+- Rust implementation: pureCore: `crates/l2-clan-core/src/rules.rs::validate_clan_name`, `crates/l2-clan-core/src/rules.rs::normalize_name`; runtime: `crates/l2-server/src/game_server/clan.rs::handle_bypass_clan`, `crates/l2-server/src/game_server/living_world.rs::review_clans`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanRules.js`; symbols `normalizeName`, `validateClanName`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `closed` - Hot and cold paths both use the pure kernel; no divergence found. The JS trim()/BOM and UTF-16 length semantics are matched by normalize_name.
 - Issue: none
-- Plan: Inventory rule-level manor, fishing and dimensional rift mechanics; confirm runtime/data availability and mark unimplemented subsystems with honest open-gap status; register rule ids where C4 semantics are defined.
+
+##### `clan.member_limit` - C4 clan member limit by clan level
+
+- Rule mapping: registry rule `clan.member_limit`
+- Area: Clans and alliances
+- In scope: yes
+- Formula: memberLimit(level): <=0 -> 10, 1 -> 15, 2 -> 20, 3 -> 30, >=4/NaN -> 40; the leader counts and the limit is enforced on invite and on accept/commit.
+- Model: Clean-room C4Spec model with 8 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core membership/privilege/war kernels and l2-server clan paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-rules`, `l2solo-js-clan-service`, `l2solo-js-clan-invite`, `l2solo-rust-c4-rules-core`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Clan.lean`; status `proven-component`; theorems `C4Spec.Proofs.Clan.memberLimit_zero`, `C4Spec.Proofs.Clan.memberLimit_negative`, `C4Spec.Proofs.Clan.memberLimit_one`, `C4Spec.Proofs.Clan.memberLimit_two`, `C4Spec.Proofs.Clan.memberLimit_three`, `C4Spec.Proofs.Clan.memberLimit_four`, `C4Spec.Proofs.Clan.memberLimit_five`, `C4Spec.Proofs.Clan.memberLimit_bounds`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-lifecycle.json`
+- Rust implementation: pureCore: `crates/l2-clan-core/src/rules.rs::member_limit`; runtime: `crates/l2-server/src/game_server/clan.rs::on_request_join_pledge`, `crates/l2-server/src/game_server/clan.rs::on_request_answer_join_pledge`, `crates/l2-server/src/game_server/living_world.rs::review_clans`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanRules.js`, `src/GameServer/Clan/ClanService.js`, `src/GameServer/Clan/ClanInviteService.js`; symbols `memberLimit`, `canInvite`, `accept`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Cold bot growth stops at member_limit, but hot invite/accept paths have no capacity check, so a player clan can exceed its C4 limit (issue 325).
+- Issue: [#325](https://github.com/TON14/L2Solo/issues/325)
+- Cross domains: D7
+- Plan: Enforce member_limit on invite and in the transactional accept/commit path; add TCP capacity boundary tests.
+
+##### `clan.invite_conditions` - Clan invite conditions and rejection order
+
+- Rule mapping: registry rule `clan.invite_conditions`
+- Area: Clans and alliances
+- In scope: yes
+- Formula: Requester in clan with CP_CL_JOIN_CLAN=1, target valid/not self/online, no clan-invite penalty, target clanless, target join cooldown expired, member count < memberLimit(level); C4/Lisvus target penalties precede capacity; codes no_clan/no_privilege/invalid_target/clan_invite_cooldown/target_has_clan/target_join_cooldown/clan_full.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core membership/privilege/war kernels and l2-server clan paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-service`, `l2solo-js-clan-invite`, `l2solo-js-clan-request-join`, `l2solo-js-clan-rules`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-lifecycle.json`
+- Rust implementation: pureCore: `crates/l2-clan-core/src/rules.rs::member_limit`; runtime: `crates/l2-server/src/game_server/clan.rs::on_request_join_pledge`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanService.js`, `src/GameServer/Clan/ClanInviteService.js`, `src/GameServer/Network/Request/RequestJoinPledge.js`; symbols `canInvite`, `notifyRejection`, `RequestJoinPledge`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Hot invite checks only privilege, non-self and target clan 0; it does not enforce capacity, cooldown, penalty or dissolving checks, and bot targets cannot accept (issue 325).
+- Issue: [#325](https://github.com/TON14/L2Solo/issues/325)
+- Cross domains: D7
+- Plan: Implement an ordered can_invite predicate with rejection codes and wire it into the join request path; decide bot-invite scope.
+
+##### `clan.join_cooldown` - 24h clan join cooldown on leave/oust
+
+- Rule mapping: registry rule `clan.join_cooldown`
+- Area: Clans and alliances
+- In scope: yes
+- Formula: Removing a member sets clanJoinExpiryTime = now + 86,400,000 ms; the character cannot join or create a clan while it is active; success clears it; create expiry is reset-only.
+- Model: Clean-room C4Spec model with 2 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core membership/privilege/war kernels and l2-server clan paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-rules`, `l2solo-js-clan-service`, `l2solo-js-clan-invite`, `l2solo-js-clan-request-withdraw`, `l2solo-js-clan-request-oust`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Clan.lean`; status `proven-component`; theorems `C4Spec.Proofs.Clan.joinCooldownMs_eq`, `C4Spec.Proofs.Clan.joinCooldownMs_hours`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-lifecycle.json`
+- Rust implementation: runtime: `crates/l2-server/src/persistence.rs::remove_clan_member`, `crates/l2-server/src/persistence.rs::dissolve_clan`, `crates/l2-server/src/game_server/clan.rs::on_request_withdrawal_pledge`, `crates/l2-server/src/game_server/clan.rs::on_request_oust_pledge_member`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanRules.js`, `src/GameServer/Clan/ClanService.js`, `src/GameServer/Clan/ClanInviteService.js`, `src/Database.js`; symbols `JOIN_COOLDOWN_MS`, `removeMemberById`, `notifyRejection`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Native never writes a future clanJoinExpiryTime on leave/oust or dissolve; removed players can rejoin or create immediately (issue 325).
+- Issue: [#325](https://github.com/TON14/L2Solo/issues/325)
+- Cross domains: D7
+- Plan: Write now+24h on removal, read it in create/invite/accept, clear on join, and add boundary tests.
+
+##### `clan.invite_acceptance` - Clan invite acceptance revalidation and commit
+
+- Rule mapping: registry rule `clan.invite_acceptance`
+- Area: Clans and alliances
+- In scope: yes
+- Formula: answer=1 accepts; decline sends ActionFailed to the requestor; commit revalidates inviter clan/privilege, target clanless, capacity and cooldown; success sets privileges 0, expiries 0 and broadcasts membership packets; pending invite is single-use; JS auto-accepts bot targets.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core membership/privilege/war kernels and l2-server clan paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-invite`, `l2solo-js-clan-request-answer`, `l2solo-js-clan-service`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-lifecycle.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/clan.rs::on_request_answer_join_pledge`, `crates/l2-server/src/persistence.rs::add_clan_member`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanInviteService.js`, `src/GameServer/Network/Request/RequestAnswerJoinPledge.js`; symbols `accept`, `RequestAnswerJoinPledge`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Native rechecks only the requestor clan and privilege; it does not revalidate capacity/cooldown/dissolving and has no bot auto-accept or equivalent rejection messages (issue 325).
+- Issue: [#325](https://github.com/TON14/L2Solo/issues/325)
+- Cross domains: D2
+- Plan: Add transactional revalidation predicate and vectors; extend the live clan TCP test with invite/accept and decline.
+
+##### `clan.membership_exit` - Voluntary leave and leader oust
+
+- Rule mapping: registry rule `clan.membership_exit`
+- Area: Clans and alliances
+- In scope: yes
+- Formula: Voluntary leave and leader oust: any non-leader member may leave; the leader must dissolve. Oust is leader-only by name (non-leader returns not_authorized), cannot target self and may remove offline members. Removal clears clanId/privileges/title, sets 24h join cooldown, and broadcasts list/info/appearance updates.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core membership/privilege/war kernels and l2-server clan paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-service`, `l2solo-js-clan-request-withdraw`, `l2solo-js-clan-request-oust`, `l2solo-js-clan-request-power`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-lifecycle.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/clan.rs::on_request_withdrawal_pledge`, `crates/l2-server/src/game_server/clan.rs::on_request_oust_pledge_member`, `crates/l2-server/src/persistence.rs::remove_clan_member`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanService.js`, `src/GameServer/Network/Request/RequestWithdrawalPledge.js`, `src/GameServer/Network/Request/RequestOustPledgeMember.js`; symbols `removeMember`, `removeMemberById`, `onRequestOustPledgeMember`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Leader/self/offline rules and title clearing match; the 24h join cooldown is not written (issue 325).
+- Issue: [#325](https://github.com/TON14/L2Solo/issues/325)
+- Cross domains: D7
+- Plan: Wire cooldown writes and add voluntary-leave/offline-oust tests; keep bot permanent-membership policy out of C4 scope.
+
+##### `clan.dissolve` - Clan dissolve releases members and clears titles
+
+- Rule mapping: registry rule `clan.dissolve`
+- Area: Clans and alliances
+- In scope: yes
+- Formula: Only the leader may dissolve; JS refuses while the clan owns or bids on a clan hall; all members (online/offline) get clanId 0, privileges 0, title empty and expiries 0; the clan row is removed, no penalty is applied and the name becomes reusable; no 7-day dissolve timer in JS/native.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core membership/privilege/war kernels and l2-server clan paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-service`, `l2solo-js-clan-bypass`, `l2solo-js-database`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-lifecycle.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/clan.rs::handle_bypass_clan`, `crates/l2-server/src/persistence.rs::dissolve_clan`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanService.js`, `src/Database.js`; symbols `dissolve`, `dissolveClan`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Native dissolve does not clear member title and cannot enforce the clan-hall ownership/bid block because hall state is absent (issue 349).
+- Issue: [#325](https://github.com/TON14/L2Solo/issues/325)
+- Cross domains: D7
+- Plan: Clear title in dissolve and add the hall precondition once hall state lands; add dissolve vectors/tests.
+
+##### `clan.privileges` - C4 clan privilege bitmask and set rules
+
+- Rule mapping: registry rule `clan.privileges`
+- Area: Clans and alliances
+- In scope: yes
+- Formula: Bits JOIN=1, GIVE_TITLE=2, VIEW_WAREHOUSE=4, MANAGE_CREST=8, CH_OPEN_DOOR=16, CS_OPEN_DOOR=128, CS_OTHER_RIGHTS=256, CS_DISMISS=512, CL_CLAN_WAR=1024, CP_ALL=2047; leader starts at 2047; only the leader may change privileges (not self, target member, non-negative integer masked with & CP_ALL); RequestPledgePower actions 1/2/3.
+- Model: Clean-room C4Spec model with 4 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core membership/privilege/war kernels and l2-server clan paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-rules`, `l2solo-js-clan-request-power`, `l2solo-js-clan-service`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Clan.lean`; status `proven-component`; theorems `C4Spec.Proofs.Clan.cpAll_eq`, `C4Spec.Proofs.Clan.cpAll_eq_pow`, `C4Spec.Proofs.Clan.maskPrivileges_le`, `C4Spec.Proofs.Clan.maskPrivileges_idempotent`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-lifecycle.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/clan.rs::on_request_pledge_power`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanRules.js`, `src/GameServer/Network/Request/RequestPledgePower.js`, `src/GameServer/Clan/ClanService.js`; symbols `CP_ALL`, `CP_CL_JOIN_CLAN`, `setPrivileges`, `RequestPledgePower`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - JOIN/TITLE/CREST constants and actions 1/2/3 match; CS door/rights/dismiss and CL_CLAN_WAR gates are absent from the hot runtime because their features are unwired (issues 334/349).
+- Issue: [#334](https://github.com/TON14/L2Solo/issues/334)
+- Plan: Centralize the full privilege table in a pure kernel and wire it to war/hall/siege gates as those land.
+
+##### `clan.title_and_crest` - Clan member title and crest constraints
+
+- Rule mapping: registry rule `clan.title_and_crest`
+- Area: Clans and alliances
+- In scope: yes
+- Formula: Title requires GIVE_TITLE=2, clan level >= 3, same-clan target, UTF-16 length <= 32; cleared on leave/oust/dissolve. Crest upload requires MANAGE_CREST=8, not dissolving, non-empty bytes <= 256 and level >= 3 (empty clears); stored crest id uses high range 0x10000000..=0x7fffffff; legacy 8x? BMP payloads are transcoded, other payloads pass through.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core membership/privilege/war kernels and l2-server clan paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-service`, `l2solo-js-clan-request-crest`, `l2solo-js-clan-request-title`, `l2solo-js-response-index`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-lifecycle.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/clan.rs::on_request_give_nick_name`, `crates/l2-server/src/game_server/clan.rs::on_request_set_pledge_crest`, `crates/l2-server/src/game_server/clan.rs::on_request_pledge_crest`, `crates/l2-server/src/persistence.rs::set_clan_crest`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanService.js`, `src/GameServer/Network/Request/RequestSetPledgeCrest.js`, `src/GameServer/Network/Request/RequestGiveNickName.js`; symbols `setMemberTitle`, `setSmallCrest`, `RequestSetPledgeCrest`, `RequestGiveNickName`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Title/crest invite flows match JS; dissolve does not clear titles (issue 325) and the stricter player-managed observer crest flow is out of scope.
+- Issue: [#325](https://github.com/TON14/L2Solo/issues/325)
+- Cross domains: D2
+- Plan: Add title-clear-on-dissolve assertion and keep existing title/crest vectors in oracle-vectors/clan-lifecycle.json.
+
+##### `clan.level_requirements` - C4 clan level-up cost table and cap
+
+- Rule mapping: registry rule `clan.level_requirements`
+- Area: Clans and alliances
+- In scope: yes
+- Formula: Costs by current level (max 5): 0->1 30,000 SP + 650,000 Adena; 1->2 150,000 SP + 2,500,000 Adena; 2->3 500,000 SP + Proof of Blood 1419; 3->4 1,400,000 SP + Proof of Alliance 3874; 4->5 3,500,000 SP + Proof of Aspiration 3870; leader-only, not dissolving, no costs beyond level 5.
+- Model: Clean-room C4Spec model with 15 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core membership/privilege/war kernels and l2-server clan paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-rules`, `l2solo-js-clan-bypass`, `l2solo-js-clan-level-sp`, `l2solo-js-clan-alliance-rules`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Clan.lean`; status `proven-component`; theorems `C4Spec.Proofs.Clan.levelSp_zero`, `C4Spec.Proofs.Clan.levelSp_one`, `C4Spec.Proofs.Clan.levelSp_two`, `C4Spec.Proofs.Clan.levelSp_three`, `C4Spec.Proofs.Clan.levelSp_four`, `C4Spec.Proofs.Clan.levelSp_cap`, `C4Spec.Proofs.Clan.levelAdena_zero`, `C4Spec.Proofs.Clan.levelAdena_one`, `C4Spec.Proofs.Clan.levelAdena_two`, `C4Spec.Proofs.Clan.levelProofItem_two`, `C4Spec.Proofs.Clan.levelProofItem_three`, `C4Spec.Proofs.Clan.levelProofItem_four`, `C4Spec.Proofs.Clan.levelProofItem_zero`, `C4Spec.Proofs.Clan.maxClanLevel_eq`, `C4Spec.Proofs.Clan.levelCost_above_cap`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-level.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/clan.rs::handle_bypass_clan`, `crates/l2-server/src/persistence.rs::set_clan_level`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanRules.js`, `src/GameServer/World/Generics/NpcBypasses/Clan.js`; symbols `LEVEL_REQUIREMENTS`, `levelUp`, `levelInfo`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Entire player level-up flow is absent natively; cold bot simulation auto-levels by clamp(avg_level/6,0,8), ignores SP/Adena/items and exceeds the C4 level-5 cap (issue 326).
+- Issue: [#326](https://github.com/TON14/L2Solo/issues/326)
+- Cross domains: D7
+- Plan: Implement pure cost table + state predicate and hot level-up 0->3 first, then 3->4/4->5 with Q501/Q503 once issue 327 lands; document or align cold bot leveling.
+
+##### `clan.level_up_cost` - Clan level-up SP/Adena/proof-item deduction and serialization
+
+- Rule mapping: registry rule `clan.level_up_cost`
+- Area: Clans and alliances
+- In scope: yes
+- Formula: Leader-only; require SP >= cost, Adena >= cost and required proof item present; deduct SP/Adena and consume the item atomically once (duplicate clicks serialized), persist level with SP, broadcast PledgeShowInfoUpdate and reject at the level-5 cap; failure leaves no partial spend.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core membership/privilege/war kernels and l2-server clan paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-bypass`, `l2solo-js-clan-level-sp`, `l2solo-js-clan-rules`, `l2solo-js-clan-alliance-rules`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-level.json`
+- Rust implementation: pureCore: `crates/l2-clan-core/src/clan_rules_ext.rs::alliance_is_chest`; runtime: `crates/l2-server/src/persistence.rs::set_clan_level`, `crates/l2-server/src/game_server/living_world.rs::review_clans`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/World/Generics/NpcBypasses/Clan.js`, `src/GameServer/Clan/ClanLevelSpRepository.js`; symbols `spendLevelCost`, `levelUp`, `check`, `spend`, `publish`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Absent natively; Q501/Q503 proof-item delivery depends on the unregistered clan quest runtimes (issues 326/327).
+- Issue: [#326](https://github.com/TON14/L2Solo/issues/326)
+- Cross domains: D7
+- Plan: Add pure cost/conservation kernel and vectors; implement the transaction once level-up lands; test duplicate/rollback and cap-5.
+
+##### `alliance.identity_and_relations` - Alliance identity, ally display and same-alliance refusal
+
+- Rule mapping: registry rule `alliance.identity_and_relations`
+- Area: Clans and alliances
+- In scope: yes
+- Formula: allyId/allyName/allyCrestId are carried on the clan record and displayed in PledgeShowInfoUpdate, PledgeShowMemberListAll, UserInfo and CharInfo; same-alliance clans cannot declare war; a clan owning a castle or whose alliance contains a castle owner counts as a castle clan for Seven Signs Dawn eligibility; no general ally chat/management in JS/native.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core membership/privilege/war kernels and l2-server clan paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-alliance-rules`, `l2solo-js-seven-signs-dialog`, `l2solo-js-clan-wars-doc`, `l2solo-js-response-index`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-war.json`
+- Rust implementation: runtime: `crates/l2-server/src/persistence.rs::clan_by_id`, `crates/l2-server/src/game_server/clan.rs::build_pledge_info_packet`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanAllianceRules.js`, `src/GameServer/Events/SevenSigns/Dialog.js`; symbols `ITEMS`, `SP_REWARD`, `castle`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Ally columns and display are wired and dormant (empty); same-alliance war refusal exists only in the unwired pure kernel; Seven Signs castle/ally lookup is absent natively (issues 334/333).
+- Issue: [#334](https://github.com/TON14/L2Solo/issues/334)
+- Cross domains: D5, D7
+- Plan: Add ally-display and same-alliance refusal vectors (done) and wire them with player war/Seven Signs join; add a non-zero ally TCP test.
+
+##### `alliance.management` - General alliance management (formation, invite, leave, dissolve, cap)
+
+- Rule mapping: registry rule `alliance.management`
+- Area: Clans and alliances
+- In scope: yes
+- Formula: C4 alliance formation/invite/leave/dissolve, alliance leader/crest, ally chat and relation bits, and any size cap are unimplemented in pre-cutover JS and native; public C4-era sources disagree on the maximum allied clans (3/5/12), so the canonical limit and management rules are authority-blocked.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core membership/privilege/war kernels and l2-server clan paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-alliance-rules`, `l2solo-js-clan-service`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-war.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanAllianceRules.js`, `src/GameServer/Clan/ClanService.js`; symbols `SP_REWARD`, `canInvite`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - No general alliance request/handler or state in JS/native; only ally display columns and the Q501 quest exist. Authority audit required before modelling a cap (R-D6-4).
+- Issue: [#349](https://github.com/TON14/L2Solo/issues/349)
+- Cross domains: D7
+- Plan: Pin C4/Lisvus/Mobius alliance rules and size limits; model identity/relations/size invariants with vectors and implement management if scoped (issue 349).
+
+##### `clan_war.declaration_requirements` - Clan-war declaration predicate and refusal order
+
+- Rule mapping: registry rule `clan_war.declaration_requirements`
+- Area: Clan wars
+- In scope: yes
+- Formula: Declare iff both clans exist, not self, not same non-zero alliance, neither dissolving, declarer and target clan level >= 3, outgoing declarations < 30, requester leader or CL_CLAN_WAR=1024; autonomous declarations require >= 15 members on both sides and an autonomous reply requires >= 15 only in the responding clan; manual L2Solo player declarations have no member minimum (R-D6-2); refusal codes clan_not_found/own_clan/same_alliance/clan_dissolving/clan_level/clan_members(autonomous)/war_limit.
+- Model: Clean-room C4Spec model with 13 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core clan_rules_ext war kernels and l2-server client_requests/clan relation paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-wars-doc`, `l2solo-js-clan-war-rules`, `l2solo-js-clan-war-runtime`, `l2solo-rust-c4-rules-core`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Clan.lean`; status `proven-component`; theorems `C4Spec.Proofs.Clan.warDeclarationAllowed_implies_level`, `C4Spec.Proofs.Clan.warDeclarationAllowed_implies_target_level`, `C4Spec.Proofs.Clan.warDeclarationAllowed_implies_limit`, `C4Spec.Proofs.Clan.warDeclarationAllowed_implies_not_allied`, `C4Spec.Proofs.Clan.warDeclarationAllowed_implies_not_dissolving`, `C4Spec.Proofs.Clan.warDeclarationAllowed_implies_privilege`, `C4Spec.Proofs.Clan.warDeclarationAllowed_manual_no_member_min`, `C4Spec.Proofs.Clan.warCanWage_iff`, `C4Spec.Proofs.Clan.warCanWage_fifteen`, `C4Spec.Proofs.Clan.warCanWage_fourteen`, `C4Spec.Proofs.Clan.sameAlliance_zero_left`, `C4Spec.Proofs.Clan.sameAlliance_same`, `C4Spec.Proofs.Clan.sameAlliance_blocks_war`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-war.json`
+- Rust implementation: pureCore: `crates/l2-clan-core/src/clan_rules_ext.rs::war_declaration`, `crates/l2-clan-core/src/clan_rules_ext.rs::war_can_wage`, `crates/l2-clan-core/src/clan_rules_ext.rs::war_relation`; runtime: `crates/l2-server/src/game_server/client_requests.rs::on_clan_war_request`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanWarRules.js`, `src/GameServer/Clan/CLAN_WARS.md`, `src/GameServer/Clan/ClanWarRuntime.js`; symbols `declaration`, `canWage`, `relation`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Player RequestStartPledgeWar/StopPledgeWar always fail natively and the pure predicate has no caller; cold bot pairing ignores level/ally/limit and caps at two wars (issue 334). Manual member-minimum divergence is recorded, not silently switched.
+- Issue: [#334](https://github.com/TON14/L2Solo/issues/334)
+- Cross domains: D5, D1
+- Plan: Pin Lisvus/Mobius ClanWar manual member minimum and period (R-D6-2/R-D6-3); add a player war state store and wire declaration/withdrawal with TCP tests.
+
+##### `clan_war.direction_and_state` - Directed clan-war declaration state, relation and revision
+
+- Rule mapping: registry rule `clan_war.direction_and_state`
+- Area: Clan wars
+- In scope: yes
+- Formula: Declarations are directed fromClanId -> toClanId with active/revision and append-only history; per-pair relation is outgoing/incoming/mutual/neutral with revision = max(out,in); accepting = declaring back; withdrawing one side leaves the other; a war does not end when the roster shrinks; dissolving/removing a clan closes its declarations; commands 88/89/90 list outgoing/incoming/mutual; cold SimClan mutual pairing is a simulation approximation, not a C4 state model.
+- Model: Clean-room C4Spec model with 16 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core clan_rules_ext war kernels and l2-server client_requests/clan relation paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-wars-doc`, `l2solo-js-clan-war-runtime`, `l2solo-js-clan-war-rules`, `l2solo-js-clan-request-join`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Clan.lean`; status `proven-component`; theorems `C4Spec.Proofs.Clan.warBits_neutral`, `C4Spec.Proofs.Clan.warBits_incoming_only`, `C4Spec.Proofs.Clan.warBits_outgoing`, `C4Spec.Proofs.Clan.warBits_mutual`, `C4Spec.Proofs.Clan.warBits_outgoing_eq`, `C4Spec.Proofs.Clan.warBits_mutual_eq`, `C4Spec.Proofs.Clan.warBits_no_nondeclaration`, `C4Spec.Proofs.Clan.warBits_declared_set`, `C4Spec.Proofs.Clan.warBits_mutual_set`, `C4Spec.Proofs.Clan.warRelationName_neutral`, `C4Spec.Proofs.Clan.warRelationName_outgoing`, `C4Spec.Proofs.Clan.warRelationName_incoming`, `C4Spec.Proofs.Clan.warRelationName_mutual`, `C4Spec.Proofs.Clan.warRevision_eq_max`, `C4Spec.Proofs.Clan.warRevision_ge_left`, `C4Spec.Proofs.Clan.warRevision_ge_right`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-war.json`
+- Rust implementation: pureCore: `crates/l2-clan-core/src/clan_rules_ext.rs::war_relation`, `crates/l2-clan-core/src/clan_rules_ext.rs::war_key`, `crates/l2-clan-core/src/clan_rules_ext.rs::war_pair_key`; runtime: `crates/l2-server/src/game_server/client_requests.rs::on_clan_war_request`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanWarRuntime.js`, `src/GameServer/Clan/ClanWarRules.js`, `src/GameServer/Clan/CLAN_WARS.md`; symbols `relation`, `key`, `pairKey`, `transition`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - No player war state/store; commands 88-90 are stubbed and observer declarations are empty; cold sim pushes mutual declarations only (issue 334).
+- Issue: [#334](https://github.com/TON14/L2Solo/issues/334)
+- Cross domains: D5, D1
+- Plan: Design a minimal directed war state/store with revision/history; wire commands 88-90, observer and relation bits; feed D5 kill/flag and D1 quartering.
+
+##### `clan_war.relation_bits` - Viewer-relative clan-war RelationChanged bits
+
+- Rule mapping: registry rule `clan_war.relation_bits`
+- Area: Clan wars
+- In scope: yes
+- Formula: Outgoing declaration contributes 0x10000 from the viewer perspective; mutual war adds 0x08000 giving 0x18000; incoming-only adds nothing; 0x04000 is not the C4 declaration bit; a declared war (unilateral or mutual) allows white-target force-attack/auto-attackable per D5 semantics; cold bots currently emit 0x18000 whenever at_war_with is symmetric.
+- Model: Clean-room C4Spec model with 16 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core clan_rules_ext war kernels and l2-server client_requests/clan relation paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-wars-doc`, `l2solo-js-clan-war-runtime`, `l2solo-js-castle-siege`, `l2solo-rust-c4-rules-core`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Clan.lean`; status `proven-component`; theorems `C4Spec.Proofs.Clan.warBits_neutral`, `C4Spec.Proofs.Clan.warBits_incoming_only`, `C4Spec.Proofs.Clan.warBits_outgoing`, `C4Spec.Proofs.Clan.warBits_mutual`, `C4Spec.Proofs.Clan.warBits_outgoing_eq`, `C4Spec.Proofs.Clan.warBits_mutual_eq`, `C4Spec.Proofs.Clan.warBits_no_nondeclaration`, `C4Spec.Proofs.Clan.warBits_declared_set`, `C4Spec.Proofs.Clan.warBits_mutual_set`, `C4Spec.Proofs.Clan.warRelationName_neutral`, `C4Spec.Proofs.Clan.warRelationName_outgoing`, `C4Spec.Proofs.Clan.warRelationName_incoming`, `C4Spec.Proofs.Clan.warRelationName_mutual`, `C4Spec.Proofs.Clan.warRevision_eq_max`, `C4Spec.Proofs.Clan.warRevision_ge_left`, `C4Spec.Proofs.Clan.warRevision_ge_right`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-war.json`
+- Rust implementation: pureCore: `crates/l2-clan-core/src/clan_rules_ext.rs::war_relation`; runtime: `crates/l2-server/src/game_server/clan.rs::relation_mask_for_target`, `crates/l2-server/src/game_server/clan.rs::broadcast_relation_changed_for`, `crates/l2-server/src/game_server/bot_visibility.rs::relation_changed_from`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/CLAN_WARS.md`, `src/GameServer/Clan/ClanWarRuntime.js`; symbols `announce`, `between`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Player-side war bits are absent (tied to issues 334); cold bot path sets mutual bits only for symmetric state; D5 owns the general mask/auto-attackable semantics and D6 supplies per-viewer war bits.
+- Issue: [#334](https://github.com/TON14/L2Solo/issues/334)
+- Cross domains: D5
+- Plan: Add a pure per-viewer war-bit function + vectors and wire it into player relation emission once player war state lands; coordinate with D5.
+
+##### `clan_war.quartering_input` - Outgoing clan-war declaration as the death-penalty quartering input
+
+- Rule mapping: registry rule `clan_war.quartering_input`
+- Area: Clan wars
+- In scope: yes
+- Formula: A death is quartered when the killer clan has an outgoing declaration against the victim clan (mutual war not required), and/or the death is a Seven Signs festival death; summons/pets use their owner; this outgoing predicate is D6 input to D1 DeathPenaltyContext (clanWar/festival) and quartering.
+- Model: Clean-room C4Spec model with 4 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core clan_rules_ext war kernels and l2-server client_requests/clan relation paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-wars-doc`, `l2solo-js-clan-war-runtime`, `l2solo-js-death-experience`, `l2solo-js-die`, `l2solo-rust-c4-rules-verified`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Clan.lean`; status `proven-component`; theorems `C4Spec.Proofs.Clan.outgoingDeclarationQuarters_iff`, `C4Spec.Proofs.Clan.outgoingDeclarationQuarters_true`, `C4Spec.Proofs.Clan.outgoingDeclarationQuarters_false`, `C4Spec.Proofs.Clan.warDeclarationAllowed_implies_level`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-war.json`
+- Rust implementation: pureCore: `crates/l2-clan-core/src/clan_rules_ext.rs::war_relation`, `crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps`; runtime: `crates/l2-server/src/game_server/death.rs::on_player_died`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Generics/Die.js`, `src/GameServer/Clan/ClanWarRuntime.js`, `src/GameServer/Progression/DeathExperience.js`; symbols `onDie`, `between`, `calculateLoss`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - D1 owns the penalty formula and derivation (issue 295); M2-2 wires outgoing SimClan declarations for quartering, but there is no player war state (issue 334) and festival has no participant model (issue 333).
+- Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
+- Cross domains: D1, D5
+- Plan: Wire D6 outgoing predicate into D1 derivation once player war state and festival participation exist; add cross-check vectors with D1 quartering.
+
+##### `clan_war.period_and_cooldown` - Clan-war duration, phases and redeclaration cooldown (authority blocked)
+
+- Rule mapping: registry rule `clan_war.period_and_cooldown`
+- Area: Clan wars
+- In scope: yes
+- Formula: C4/Lisvus automatic war duration, phases and redeclaration cooldown are unresolved. Pre-cutover JS has no automatic war expiry or period; bot policy adds configurable timers (redeclare 6h, quiet withdraw 1h, operation 15min) that are simulation policy; public C4-era descriptions mention finite phases with varying values. No numbers are chosen without pinned Lisvus/Mobius ClanWar.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core clan_rules_ext war kernels and l2-server client_requests/clan relation paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-war-config`, `l2solo-js-clan-war-policy`, `l2solo-js-clan-war-director`, `l2solo-js-clan-war-combat`, `l2solo-js-clan-wars-doc`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-war.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanWarConfig.js`, `src/GameServer/Clan/ClanWarPolicy.js`, `src/GameServer/Clan/ClanWarDirector.js`; symbols `redeclareCooldownMs`, `quietWithdrawMs`, `operationMs`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - Unresolved authority (R-D6-3): if C4 requires finite war periods, current JS/native are wrong; if wars persist until withdrawal, bot timers remain simulation-only. No automatic expiry exists in Rust or pre-cutover JS.
+- Issue: [#334](https://github.com/TON14/L2Solo/issues/334)
+- Cross domains: D5
+- Plan: Pin Lisvus/Mobius ClanWar duration/cooldown; decide canonical; if finite, add a pure state/clock invariant and vectors; keep bot timers out-of-scope (issue 334).
+
+##### `siege.registration_eligibility` - Siege registration eligibility and defender approval
+
+- Rule mapping: registry rule `siege.registration_eligibility`
+- Area: Sieges, castles and clan halls
+- In scope: yes
+- Formula: Only a clan leader of level >= MIN_CLAN_LEVEL=4 may change registration; registration is open while no siege is active and now + applicationLead < startsAt; owner is automatically a defender; attacker registration is refused if the clan already owns another castle; defender registration is not blocked by owning another castle and is a pending request approved by a player owner; cancel removes the clan registration.
+- Model: Clean-room C4Spec model with 11 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths; row owner: cov-d67
+- Public citations: `l2solo-js-siege-rules`, `l2solo-js-castle-siege`, `l2solo-js-siege-herald`, `l2solo-js-siege-player`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Siege.lean`; status `proven-component`; theorems `C4Spec.Proofs.Siege.registrationOpen_before`, `C4Spec.Proofs.Siege.registrationOpen_at_close`, `C4Spec.Proofs.Siege.registrationOpen_after_close`, `C4Spec.Proofs.Siege.registrationOpen_active`, `C4Spec.Proofs.Siege.registrationOpen_no_lead`, `C4Spec.Proofs.Siege.canRegister_leader_level4`, `C4Spec.Proofs.Siege.canRegister_level3`, `C4Spec.Proofs.Siege.canRegister_nonleader`, `C4Spec.Proofs.Siege.canRegister_no_clan`, `C4Spec.Proofs.Siege.canRegister_owns_another`, `C4Spec.Proofs.Siege.canRegister_after_close`, `C4Spec.Proofs.Siege.canRegister_defender_owns_another`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/siege-rules.json`
+- Rust implementation: pureCore: `crates/l2-siege-core/src/rules.rs::first_window`, `crates/l2-siege-core/src/rules.rs::next_start_at`, `crates/l2-siege-core/src/rules.rs::settings`; runtime: `crates/l2-server/src/game_server/siege.rs::build_view`, `crates/l2-server/src/game_server/siege.rs::castle_owner_id_for_clan`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Siege/Rules.js`, `src/GameServer/Siege/CastleSiege.js`, `src/GameServer/Siege/Herald.js`; symbols `apply`, `schedule`, `MIN_CLAN_LEVEL`, `render`, `handle`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Native accepts attacker/cancel for a leader level 4 before close, but defender always answers unavailable, there is no approve/pending state and no attacker-owns-another-castle check at registration (issue 334).
+- Issue: [#334](https://github.com/TON14/L2Solo/issues/334)
+- Cross domains: D1, D2
+- Plan: Implement defender pending/approve and the another-castle check; align with capture/ownership state and add TCP herald tests.
+
+##### `siege.side_and_participant` - Siege side and participant derivation
+
+- Rule mapping: registry rule `siege.side_and_participant`
+- Area: Sieges, castles and clan halls
+- In scope: yes
+- Formula: side(owner, clan, registration, hasBattle, originalOwner, formerOwner): clan 0 -> none; owner -> defender; registered attacker or former owner -> attacker; registered defender while no battle or originalOwner == owner -> defender; registered defender after an ownership change -> attacker; else none. participant: siege active, inside battlefield, holds a side, and an attacker must not own another castle.
+- Model: Clean-room C4Spec model with 8 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths; row owner: cov-d67
+- Public citations: `l2solo-js-siege-rules`, `l2solo-js-castle-siege`, `l2solo-js-siege-runtime`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Siege.lean`; status `proven-component`; theorems `C4Spec.Proofs.Siege.side_zero_clan`, `C4Spec.Proofs.Siege.side_owner`, `C4Spec.Proofs.Siege.side_registered_attacker`, `C4Spec.Proofs.Siege.side_former_owner`, `C4Spec.Proofs.Siege.side_defender_no_battle`, `C4Spec.Proofs.Siege.side_defender_original_owner`, `C4Spec.Proofs.Siege.side_defender_after_change`, `C4Spec.Proofs.Siege.side_neutral`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/siege-rules.json`
+- Rust implementation: pureCore: `crates/l2-siege-core/src/rules.rs::side`; runtime: `crates/l2-server/src/game_server/siege.rs::siege_side`, `crates/l2-server/src/game_server/siege.rs::active_siege_participant`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Siege/Rules.js`, `src/GameServer/Siege/CastleSiege.js`, `src/GameServer/Siege/Runtime.js`; symbols `side`, `participant`, `admitsCharacter`, `enemySiege`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Runtime duplicates a simpler siege_side and CastleState lacks battle/originalOwner/formerOwners, so the mid-siege ownership-change branches are unreachable; bot/garrison admission is absent (issue 334).
+- Issue: [#334](https://github.com/TON14/L2Solo/issues/334)
+- Cross domains: D5, D1
+- Plan: Unify runtime on the pure side function, add battle fields (originalOwner/formerOwners/captured/takeover) and an admission subset; add mid-battle ownership tests.
+
+##### `siege.relation_bits` - Viewer-relative siege RelationChanged contributions
+
+- Rule mapping: registry rule `siege.relation_bits`
+- Area: Sieges, castles and clan halls
+- In scope: yes
+- Formula: For an active siege and participant actor: 0x200 participant, plus 0x400 if attacker; when the viewer is also a participant of the same active siege, add 0x1000 enemy when clans differ and at least one side is attacker, otherwise 0x800 ally; no bits when inactive/outside/non-participant; relation is viewer-dependent; D5 owns the generic mask/auto-attackable semantics.
+- Model: Clean-room C4Spec model with 9 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths; row owner: cov-d67
+- Public citations: `l2solo-js-siege-runtime`, `l2solo-js-castle-siege`, `l2solo-js-clan-wars-doc`, `l2solo-js-response-index`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Siege.lean`; status `proven-component`; theorems `C4Spec.Proofs.Siege.relationBits_inactive`, `C4Spec.Proofs.Siege.relationBits_nonparticipant`, `C4Spec.Proofs.Siege.relationBits_defender_no_viewer`, `C4Spec.Proofs.Siege.relationBits_attacker_no_viewer`, `C4Spec.Proofs.Siege.relationBits_defender_allied_viewer`, `C4Spec.Proofs.Siege.relationBits_defender_enemy_viewer`, `C4Spec.Proofs.Siege.relationBits_attacker_ally_viewer_defender`, `C4Spec.Proofs.Siege.relationBits_attacker_enemy_viewer_attacker`, `C4Spec.Proofs.Siege.relationBits_viewer_outside`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/siege-rules.json`
+- Rust implementation: pureCore: `crates/l2-siege-core/src/rules.rs::side`; runtime: `crates/l2-server/src/game_server/siege.rs::relation_bits`, `crates/l2-server/src/game_server/siege.rs::siege_enemies`, `crates/l2-server/src/game_server/clan.rs::relation_mask_for_target`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Siege/Runtime.js`, `src/GameServer/Siege/CastleSiege.js`; symbols `relation`, `enemies`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Hot player bits match JS on tested branches; no viewer-dependent ally/enemy matrix test in Rust, and missing former-owner/original-owner state can produce wrong side bits after ownership change (issue 334). packets.rs comment is stale.
+- Issue: [#334](https://github.com/TON14/L2Solo/issues/334)
+- Cross domains: D5
+- Plan: Add viewer-dependent TCP matrix tests and null/former-owner scenarios; coordinate with D5 auto-attackable integration.
+
+##### `siege.zone_and_territory` - Siege zone containment and tax territory grid
+
+- Rule mapping: registry rule `siege.zone_and_territory`
+- Area: Sieges, castles and clan halls
+- In scope: yes
+- Formula: Zone containment is bounds check [minX,minY,minZ,maxX,maxY,maxZ] plus odd-even point-in-polygon when polygon points exist; areas form a union. territoryCastleId(locX,locY) = table[(locX >> 15)+20, (locY >> 15)+18] over 87 sorted region cells mapping to castles 1..7; catalog data has 7 castles, 9 artifacts, 81 doors, 36 towers, 38 siege NPC templates, 7 guard skills.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths; row owner: cov-d67
+- Public citations: `l2solo-js-siege-rules`, `l2solo-data-castle-services`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/siege-rules.json`
+- Rust implementation: pureCore: `crates/l2-siege-core/src/rules.rs::contains_area`, `crates/l2-siege-core/src/rules.rs::contains_zone`, `crates/l2-siege-core/src/rules.rs::territory_castle_id`; runtime: `crates/l2-server/src/game_server/siege.rs::zone_contains`, `crates/l2-server/src/game_server/siege.rs::battlefield_for_castle`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Siege/Rules.js`, `data/World/c4_castle_services.json`; symbols `contains`, `territoryCastleId`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - territory_castle_id is used only by tests/D2 tax; hot runtime uses battlefield zones but not castleGrounds/headquarters/mercenary zones; data counts beyond Gludio doors/support are audited in vectors (issues 317/212).
+- Issue: [#212](https://github.com/TON14/L2Solo/issues/212)
+- Cross domains: D2
+- Plan: Wire territory lookup to D2 tax once enabled; add zone/data audits for all 7 castles; keep polygon math tested-only.
+
+##### `siege.artifacts_and_capture` - Artifact sealing and castle capture invariants
+
+- Rule mapping: registry rule `siege.artifacts_and_capture`
+- Area: Sieges, castles and clan halls
+- In scope: yes
+- Formula: Attackers capture by sealing every artifact of the castle: single-artifact castles seal immediately; multi-artifact castles require all seals by the same clan; seal requires registered attacker participant, clan leader level >= 4, artifact target, distance <= 120, LOS, breached outer/wall doors and required inner doors, and not already sealed by own clan. On final seal owner = clan, battle.captured = true, takeover++, former owner recorded, prior seals/doors/towers/entrants cleared, defender evicted; old owner regalia unequipped; no-owner resolution and end-of-siege with no attackers are handled.
+- Model: Clean-room C4Spec model with 7 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths; row owner: cov-d67
+- Public citations: `l2solo-js-castle-siege`, `l2solo-js-siege-player`, `l2solo-js-castle-services`, `l2solo-js-siege-rules`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Siege.lean`; status `proven-component`; theorems `C4Spec.Proofs.Siege.captureComplete_empty`, `C4Spec.Proofs.Siege.captureComplete_single_own`, `C4Spec.Proofs.Siege.captureComplete_single_other`, `C4Spec.Proofs.Siege.captureComplete_multi_own`, `C4Spec.Proofs.Siege.captureComplete_multi_mixed`, `C4Spec.Proofs.Siege.captureComplete_multi_other`, `C4Spec.Proofs.Siege.captureComplete_implies_all`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/siege-rules.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/living_world.rs::tick_sieges`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Siege/CastleSiege.js`, `src/GameServer/Siege/PlayerSiege.js`, `src/GameServer/Siege/CastleServices.js`; symbols `capture`, `finish`, `castFailure`, `buildHeadquarters`, `hitStructure`, `isRegalia`, `revalidateRegalia`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - Entire player capture/ownership path is absent; cold bot capture sets owner when score > 0 at window end without battle state/artifacts/regalia/persistence (issue 334).
+- Issue: [#334](https://github.com/TON14/L2Solo/issues/334)
+- Cross domains: D1, D2, D4
+- Plan: Implement battle state, artifact sealing and ownership transfer with the C4Spec capture/ownership invariants; coordinate D2 tax/observer and D1 restart; keep bot attack policy out-of-scope.
+
+##### `siege.headquarters_and_siege_skills` - Headquarters placement and siege skill gates
+
+- Rule mapping: registry rule `siege.headquarters_and_siege_skills`
+- Area: Sieges, castles and clan halls
+- In scope: yes
+- Formula: Only registered attackers on an active battlefield may use siege skills 246 (Seal of Ruler), 247 (Headquarters), 13/299 (siege summons); 246/247 require clan leader level >= 4. HQ placement requires headquartersField containment, exclusion from noHeadquarters/castleGrounds, dry ground, one HQ per clan and none existing; flag HP is template-driven; destroying HQ records lastFallenFlag; attacker respawn at own live HQ flag; rival HQ flags gate bot attacks; 4079/4230 only affect doors with summon skill, LOS and range.
+- Model: Clean-room C4Spec.Siege component model: hqPlacementAllowed(active, attacker, attackerLeader, leaderLevel4, inHqField, inNoHqArea, inCastleGrounds, onDryGround, existingHq) with 6 audited placement theorems (hqPlacement_allowed/not_attacker/no_hq_zone/castle_grounds/water/existing); skill legality/HQ item consume and flag HP remain oracle-tested runtime rules (sections C5/C8).
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths; row owner: cov-d67
+- Public citations: `l2solo-js-castle-siege`, `l2solo-js-siege-runtime`, `l2solo-js-siege-rules`, `l2solo-js-siege-player`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Siege.lean`; status `proven-component`; theorems `C4Spec.Proofs.Siege.hqPlacement_allowed`, `C4Spec.Proofs.Siege.hqPlacement_not_attacker`, `C4Spec.Proofs.Siege.hqPlacement_no_hq_zone`, `C4Spec.Proofs.Siege.hqPlacement_castle_grounds`, `C4Spec.Proofs.Siege.hqPlacement_water`, `C4Spec.Proofs.Siege.hqPlacement_existing`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/siege-rules.json`
+- Rust implementation: pureCore: `crates/l2-siege-core/src/rules.rs::SEAL`, `crates/l2-siege-core/src/rules.rs::HEADQUARTERS`; runtime: `crates/l2-server/src/game_server/siege.rs::active_siege_participant`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Siege/CastleSiege.js`, `src/GameServer/Siege/Runtime.js`, `src/GameServer/Siege/Rules.js`; symbols `buildHeadquarters`, `castFailure`, `hitStructure`, `SEAL`, `HEADQUARTERS`, `SIEGE_SUMMONS`, `SIEGE_WEAPON_SKILLS`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - No HQ/flag/siege-skill runtime natively; skill data for 246/247/13/299/4079/4230 exists in D3 data but has no siege integration; item-consume details need skill-data audit (issue 334).
+- Issue: [#334](https://github.com/TON14/L2Solo/issues/334)
+- Cross domains: D3, D4
+- Plan: Data-audit the skill item/count; implement with the capture slice and coordinate D3 skills/D4 geodata.
+
+##### `siege.structures_and_guards` - Siege doors, towers, guards and breach state
+
+- Rule mapping: registry rule `siege.structures_and_guards`
+- Area: Sieges, castles and clan halls
+- In scope: yes
+- Formula: Doors have typed HP, group (outer/inner/wall/service), interior, invulnerable and defaultOpen flags; attackers damage doors only when attackable; wall doors require siege weapon skill (D3); damaged doors persist HP and open at 0; outer/wall opening sets outerBreached; artifacts require requiredDoors open; life towers have HP (5000 rebuild in JS) and dead towers gate guard respawn; guards respawn only if the nearest life tower is alive; guard leash 1800, guard heal target under 60%, guard skill 4027; owner cluster doors open/close by owner privileges; castle data: 81 doors, 36 towers, 38 NPC templates, 7 guard skills.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths; row owner: cov-d67
+- Public citations: `l2solo-js-castle-siege`, `l2solo-js-siege-runtime`, `l2solo-js-castle-services`, `l2solo-data-castle-services`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/siege-rules.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/siege.rs::zone_contains`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Siege/CastleSiege.js`, `src/GameServer/Siege/Runtime.js`, `src/GameServer/Siege/Rules.js`; symbols `replaceDoors`, `refreshGuards`, `hitStructure`, `guardDied`, `canHarm`
+- Data audit: Siege catalog census from l2-siege-core catalog data and data_content_regressions tests: 81 doors, 36 towers, 38 NPC templates, 7 guard skills; Gludio service door HP 316500 and outer door HP 633000; all non-Gludio service doors differ from 158250; 7 castles, 9 artifacts, 38 support/mercenary/gate rows in data/World/c4_castle_services.json (verified in oracle-vectors/siege-rules.json). Evidence: `verification/c4/oracle-vectors/siege-rules.json`
+- Gap status: `partial` - No runtime door/tower/guard state; data audited partly (door HP and support MP); bot attack plan/readiness is simulation policy (issue 334/212).
+- Issue: [#212](https://github.com/TON14/L2Solo/issues/212)
+- Cross domains: D3, D4
+- Plan: Complete the data audit for all door groups and guard/NPC templates; implement only with the capture slice; cross-link D3 combat.
+
+##### `siege.castle_services_and_recovery` - Castle lord services, fees, regalia and recovery scope
+
+- Rule mapping: registry rule `siege.castle_services_and_recovery`
+- Area: Sieges, castles and clan halls
+- In scope: yes
+- Formula: Functions hp/mp/exp/teleport/support with fee-by-level tables and periods (daily; teleport weekly): HP {80:1000,120:1500,180:2250,240:3270,300:5166}, MP {5:2000,15:6500,30:13750,40:20000}, EXP {15:9000,25:15000,35:21000,50:30000}, teleport {1:7000,2:14000}, support {1:7000,2:21000,3:37000,4:52000}; level 0..300 with 0 disabling; expired functions are auto-renewed from treasury spendable for fee * missedPeriods (missedPeriods = floor((now - until) / period) + 1); if spendable does not cover that due total the function is deleted — castle renewal has no weekly-rent reserve (unlike clan-hall functions); exp recovery works in territory while hp/mp apply only inside castleGrounds; support buffs by tier 1-4 (Bless Shield 1243 L2=200MP/L6=400MP in tiers 2/3/4); regalia 6834-6840 for owner-clan members and crown 6841 for the lord only; mercenary ticket posting by lord in mercenaryZone within 60, not during siege; mass teleporter delay 30s if any life tower alive else 8min (D2 kernel).
+- Model: Clean-room C4Spec.Siege component model: auto-renew affordability (autoRenewAllowed), unaffordable renewal deletion (serviceDisable: spendable < due, with no weekly-rent reserve), mass teleporter delay (30s/480s), regalia goods/crown permissions and mercenary posting; runtime f64/treasury/data tables remain pinned by oracle vectors and no Aeneas refinement is claimed.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths; row owner: cov-d67
+- Public citations: `l2solo-js-castle-services`, `l2solo-js-castle-finance`, `l2solo-js-castle-siege`, `l2solo-data-castle-services`, `l2solo-rust-economy-verified`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Siege.lean`; status `proven-component`; theorems `C4Spec.Proofs.Siege.massTeleporterDelay_towers_alive`, `C4Spec.Proofs.Siege.massTeleporterDelay_towers_dead`, `C4Spec.Proofs.Siege.autoRenew_exact`, `C4Spec.Proofs.Siege.autoRenew_short`, `C4Spec.Proofs.Siege.serviceDisable_short`, `C4Spec.Proofs.Siege.serviceDisable_exact`, `C4Spec.Proofs.Siege.regalia_goods_member`, `C4Spec.Proofs.Siege.regalia_goods_nonmember`, `C4Spec.Proofs.Siege.regalia_crown_lord`, `C4Spec.Proofs.Siege.regalia_crown_member`, `C4Spec.Proofs.Siege.mercenary_lord_ok`, `C4Spec.Proofs.Siege.mercenary_nonlord`, `C4Spec.Proofs.Siege.mercenary_siege_active`, `C4Spec.Proofs.Siege.mercenary_far`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/siege-rules.json`
+- Rust implementation: pureCore: `crates/l2-economy-verified/src/lib.rs::siege_mass_teleporter_delay_ms`; runtime: `crates/l2-server/src/game_server/siege.rs::build_view`, `crates/l2-server/src/game_server/siege.rs::active_siege_participant`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Siege/CastleServices.js`, `src/GameServer/Siege/CastleFinance.js`, `src/GameServer/Siege/CastleSiege.js`; symbols `setTax`, `recovery`, `refreshGuards`, `canWearRegalia`, `revalidateRegalia`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - No castle service/treasury/recovery state; data not loaded; only support MP data and the tested mass-delay kernel exist; recovery multipliers are descoped in docs/testing (issues 212/297/334). Castle renewal deletes an unaffordable function (fee * missed periods) with no weekly-rent reserve; the 2-week reserve rule applies only to clan-hall functions (clan_hall.functions).
+- Issue: [#212](https://github.com/TON14/L2Solo/issues/212)
+- Cross domains: D2, D3
+- Plan: Data-audit service tables, build pure permissions/tables and invariants, then implement after ownership persists; cross-link D2 tax/treasury, D2 mass delay, D3 recovery/buffs.
+
+##### `siege.death_and_restart` - Siege death-penalty context and restart destination derivation
+
+- Rule mapping: registry rule `siege.death_and_restart`
+- Area: Sieges, castles and clan halls
+- In scope: yes
+- Formula: Derive siegeZone/siegeParticipant/killerSiegeNpc for death penalty from active siege state: participant when inside an active battlefield and holding a side; siegeZone when inside an active battlefield; killerSiegeNpc when the killer is a siege guard; D1 owns priority/formula (siege participant with playable or siege-NPC killer is no-penalty). Restart priority: attacker live own HQ flag, then defender mass platform (active) or defender castle (inactive), else town; evictInside moves non-allowed characters on start/capture.
+- Model: Clean-room C4Spec model with 4 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths; row owner: cov-d67
+- Public citations: `l2solo-js-siege-runtime`, `l2solo-js-castle-siege`, `l2solo-js-die`, `l2solo-js-death-experience`, `l2solo-js-restart-point`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Siege.lean`; status `proven-component`; theorems `C4Spec.Proofs.Siege.restart_hq`, `C4Spec.Proofs.Siege.restart_defender_active`, `C4Spec.Proofs.Siege.restart_defender_inactive`, `C4Spec.Proofs.Siege.restart_attacker_town`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/siege-rules.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/death.rs::on_player_died`, `crates/l2-server/src/game_server/siege.rs::active_siege_participant`, `crates/l2-server/src/game_server/interaction.rs::on_restart_point`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Siege/Runtime.js`, `src/GameServer/Siege/CastleSiege.js`, `src/GameServer/Actor/Generics/Die.js`; symbols `restartOptions`, `defenderDestination`, `evictInside`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Runtime only restarts to town; death contexts are unwired (issue 295) and restartOptions/defenderDestination/evictInside are absent (issue 334); depends on C2 participant/zone state and D1 derivation.
+- Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
+- Cross domains: D1, D4, D5
+- Plan: After C2 state lands, wire death context inputs and restart options; add runtime tests; coordinate D1/D5.
+
+##### `clan_hall.auction_and_rent` - Clan-hall auction, bid, rent and repossession
+
+- Rule mapping: registry rule `clan_hall.auction_and_rent`
+- Area: Sieges, castles and clan halls
+- In scope: yes
+- Formula: 27 halls (grade 1=3, grade 2=9, grade 3=15; towns Aden 6, Dion 3, Giran 5, Gludin 5, Gludio 4, Goddard 4), auctioneers 7767-7771, auction round duration 1 day; bid eligibility: clan level >= 2, not dissolving, leader, auction open and unowned, clan owns no hall, bid same hall+round if previous, safe integer >= minimumBid and > previous; debit difference from unreserved clan warehouse Adena; cancel returns floor(amount*0.9) and deletes the bid; settle highest amount, tie placedAt ASC then clanId ASC; ineligible bidders refunded; winner becomes owner with rentDueAt=now and serviceDueAt=now+DAY; no eligible bidder bumps round and next auction in 1 day; weekly rent paid for periods when spendable >= due, repossess when dueAt+WEEK <= now (owner cleared, round+1, functions cleared); service disable when spendable < due + 2*weeklyRent; ownership change closes doors/teleports non-owners; owner dissolve blocked while owning/bidding.
+- Model: Clean-room C4Spec model with 17 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-hall-policy`, `l2solo-js-clan-hall-npc`, `l2solo-js-clan-hall-runtime`, `l2solo-js-clan-hall-repository`, `l2solo-js-clan-hall-doors`, `l2solo-data-clan-halls-catalog`, `l2solo-data-clan-halls-doors`, `l2solo-data-clan-hall-npcs`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Siege.lean`; status `proven-component`; theorems `C4Spec.Proofs.Siege.hallBid_allowed`, `C4Spec.Proofs.Siege.hallBid_level1`, `C4Spec.Proofs.Siege.hallBid_not_leader`, `C4Spec.Proofs.Siege.hallBid_owned`, `C4Spec.Proofs.Siege.hallBid_below_min`, `C4Spec.Proofs.Siege.hallBid_not_increase`, `C4Spec.Proofs.Siege.hallBid_increase`, `C4Spec.Proofs.Siege.hallCancelRefund_100`, `C4Spec.Proofs.Siege.hallCancelRefund_20000000`, `C4Spec.Proofs.Siege.hallCancelRefund_99`, `C4Spec.Proofs.Siege.hallCancelRefund_10`, `C4Spec.Proofs.Siege.hallCancelRefund_zero`, `C4Spec.Proofs.Siege.hallRent_payable`, `C4Spec.Proofs.Siege.hallRent_short`, `C4Spec.Proofs.Siege.hallRepossess_after_week`, `C4Spec.Proofs.Siege.hallRepossess_before_week`, `C4Spec.Proofs.Siege.hallRepossess_paid`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-hall.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/ClanHall/Policy.js`, `src/GameServer/ClanHall/Runtime.js`, `src/GameServer/ClanHall/Repository.js`, `data/ClanHalls/catalog.json`; symbols `AUCTION_DURATION`, `catalog`, `tick`, `applyRows`
+- Data audit: Clan-hall data census: 27 halls (3 grade-1, 9 grade-2, 15 grade-3; Aden 6, Dion 3, Giran 5, Gludin 5, Gludio 4, Goddard 4), auctioneer ids 7767-7771, 58 doors in data/ClanHalls/doors.json, 34 NPCs in data/Npcs/clan_halls.json; verified in oracle-vectors/clan-hall.json. Evidence: `verification/c4/oracle-vectors/clan-hall.json`
+- Gap status: `open` - Entire hall auction/rent state is absent natively; data/ClanHalls and NPC dialogs are unloaded/spawned without handlers; C4-vs-policy split for the 10% cancel fee and protected reserves is recorded (issue 349).
+- Issue: [#349](https://github.com/TON14/L2Solo/issues/349)
+- Cross domains: D2
+- Plan: Pin C4/Lisvus auction/rent/cancel-fee tables; add a pure state/invariant model (vectors present) and then implement with tests once hall state is scoped (issue 349).
+
+##### `clan_hall.functions` - Clan-hall managed functions, support tiers and regen
+
+- Rule mapping: registry rule `clan_hall.functions`
+- Area: Sieges, castles and clan halls
+- In scope: yes
+- Formula: Managed functions hp/mp/exp/support with fees and allowed levels by hall grade: HP {20:700,40:800,80:1000,100:1167,120:1500,140:1750,160:2000,180:2250,200:2500,220:3250,240:3750,260:4250,300:5167}, grade 1 levels [40,100,160], grade 2 [80,140,200,260], grade 3 [80,120,180,240,300]; MP fees {5:2000,10:3750,15:6500,25:11250,30:13750,40:20000}, levels grade1 [5,15,25], grade2 [5,15,30], grade3 [5,15,30,40]; EXP fees {5:3000,10:6000,15:9000,25:15000,30:18000,35:21000,40:23334,50:30000}, levels [1:5,15,30; 2:5,15,25,40; 3:15,25,35,50]; support fees {1:2500,2:5000,3:7000,4:11000,5:21000,6:36000,7:37000,8:52000}, levels [1:1,2,4; 2:3,4,5; 3:3,5,7,8]; set/disable requires manager NPC, owner clan, leader, paid service (serviceDueAt > now), a valid function/level for the hall grade and a non-null fee table entry; level 0 is a valid disable (fee 0, removes the function) and level > 0 must be in the grade's allowed list with a fee table entry; an out-of-range or grade-disallowed level returns invalid_function and leaves state unchanged; setting/disabling writes functionsJson only and never changes serviceDueAt (serviceDueAtDeltaMs 0); configure/upgrade error labels follow the JS codes where they exist (not_authorized, invalid_function, budget_reserved), while service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt during configure); support buffs from data/ClanHalls/support.json (8 tiers); regen multiplier 1 + fee/100 for hp/mp/exp; clan-hall service disable uses a 2-week rent reserve (spendable < due + 2*weeklyRent), unlike castle services; doors and leave teleport.
+- Model: No Lean model: function fee/level tables, set/disable gating (including invalid_function for out-of-range/grade-disallowed levels and level-0 disable), support tiers and regen/doors behavior are pinned by oracle-vectors/clan-hall.json and data audits; the auction/rent/clan-hall C4Spec.Siege model is not claimed for the function tables. Error labels use JS codes where they exist (not_authorized, invalid_function, budget_reserved); service_not_due and manager-present checks are coverage taxonomy labels documented on the set-* vectors.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths; row owner: cov-d67
+- Public citations: `l2solo-js-clan-hall-policy`, `l2solo-js-clan-hall-npc`, `l2solo-js-clan-hall-runtime`, `l2solo-js-clan-hall-services`, `l2solo-js-clan-hall-doors`, `l2solo-data-clan-halls-support`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/clan-hall.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/ClanHall/Policy.js`, `src/GameServer/ClanHall/Npc.js`, `src/GameServer/ClanHall/Runtime.js`, `src/GameServer/ClanHall/Services.js`, `data/ClanHalls/support.json`; symbols `functions`, `handle`, `owned`, `effectFor`
+- Data audit: Clan-hall support data: 8 tiers in data/ClanHalls/support.json with per-tier buff lists; function fee/level tables and set/disable validity (authorized, disable-level0, not-manager, not-owner, not-leader, service-due-expired, invalid-level, level-not-allowed-for-grade, reserve-buffer, reserve-covered) are audited in oracle-vectors/clan-hall.json; 58 hall doors in data/ClanHalls/doors.json. Evidence: `verification/c4/oracle-vectors/clan-hall.json`
+- Gap status: `open` - No native hall functions/regen/doors state; skills 2040/2177 recall data exist only; recovery multipliers are descoped in docs/testing (issues 349/297). The set-invalid-level vector expects ok:false/invalid_function and no state change; a disable-level0 vector expects ok:true/enabled:false/fee:0; set actions leave serviceDueAt unchanged (serviceDueAtDeltaMs 0) because Repository.upgrade only writes functionsJson; a separate reserve vector pins the clan-hall 2-week rent reserve.
+- Issue: [#349](https://github.com/TON14/L2Solo/issues/349)
+- Cross domains: D3
+- Plan: Data-audit support/doors tables, keep pure fee/permission/regen model and vectors, and implement after hall state; coordinate D3 recovery/regen (issue 349).
+
+##### `seven_signs.cycle_periods` - Seven Signs cycle periods, transitions and carry-over
+
+- Rule mapping: registry rule `seven_signs.cycle_periods`
+- Area: Seven Signs
+- In scope: yes
+- Formula: Four periods PREPARE=0, COMPETE=1, RESULTS=2, VALIDATE=3; two-week cycle with Monday change hour (default 18:00) and a 15-minute prep/result pause (accelerated: min(15min, phase/20), week=phase); COMPETE->RESULTS computes winner/owners and distributes festival pots; VALIDATE->PREPARE increments cycle, resets winner/owners and clears records/best/certificates, retaining players with credit or bonus (side/seal reset, count kept). Native computes UTC boundaries and lazily catches up on interaction; pre-cutover JS uses local server time (R-D6-5).
+- Model: Clean-room C4Spec model with 8 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules; row owner: cov-d67
+- Public citations: `l2solo-js-seven-signs-rules`, `l2solo-js-seven-signs`, `l2solo-js-game-time`, `l2solo-data-seven-signs`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean`; status `proven-component`; theorems `C4Spec.Proofs.SevenSigns.nextPeriod_prepare`, `C4Spec.Proofs.SevenSigns.nextPeriod_compete`, `C4Spec.Proofs.SevenSigns.nextPeriod_results`, `C4Spec.Proofs.SevenSigns.nextPeriod_validate`, `C4Spec.Proofs.SevenSigns.pauseMs_normal`, `C4Spec.Proofs.SevenSigns.pauseMs_accel_10`, `C4Spec.Proofs.SevenSigns.pauseMs_accel_100`, `C4Spec.Proofs.SevenSigns.pauseMs_clamped`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/seven-signs.json`
+- Rust implementation: pureCore: `crates/l2-server/src/game_server/seven_signs.rs::advance`, `crates/l2-server/src/game_server/seven_signs.rs::initialize`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Events/SevenSigns/Rules.js`, `src/GameServer/Events/SevenSigns/index.js`, `src/GameServer/World/GameTime.js`; symbols `initial`, `advance`, `pause`, `nextWeek`, `monday`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Native period/advance/carry-over matches JS apart from UTC vs local-time boundaries and no periodic tick/persistence; no records/pots/certificates; cycle=1 in-memory (issue 333).
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Cross domains: D1, D2, D4
+- Plan: Decide host-local vs UTC boundary, add transition/carry-over tests and persistence/periodic advancement ownership; fix R-D6-5.
+
+##### `seven_signs.standings_and_seals` - Seven Signs standings, seal stone split, festival points and seal owners
+
+- Rule mapping: registry rule `seven_signs.standings_and_seals`
+- Area: Seven Signs
+- In scope: yes
+- Formula: Per side: members = registered players; votes[seal]++; raw = sum of contribution points (stone count x value, not count); festival = sum of points[recordIndex] for settled records of that side (brackets 60/70/100/120/150); stones = round(500 * raw_side / (raw_dusk + raw_dawn or 1)); total = stones + festival; percent[seal] = round(100 * votes[seal] / (members or 1)); winner = 0 on tie, else Dusk/Dawn by higher total; owners[seal] = winner if winner != 0 and percent_winner[seal] >= (old_owner == winner ? 10 : 35), else 0; computed at COMPETE->RESULTS; draw yields no owners.
+- Model: Clean-room C4Spec model with 18 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules; row owner: cov-d67
+- Public citations: `l2solo-js-seven-signs-rules`, `l2solo-js-seven-signs-status`, `l2solo-js-seven-signs-festival`, `l2solo-data-seven-signs`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean`; status `proven-component`; theorems `C4Spec.Proofs.SevenSigns.stonesForTeam_zero_total`, `C4Spec.Proofs.SevenSigns.stonesForTeam_raw_zero`, `C4Spec.Proofs.SevenSigns.stonesForTeam_equal`, `C4Spec.Proofs.SevenSigns.stonesForTeam_one_one`, `C4Spec.Proofs.SevenSigns.stonesForTeam_one_two`, `C4Spec.Proofs.SevenSigns.stonesForTeam_one_three`, `C4Spec.Proofs.SevenSigns.stonesForTeam_two_three`, `C4Spec.Proofs.SevenSigns.stonesForTeam_three_two`, `C4Spec.Proofs.SevenSigns.stonesForTeam_three_six`, `C4Spec.Proofs.SevenSigns.stonesForTeam_half_rounds_up`, `C4Spec.Proofs.SevenSigns.ownerThreshold_retain`, `C4Spec.Proofs.SevenSigns.ownerThreshold_change`, `C4Spec.Proofs.SevenSigns.ownerForSeal_draw`, `C4Spec.Proofs.SevenSigns.ownerForSeal_no_seal`, `C4Spec.Proofs.SevenSigns.ownerForSeal_retain_10`, `C4Spec.Proofs.SevenSigns.ownerForSeal_retain_9`, `C4Spec.Proofs.SevenSigns.ownerForSeal_change_35`, `C4Spec.Proofs.SevenSigns.ownerForSeal_change_34`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/seven-signs.json`
+- Rust implementation: pureCore: `crates/l2-server/src/game_server/seven_signs.rs::team_standings`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Events/SevenSigns/Rules.js`, `src/GameServer/Events/SevenSigns/Status.js`, `src/GameServer/Events/SevenSigns/Festival.js`; symbols `standings`, `advance`, `status`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Native uses stone count as raw (adds p.count, no contribution field), festival is always 0, page 2 best scores are 0, page 3 percentages are 0 and page 4 hard-codes winner 0 before RESULTS (issue 333).
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Cross domains: D1, D2
+- Plan: Use the C4Spec standings model and vectors to replace count-based raw with contribution + festival; wire records/pots and projected status pages; add boundary/rounding tests.
+
+##### `seven_signs.faction_join` - Seven Signs faction join gates and Dawn fee/certificate
+
+- Rule mapping: registry rule `seven_signs.faction_join`
+- Area: Seven Signs
+- In scope: yes
+- Formula: Join is allowed only during COMPETE when the player has no side, side in {1 Dusk, 2 Dawn}, seal in {1 Avarice, 2 Gnosis, 3 Strife}, and first class transfer rank >= 1. If castleRules and rank >= 2: a player whose clan owns a castle or whose clan alliance contains a castle owner must join Dawn; a non-castle player joining Dawn pays one certificate 6388 if held, otherwise Adena 57 x dawnFee, but only when the configured dawnFee > 0 (fee=0 means no payment). Side and seal are locked for the cycle; credit/contribution initialize to 0.
+- Model: Clean-room C4Spec.SevenSigns component model: joinAllowed/joinSideAllowed/dawnFeeApplies predicates (dawnFeeApplies includes 0 < fee and rank/castle gates) with 15 audited theorems; fee/certificate inventory transactions and class-lineage rank are host/runtime vectors.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules; row owner: cov-d67
+- Public citations: `l2solo-js-seven-signs-rules`, `l2solo-js-seven-signs-dialog`, `l2solo-js-clan-alliance-rules`, `l2solo-data-seven-signs`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean`; status `proven-component`; theorems `C4Spec.Proofs.SevenSigns.joinAllowed_valid`, `C4Spec.Proofs.SevenSigns.joinAllowed_wrong_period`, `C4Spec.Proofs.SevenSigns.joinAllowed_already_joined`, `C4Spec.Proofs.SevenSigns.joinAllowed_rank_zero`, `C4Spec.Proofs.SevenSigns.joinAllowed_castle_dusk`, `C4Spec.Proofs.SevenSigns.joinAllowed_bad_seal`, `C4Spec.Proofs.SevenSigns.joinSideAllowed_castle_dawn`, `C4Spec.Proofs.SevenSigns.joinSideAllowed_castle_dusk`, `C4Spec.Proofs.SevenSigns.joinSideAllowed_noncastle_dusk`, `C4Spec.Proofs.SevenSigns.joinSideAllowed_rank_one`, `C4Spec.Proofs.SevenSigns.joinSideAllowed_rules_off`, `C4Spec.Proofs.SevenSigns.dawnFeeApplies_noncastle_dawn`, `C4Spec.Proofs.SevenSigns.dawnFeeApplies_castle_dawn`, `C4Spec.Proofs.SevenSigns.dawnFeeApplies_rank_one`, `C4Spec.Proofs.SevenSigns.dawnFeeApplies_rules_off`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/seven-signs.json`
+- Rust implementation: pureCore: `crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Events/SevenSigns/Rules.js`, `src/GameServer/Events/SevenSigns/Dialog.js`; symbols `join`, `dialog`, `castle`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Native join checks only COMPETE and side==0; it lacks the class-rank gate, castle/ally Dawn restriction, Dawn fee/certificate debit and contribution initialization (issue 333); depends on class lineage (D1/D3) and castle/ally state. dawnFeeApplies now requires fee > 0 so a zero fee never debits a certificate/Adena.
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Cross domains: D1, D2, D3
+- Plan: Wire the join predicate after class-lineage and castle/ally models are available; implement the fee/certificate transaction atomically and add tests.
+
+##### `seven_signs.contribution_exchange` - Seal-stone contribution, conversion and limits
+
+- Rule mapping: registry rule `seven_signs.contribution_exchange`
+- Area: Seven Signs
+- In scope: yes
+- Formula: Seal stones: 6360 blue value 3, 6361 green value 5, 6362 red value 10 AA points. Contribute during COMPETE only: count is a positive safe integer <= 2,147,483,647, reward = value * count, require contribution + reward <= maxContribution (default 1,000,000), then count += count, contribution += reward, credit += reward and take the stones. Convert during VALIDATE only when side == winner: take stones and give AA item 5575 x (value * count); no contribution limit on convert; amount() validates a positive whole <= i32 max.
+- Model: Clean-room C4Spec model with 9 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules; row owner: cov-d67
+- Public citations: `l2solo-js-seven-signs-rules`, `l2solo-js-seven-signs-dialog`, `l2solo-data-seven-signs`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean`; status `proven-component`; theorems `C4Spec.Proofs.SevenSigns.stoneValue_blue`, `C4Spec.Proofs.SevenSigns.stoneValue_green`, `C4Spec.Proofs.SevenSigns.stoneValue_red`, `C4Spec.Proofs.SevenSigns.stoneValue_unknown`, `C4Spec.Proofs.SevenSigns.contributionReward_red5`, `C4Spec.Proofs.SevenSigns.contributionReward_zero`, `C4Spec.Proofs.SevenSigns.contributionAllowed_iff`, `C4Spec.Proofs.SevenSigns.contributionAllowed_at_limit`, `C4Spec.Proofs.SevenSigns.contributionAllowed_over_limit`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/seven-signs.json`
+- Rust implementation: pureCore: `crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Events/SevenSigns/Rules.js`, `src/GameServer/Events/SevenSigns/Dialog.js`; symbols `exchange`, `amount`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - No contribute/convert handlers or state natively (no contribution field, no stone debit/credit, no AA grant); maxContribution/dawnFee are display-only (issue 333).
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Cross domains: D1, D2
+- Plan: Implement contribution/convert transactions with inventory and state using the C4Spec conservation model; add limit/overflow/wrong-period vectors and tests.
+
+##### `seven_signs.claim_and_cash` - Seven Signs claim and Mammon cash exchange
+
+- Rule mapping: registry rule `seven_signs.claim_and_cash`
+- Area: Seven Signs
+- In scope: yes
+- Formula: Claim during VALIDATE when side == winner: award = credit + bonus (positive safe integer <= 2,147,483,647), give AA item 5575 x award, set credit = bonus = count = 0; only winners can claim. Cash at Black Marketeer of Mammon (NPC 8092) during RESULTS or VALIDATE: take AA 5575 x n, give Adena 57 x n (1:1), n positive whole <= i32 max; reject when market closed. Unclaimed credit carries into the next cycle.
+- Model: Clean-room C4Spec model with 15 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules; row owner: cov-d67
+- Public citations: `l2solo-js-seven-signs-rules`, `l2solo-js-seven-signs-dialog`, `l2solo-js-seven-signs-mammon`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean`; status `proven-component`; theorems `C4Spec.Proofs.SevenSigns.claimAllowed_winner`, `C4Spec.Proofs.SevenSigns.claimAllowed_loser`, `C4Spec.Proofs.SevenSigns.claimAllowed_wrong_period`, `C4Spec.Proofs.SevenSigns.claimAllowed_draw`, `C4Spec.Proofs.SevenSigns.claimAward_eq`, `C4Spec.Proofs.SevenSigns.claimAward_zero_bonus`, `C4Spec.Proofs.SevenSigns.marketOpen_results`, `C4Spec.Proofs.SevenSigns.marketOpen_validate`, `C4Spec.Proofs.SevenSigns.marketOpen_compete`, `C4Spec.Proofs.SevenSigns.marketOpen_prepare`, `C4Spec.Proofs.SevenSigns.cashAllowed_one`, `C4Spec.Proofs.SevenSigns.cashAllowed_zero`, `C4Spec.Proofs.SevenSigns.cashAllowed_max`, `C4Spec.Proofs.SevenSigns.cashAllowed_over_max`, `C4Spec.Proofs.SevenSigns.cashAllowed_closed`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/seven-signs.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/seven_signs.rs::send_record_status`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Events/SevenSigns/Rules.js`, `src/GameServer/Events/SevenSigns/Dialog.js`; symbols `exchange`, `cash`, `marketOpen`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - No claim or cash handler natively; NPC 8092 is loaded/spawned but has no dialog/market implementation (issue 333).
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Cross domains: D1, D2
+- Plan: Implement claim/cash with inventory/AA/Adena transactions once contribution state lands; add winner/period/bounds tests.
+
+##### `seven_signs.dungeon_access` - Seven Signs dungeon, chamber and NPC access gating
+
+- Rule mapping: registry rule `seven_signs.dungeon_access`
+- Area: Seven Signs
+- In scope: yes
+- Formula: accessible(player, seal) = false without a side; true outside VALIDATE; during VALIDATE: a draw permits registered players, otherwise side == winner and controls(seal) where controls = period == VALIDATE && winner != 0 && owners[seal] == winner. Applies to necropolis/catacomb zones (Avarice/Gnosis) and the Disciples chamber (Avarice control & winning side); exit portals remain available; restrictDungeons=false bypasses. NPC canUse: 8092 always, 8112 exit; 8111/8113 require winner + controls(Avarice); 8126 requires winner + controls(Gnosis); 8093/8094 handle bless/curse.
+- Model: Clean-room C4Spec model with 10 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules; row owner: cov-d67
+- Public citations: `l2solo-js-seven-signs-rules`, `l2solo-js-seven-signs`, `l2solo-js-seven-signs-dialog`, `l2solo-data-seven-signs`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean`; status `proven-component`; theorems `C4Spec.Proofs.SevenSigns.controls_iff`, `C4Spec.Proofs.SevenSigns.controls_true`, `C4Spec.Proofs.SevenSigns.controls_wrong_period`, `C4Spec.Proofs.SevenSigns.controls_draw`, `C4Spec.Proofs.SevenSigns.accessible_no_side`, `C4Spec.Proofs.SevenSigns.accessible_compete`, `C4Spec.Proofs.SevenSigns.accessible_draw`, `C4Spec.Proofs.SevenSigns.accessible_winner_controls`, `C4Spec.Proofs.SevenSigns.accessible_winner_no_control`, `C4Spec.Proofs.SevenSigns.accessible_loser`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/seven-signs.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/teleport.rs::seven_signs_dungeon_html`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Events/SevenSigns/Rules.js`, `src/GameServer/Events/SevenSigns/index.js`, `src/GameServer/Events/SevenSigns/Dialog.js`; symbols `accessible`, `controls`, `canUse`, `mayEnter`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - restrictDungeons is parsed but unused natively; there is no dungeon access enforcement and the fixed dungeon teleport does not consult Seven Signs state (issue 333).
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Cross domains: D4, D7
+- Plan: Add accessible/controls pure predicate and vectors (done); wire to dungeon/zones and NPC canUse; coordinate D4/D7.
+
+##### `seven_signs.festival_round` - Seven Signs festival brackets, window, admission, scoring and prizes
+
+- Rule mapping: registry rule `seven_signs.festival_round`
+- Area: Seven Signs
+- In scope: yes
+- Formula: Five brackets max levels [31,42,53,64,99], points [60,70,100,120,150], fees [2700,4500,9000,13500,18000]; guide NPCs Dawn 8127-8131 / Dusk 8137-8141. Registration: COMPETE window with unit = accelerated ? min(60s, floor(phase*60s/80)) : 60s; opening = start + pause; start = opening + floor((now-opening)/(38*unit))*38*unit + 20*unit; end = start + 18*unit; requires end <= state.next and start > now; no existing run for bracket/side; party leader, size [festivalMinPlayers,9] (default 5), all members online/alive/within 500, level <= bracket max, same side, no existing run; fee is paid in one stone colour as a single take entry [stone, fee / value] (one inventory take entry, not duplicated); on successful registration pots[bracket] += fee[bracket] and a run is reserved (failed registration leaves pot and runs unchanged). Admission at start filters eligible members (online/alive/level/side/within 650); if leader ineligible or eligible < minimum the run is deleted (fee stays in pot). Scoring: tagged festival NPC kills count if admitted, same start, now < end, member in roster, within 1300; offerings 1/2/5 (Primary/Secondary/Chest); each tag counted once; monsters spawn at elapsed 2/9/15 units. Finish: delete run; update best/records on score > 0 and end <= next. Prizes at COMPETE->RESULTS: for records whose side == winner, share = floor(pot/members), each member bonus += share, pot -= share*members (residual stays).
+- Model: Clean-room C4Spec model with 10 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules; row owner: cov-d67
+- Public citations: `l2solo-js-seven-signs-festival`, `l2solo-js-seven-signs-dialog`, `l2solo-js-seven-signs-rules`, `l2solo-js-seven-signs-catalog`, `l2solo-data-seven-signs`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean`; status `proven-component`; theorems `C4Spec.Proofs.SevenSigns.festivalPoints_eq`, `C4Spec.Proofs.SevenSigns.festivalFees_eq`, `C4Spec.Proofs.SevenSigns.bracketMaxLevels_eq`, `C4Spec.Proofs.SevenSigns.stoneCountForFee_2700_blue`, `C4Spec.Proofs.SevenSigns.stoneCountForFee_2700_green`, `C4Spec.Proofs.SevenSigns.stoneCountForFee_2700_red`, `C4Spec.Proofs.SevenSigns.stoneCountForFee_zero_value`, `C4Spec.Proofs.SevenSigns.potShare_eq`, `C4Spec.Proofs.SevenSigns.potShare_zero_members`, `C4Spec.Proofs.SevenSigns.potShare_remainder`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/seven-signs.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/seven_signs.rs::status_packet`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Events/SevenSigns/Festival.js`, `src/GameServer/Events/SevenSigns/Dialog.js`, `data/World/c4_seven_signs.json`; symbols `windowFor`, `enter`, `admit`, `kill`, `finish`, `sync`
+- Data audit: Seven Signs content snapshot: festival keys 8, monsters 60, locations 37 in data/World/c4_seven_signs.json; bracket points/fees/levels and pot split are pinned in oracle-vectors/seven-signs.json. Evidence: `verification/c4/oracle-vectors/seven-signs.json`
+- Gap status: `open` - No festival runs, records, pots, monsters, timers or prizes natively; page 2 scores are always 0 and festivalMinPlayers is unused (issue 333); depends on D1 kill override, D4 timers/spawns, D7 monster/NPC content. Registration vectors now include bracket fee (potDelta 2700/9000) and a single take entry [[stone, fee/value]] (stone 6360 for bracket 0, 6361 for bracket 2), and rejected registrations leave pot and runs unchanged.
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Cross domains: D1, D4, D7
+- Plan: Keep window/admission/score/prize model and vectors; implement after core Seven Signs and D4/D7 content support; cross-link D1/D4/D7.
+
+##### `seven_signs.certificates` - Seven Signs castle certificates for Dawn fee
+
+- Rule mapping: registry rule `seven_signs.certificates`
+- Area: Seven Signs
+- In scope: yes
+- Formula: Castle lord (chamberlain NPC, owner clan lord) can issue certificate item 6388: only during COMPETE, castleRules enabled, siege not active and issued_for_castle + 10 <= 300; action takes 10,000 Adena and gives 10 certificates (6388, stackable). Certificates can substitute for the Dawn fee at join.
+- Model: Clean-room C4Spec model with 6 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules; row owner: cov-d67
+- Public citations: `l2solo-js-seven-signs-rules`, `l2solo-js-seven-signs-dialog`, `l2solo-js-seven-signs-catalog`, `l2solo-data-seven-signs`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean`; status `proven-component`; theorems `C4Spec.Proofs.SevenSigns.certificateAllowed_290`, `C4Spec.Proofs.SevenSigns.certificateAllowed_291`, `C4Spec.Proofs.SevenSigns.certificateAllowed_310`, `C4Spec.Proofs.SevenSigns.certificateAllowed_wrong_period`, `C4Spec.Proofs.SevenSigns.certificateAllowed_siege_active`, `C4Spec.Proofs.SevenSigns.certificateAllowed_rules_off`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/seven-signs.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Events/SevenSigns/Rules.js`, `src/GameServer/Events/SevenSigns/Dialog.js`, `src/GameServer/Events/SevenSigns/Catalog.js`; symbols `canIssueCertificates`, `certificates`, `items`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - No chamberlain/services/certificate route natively; item 6388 is not present in the item catalog and no per-castle certificate map exists (issues 333/334).
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Cross domains: D2
+- Plan: Implement with castle services/ownership; add certificate item data and per-castle 300 cap tests; cross-link C8/D3.
+
+##### `seven_signs.mammon_market_forge` - Mammon store, merchant, travel, unseal and smith-upgrade services
+
+- Rule mapping: registry rule `seven_signs.mammon_market_forge`
+- Area: Seven Signs
+- In scope: yes
+- Formula: NPC usability: 8092 Black Marketeer always (cash/AA + Weapon SA exchange links); 8112 chamber exit; 8111/8113 require winner side + controls(Avarice); 8126 Blacksmith requires winner side + controls(Gnosis) (traveling Giran/dungeons every mammonMinutes default 30; permanent in Giran when disabled); 8093/8094 bless/curse. Store 28 AA entries (max 1000 per purchase), merchant 73 trades, travel 14 destinations (AA price), unseal 68 rows (keep enchant) and upgrade 3,033 rows (require enchant 0; weapon exchanges +0); smith rows are [to, from, ..., price] in the pre-cutover Dialog: unseal row [6373,6674,1,5575,1072500] transforms held 6674 -> 6373, upgrade row [86,156,1,5575,282000] transforms held 156 -> 86; requires held.selfId == from, item unequipped and not pet-locked, and currentLoad + target.mass - held.mass <= maxLoad (defaults 0/0/0 and maxLoad unlimited when absent); transform from->to with AA price 5575.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules; row owner: cov-d67
+- Public citations: `l2solo-js-seven-signs-mammon`, `l2solo-js-seven-signs-dialog`, `l2solo-js-seven-signs-catalog`, `l2solo-data-seven-signs`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/seven-signs.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::load_seven_signs_npcs`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Events/SevenSigns/Mammon.js`, `src/GameServer/Events/SevenSigns/Dialog.js`, `src/GameServer/Events/SevenSigns/Catalog.js`, `data/World/c4_seven_signs.json`; symbols `Mammon`, `dialog`, `canUse`, `populate`
+- Data audit: Seven Signs table census in oracle-vectors/seven-signs.json: store 28, merchant 73, unseal 68, upgrade 3,033, travel 14, mercenaries 20, locations 37, monsters 60, festival keys 8; store AA bounds max 1000, item 5575 prices, smith row direction [to, from] (6674->6373, 156->86) and load/enchant/pet-lock checks are pinned. Evidence: `verification/c4/oracle-vectors/seven-signs.json`
+- Gap status: `open` - No store/merchant/travel/smith handlers natively; data files are loaded only for NPC spawns; mammonMinutes/dawnFee/maxContribution are parsed but unused except display; smith/forge data exists but is unread (issue 333). Forge vectors now follow the pre-cutover [to, from] destructuring (unseal 6674->6373, upgrade 156->86) and default load arithmetic to 0/unbounded instead of NaN.
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Cross domains: D2, D3, D4
+- Plan: Data-audit store/merchant/unseal/upgrade tables, keep the pure market/forge rules + vectors, and implement after core Seven Signs; coordinate D2 items/AA and D3/D4.
+
+##### `seven_signs.record_item` - Record of Seven Signs purchase and use
+
+- Rule mapping: registry rule `seven_signs.record_item`
+- Area: Seven Signs
+- In scope: yes
+- Formula: Priest sells Record of Seven Signs (item 5707) for 500 Adena; purchase requires held Adena >= 500 and a free inventory slot, and on success debits 500 Adena, grants 1x 5707 and broadcasts; on insufficient Adena or no slot the request is rejected and state (Adena and items) is unchanged. Using 5707 shows SSQ status page 1 and does not consume the item (no state change). Native item use handles 5707 -> page 1, but the seven-signs record bypass returns static HTML and never debits 500 Adena or grants the item; item 5707 has no shop/drop source.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules; row owner: cov-d67
+- Public citations: `l2solo-js-seven-signs-dialog`, `l2solo-js-seven-signs-rules`, `l2solo-data-items-tree`, `l2solo-js-backpack`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/seven-signs.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass`, `crates/l2-server/src/game_server/items.rs::on_use_item`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Events/SevenSigns/Dialog.js`, `src/GameServer/Actor/Backpack.js`; symbols `dialog`, `useItem`
+- Data audit: Item catalog audit in oracle-vectors/seven-signs.json: item 5707 is absent from data/Items at the audited snapshot; item-use handling for 5707 exists in native items.rs. Evidence: `verification/c4/oracle-vectors/seven-signs.json`
+- Gap status: `partial` - Acquisition is missing; item-use exists but the record feature is unreachable without admin/DB seeding (issue 333). Rejected buy vectors now expect unchanged Adena/items; only successful buy changes state.
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Cross domains: D2
+- Plan: Implement purchase transaction with 500 Adena + inventory/weight checks and give item 5707 a source; add TCP test.
+
+##### `seven_signs.strife_effects` - Strife seal ownership effects: tax limits, door damage and mercenary templates
+
+- Rule mapping: registry rule `seven_signs.strife_effects`
+- Area: Seven Signs
+- In scope: yes
+- Formula: Strife ownership (owners[STRIFE] when controls in VALIDATE = winner side owns Strife): castle tax limits [no owner 15, Dusk 5, Dawn 25] percent with CastleServices.setTax clamping and D2 shop tax applying min(tax, taxLimit) (C4Spec.Economy.taxLimitPct); siege door damage when strife active: damage = max(1, round(damage / (strife == 2 ? 1.1 : 0.8))) (Dawn stronger -> 91 for 100, Dusk weaker -> 125); castle guard/mercenary templates replaced by Dusk/Dawn rows from data/World/c4_seven_signs.json mercenaries (20 entries: Dawn 12722-12731, Dusk 12752-12761) with name/level/maxHp/maxMp/pAtk/pDef/mAtk/mDef/atkSpd/castSpd; chamber 8111/8112 is Avarice-controlled.
+- Model: Clean-room C4Spec model with 3 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules; row owner: cov-d67
+- Public citations: `l2solo-js-seven-signs-rules`, `l2solo-js-castle-siege`, `l2solo-js-castle-services`, `l2solo-js-castle-finance`, `l2solo-data-seven-signs`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean`; status `proven-component`; theorems `C4Spec.Proofs.SevenSigns.strifeTaxLimit_known`, `C4Spec.Proofs.SevenSigns.strifeTaxLimit_matches_economy_known`, `C4Spec.Proofs.SevenSigns.taxLimitPct_known_from_seven_signs`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/seven-signs.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/seven_signs.rs::strife`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Events/SevenSigns/Rules.js`, `src/GameServer/Siege/CastleSiege.js`, `src/GameServer/Siege/CastleServices.js`, `src/GameServer/Siege/CastleFinance.js`; symbols `controls`, `strife`, `taxLimit`, `hitStructure`, `setTax`
+- Data audit: Seven Signs mercenary data: 20 rows in data/World/c4_seven_signs.json (Dawn 12722-12731, Dusk 12752-12761) with full combat fields; pinned in oracle-vectors/seven-signs.json; D2 shop-tax vectors already pin the 15/5/25 tax ceilings. Evidence: `verification/c4/oracle-vectors/seven-signs.json`
+- Gap status: `open` - No native tax/door-damage/mercenary replacement path; observer reports taxRate/treasury 0 (issues 333/334); D2 owns tax/treasury application and D3 owns door damage.
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Cross domains: D2, D3, D4
+- Plan: Wire Strife state -> tax limit (D2), door damage (D3/C5) and mercenary template mapping (C7); add runtime tests.
+
+##### `seven_signs.priest_blessing` - Seven Signs priest blessing/curse proximity effects
+
+- Rule mapping: registry rule `seven_signs.priest_blessing`
+- Area: Seven Signs
+- In scope: yes
+- Formula: During VALIDATE when controls(GNOSIS) (winner owns Gnosis): registered players within 500 of Orator of Revelations (8094, winner) receive a 20-minute (1,200,000 ms) non-dispellable buff; those within 500 of Preacher of Doom (8093, loser) receive a debuff; at most one effect per player (skip if already present). Winner mage 4365 / winner fighter 4364; loser mage 4362 / loser fighter 4361. Winner: root/stun/paralyze vuln 0.75; mage also derangement vuln 0.75 and cancelResist 25; fighter also maxLoadMul 1.25 and poison/bleed vuln 0.75. Loser: sleep/root/stun vuln 1.5; mage also castSpdMul 0.7; fighter also pAccuracyCombatAdd -10. Effect key seven_signs, level 2.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules; row owner: cov-d67
+- Public citations: `l2solo-js-seven-signs-world`, `l2solo-js-seven-signs-dialog`, `l2hub-c4-skill-4361`, `l2hub-c4-skill-4362`, `l2hub-c4-skill-4364`, `l2hub-c4-skill-4365`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/seven-signs.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Events/SevenSigns/World.js`, `src/GameServer/Events/SevenSigns/Dialog.js`; symbols `applySigns`, `dialog`
+- Data audit: Public l2hub C4 skill pages 4361-4365 resolve; current data/Skills/Active/active.json does not contain the 4361-4365 effect templates (oracle-vectors/seven-signs.json); stats come from the pre-cutover SevenSigns/World.js table. Evidence: `verification/c4/oracle-vectors/seven-signs.json`
+- Gap status: `open` - No 8093/8094 logic or Sign effect application natively; effect data for 4361-4365 is absent from current data/Skills (issue 333); D3 owns effect stat application.
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Cross domains: D3, D4
+- Plan: Data-audit the 4361-4365 effect templates; keep the pure trigger/stat table + vectors; implement with D3 effects after core Seven Signs; cross-link D3/D4.
+
+##### `olympiad.competition` - Grand Olympiad competition (authority blocked)
+
+- Rule mapping: registry rule `olympiad.competition`
+- Area: Olympiad, heroes and noblesse
+- In scope: yes
+- Formula: C4 Grand Olympiad is a Noblesse-only PvP competition with a monthly/period cycle ranking participants and selecting Heroes. Exact eligibility gates (level/class/Noblesse), matchmaking, point/scoring, cycle period and reward schedule are not present in pre-cutover JS or current data/Rust and could not be pinned from public sources in the D6 discovery pass; no numeric formulas are invented.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server character status paths and NPC data (authority unresolved); row owner: cov-d67
+- Public citations: `l2solo-data-npcs-tree`, `l2solo-data-items-tree`, `l2solo-js-datacache`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/olympiad-noblesse.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `data/Npcs/c4_goddard_rune.json`; symbols `npcs`
+- Data audit: Audit in oracle-vectors/olympiad-noblesse.json: NPC templates 8688 (Grand Olympiad Manager) and 8690 (Monument of Heroes) exist, but no olympiad handlers/state tables and no hero items 6611-6621 are present (issue 350). Evidence: `verification/c4/oracle-vectors/olympiad-noblesse.json`
+- Gap status: `open` - Unimplemented subsystem; spawns exist; player guide is silent. Exact C4/Lisvus/Mobius rules remain authority-blocked (R-D6-8).
+- Issue: [#350](https://github.com/TON14/L2Solo/issues/350)
+- Cross domains: D5, D7
+- Plan: Pin C4/Lisvus/Mobius Olympiad rules and data; decide M5 scope; model eligibility/period/points with vectors; coordinate D7 (third-class), D5 (PvP), D3 (skills).
+
+##### `olympiad.hero_selection_and_status` - Hero selection and status (authority blocked)
+
+- Rule mapping: registry rule `olympiad.hero_selection_and_status`
+- Area: Olympiad, heroes and noblesse
+- In scope: yes
+- Formula: Heroes are selected from Olympiad standings per class/overall per C4 rules; Hero status grants hero-only skills/items (hero weapons have a separate ruleset; hero jewelry ids 6611-6621 are excluded from PK drops) and affects the UserInfo hero flag until the next selection. Exact hero count/duration/skill list/stat effects need pinned C4/Lisvus/Mobius sources; no pre-cutover JS implementation exists; hero items 6611-6621 are absent and is_hero is hard-coded false natively.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server character status paths and NPC data (authority unresolved); row owner: cov-d67
+- Public citations: `l2solo-data-items-tree`, `l2solo-data-npcs-tree`, `l2solo-js-pk-drop-policy`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/olympiad-noblesse.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `data/Items/Others`; symbols `items`
+- Data audit: Audit in oracle-vectors/olympiad-noblesse.json: hero jewelry ids 6611-6621 are absent from the item catalog; native UserInfo/CharInfo hero byte is always 0 and death PK-drop candidates hard-code is_hero false (issue 350). Evidence: `verification/c4/oracle-vectors/olympiad-noblesse.json`
+- Gap status: `open` - Unimplemented; hero items/skills absent from data; observer/UI has no hero status; authority unresolved (R-D6-8).
+- Issue: [#350](https://github.com/TON14/L2Solo/issues/350)
+- Cross domains: D2, D3, D5
+- Plan: Pin authority; audit hero items/skills data; decide scope; model hero eligibility/status with E1; coordinate D1/D2 item protection, D3 skills, D5.
+
+##### `noblesse.grant_and_status` - Noblesse grant and status (authority blocked)
+
+- Rule mapping: registry rule `noblesse.grant_and_status`
+- Area: Olympiad, heroes and noblesse
+- In scope: yes
+- Formula: In C4 Noblesse status is obtained through third-class transfer (level 76 / third profession); Noblesse is a prerequisite for Grand Olympiad participation and a character status that should be persisted and exposed in packets/UI. Exact effects (title, teleport rights, stat/skill entitlements) need pinned authority. Pre-cutover JS has no Noblesse module; native has no noblesse field/status and the third-profession quest runtime is not registered.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server character status paths and NPC data (authority unresolved); row owner: cov-d67
+- Public citations: `l2solo-data-npcs-tree`, `l2solo-rust-quest-second-prof`, `l2solo-js-third-prof-trial`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/olympiad-noblesse.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/ThirdProfessionTrial.js`; symbols `id`, `minLevel`, `forClass`
+- Data audit: Audit in oracle-vectors/olympiad-noblesse.json: 31 third-profession routes exist in l2-quest-core; no noblesse column/state or noblesse-named items/skills exists; Q1001 third-profession quest is unregistered (issue 350). Evidence: `verification/c4/oracle-vectors/olympiad-noblesse.json`
+- Gap status: `open` - Unimplemented; depends on third-class transfer/quests (issues 292/327) and a character status model; authority unresolved (R-D6-8).
+- Issue: [#350](https://github.com/TON14/L2Solo/issues/350)
+- Cross domains: D1, D7
+- Plan: Pin authority and packet representation; audit data; model grant/eligibility invariants with E1/E2; coordinate D1/D7.
+
+##### `manor.seed_catalog` - C4 manor seed catalog and per-castle seed rows
+
+- Rule mapping: registry rule `manor.seed_catalog`
+- Area: Manor, fishing and dimensional rift
+- In scope: yes
+- Formula: C4 manor seed catalog: 190 seeds across 7 castles (Gludio 32, Dion 24, Giran 32, Oren 36, Aden 30, Innadril 20, Goddard 16), disjoint seed ids; each row carries seed item id, crop id, mature/reward ids, seed limit and crop limit; the typed Rust table adds level and alternative flags; extra pre-cutover non-C4 seeds 5045 and 5679 are excluded.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths; row owner: cov-d67
+- Public citations: `l2solo-data-castle-services`, `l2solo-js-manor-data`, `l2solo-js-castle-manor`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/manor-fishing-rift.json`
+- Rust implementation: pureCore: `crates/l2-siege-core/src/manor.rs::seed_by_id`, `crates/l2-siege-core/src/manor_data.rs::MANOR_SEEDS`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `data/World/c4_castle_services.json`, `src/GameServer/Manor/ManorData.js`, `src/GameServer/Siege/CastleManor.js`; symbols `seeds`, `seedById`, `getSeeds`
+- Data audit: Audit in oracle-vectors/manor-fishing-rift.json: 190 rows with per-castle counts 32/24/32/36/30/20/16, disjoint seed ids, 5045/5679 absent, all seed/crop/mature/reward items resolve in the item catalog; typed manor data has 190 entries with levels/alternative flags (issue 211). Evidence: `verification/c4/oracle-vectors/manor-fishing-rift.json`
+- Gap status: `partial` - Data audit is good and matches C4 per issue 211; manor data is not loaded at runtime and there is no manor NPC/trade/harvest path (issue 348).
+- Issue: [#348](https://github.com/TON14/L2Solo/issues/348)
+- Cross domains: D2
+- Plan: Load manor data into runtime with the manor order/trade slice; audit remaining per-castle reward columns/limits; cross-link D2 crop items.
+
+##### `manor.sow_chance` - Canonical C4 manor sow success chance
+
+- Rule mapping: registry rule `manor.sow_chance`
+- Area: Manor, fishing and dimensional rift
+- In scope: yes
+- Formula: Unknown seed -> 0; base = alternative ? 20 : 90; subtract 5 per target level outside seed.level +/- 5; then diff = |playerLevel - targetLevel| and if diff > 5 subtract 5*(diff-5); return max(1,chance). Canonical formula is the Rust/C4 per-level penalty (issue 211); pre-cutover JS ManorData.sowSuccessChance subtracts a flat 5 once and is stale (R-D6-1).
+- Model: Clean-room C4Spec model with 14 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths; row owner: cov-d67
+- Public citations: `l2solo-js-manor-data`, `l2solo-js-castle-manor`, `l2solo-data-castle-services`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Manor.lean`; status `proven-component`; theorems `C4Spec.Proofs.Manor.sowChance_seed5016_target10`, `C4Spec.Proofs.Manor.sowChance_seed5016_player0_target0`, `C4Spec.Proofs.Manor.sowChance_seed5016_player10_target20`, `C4Spec.Proofs.Manor.sowChance_seed5016_player0_target4`, `C4Spec.Proofs.Manor.sowChance_seed5016_player4_target4`, `C4Spec.Proofs.Manor.sowChance_alternative_base`, `C4Spec.Proofs.Manor.sowChance_clamped_to_one`, `C4Spec.Proofs.Manor.sowChance_ge_one`, `C4Spec.Proofs.Manor.bandPenalty_at_band`, `C4Spec.Proofs.Manor.bandPenalty_below_band`, `C4Spec.Proofs.Manor.bandPenalty_above_band`, `C4Spec.Proofs.Manor.levelDiffPenalty_within`, `C4Spec.Proofs.Manor.levelDiffPenalty_at_six`, `C4Spec.Proofs.Manor.levelDiffPenalty_ten`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/manor-fishing-rift.json`
+- Rust implementation: pureCore: `crates/l2-siege-core/src/manor.rs::sow_success_chance`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Manor/ManorData.js`, `src/GameServer/Siege/CastleManor.js`; symbols `sowSuccessChance`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - No runtime caller; pre-cutover JS is stale relative to C4/Rust (recorded as R-D6-1; seed 5016 target 0/player 0 gives Rust 65 vs JS 85); manor runtime absent (issue 348).
+- Issue: [#348](https://github.com/TON14/L2Solo/issues/348)
+- Cross domains: D2
+- Plan: Keep the canonical Rust/C4 formula and vectors (stale JS annotated); pin Lisvus/Mobius; wire with manor slice.
+
+##### `manor.harvest_chance_and_yield` - Manor harvest success chance, Strong Type yield and crop amount
+
+- Rule mapping: registry rule `manor.harvest_chance_and_yield`
+- Area: Manor, fishing and dimensional rift
+- In scope: yes
+- Formula: Harvest success chance = max(1, 100 - (diff > 5 ? (diff-5)*5 : 0)) where diff = |playerLevel - targetLevel|. Harvest yield for seed id, target level and NPC skill ids: count = strong_multiplier(skill_ids), where each Strong Type skill 4303..=4311 multiplies by (skillId-4301) (4303 x2, 4311 x10; 4312 not Strong Type); then diff = targetLevel - (seed.level - 5) and if diff > 0 count += diff; harvest item = seed.crop_id, amount = count; unknown seed -> none.
+- Model: Clean-room C4Spec model with 23 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths; row owner: cov-d67
+- Public citations: `l2solo-js-manor-data`, `l2solo-js-castle-manor`, `l2solo-data-castle-services`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Manor.lean`; status `proven-component`; theorems `C4Spec.Proofs.Manor.harvestChance_diff5`, `C4Spec.Proofs.Manor.harvestChance_diff6`, `C4Spec.Proofs.Manor.harvestChance_diff10`, `C4Spec.Proofs.Manor.harvestChance_clamp`, `C4Spec.Proofs.Manor.harvestChance_ge_one`, `C4Spec.Proofs.Manor.strongMultiplier_empty`, `C4Spec.Proofs.Manor.strongMultiplier_4303`, `C4Spec.Proofs.Manor.strongMultiplier_4304`, `C4Spec.Proofs.Manor.strongMultiplier_4305`, `C4Spec.Proofs.Manor.strongMultiplier_4311`, `C4Spec.Proofs.Manor.strongMultiplier_4312`, `C4Spec.Proofs.Manor.strongMultiplier_4302`, `C4Spec.Proofs.Manor.strongMultiplier_combined`, `C4Spec.Proofs.Manor.strongMultiplier_order_independent`, `C4Spec.Proofs.Manor.strongMultiplier_high_combo`, `C4Spec.Proofs.Manor.strongMultiplier_ge_one`, `C4Spec.Proofs.Manor.harvestCount_5650_level10_target10`, `C4Spec.Proofs.Manor.harvestCount_base_level10_target10`, `C4Spec.Proofs.Manor.harvestCount_bonus_above`, `C4Spec.Proofs.Manor.harvestCount_no_bonus_at_band`, `C4Spec.Proofs.Manor.harvestCount_no_bonus_low`, `C4Spec.Proofs.Manor.harvestCount_bonus_partial`, `C4Spec.Proofs.Manor.harvestCount_mono_mult`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/manor-fishing-rift.json`
+- Rust implementation: pureCore: `crates/l2-siege-core/src/manor.rs::harvest_success_chance`, `crates/l2-siege-core/src/manor.rs::strong_multiplier`, `crates/l2-siege-core/src/manor.rs::harvest_items`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Manor/ManorData.js`, `src/GameServer/Siege/CastleManor.js`; symbols `harvestSuccessChance`, `harvestItems`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - JS and Rust formulas agree; the pure kernel has no runtime caller and manor runtime is absent (issue 348).
+- Issue: [#348](https://github.com/TON14/L2Solo/issues/348)
+- Cross domains: D2
+- Plan: Keep vectors/cross-check against ManorData.js harvestSuccessChance; wire runtime with F4; coordinate D2 crop items.
+
+##### `manor.order_and_trade` - Manor order configuration, turnover, buy/sell and harvest claim
+
+- Rule mapping: registry rule `manor.order_and_trade`
+- Area: Manor, fishing and dimensional rift
+- In scope: yes
+- Formula: Castle owner configures manor orders for the next turnover: rows belong to that castle; action seed (buy seeds from players) or crop (crop procurement); quantity bounded by row seed limit (row[5]) or crop limit (row[6]); price 1..1,000,000; quantity requires positive price; crop requires rewardType 1 or 2; pending row starts at turnover(now) + DAY where turnover(now) = floor((now - 20:06)/DAY)*DAY + 20:06; on tick rows with starts <= now become active if quantity > 0 or are deleted; remaining = 0 before start, left if same turnover period else quantity. Buy: amount positive <= 50,000, <= remaining, cost bounded <= MAX_ADENA; take Adena and give seed item, credit treasury; decrement order left/set period. Sell: amount <= remaining, cost bounded, rewardType 2 uses secondary else primary, rewardCount = floor(cost / max(1, item(reward).price)); take crop, give reward, update harvest and treasury. Claim harvest: owner claims accumulated harvest items. Permissions: correct castle manor NPC, alive/not busy, within 250, owner clan; inventory capacity/weight; bounded amounts.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths; row owner: cov-d67
+- Public citations: `l2solo-js-castle-manor`, `l2solo-js-castle-manor-bypass`, `l2solo-js-castle-services`, `l2solo-data-castle-services`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/manor-fishing-rift.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Siege/CastleManor.js`, `src/GameServer/World/Generics/NpcBypasses/CastleManor.js`, `src/GameServer/Siege/CastleServices.js`; symbols `turnover`, `configure`, `tick`, `remaining`, `ownerMenu`, `claim`, `handle`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - Manor runtime and data loading are absent natively (issue 348); the JS crop-sell treasury(data, -cost) direction needs C4 confirmation before wiring.
+- Issue: [#348](https://github.com/TON14/L2Solo/issues/348)
+- Cross domains: D2
+- Plan: Data-audit and pin the treasury direction; keep the pure order/trade conservation model + vectors; implement with F1-F3 when the manor slice is scoped; cross-link D2/C8.
+
+##### `fishing.rod_and_shot` - Fishing rod grades, enchant immunity and shot charge state
+
+- Rule mapping: registry rule `fishing.rod_and_shot`
+- Area: Manor, fishing and dimensional rift
+- In scope: yes
+- Formula: Fishing rod ids/grades: 6529 none, 6530 D, 6531 C, 6532 B, 6533 A, 6534 S, 7560 none; a fishing rod cannot be enchanted (6529..=6534 and 7560 rejected, plus 7816..=7831 as C4 restricted items); fishing shots are skills 2181-2186; using a shot requires an equipped rod, no charged shot, and matching rod/shot grade; success consumes the shot, charges the rod, marks skill reuse and broadcasts SkillStarted; no rod or grade mismatch is a no-op retaining the item.
+- Model: Clean-room C4Spec model with 10 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths; row owner: cov-d67
+- Public citations: `l2solo-js-backpack`, `l2solo-js-active-skills-data`, `l2solo-data-items-tree`, `l2solo-rust-c4-rules-core`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Manor.lean`; status `proven-component`; theorems `C4Spec.Proofs.Manor.rodEnchantImmune_6529`, `C4Spec.Proofs.Manor.rodEnchantImmune_6534`, `C4Spec.Proofs.Manor.rodEnchantImmune_7560`, `C4Spec.Proofs.Manor.rodEnchantImmune_7816`, `C4Spec.Proofs.Manor.rodEnchantImmune_7831`, `C4Spec.Proofs.Manor.rodEnchantImmune_6528`, `C4Spec.Proofs.Manor.rodEnchantImmune_6535`, `C4Spec.Proofs.Manor.rodEnchantImmune_7815`, `C4Spec.Proofs.Manor.rodEnchantImmune_7832`, `C4Spec.Proofs.Manor.rodEnchantImmune_1`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/manor-fishing-rift.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/enchant_rules.rs::is_fishing_rod`, `crates/l2-items-core/src/enchant_rules.rs::valid_enchant_target`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Backpack.js`, `data/Skills/Active/active.json`; symbols `FISHING_ROD_GRADES`, `useFishShotItem`, `isFishingRod`, `fetchFishingRodGrade`
+- Data audit: Item catalog audit: rod ids 6529-6534/7560 and restricted 7816-7831 are absent from data/Items; active skills 2181-2186 resolve (6 rows); pinned in oracle-vectors/manor-fishing-rift.json. Evidence: `verification/c4/oracle-vectors/manor-fishing-rift.json`
+- Gap status: `open` - No native fishing cast/item-use path; rod item templates are missing; only the enchant-immunity rule is wired via items-core (issue 348).
+- Issue: [#348](https://github.com/TON14/L2Solo/issues/348)
+- Cross domains: D2, D3
+- Plan: Audit rod/shot/zone data; keep pure rod/shot state + vectors; implement item-use/charge if fishing is scoped; keep fishing activity open (issue 348).
+
+##### `fishing.extractable_catch` - Extractable container CSV parsing and product rolling
+
+- Rule mapping: registry rule `fishing.extractable_catch`
+- Area: Manor, fishing and dimensional rift
+- In scope: yes
+- Formula: The extractable CSV has 246 data rows; each entry has 1..N product groups, each a single product (item, count, chance%) or bracket product list with a chance; the parser rejects rows whose summed chance > 100. roll_products(products, rng) computes roll = floor(rng * 100) and walks groups with an inclusive cumulative chance range (roll >= chance_from && roll <= chance_from + chance; first matching group wins, boundaries are inclusive at both ends); a single product is returned if item/amount are positive, bracket groups return all positive items, and no matching group (or an invalid/zero single) yields an empty list — there is no fallback group. Pre-cutover JS resolves/rolls through the native parser and Backpack.useExtractableItem consumes the container and grants products with capacity/weight checks.
+- Model: No Lean model: CSV parse census, roll = floor(rng*100), inclusive range boundaries, no-match empty output and error rows are pinned by oracle-vectors/manor-fishing-rift.json and the read-only parser/roller tests.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths; row owner: cov-d67
+- Public citations: `l2solo-data-extractable-items`, `l2solo-js-c4-extractable`, `l2solo-js-backpack`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/manor-fishing-rift.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/extractable_items.rs::parse_extractable_csv`, `crates/l2-items-core/src/extractable_items.rs::roll_products`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `data/ExtractableItems/extractable_items.csv`, `src/GameServer/Items/C4ExtractableItems.js`, `src/GameServer/Actor/Backpack.js`; symbols `loadExtractableItems`, `resolve`, `rollProducts`, `useExtractableItem`
+- Data audit: CSV census in oracle-vectors/manor-fishing-rift.json: 246 rows; samples 6481/7631/7757 parsed; roll vectors pin rng -> floor(rng*100) inclusive group selection (0, 10, 11, 60, 61, 99.9) and no-match empty output; known issues in issue 220 (7631 10x Adena, 7630/5944/5967-5969, 45 fishing boxes). Evidence: `verification/c4/oracle-vectors/manor-fishing-rift.json`
+- Gap status: `partial` - Parser/roller are tested but have no item-use caller; data is not loaded at runtime, so containers cannot be opened natively; historical data errors are tracked in issue 220 (issue 348). Roll vectors now use floor(rng*100), inclusive boundaries and empty no-match output (no fallback).
+- Issue: [#220](https://github.com/TON14/L2Solo/issues/220)
+- Cross domains: D2
+- Plan: Wire extractable item use (consume container, roll products, capacity/weight, inventory broadcast); add vectors/TCP test; resolve issue 220 data errors; cross-link D2.
+
+##### `fishing.activity` - Fishing activity (authority/data blocked)
+
+- Rule mapping: registry rule `fishing.activity`
+- Area: Manor, fishing and dimensional rift
+- In scope: yes
+- Formula: C4 fishing activity rules (fishing skill type/level requirements, water/zone requirements, casting/minigame/timing, bait/lure consumption, catch table, success/failure, rod charge/durability, shot use, extractions) are not present in pre-cutover JS (only rod/shot charging and extractable containers) or current data/Rust; no fishing cast, zone table or catch table was found.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths; row owner: cov-d67
+- Public citations: `l2solo-data-npcs-tree`, `l2solo-js-backpack`, `l2solo-js-active-skills-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/manor-fishing-rift.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Backpack.js`, `data/Html/help/7561.htm`; symbols `useFishShotItem`, `fetchFishingRodGrade`
+- Data audit: Audit in oracle-vectors/manor-fishing-rift.json: rod templates absent, fishing skill type absent, no catch/zone table rows; only help page 7561 and NPCs 8578/8579 exist (issue 348). Evidence: `verification/c4/oracle-vectors/manor-fishing-rift.json`
+- Gap status: `open` - Unimplemented subsystem; data missing; scope decision needed; pre-cutover JS only charges shots and rolls extractables (issue 348).
+- Issue: [#348](https://github.com/TON14/L2Solo/issues/348)
+- Cross domains: D3, D4
+- Plan: Pin C4/Lisvus/Mobius fishing; data-audit skill/zones/catch/items; decide M5 scope; if deferred keep open-gap with honest status; cross-link F5/F6, D4, D3.
+
+##### `rift.diamond_exchange` - Dimensional Diamond exchange conservation and inventory rules
+
+- Rule mapping: registry rule `rift.diamond_exchange`
+- Area: Manor, fishing and dimensional rift
+- In scope: yes
+- Formula: Dimensional Diamond item 7562 exchanges at 18 NPCs (7006, 7059, 7080, 7134, 7146, 7177, 7233, 7237, 7256, 7320, 7540, 7576, 7836, 7848, 7878, 7899, 8275, 8320) for 18 Scroll of Escape items 7117-7134 at cost 5 or 8 diamonds. Pre-cutover rules: NPC selfId in catalog, nearby talking NPC, actor not busy, recipe exists; consume cost diamonds from unequipped stacks in id order; if reward stack missing require a free inventory slot (freedSlots > 0 or items.length + 1 <= limit); stack overflow nextAmount <= 2^31-1; weight delta = scroll mass - consumed diamond mass, reject if delta > 0 and currentLoad + delta > maxLoad; DB transaction gives 1 scroll and broadcasts updates.
+- Model: Clean-room C4Spec model with 5 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths; row owner: cov-d67
+- Public citations: `l2solo-js-diamond-catalog`, `l2solo-js-diamond-exchange`, `l2solo-data-dimensional-diamonds`, `l2solo-data-items-tree`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Manor.lean`; status `proven-component`; theorems `C4Spec.Proofs.Manor.diamondExchange_conserves_case`, `C4Spec.Proofs.Manor.diamondExchange_under_consumed`, `C4Spec.Proofs.Manor.diamondExchange_over_consumed`, `C4Spec.Proofs.Manor.diamondExchange_bad_scroll`, `C4Spec.Proofs.Manor.diamondExchange_no_scroll`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/manor-fishing-rift.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/teleport.rs::gatekeeper_html`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Items/DimensionalDiamondCatalog.js`, `src/GameServer/World/Generics/NpcBypasses/DiamondExchange.js`, `data/Items/dimensional_diamond_exchanges.json`; symbols `hasNpc`, `hasRecipe`, `recipe`, `DiamondExchange`
+- Data audit: Data audit in oracle-vectors/manor-fishing-rift.json: 18 NPCs and 18 recipes (11 cost 5, 7 cost 8), item 7562 and all 7117-7134 resolve; 18 NPCs match the rendered gatekeeper link list (issues 348/220). Evidence: `verification/c4/oracle-vectors/manor-fishing-rift.json`
+- Gap status: `open` - The gatekeeper link is rendered but no bypass handler is registered, recipes are unread and no transaction/capacity/weight checks exist; data NPC list duplicates the hard-coded link list (issue 348).
+- Issue: [#348](https://github.com/TON14/L2Solo/issues/348)
+- Cross domains: D2, D7
+- Plan: Wire data load + handler + inventory transaction and fix the dead link; pure conservation vectors exist; add TCP test; cross-link D2 and D7 Q635.
+
+##### `rift.passage_access` - Dimensional Rift passage access and Q635 boundary
+
+- Rule mapping: registry rule `rift.passage_access`
+- Area: Manor, fishing and dimensional rift
+- In scope: yes
+- Formula: Dimensional Rift access is driven by quest Q635 In the Dimensional Rift (in the mid-quest batch 385/419/422/634/635 in l2-quest-core); passage events/teleports and Rift NPC interactions belong to D7 quest content. C4 Rift room/party rules require authority audit; native hot quest runtime registers only beginner/low-level quests, so Q635 is not active and there is no Rift instance/room state.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths; row owner: cov-d67
+- Public citations: `l2solo-rust-quest-second-prof`, `l2solo-js-datacache`, `l2solo-js-quest-registry`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/manor-fishing-rift.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/QuestRegistry.js`; symbols `entries`, `midQuestEntry`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - Unimplemented in hot runtime; Rift-specific rules are not separately modelled; D7 owns Q635 content and D4 owns zones/teleports (issue 327).
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D4, D7
+- Plan: Coordinate D7 for Q635; pin C4 Rift room/party rules; record open-gap and only model if Rift instance rules are in M5 scope; audit Rift zones/NPCs.
+
+##### `D6.oos-bot-clan-simulation` - Out-of-scope: bot clan simulation, war director and clan-hall economy
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Out-of-scope: bot clan simulation and event scripts
+- In scope: no - L2Solo bot simulation/autonomy policy (autonomous clan goals/equipment/raid planning, war director/grievance/ceasefire, dues/contribution, bot siege readiness/tactics, bot clan-hall finance and Seven Signs bot voting/travel) is not C4 semantics.
+- Formula: Out of scope: L2Solo bot simulation/autonomy policy (autonomous clan goals/equipment/raid planning, war director/grievance/ceasefire, dues/contribution, bot siege readiness/tactics, bot clan-hall finance and Seven Signs bot voting/travel) is not C4 semantics.
+- Model: No Lean model; out-of-scope boundary.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server platform/bot or content scripts; row owner: cov-d67
+- Public citations: none - Out-of-scope boundary; no C4 rule evidence is claimed.
+- Lean: status `not-applicable`
+- Refinement: status `not-applicable`
+- Oracle vectors: none - Out-of-scope boundary; no per-rule vectors.
+- Rust implementation: Out-of-scope: see reason.
+- JS reference: Out-of-scope: see reason.
+- Data audit: Out-of-scope boundary.
+- Gap status: `not-applicable`
+- Issue: none
+- Plan: Keep bot policy in its own crates/ownership; record cold-state divergences (C-D6-2/C-D6-3/C-D6-5/R-D6-9) in gap-report instead of modelling them as C4 rules.
+
+##### `D6.oos-event-timers-scripts` - Out-of-scope: Seven Signs/festival/Mammon/manor/hall timers and scripted NPC flows
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Out-of-scope: bot clan simulation and event scripts
+- In scope: no - Scheduling, timers, dialog scripts and presentation are handled by D8 event-loop/UI boundaries and platform code; rule-level state/formulas/eligibility stay in D6.
+- Formula: Out of scope: Scheduling, timers, dialog scripts and presentation are handled by D8 event-loop/UI boundaries and platform code; rule-level state/formulas/eligibility stay in D6.
+- Model: No Lean model; out-of-scope boundary.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server platform/bot or content scripts; row owner: cov-d67
+- Public citations: none - Out-of-scope boundary; no C4 rule evidence is claimed.
+- Lean: status `not-applicable`
+- Refinement: status `not-applicable`
+- Oracle vectors: none - Out-of-scope boundary; no per-rule vectors.
+- Rust implementation: Out-of-scope: see reason.
+- JS reference: Out-of-scope: see reason.
+- Data audit: Out-of-scope boundary.
+- Gap status: `not-applicable`
+- Issue: none
+- Plan: Keep rule-level D6 models; record scheduling/timezone decisions (R-D6-5/R-D6-7) in gap-report and registry knownDivergences.
 
 
 ### D7 - Quests / NPC / content rules
@@ -3083,20 +4315,55 @@ Goal scope: General quest runtime/state/reward; NPC skills/spawns; data/content 
 
 | Area | Rows |
 | --- | --- |
-| Quest runtime and state | `D7.quest-runtime-state` |
-| Quest rewards and representative quest invariants | `D7.quest-rewards-representative` |
-| NPC skills, spawns and templates | `D7.npc-skills-spawns-templates`, `npc.grand_boss_overlay` |
-| Data/content audits | `D7.data-content-audits` |
+| Quest runtime and state | `D7.quest-runtime-state`, `quest.registry_activation`, `quest.family_runtime_adapters`, `quest.talk_selection`, `quest.bypass_event_gating`, `quest.hook_dispatch`, `quest.client_journal_condition`, `quest.abort_cleanup`, `quest.first_profession_transfer`, `quest.quest_spawn_ownership` |
+| Quest rewards and representative quest invariants | `D7.quest-rewards-representative`, `quest.declarative_requirements`, `quest.declarative_drop_rules`, `quest.declarative_deliver_gather`, `quest.declarative_exchange_convert`, `quest.declarative_cashout_bonus`, `quest.declarative_reward_choice`, `quest.authored_reward_data`, `quest.definition_integrity`, `quest.forest_watch_chain`, `quest.recipe_field_contract`, `quest.third_profession_routes` |
+| NPC skills, spawns and templates | `D7.npc-skills-spawns-templates`, `npc.grand_boss_overlay`, `npc.template_precedence`, `npc.raid_entity_balance`, `npc.strong_type_max_hp_mul`, `npc.skill_binding_integrity`, `npc.skill_catalogue_composition`, `npc.ai_type_assignment`, `npc.quest_npc_availability`, `npc.spawn_catalogue_integrity`, `npc.quest_content_bindings`, `npc.dynamic_service_npcs` |
+| Data/content audits | `D7.data-content-audits`, `content.cross_reference_integrity`, `content.hash_manifest`, `content.audit_coverage` |
+| Out-of-scope: full per-quest scripts | `D7.oos-full-quest-scripts` |
 
 #### Rows
 
 | Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `D7.quest-runtime-state` | - | Quest runtime and state | open-gap | yes | not-modeled | none | - | planned | lead | [#292](https://github.com/TON14/L2Solo/issues/292) |
-| `D7.quest-rewards-representative` | - | Quest rewards and representative quest invariants | open-gap | yes | not-modeled | none | - | planned | lead | - |
-| `D7.npc-skills-spawns-templates` | - | NPC skills, spawns and templates | open-gap | yes | not-modeled | none | - | planned | lead | - |
-| `D7.data-content-audits` | - | Data/content audits | open-gap | yes | not-modeled | none | - | planned | lead | [#288](https://github.com/TON14/L2Solo/issues/288) |
+| `D7.quest-runtime-state` | - | Quest runtime and state | open-gap | yes | not-modeled | none | 1 | open | lead | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `D7.quest-rewards-representative` | - | Quest rewards and representative quest invariants | open-gap | yes | not-modeled | none | 2 | partial | lead | [#335](https://github.com/TON14/L2Solo/issues/335) |
+| `D7.npc-skills-spawns-templates` | - | NPC skills, spawns and templates | open-gap | yes | not-modeled | none | 3 | partial | lead | [#351](https://github.com/TON14/L2Solo/issues/351) |
+| `D7.data-content-audits` | - | Data/content audits | open-gap | yes | not-modeled | none | 1 | partial | lead | [#288](https://github.com/TON14/L2Solo/issues/288) |
 | `npc.grand_boss_overlay` | `npc.grand_boss_overlay` | NPC skills, spawns and templates | data-verified | yes | not-modeled | none | 1 | partial | m5-boss | [#328](https://github.com/TON14/L2Solo/issues/328) |
+| `quest.registry_activation` | `quest.registry_activation` | Quest runtime and state | open-gap | yes | not-modeled | none | 1 | open | cov-d67 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `quest.family_runtime_adapters` | `quest.family_runtime_adapters` | Quest runtime and state | open-gap | yes | not-modeled | none | 1 | open | cov-d67 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `quest.talk_selection` | `quest.talk_selection` | Quest runtime and state | tested-only | yes | proven-component | none | 1 | partial | cov-d67 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `quest.bypass_event_gating` | `quest.bypass_event_gating` | Quest runtime and state | tested-only | yes | proven-component | none | 1 | partial | cov-d67 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `quest.hook_dispatch` | `quest.hook_dispatch` | Quest runtime and state | open-gap | yes | not-modeled | none | 1 | partial | cov-d67 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `quest.client_journal_condition` | `quest.client_journal_condition` | Quest runtime and state | tested-only | yes | proven-component | none | 1 | partial | cov-d67 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `quest.abort_cleanup` | `quest.abort_cleanup` | Quest runtime and state | tested-only | yes | proven-component | none | 1 | partial | cov-d67 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `quest.first_profession_transfer` | `quest.first_profession_transfer` | Quest runtime and state | open-gap | yes | not-modeled | none | 1 | open | cov-d67 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `quest.quest_spawn_ownership` | `quest.quest_spawn_ownership` | Quest runtime and state | open-gap | yes | proven-component | none | 1 | open | cov-d67 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `quest.declarative_requirements` | `quest.declarative_requirements` | Quest rewards and representative quest invariants | tested-only | yes | proven-component | none | 1 | closed | cov-d67 | - |
+| `quest.declarative_drop_rules` | `quest.declarative_drop_rules` | Quest rewards and representative quest invariants | tested-only | yes | proven-component | none | 1 | closed | cov-d67 | - |
+| `quest.declarative_deliver_gather` | `quest.declarative_deliver_gather` | Quest rewards and representative quest invariants | tested-only | yes | not-modeled | none | 1 | closed | cov-d67 | - |
+| `quest.declarative_exchange_convert` | `quest.declarative_exchange_convert` | Quest rewards and representative quest invariants | tested-only | yes | not-modeled | none | 1 | closed | cov-d67 | - |
+| `quest.declarative_cashout_bonus` | `quest.declarative_cashout_bonus` | Quest rewards and representative quest invariants | tested-only | yes | proven-component | none | 1 | closed | cov-d67 | - |
+| `quest.declarative_reward_choice` | `quest.declarative_reward_choice` | Quest rewards and representative quest invariants | tested-only | yes | proven-component | none | 1 | closed | cov-d67 | - |
+| `quest.authored_reward_data` | `quest.authored_reward_data` | Quest rewards and representative quest invariants | data-verified | yes | not-modeled | none | 1 | partial | cov-d67 | [#218](https://github.com/TON14/L2Solo/issues/218) |
+| `quest.definition_integrity` | `quest.definition_integrity` | Quest rewards and representative quest invariants | tested-only | yes | not-modeled | none | 1 | closed | cov-d67 | - |
+| `quest.forest_watch_chain` | `quest.forest_watch_chain` | Quest rewards and representative quest invariants | open-gap | yes | not-modeled | none | 1 | open | cov-d67 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `quest.recipe_field_contract` | `quest.recipe_field_contract` | Quest rewards and representative quest invariants | open-gap | yes | not-modeled | none | 1 | open | cov-d67 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `quest.third_profession_routes` | `quest.third_profession_routes` | Quest rewards and representative quest invariants | data-verified | yes | not-modeled | none | 1 | partial | cov-d67 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `npc.template_precedence` | `npc.template_precedence` | NPC skills, spawns and templates | data-verified | yes | not-modeled | none | 1 | partial | cov-d67 | [#351](https://github.com/TON14/L2Solo/issues/351) |
+| `npc.raid_entity_balance` | `npc.raid_entity_balance` | NPC skills, spawns and templates | data-verified | yes | not-modeled | none | 1 | open | cov-d67 | [#335](https://github.com/TON14/L2Solo/issues/335) |
+| `npc.strong_type_max_hp_mul` | `npc.strong_type_max_hp_mul` | NPC skills, spawns and templates | data-verified | yes | not-modeled | none | 1 | closed | cov-d67 | - |
+| `npc.skill_binding_integrity` | `npc.skill_binding_integrity` | NPC skills, spawns and templates | data-verified | yes | not-modeled | none | 1 | partial | cov-d67 | [#351](https://github.com/TON14/L2Solo/issues/351) |
+| `npc.skill_catalogue_composition` | `npc.skill_catalogue_composition` | NPC skills, spawns and templates | data-verified | yes | not-modeled | none | 1 | partial | cov-d67 | [#351](https://github.com/TON14/L2Solo/issues/351) |
+| `npc.ai_type_assignment` | `npc.ai_type_assignment` | NPC skills, spawns and templates | data-verified | yes | not-modeled | none | 1 | open | cov-d67 | [#351](https://github.com/TON14/L2Solo/issues/351) |
+| `npc.quest_npc_availability` | `npc.quest_npc_availability` | NPC skills, spawns and templates | data-verified | yes | not-modeled | none | 1 | partial | cov-d67 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `npc.spawn_catalogue_integrity` | `npc.spawn_catalogue_integrity` | NPC skills, spawns and templates | data-verified | yes | not-modeled | none | 1 | partial | cov-d67 | [#215](https://github.com/TON14/L2Solo/issues/215) |
+| `npc.quest_content_bindings` | `npc.quest_content_bindings` | NPC skills, spawns and templates | data-verified | yes | not-modeled | none | 1 | partial | cov-d67 | [#318](https://github.com/TON14/L2Solo/issues/318) |
+| `npc.dynamic_service_npcs` | `npc.dynamic_service_npcs` | NPC skills, spawns and templates | data-verified | yes | not-modeled | none | 1 | open | cov-d67 | [#351](https://github.com/TON14/L2Solo/issues/351) |
+| `content.cross_reference_integrity` | `content.cross_reference_integrity` | Data/content audits | data-verified | yes | not-modeled | none | 1 | partial | cov-d67 | [#288](https://github.com/TON14/L2Solo/issues/288) |
+| `content.hash_manifest` | `content.hash_manifest` | Data/content audits | data-verified | yes | not-modeled | none | 1 | closed | cov-d67 | - |
+| `content.audit_coverage` | `content.audit_coverage` | Data/content audits | data-verified | yes | not-modeled | none | 1 | partial | cov-d67 | [#288](https://github.com/TON14/L2Solo/issues/288) |
+| `D7.oos-full-quest-scripts` | - | Out-of-scope: full per-quest scripts | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | cov-d67 | - |
 
 #### Row details
 
@@ -3105,84 +4372,84 @@ Goal scope: General quest runtime/state/reward; NPC skills/spawns; data/content 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Quest runtime and state
 - In scope: yes
-- Formula: TBD: quest start/step/talk/attack/kill transitions, party credit and persistence state
-- Model: Planned: quest state-transition invariants; reward scaling is modelled in quest.reward_scaling.
+- Formula: Quest registry activation/adapters, talk/event gating, hook dispatch, journal filtering, abort cleanup, first-profession transfer and quest-spawn ownership.
+- Model: C4Spec.QuestRuntime component model + vectors (oracle-vectors/quest-runtime-state.json).
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-quest-core / l2-server quests; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-quest-registry`, `l2solo-js-quest-service`, `l2solo-js-quest-state`, `l2solo-js-npc-talk`, `l2solo-js-spawn-npcs`, `l2solo-rust-quest-declarative`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: `oracle-vectors/quest-runtime-state.json`
 - Rust implementation: Discovery target: crates/l2-quest-core and l2-server quests paths; issue 292 remaining onKill consumers.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Quest/QuestState.js, src/GameServer/Quest/QuestService.js, src/GameServer/Quest/QuestStep.js, src/GameServer/Quest/QuestRegistry.js, src/GameServer/World/Generics/NpcTalk.js
-- Data audit: Planned: audit quest state data and representative quest flows.
-- Gap status: `planned`
-- Issue: [#292](https://github.com/TON14/L2Solo/issues/292)
+- Data audit: Registry audit: 180 defined / 16 disabled / 164 active / 41 registered / 123 unregistered.
+- Gap status: `open`
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
 - Cross domains: D1, D5
-- Plan: Model generic quest runtime/state transitions with invariants; hook infrastructure delivered under issue 283 and remaining second-profession/clan/party onKill consumers tracked in issue 292; cross-link D1 quest.reward_scaling.
+- Plan: 123 active quests unreachable in native (issue 327); second-prof/clan runtime tracked in issue 292; hooks/quest spawns/radar and bypass gating gaps in D7-G6/G7/G8.
 
 ##### `D7.quest-rewards-representative` - Quest rewards and representative quest invariants
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Quest rewards and representative quest invariants
 - In scope: yes
-- Formula: TBD: representative quest reward rows and invariants beyond Q303/Q213/Q1002/Q1003
-- Model: Planned: representative quest reward invariants and data audit; formula model is quest.reward_scaling.
+- Formula: Declarative quest semantics (requirements/drop/deliver/gather/exchange/cashout/reward choice/definition integrity), authored reward data and forest/recipe/third-profession invariants.
+- Model: C4Spec.QuestRuntime component model + vectors (oracle-vectors/quest-declarative.json, quest-content.json) + data audits.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-server quest reward data and l2-cold-world-core (rewards); row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-declarative-quest`, `l2solo-js-quest-step`, `l2solo-js-quest-service`, `l2solo-rust-quest-declarative`, `l2solo-data-recipe-quests`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: `oracle-vectors/quest-declarative.json`, `oracle-vectors/quest-content.json`
 - Rust implementation: Discovery target: l2-server quest reward tables and l2-cold-world-core quest scaling.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Quest/QuestStep.js, src/GameServer/Quest/LowLevelDefinitions.js, src/GameServer/Quest/ForestWatchQuests.js, src/GameServer/Quest/BeginnerReward.js
-- Data audit: Planned: extend representative quest row audit beyond current four rows.
-- Gap status: `planned`
-- Issue: none
+- Data audit: Representative authored reward rows, forest/recipe/third-profession content audits in oracle-vectors/quest-content.json; recipe source refs 62/123 missing (issue 318).
+- Gap status: `partial`
+- Issue: [#335](https://github.com/TON14/L2Solo/issues/335)
 - Cross domains: D1, D8
-- Plan: Extend quest reward data audits and representative invariants beyond the four current rows (Q303/Q213/Q1002/Q1003); cross-link D1 quest.reward_scaling and D8 tables; add data audit vectors.
+- Plan: Reference divergences Q003/Q215/Q216/Q402 recorded (issue 335); full authored reward audit and forest/recipe/third runtimes open (issues 327/318).
 
 ##### `D7.npc-skills-spawns-templates` - NPC skills, spawns and templates
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: NPC skills, spawns and templates
 - In scope: yes
-- Formula: TBD: NPC template, skill and spawn data/rule invariants (including Strong Type multipliers and quest NPC skills)
-- Model: Planned: NPC data-invariant audit; Strong Type NPC combat max HP is registered as D3 npc.strong_type_max_hp.
+- Formula: NPC template precedence, Grand Boss overlay, RaidBossBalance, Strong Type maxHpMul data, skill bindings/catalogue, AI types, quest-NPC availability, spawn catalogue, quest content bindings and dynamic service NPCs.
+- Model: Data audit model + oracle vectors (oracle-vectors/npc-content-audit.json, npc-template-content.json); Grand Boss overlay rule npc.grand_boss_overlay.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-world-data NPC loaders and l2-server NPC templates; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-datacache`, `l2solo-js-npcs-data`, `l2solo-js-ai-data`, `l2solo-js-npc-skills`, `l2solo-data-npcs-tree`, `l2solo-data-grand-bosses`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - oracle-vectors/npc-template-content.json belongs to npc.grand_boss_overlay (12 Grand Boss rows, public Lisvus cross-check, Strong Type non-application and RaidBossBalance residual); npc-strong-type-hp.json belongs to D3 npc.strong_type_max_hp; other NPC template/skill/spawn data invariants still need their own vectors.
+- Oracle vectors: `oracle-vectors/npc-content-audit.json`, `oracle-vectors/npc-template-content.json`, `oracle-vectors/npc-strong-type-hp.json`
 - Rust implementation: Discovery target: l2-world-data NPC templates/skills/spawns and l2-server NpcTemplate loading.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Model/Npc.js, src/GameServer/Npc/Npc.js, src/GameServer/Npc/NpcSkills.js, src/GameServer/World/Generics/SpawnNpcs.js, src/GameServer/World/DayNightSpawnManager.js
-- Data audit: Partial: Strong Type NPC skill bindings and base max HP audited in oracle-vectors/npc-strong-type-hp.json (588 NPCs = 584 catalog + 4 quest, 7 maxHpMul skills, 0 maxHpAdd bindings; per-NPC base/multiplier/effective max HP). Grand Boss overlay (12 NPC rows) is registered as npc.grand_boss_overlay with oracle-vectors/npc-template-content.json and data-audit/grand-boss-lisvus-reference.json. Remaining: full NPC skill binding/template/spawn catalogue audit.
-- Gap status: `planned`
-- Issue: none
+- Data audit: Template/spawn/skill binding/AI/Strong Type/quest content census in oracle-vectors/npc-content-audit.json; Grand Boss 12-row overlay audit in npc-template-content.json.
+- Gap status: `partial`
+- Issue: [#351](https://github.com/TON14/L2Solo/issues/351)
 - Cross domains: D3, D4, D8
-- Plan: Audit NPC template/skill/spawn data against public C4 data; D3 npc.strong_type_max_hp (issue 316) now covers Strong Type runtime max HP and npc-strong-type-hp.json audits the 588 Strong Type bindings; npc.grand_boss_overlay applies the 12-row Grand Boss overlay (issue 328); remaining: full NPC skill catalogue/execution (#191/#192), spawn data audit and D8 tables.
+- Plan: Grand Boss overlay fixed (issue 328); RaidBossBalance policy (issue 335), service NPCs 8126/90001/90002, skill catalogue composition and AI types (issue 351); spawn counts/ordinals (issue 215); NPC skills execution (issues 191/192).
 
 ##### `D7.data-content-audits` - Data/content audits
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Data/content audits
 - In scope: yes
-- Formula: TBD: data/content audit coverage (IDs, cross-references, drop/shop/spawn tables, schema invariants)
-- Model: Planned: data-invariant and cross-reference audit model.
+- Formula: Cross-reference integrity, hash manifest and audit coverage metrics for D7 content.
+- Model: Data audit model + oracle vectors (oracle-vectors/content-audit.json).
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-world-data / data audit scripts; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-data-items-tree`, `l2solo-data-npcs-tree`, `l2solo-data-recipe-quests`, `l2solo-js-datacache`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: `oracle-vectors/content-audit.json`
 - Rust implementation: Discovery target: l2-world-data loaders and data audit scripts.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/WorldDataNative.js, src/GameServer/Item/ItemTemplateIndex.js, src/GameServer/Knowledge/GameDataCatalogue.js, src/GameServer/Knowledge/SpawnCatalog.js
-- Data audit: Planned: data/content audit inventory with hash-anchored citations.
-- Gap status: `planned`
+- Data audit: Cross-ref closure, 13-file hash manifest and coverage metrics in oracle-vectors/content-audit.json.
+- Gap status: `partial`
 - Issue: [#288](https://github.com/TON14/L2Solo/issues/288)
-- Cross domains: D8
-- Plan: Establish data/content audit coverage and link representative audits per domain; issue 288 tracks data/content parity and test expansion; cross-link D2/D8 and record audit vectors.
+- Cross domains: D2, D8
+- Plan: Issue 288 tracks Phase 2 regression matrix expansion; resolve 62/123 recipe-source item refs (issue 318) and disabled-reason drift (issue 327); maintain unchecked ledger in gap-report.md.
 
 ##### `npc.grand_boss_overlay` - Grand Boss overlay NPC templates replace placeholder rows
 
@@ -3203,7 +4470,720 @@ Goal scope: General quest runtime/state/reward; NPC skills/spawns; data/content 
 - Gap status: `partial` - Overlay templates replace the 12 placeholder rows and drive hot combat stats, max HP, hostile/raidBoss flags, clan metadata and kill EXP/SP coefficients without Strong Type double-scaling or the unported RaidBossBalance 0.75 scale. Overlay `traits.race`/`NpcTraits.isUndead` and passive `skillRows` are wired by the stacked D3a target/PvP slice: 12054 Death Knight and 12055 Death Wraith are undead (365 loaded undead templates total), and overlay/passive skillRows supply 12001 Queen Ant bowWpnVuln 0.2 + fireVuln 1.5, 12169 Orfen bowWpnVuln 0.2 + fireVuln 2.0 and 12054/12055 holyVuln 1.2 (960 passive-modified templates). Remaining overlay surfaces are active skill execution/catalogue composition for the 39 skillRows and 11 skillTemplates (D7-G12, issues 191/192/293), template grandBoss/raidCurse/ai flags and AI assignment (D7-G13), grandBossOwnerId/minions/ambientSpawns/respawnHours/locations encounter runtime (D4), and the RaidBossBalance 0.75 policy decision (issue 335).
 - Issue: [#328](https://github.com/TON14/L2Solo/issues/328)
 - Cross domains: D3, D4, D8
-- Plan: Remaining follow-ups: (1) resolve RaidBossBalance 0.75 policy under issue 335 and apply after the overlay if ported; (2) load overlay skillRows/skillTemplates with the NPC skill catalogue once NPC active skills exist (issues 191/192/293); (3) model template grandBoss/raidCurse/ai/race fields and D4 grandBossOwnerId/minion/spawn/respawn/location runtime; (4) optional Mobius C4 per-row cross-check (Mobius C4 uses different NPC ids for these bosses, so Lisvus npc.sql is the primary public reference here).
+- Plan: Remaining follow-ups: (1) resolve RaidBossBalance 0.75 policy under issue 335 and apply after the overlay if ported; (2) load overlay active skillRows/skillTemplates with the NPC active-skill catalogue/execution once it exists (passive skillRows already feed the D3a target/PvP and Strong Type loaders; issues 191/192/293); (3) model template grandBoss/raidCurse/ai fields/AI assignment and D4 grandBossOwnerId/minion/spawn/respawn/location runtime; (4) optional Mobius C4 per-row cross-check (Mobius C4 uses different NPC ids for these bosses, so Lisvus npc.sql is the primary public reference here).
+
+##### `quest.registry_activation` - Quest registry activation, disabled reasons and family counts
+
+- Rule mapping: registry rule `quest.registry_activation`
+- Area: Quest runtime and state
+- In scope: yes
+- Formula: Every active entry in the pre-cutover quest registry is either registered with a dispatchable handler or carries an explicit disabled reason; registry sets, disabled reasons and handler counts must agree with pre-cutover JS and content availability. Audited: 180 defined (5 beginner, 36 low-level, 82 scripted, 17 mid, 25 second-prof, 5 forest, 7 recipe, 1 third-prof, 2 clan), 16 disabled (all scripted), 164 active; native registers 41 (beginner+low-level), so 123 are missing; handles_npc hides links for non-declarative quest NPCs.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core engines and l2-server quests/npc_world paths; row owner: cov-d67
+- Public citations: `l2solo-js-quest-registry`, `l2solo-js-quest-service`, `l2solo-js-quest-state`, `l2solo-js-quest-step`, `l2solo-js-declarative-quest`, `l2solo-js-quest-abort`, `l2solo-js-quest-list`, `l2solo-js-npc-talk`, `l2solo-js-spawn-npcs`, `l2solo-js-npc-object-index`, `l2solo-rust-quest-declarative`, `l2solo-rust-quest-low-level`, `l2solo-rust-quest-beginner`, `l2solo-js-scripted-quest`, `l2solo-js-mid-quest`, `l2solo-js-second-prof-quest`, `l2solo-js-forest-watch`, `l2solo-js-recipe-contract`, `l2solo-js-third-prof-trial`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-runtime-state.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/quests.rs::build`, `crates/l2-server/src/game_server/npc_dialog.rs::on_npc_talk`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/QuestRegistry.js`, `src/GameServer/Quest/QuestService.js`; symbols `entries`, `activeQuests`, `handlesNpc`
+- Data audit: Registry audit in oracle-vectors/quest-runtime-state.json: 180 defined / 16 disabled / 164 active / 41 registered / 123 unregistered; stale disabled reasons Q35/Q38/Q39 and partly Q32 (issue 327). Evidence: `verification/c4/oracle-vectors/quest-runtime-state.json`
+- Gap status: `open` - Native registers only beginner and low-level declarative handlers; scripted/mid/second-prof/forest/recipe/third/clan families are unreachable live and handled NPC links are hidden (issue 327; second-prof/clan tracked in issue 292).
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D1
+- Plan: Add a registration manifest/audit test comparing active/disabled sets; register families incrementally with host adapters; update stale disabled reasons; re-enable Q35/Q38/Q39 after C4 confirmation (issue 327).
+
+##### `quest.family_runtime_adapters` - Host adapters and action executors for non-declarative quest families
+
+- Rule mapping: registry rule `quest.family_runtime_adapters`
+- Area: Quest runtime and state
+- In scope: yes
+- Formula: Each non-declarative family needs a host adapter that builds its typed context from actor/DB/world/party/clan/pet/quest state, maps pure outcome actions to atomic host effects, and commits state/variables/items/EXP/SP/radar/spawn/class-transfer in the same observable order as pre-cutover JS. Required contexts: scripted (equipped weapon, formal cond, spoil flag, int vars), mid (PK count, sin-eater, active quest/NPC talk, kill level, owned spawns, Adena rate), second-prof (actor coords/mounted/weapon, active/target NPC, personal spawn/summon, pet/source/damage/skill/spoil/hatchling, Adena rate), forest (kills JSON, previous/next chapter), third-prof (class/cond/kills/target class), recipe (kills/reward choice/completed-once/required contract).
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core engines and l2-server quests/npc_world paths; row owner: cov-d67
+- Public citations: `l2solo-js-quest-registry`, `l2solo-js-quest-service`, `l2solo-js-quest-state`, `l2solo-js-quest-step`, `l2solo-js-declarative-quest`, `l2solo-js-quest-abort`, `l2solo-js-quest-list`, `l2solo-js-npc-talk`, `l2solo-js-spawn-npcs`, `l2solo-js-npc-object-index`, `l2solo-rust-quest-declarative`, `l2solo-rust-quest-low-level`, `l2solo-rust-quest-beginner`, `l2solo-js-scripted-quest`, `l2solo-js-mid-quest`, `l2solo-js-second-prof-quest`, `l2solo-js-forest-watch`, `l2solo-js-recipe-contract`, `l2solo-js-third-prof-trial`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-runtime-state.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/quests.rs::handle_bypass_quest`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/QuestService.js`, `src/GameServer/Quest/ScriptedQuest.js`, `src/GameServer/Quest/MidQuest.js`, `src/GameServer/Quest/SecondProfQuest.js`; symbols `onKill`, `onAttack`, `onSkillSee`, `onSummonDeath`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - No native host adapter for any non-declarative family; pure-core tests cover logic in isolation; unsupported actions are not silently represented in the host (issue 327/292).
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D1, D5, D6
+- Plan: Design one QuestAction/effect executor reused by families, implement context builders in dependency order and add per-family golden/live tests; make unsupported actions explicit (issue 327).
+
+##### `quest.talk_selection` - Quest talk selection ordering and alternatives page
+
+- Rule mapping: registry rule `quest.talk_selection`
+- Area: Quest runtime and state
+- In scope: yes
+- Formula: NPC talk selection order: started quest first, else first non-completed quest, else first candidate; when the selected quest is not started and more than one non-completed candidate exists, show Available quests links (start/show_quest); after selecting, append Other quests links; emit QuestList when active entries change; hasTalk is read-only and must not advance state. talkQuests candidates require NPC in npcs, state started/completed or NPC in startNpcs, and canTalk(state, npc).
+- Model: Clean-room C4Spec model with 9 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core engines and l2-server quests/npc_world paths; row owner: cov-d67
+- Public citations: `l2solo-js-quest-registry`, `l2solo-js-quest-service`, `l2solo-js-quest-state`, `l2solo-js-quest-step`, `l2solo-js-declarative-quest`, `l2solo-js-quest-abort`, `l2solo-js-quest-list`, `l2solo-js-npc-talk`, `l2solo-js-spawn-npcs`, `l2solo-js-npc-object-index`, `l2solo-rust-quest-declarative`, `l2solo-rust-quest-low-level`, `l2solo-rust-quest-beginner`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean`; status `proven-component`; theorems `C4Spec.Proofs.QuestRuntime.talkCandidate_started`, `C4Spec.Proofs.QuestRuntime.talkCandidate_completed`, `C4Spec.Proofs.QuestRuntime.talkCandidate_created_start`, `C4Spec.Proofs.QuestRuntime.talkCandidate_created_nonstart`, `C4Spec.Proofs.QuestRuntime.showQuestAllowed_started`, `C4Spec.Proofs.QuestRuntime.showQuestAllowed_created_start`, `C4Spec.Proofs.QuestRuntime.showQuestAllowed_created_nonstart`, `C4Spec.Proofs.QuestRuntime.showQuestAllowed_unbound`, `C4Spec.Proofs.QuestRuntime.showQuestAllowed_iff`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-runtime-state.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/quests.rs::talk_quests_for_npc`, `crates/l2-server/src/game_server/quests.rs::on_talk`, `crates/l2-server/src/game_server/quests.rs::has_talk`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/QuestService.js`, `src/GameServer/World/Generics/NpcTalk.js`; symbols `talkQuests`, `questForNpc`, `onTalk`, `hasTalk`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Declarative selection matches; native can_talk ignores npc_id for non-declarative families (D7-G7) and personalNpcs/questSpawn gating is absent (issue 327).
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D1
+- Plan: Add vectors/table tests for 0/1/multiple candidates and started/completed/created; add NPC-specific canTalk hook when non-declarative families land.
+
+##### `quest.bypass_event_gating` - Quest bypass/event gating and talk candidate checks
+
+- Rule mapping: registry rule `quest.bypass_event_gating`
+- Area: Quest runtime and state
+- In scope: yes
+- Formula: A bypass -h quest <id> <event> is accepted only when an active NPC talk exists, the quest npcs contains the NPC, show_quest is permitted by the full talk candidate set, the event name is permitted by eventNpc for that NPC, personalNpcs allows the NPC when applicable, and the live NPC object belongs to the actor/quest if it is a quest spawn. eventNpc gating is stage-global; start is additionally gated by identity/prerequisites.
+- Model: Clean-room C4Spec model with 9 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core engines and l2-server quests/npc_world paths; row owner: cov-d67
+- Public citations: `l2solo-js-quest-registry`, `l2solo-js-quest-service`, `l2solo-js-quest-state`, `l2solo-js-quest-step`, `l2solo-js-declarative-quest`, `l2solo-js-quest-abort`, `l2solo-js-quest-list`, `l2solo-js-npc-talk`, `l2solo-js-spawn-npcs`, `l2solo-js-npc-object-index`, `l2solo-rust-quest-declarative`, `l2solo-rust-quest-low-level`, `l2solo-rust-quest-beginner`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean`; status `proven-component`; theorems `C4Spec.Proofs.QuestRuntime.talkCandidate_started`, `C4Spec.Proofs.QuestRuntime.talkCandidate_completed`, `C4Spec.Proofs.QuestRuntime.talkCandidate_created_start`, `C4Spec.Proofs.QuestRuntime.talkCandidate_created_nonstart`, `C4Spec.Proofs.QuestRuntime.showQuestAllowed_started`, `C4Spec.Proofs.QuestRuntime.showQuestAllowed_created_start`, `C4Spec.Proofs.QuestRuntime.showQuestAllowed_created_nonstart`, `C4Spec.Proofs.QuestRuntime.showQuestAllowed_unbound`, `C4Spec.Proofs.QuestRuntime.showQuestAllowed_iff`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-runtime-state.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/quests.rs::handle_bypass_quest`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/QuestService.js`, `src/GameServer/Quest/QuestRegistry.js`, `src/GameServer/World/NpcObjectIndex.js`; symbols `onEvent`, `eventNpc`, `find`, `isIndexed`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Confirmed static divergence: native accepts show_quest for Q325 at non-start NPC 7434 where pre-cutover talkQuests rejects it (D7-G7); personalNpcs and quest-spawn ownership checks are absent (issue 327).
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D4
+- Plan: Gate show_quest by talkQuests/start-NPC ownership; add personalNpcs/questSpawn checks and negative tests (issue 327).
+
+##### `quest.hook_dispatch` - Quest kill/party/attack/skill/summon hook dispatch and ownership
+
+- Rule mapping: registry rule `quest.hook_dispatch`
+- Area: Quest runtime and state
+- In scope: yes
+- Formula: Hooks run only for started quests and the right actor: onKill only for a living killer with quest-spawn owner/quest filters; party recipients are eligible when alive/online/in-world/within 2500 2D and |z| <= 400; a rewarded set (EXP>0 or SP>0) controls partyKillCredit opt-in; bots are excluded from party quest credit; onAttack resolves damage before HP/death changes and redirects foreign attackers to the summon/quest owner; onSkillSee only for landed Spoil/Spoil Festival targets that are alive and sourced by the actor; onSummonDeath for the owner active quests; QuestList is synced after hooks when the active set changes.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core engines and l2-server quests/npc_world paths; row owner: cov-d67
+- Public citations: `l2solo-js-quest-service`, `l2solo-js-npc-died`, `l2solo-js-npc-received-hit`, `l2solo-js-spoil-sweep`, `l2solo-js-quest-list`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-runtime-state.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/quests.rs::on_npc_kill`, `crates/l2-server/src/game_server/quests.rs::on_npc_attacked`, `crates/l2-server/src/game_server/quests.rs::on_skill_see`, `crates/l2-server/src/game_server/quests.rs::on_summon_death`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/QuestService.js`; symbols `onKill`, `onPartyKill`, `onAttack`, `onSkillSee`, `onSummonDeath`, `awardKillProgress`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Hook infrastructure has production callers but only the cfg(test) hook exposes attack/skill/summon paths; no live non-declarative family uses them, and rewarded-set/partyKillCredit/bot-exclusion/quest-spawn ownership are incomplete (issue 327/292; D1 E4 #298).
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D1, D5
+- Plan: Coordinate with D1 quest.kill_credit; implement the rewarded/partyKillCredit filter and quest-spawn ownership; add live tests for Q216/Q230/Q421 once registered.
+
+##### `quest.client_journal_condition` - QuestList journal filtering and client condition
+
+- Rule mapping: registry rule `quest.client_journal_condition`
+- Area: Quest runtime and state
+- In scope: yes
+- Formula: QuestList contains started quests with clientJournal !== false and registered handlers; the condition value is clientCondition(state) when defined, else the numeric cond variable; QuestList is sent on login and after any hook/talk/event/abort that changes the active set; a persisted started row without a registered handler is not shown. Forest-watch sets clientJournal false; second-profession defines clientCondition.
+- Model: Clean-room C4Spec model with 3 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core engines and l2-server quests/npc_world paths; row owner: cov-d67
+- Public citations: `l2solo-js-quest-service`, `l2solo-js-quest-list`, `l2solo-js-forest-watch`, `l2solo-js-second-prof-quest`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean`; status `proven-component`; theorems `C4Spec.Proofs.QuestRuntime.journalEntry_visible`, `C4Spec.Proofs.QuestRuntime.journalEntry_hidden`, `C4Spec.Proofs.QuestRuntime.journalEntry_unregistered`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-runtime-state.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/quests.rs::active_quest_entries`, `crates/l2-server/src/game_server/quests.rs::on_quest_list`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/QuestService.js`, `src/GameServer/Network/Request/QuestList.js`; symbols `active`, `clientCondition`, `clientJournal`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Native active_quest_entries uses only the cond variable and has no per-family client_condition/client_journal overrides; non-declarative families cannot represent their journal rules (D7-G8, issue 327).
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D1
+- Plan: Add client_condition/client_journal overrides to QuestHandler and per-family tests (Q420/Q421, forest) plus an unregistered-row behavior test.
+
+##### `quest.abort_cleanup` - QuestAbort cleanup, receipt/counter retention and status reset
+
+- Rule mapping: registry rule `quest.abort_cleanup`
+- Area: Quest runtime and state
+- In scope: yes
+- Formula: QuestAbort on a started quest invokes the family onAbort; declarative on_abort returns a CAS step to state created, taking all unequipped held quest items, retaining non-empty reward receipt variables plus completions and cashouts; if a family has no custom abort the pre-cutover fallback takes unequipped held items and resets created; CAS/DB failure sends ActionFailed and leaves state unchanged with no QuestList; aborting a non-started or missing quest does not consume items and answers with a fresh QuestList; a successful abort answers with a fresh QuestList after the state change.
+- Model: Clean-room C4Spec model with 8 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core engines and l2-server quests/npc_world paths; row owner: cov-d67
+- Public citations: `l2solo-js-quest-abort`, `l2solo-js-quest-step`, `l2solo-js-quest-state`, `l2solo-js-declarative-quest`, `l2solo-rust-quest-declarative`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean`; status `proven-component`; theorems `C4Spec.Proofs.QuestRuntime.abortKeeps_receipt`, `C4Spec.Proofs.QuestRuntime.abortKeeps_completions`, `C4Spec.Proofs.QuestRuntime.abortKeeps_cashouts`, `C4Spec.Proofs.QuestRuntime.abortKeeps_other`, `C4Spec.Proofs.QuestRuntime.finishStatus_repeatable`, `C4Spec.Proofs.QuestRuntime.finishStatus_nonrepeatable`, `C4Spec.Proofs.QuestRuntime.rewardGranted_absent`, `C4Spec.Proofs.QuestRuntime.rewardGranted_present`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-runtime-state.json`
+- Rust implementation: pureCore: `crates/l2-quest-core/src/declarative.rs::on_abort`; runtime: `crates/l2-server/src/game_server/quests.rs::on_quest_abort`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Network/Request/QuestAbort.js`, `src/GameServer/Quest/QuestStep.js`; symbols `QuestAbort`, `abandon`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `partial` - Declarative abort/reclaim matches; no test for kept receipt/counter variables or equipped-item exclusion beyond Q258, and non-declarative family abort paths are unregistered (issue 327/292). Vectors now encode QuestList only after a successful abort; CAS failure sends ActionFailed only.
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D1
+- Plan: Add abort vectors for receipt/counter retention and equipped-item exclusion; coordinate D1 quest.state_machine; add family abort tests (Q325/Q226/Q414/Q501/Q503).
+
+##### `quest.first_profession_transfer` - First-profession quest transfer atomicity and eligibility
+
+- Rule mapping: registry rule `quest.first_profession_transfer`
+- Area: Quest runtime and state
+- In scope: yes
+- Formula: Scripted first-profession quests emit AwardFirstProfession { targetClassId, failLevelHtml, failOtherHtml } only on the verified final hand-in; the host performs ClassTransfer.transfer(session, targetClassId, { firstProfessionOnly: true }): target in the first-profession map for the current class and level >= 20; persistence updates class id, then refreshes skills/stats/vitals and broadcasts packets; on persistence failure the old class is restored; quest completion must not commit if the transfer fails; failure HTML is returned for level/other reasons.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core engines and l2-server quests/npc_world paths; row owner: cov-d67
+- Public citations: `l2solo-js-scripted-quest`, `l2solo-js-quest-service`, `l2solo-js-quest-state`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-runtime-state.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/admin.rs::handle_bypass_change_class`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/ScriptedQuest.js`, `src/GameServer/Quest/QuestService.js`; symbols `awardFirstProfession`, `transfer`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - Native admin change-class covers level/eligibility/refresh, but there is no quest transfer action and no scripted family runtime; quest completion ordering is unimplemented (D7-G1, issue 327).
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D1
+- Plan: Expose a first-profession-only transfer entry point reusable from quests; test level<20, wrong-class, persistence rollback and quest completion ordering; keep admin bypass parity.
+
+##### `quest.quest_spawn_ownership` - Dynamic quest-spawn ownership and radar lifetime
+
+- Rule mapping: registry rule `quest.quest_spawn_ownership`
+- Area: Quest runtime and state
+- In scope: yes
+- Formula: QuestState.addSpawn/spawnQuestNpc creates a dynamic NPC at the actor location (or explicit coords) with ownerId=actor, questId, optional despawnDelay; it has no static respawn entry and only the owner quest progress sees it; despawnQuestNpc/timer removes it and its grid/AoI visibility; addRadar/removeRadar store session-local waypoint keys and send arming/visible/remove packets without durable persistence; Q501 chest template uses ClanAllianceRules.CHEST_HP; quest-exclusive spawns are excluded from the static catalogue.
+- Model: Clean-room C4Spec model with 4 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core engines and l2-server quests/npc_world paths; row owner: cov-d67
+- Public citations: `l2solo-js-spawn-npcs`, `l2solo-js-quest-state`, `l2solo-js-quest-service`, `l2solo-js-npc-object-index`, `l2solo-js-clan-alliance-rules`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean`; status `proven-component`; theorems `C4Spec.Proofs.QuestRuntime.questSpawnOwnedBy_match`, `C4Spec.Proofs.QuestRuntime.questSpawnOwnedBy_other_actor`, `C4Spec.Proofs.QuestRuntime.questSpawnOwnedBy_other_quest`, `C4Spec.Proofs.QuestRuntime.questSpawnOwnedBy_iff`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-runtime-state.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/npc_world.rs::spawn_initial_npcs`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/World/Generics/SpawnNpcs.js`, `src/GameServer/Quest/QuestState.js`, `src/GameServer/World/NpcObjectIndex.js`; symbols `spawnQuestNpc`, `despawnQuestNpc`, `clearQuestSpawn`, `addSpawn`, `addRadar`, `removeRadar`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - No dynamic quest-spawn or radar API in native npc_world/quests; many quest metadata entries require it (Q226/Q230/Q275/Q340/Q414/Q416/Q417/Q420/Q421); 7989 (Q340 chest) has a template but no static spawn (D7-G6, issue 327).
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D4
+- Plan: Add dynamic quest-spawn/despawn and session radar state; add ownership filters to talk/kill/attack/event paths; port Q340/Q226 first as vertical tests; cross-link D4 spawn.managed_spawns.
+
+##### `quest.declarative_requirements` - Declarative quest requirements, start gating and can_talk
+
+- Rule mapping: registry rule `quest.declarative_requirements`
+- Area: Quest rewards and representative quest invariants
+- In scope: yes
+- Formula: Declarative quest requirements, start gating and can_talk: identity requires level >= min_level, optional exact race, optional races/classes; holds_prerequisite requires at least one item from required_any to be present (any-of, not all-of; an empty required_any holds); allowed = identity && prerequisite; start is allowed only when status is not started/completed; start sets cond=1, gives start_items and emits ItemSound.quest_accept; can_talk returns started/completed/identity (not prerequisite); not-started talk at the start NPC only offers Accept when allowed; identity-without-prerequisite returns a required-items page; otherwise a level/race/class refusal page.
+- Model: Clean-room C4Spec model with 6 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core quest definitions/engines and l2-server quest reward paths; row owner: cov-d67
+- Public citations: `l2solo-js-declarative-quest`, `l2solo-js-quest-state`, `l2solo-js-quest-step`, `l2solo-rust-quest-declarative`, `l2solo-rust-quest-low-level`, `l2solo-rust-quest-beginner`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean`; status `proven-component`; theorems `C4Spec.Proofs.QuestRuntime.canStart_created`, `C4Spec.Proofs.QuestRuntime.canStart_started`, `C4Spec.Proofs.QuestRuntime.canStart_completed`, `C4Spec.Proofs.QuestRuntime.canStart_prereq_missing`, `C4Spec.Proofs.QuestRuntime.canStart_identity_missing`, `C4Spec.Proofs.QuestRuntime.canStart_iff`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-declarative.json`
+- Rust implementation: pureCore: `crates/l2-quest-core/src/declarative.rs::can_talk`, `crates/l2-quest-core/src/declarative.rs::on_talk`; runtime: `crates/l2-server/src/game_server/quests.rs::on_talk`, `crates/l2-server/src/game_server/quests.rs::handle_bypass_quest`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/DeclarativeQuest.js`; symbols `onTalk`, `onEvent`, `canTalk`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `closed` - All 41 live declarative quests use the shared engine; boundary vectors added (including any-of two-item required_any cases). Event gating divergence is tracked under quest.bypass_event_gating.
+- Issue: none
+- Cross domains: D1
+- Plan: Keep boundary vectors with the declarative engine and add cases when new families are ported; no runtime fix needed for the requirement paths.
+
+##### `quest.declarative_drop_rules` - Declarative kill-drop chance, caps, outcomes, side drops and transforms
+
+- Rule mapping: registry rule `quest.declarative_drop_rules`
+- Area: Quest rewards and representative quest invariants
+- In scope: yes
+- Formula: On kill only a started quest current stage of type KILL_COLLECT/COLLECT is eligible; if the current stage is not such, the immediately previous stage is eligible only when keep_dropping and of that type. Only drops whose npc equals the killed NPC apply. Per drop: cascade iterates specs skipping at cap and rolls rng() < chance (exact >= miss), giving 1 and advancing cond when all objectives met (not carried); items gives one per successful roll with budgets across multi-item goals; outcomes are probability masses consumed sequentially (roll -= outcome.chance; if roll < 0 pick item), so no drop occurs when the roll is not inside any outcome mass (total mass may be < 1; there is no fallback); amounts are also probability masses consumed sequentially with the last amount as fallback; cap = drop.cap or matching objective amount or i64::MAX; after outcome selection the drop chance is rolled (rng() >= drop_chance => none) and amount is clamped to remaining cap; side_drops add 1 when rng() < chance; transforms consume from when combined >= count, keep excess unless consume_all, give to amount, set next_cond; caps use held counts; sound is quest_itemget unless complete then quest_middle; no inventory slot/capacity roll.
+- Model: Clean-room C4Spec.QuestRuntime model: outcomeSelect consumes probability masses sequentially and returns Option Nat (none = no drop; no fallback), with audited theorems outcomeSelect_singleton, outcomeSelect_two_first and outcomeSelect_two_second (including the no-drop branch); drop-roll/cap/outcome vectors pin exact boundaries and no-drop cases; f64 RNG stream and runtime stage selection remain tested-only.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core quest definitions/engines and l2-server quest reward paths; row owner: cov-d67
+- Public citations: `l2solo-js-declarative-quest`, `l2solo-js-quest-state`, `l2solo-js-quest-step`, `l2solo-rust-quest-declarative`, `l2solo-rust-quest-low-level`, `l2solo-rust-quest-beginner`, `l2solo-js-npc-died`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean`; status `proven-component`; theorems `C4Spec.Proofs.QuestRuntime.dropRollHits_iff`, `C4Spec.Proofs.QuestRuntime.dropAmountClamp_full`, `C4Spec.Proofs.QuestRuntime.dropAmountClamp_partial`, `C4Spec.Proofs.QuestRuntime.dropAmountClamp_capped`, `C4Spec.Proofs.QuestRuntime.dropAmountClamp_le_amount`, `C4Spec.Proofs.QuestRuntime.dropAmountClamp_le_remaining`, `C4Spec.Proofs.QuestRuntime.dropAmountClamp_never_exceeds_cap`, `C4Spec.Proofs.QuestRuntime.outcomeSelect_singleton`, `C4Spec.Proofs.QuestRuntime.outcomeSelect_two_first`, `C4Spec.Proofs.QuestRuntime.outcomeSelect_two_second`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-declarative.json`
+- Rust implementation: pureCore: `crates/l2-quest-core/src/declarative.rs::on_kill`; runtime: `crates/l2-server/src/game_server/quests.rs::on_npc_kill`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/DeclarativeQuest.js`, `src/GameServer/Actor/Generics/NpcDied.js`; symbols `onKill`, `onNpcDied`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `closed` - Declarative drop paths are live for 41 quests; vectors pin deterministic RNG sequences, no-drop boundaries, mass-based outcomes/amounts and caps. Inventory capacity/slot checks are not part of the drop roll (D1 item rules own takes/capacity).
+- Issue: none
+- Cross domains: D1
+- Plan: Keep deterministic RNG vectors and extend them when new drop branches/content are added; audit representative drop tables against public references.
+
+##### `quest.declarative_deliver_gather` - Declarative deliver, gather, once-reward and reissue semantics
+
+- Rule mapping: registry rule `quest.declarative_deliver_gather`
+- Area: Quest rewards and representative quest invariants
+- In scope: yes
+- Formula: run_deliver checks all takes available, adds consume_all held quantities to takes, takes rewards on completion (or gives offer.gives on intermediate deliveries), grants beginner_reward only on finish, grants once_reward only when receipt reward:<key> is absent and sets the receipt var, advances cond when stage deliveries objectives are met by held-minus-takes-plus-gives (or unconditionally when no deliveries field), sets cond=0 and increments completions on finish; finish status completed for non-repeatable, created for repeatable; sounds quest_finish/quest_middle. run_gather returns none if all gives are already held or takes missing; otherwise exchanges takes for gives, increments cond when objectives met, returns a page describing next/current stage and quest_middle/quest_itemget. run_reissue gives recovery items only when takes are missing.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core quest definitions/engines and l2-server quest reward paths; row owner: cov-d67
+- Public citations: `l2solo-js-declarative-quest`, `l2solo-js-quest-state`, `l2solo-js-quest-step`, `l2solo-rust-quest-declarative`, `l2solo-rust-quest-low-level`, `l2solo-rust-quest-beginner`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-declarative.json`
+- Rust implementation: pureCore: `crates/l2-quest-core/src/declarative.rs::on_talk`, `crates/l2-quest-core/src/declarative.rs::on_event`; runtime: `crates/l2-server/src/game_server/quests.rs::on_talk`, `crates/l2-server/src/game_server/quests.rs::handle_bypass_quest`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/DeclarativeQuest.js`, `src/GameServer/Quest/QuestStep.js`; symbols `runDeliver`, `runGather`, `runReissue`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `closed` - Live for declarative quests; native apply_quest_step takes only unequipped items and has no capacity check (D1 item rules own those edges); no confirmed declarative logic bug in the discovery pass.
+- Issue: none
+- Cross domains: D1
+- Plan: Keep deliver/gather/once/recovery vectors; coordinate capacity/trial-weapon with D1 quest.item_rewards; add repeatable completion + receipt retention tests.
+
+##### `quest.declarative_exchange_convert` - Declarative exchange and convert_all semantics
+
+- Rule mapping: registry rule `quest.declarative_exchange_convert`
+- Area: Quest rewards and representative quest invariants
+- In scope: yes
+- Formula: An ExchangeDef is usable when the quest is started, cond == exchange.cond, event matches and (if has_takes_field) all explicit takes are held; otherwise it consumes all held quantities of listed consume_all ids; convert_all requires from held > 0, picks factor = min + floor(rng() * (max-min+1)) (span at least 1), consumes all from and gives to = amount * factor; require takes non-empty and affordable; reward is exchange.reward or direct gives; sets cond = next when defined; returns Your exchange is complete. page; no sound.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core quest definitions/engines and l2-server quest reward paths; row owner: cov-d67
+- Public citations: `l2solo-js-declarative-quest`, `l2solo-js-quest-state`, `l2solo-js-quest-step`, `l2solo-rust-quest-declarative`, `l2solo-rust-quest-low-level`, `l2solo-rust-quest-beginner`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-declarative.json`
+- Rust implementation: pureCore: `crates/l2-quest-core/src/declarative.rs::on_event`, `crates/l2-quest-core/src/declarative.rs::on_talk`; runtime: `crates/l2-server/src/game_server/quests.rs::on_talk`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/DeclarativeQuest.js`; symbols `onEvent`, `onTalk`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `closed` - Live for declarative quests; Adena rate and takes/capacity edges belong to D1; no confirmed logic mismatch in the discovery pass.
+- Issue: none
+- Cross domains: D1
+- Plan: Keep exchange/convert_all factor/consume-all/next-cond vectors; data-audit representative exchange quests.
+
+##### `quest.declarative_cashout_bonus` - Declarative cashout, bonuses, owned/hand-in extras and quit_pays
+
+- Rule mapping: registry rule `quest.declarative_cashout_bonus`
+- Area: Quest rewards and representative quest invariants
+- In scope: yes
+- Formula: Collect-stage cashout: takes all held items listed in prices; if none held and not finish, no step; total sums quantities of bonus_items (or all takes when empty) to test bonus_at; adena = sum(amount * unit price) + bonus_adena when paid and total >= bonus_at; bonuses add adena and optional gives when sold count for each listed item >= at and optional and second threshold; only_if_missing skips gives when the actor already holds the item; owned_bonuses add adena when the actor holds listed items; hand_in_extras take all held listed item when >0, add adena and can set cond=next; on finish/quit-pays, takes all unequipped quest items and pays; cashouts increments when paid; beginner_reward only when paid; cond set to 0 on finish else next; Adena scaled by quest_adena_rate; sound none.
+- Model: Clean-room C4Spec model with 15 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core quest definitions/engines and l2-server quest reward paths; row owner: cov-d67
+- Public citations: `l2solo-js-declarative-quest`, `l2solo-js-quest-state`, `l2solo-js-quest-step`, `l2solo-rust-quest-declarative`, `l2solo-rust-quest-low-level`, `l2solo-rust-quest-beginner`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean`; status `proven-component`; theorems `C4Spec.Proofs.QuestRuntime.rewardChoiceRoll_eq`, `C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_singleton`, `C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_two_first`, `C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_two_second`, `C4Spec.Proofs.QuestRuntime.ifOwnedBranch_zero`, `C4Spec.Proofs.QuestRuntime.ifOwnedBranch_one`, `C4Spec.Proofs.QuestRuntime.ifOwnedBranch_positive`, `C4Spec.Proofs.QuestRuntime.cashoutAdena_eq`, `C4Spec.Proofs.QuestRuntime.cashoutAdena_ge_sum`, `C4Spec.Proofs.QuestRuntime.cashoutAdena_no_bonus`, `C4Spec.Proofs.QuestRuntime.cashoutAdena_with_bonus`, `C4Spec.Proofs.QuestRuntime.rewardAdena_eq`, `C4Spec.Proofs.QuestRuntime.rewardAdena_zero_rate`, `C4Spec.Proofs.QuestRuntime.rewardAdena_one_rate`, `C4Spec.Proofs.QuestRuntime.rewardAdena_integer_rate`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-declarative.json`
+- Rust implementation: pureCore: `crates/l2-quest-core/src/declarative.rs::on_talk`, `crates/l2-quest-core/src/declarative.rs::on_event`, `crates/l2-quest-core/src/declarative.rs::on_abort`; runtime: `crates/l2-server/src/game_server/quests.rs::on_talk`, `crates/l2-server/src/game_server/quests.rs::on_quest_abort`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/DeclarativeQuest.js`, `src/GameServer/Quest/QuestStep.js`; symbols `cashout_step`, `onTalk`, `onEvent`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `closed` - Live for declarative quests; Adena rate comes from D1 quest.adena_scaling; vectors add bonus/owned/hand-in/quit-pays and fractional rate ties.
+- Issue: none
+- Cross domains: D1
+- Plan: Keep cashout vectors including fractional Adena rate ties and i64 saturation; audit representative Adena/price tables against public references.
+
+##### `quest.declarative_reward_choice` - Declarative weighted reward choice, if_owned and authored EXP/SP precedence
+
+- Rule mapping: registry rule `quest.declarative_reward_choice`
+- Area: Quest rewards and representative quest invariants
+- In scope: yes
+- Formula: Reward computation chooses the if_owned yes/no branch by ctx.count(item) > 0; if choices are non-empty, rolls r = rng() * total_weight and walks choices subtracting weight, selecting the first with roll < 0, else last fallback; selects its items/Adena/per-item Adena/EXP/SP; per_item_adena adds count(item) * unit to Adena; Adena floor = floor(adena * quest_adena_rate) and is only added when > 0; EXP uses authored_ref.exp when non-zero else chosen EXP; SP similarly; authored EXP/SP then flow through D1 quest.reward_scaling and caps.
+- Model: Clean-room C4Spec model with 15 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core quest definitions/engines and l2-server quest reward paths; row owner: cov-d67
+- Public citations: `l2solo-js-declarative-quest`, `l2solo-js-quest-state`, `l2solo-js-quest-step`, `l2solo-rust-quest-declarative`, `l2solo-rust-quest-low-level`, `l2solo-rust-quest-beginner`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean`; status `proven-component`; theorems `C4Spec.Proofs.QuestRuntime.rewardChoiceRoll_eq`, `C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_singleton`, `C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_two_first`, `C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_two_second`, `C4Spec.Proofs.QuestRuntime.ifOwnedBranch_zero`, `C4Spec.Proofs.QuestRuntime.ifOwnedBranch_one`, `C4Spec.Proofs.QuestRuntime.ifOwnedBranch_positive`, `C4Spec.Proofs.QuestRuntime.cashoutAdena_eq`, `C4Spec.Proofs.QuestRuntime.cashoutAdena_ge_sum`, `C4Spec.Proofs.QuestRuntime.cashoutAdena_no_bonus`, `C4Spec.Proofs.QuestRuntime.cashoutAdena_with_bonus`, `C4Spec.Proofs.QuestRuntime.rewardAdena_eq`, `C4Spec.Proofs.QuestRuntime.rewardAdena_zero_rate`, `C4Spec.Proofs.QuestRuntime.rewardAdena_one_rate`, `C4Spec.Proofs.QuestRuntime.rewardAdena_integer_rate`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-declarative.json`
+- Rust implementation: pureCore: `crates/l2-quest-core/src/declarative.rs::on_event`, `crates/l2-quest-core/src/declarative.rs::referenced_ids`; runtime: `crates/l2-server/src/game_server/quests.rs::on_talk`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/DeclarativeQuest.js`, `src/GameServer/Quest/QuestStep.js`; symbols `computeRewards`, `RewardChoice`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `closed` - Live for declarative quests; D1 owns rate scaling and caps; vectors pin roll boundaries, fallback, if_owned, per-item Adena, authored EXP/SP precedence and fractional rate floor.
+- Issue: none
+- Cross domains: D1
+- Plan: Keep choice vectors; audit authored reward rows across families (quest.authored_reward_data) and record reference divergences (issue 335).
+
+##### `quest.authored_reward_data` - Authored quest reward rows and representative family invariants
+
+- Rule mapping: registry rule `quest.authored_reward_data`
+- Area: Quest rewards and representative quest invariants
+- In scope: yes
+- Formula: Per-quest authored reward data is integer and exact before rate scaling: first-profession active quests 401 and 403-418 award 3,200 EXP + class-path SP (Q402 no EXP/SP); Q003 item 956 only; Q011 22,787 EXP; Q215 77,382 EXP / 16,000 SP / 8x 7562 plus item; Q216 80,993/12,250/8x 7562 + item or 32,000/3,900 + item; Q303 2,000 EXP + 1,000 Adena; Q213 72,126/11,000; Q1002 100,000/4,000; Q1003 240,000/9,000. Quest reward item givens are not rate-scaled; authored Aquirements are exact before D1 rounding. Reference divergences Q003/Q215/Q216/Q402 are recorded against Lisvus/Mobius, not silently switched.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core quest definitions/engines and l2-server quest reward paths; row owner: cov-d67
+- Public citations: `l2solo-js-quest-service`, `l2solo-js-quest-state`, `l2solo-js-quest-step`, `l2solo-rust-quest-declarative`, `l2solo-rust-quest-low-level`, `l2solo-rust-quest-beginner`, `l2solo-rust-quest-second-prof`, `l2solo-js-scripted-quest`, `l2solo-js-mid-quest`, `l2solo-js-forest-watch`, `l2solo-js-recipe-contract`, `l2solo-js-third-prof-trial`, `l2solo-data-recipe-quests`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-content.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/quests.rs::on_npc_kill`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/QuestService.js`, `src/GameServer/Quest/DeclarativeQuest.js`, `src/GameServer/Quest/QuestStep.js`; symbols `onKill`, `onTalk`, `apply`
+- Data audit: Representative authored rows in oracle-vectors/quest-content.json: Q003/Q011/Q215/Q216/Q303/Q213/Q1002/Q1003/Q401/Q402/first-profession family; 6 existing reward regression tests and 22 reward-scaling vectors cover rate composition. Full per-quest reward audit across all 164 active quests remains unchecked (issue 218/335). Evidence: `verification/c4/oracle-vectors/quest-content.json`
+- Gap status: `partial` - Reference divergences R-D7-1..4 (Q003/Q215/Q216/Q402) recorded; tests currently label Mobius/Lisvus choices as C4 without a tie-break decision; full authored reward audit for all families is unchecked (issues 218/335).
+- Issue: [#218](https://github.com/TON14/L2Solo/issues/218)
+- Cross domains: D1, D8
+- Plan: Generate a reference-sourced authored-reward audit snapshot for all active families, resolve reference tie-breaks (issue 335), add representative rows for each family and record unchecked items in the gap report.
+
+##### `quest.definition_integrity` - Declarative and family quest definition structural validation
+
+- Rule mapping: registry rule `quest.definition_integrity`
+- Area: Quest rewards and representative quest invariants
+- In scope: yes
+- Formula: Declarative definitions validate: non-empty name and stages; Choice stages have non-empty choices, non-empty events and non-finish next indices in 1..=stages.len; KillCollect has non-empty drops and positive-count objectives; Collect has drops, prices and NPC; Gather has sources with gives and objectives; Delivery stages have deliveries, objectives and non-empty takes; every drop chance/cascade/side/outcome chance is finite in (0,1]; JSON round-trip covers composite fields and rejects malformed shapes; IDs unique per family and metadata has non-empty names/NPCs/start NPCs.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core quest definitions/engines and l2-server quest reward paths; row owner: cov-d67
+- Public citations: `l2solo-rust-quest-declarative`, `l2solo-rust-quest-low-level`, `l2solo-rust-quest-beginner`, `l2solo-js-declarative-quest`, `l2solo-js-quest-registry`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-declarative.json`
+- Rust implementation: pureCore: `crates/l2-quest-core/src/declarative.rs::validate`, `crates/l2-quest-core/src/declarative.rs::parse_definition_json`, `crates/l2-quest-core/src/declarative.rs::definition_to_json`; runtime: `crates/l2-server/src/game_server/quests.rs::build`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/DeclarativeQuest.js`, `src/GameServer/Quest/QuestRegistry.js`; symbols `validate`, `validateDeclarativeJson`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `closed` - Declarative validator and JSON round-trip are tested; scripted/mid/second/forest/third/recipe content rely on structural meta checks only; validation alone is not content closure (missing items in recipe catalog are tracked under content.cross_reference_integrity).
+- Issue: none
+- Cross domains: D8
+- Plan: Add a single validate_all_definitions audit covering every family metadata/ranges and referenced IDs; keep it in l2-quest-core or a data audit.
+
+##### `quest.forest_watch_chain` - Forest-watch chapter chain, kill tracker and abandon semantics
+
+- Rule mapping: registry rule `quest.forest_watch_chain`
+- Area: Quest rewards and representative quest invariants
+- In scope: yes
+- Formula: Five forest-watch chapters Q1002-Q1006 form a chain: chapter 0 requires level >= 65; chapter i>0 requires the previous chapter completed; next_started_or_completed gates early access for later chapters; kills are tracked per chapter in JSON-encoded kills variable; on_kill updates count/objectives; talk/advance/abandon/confirm_abandon events; clientJournal false; decode_kills_var handles corrupt/negative/wrong-shape values; metadata derives NPCs/kill NPCs/item IDs from stage hunts/takes.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core quest definitions/engines and l2-server quest reward paths; row owner: cov-d67
+- Public citations: `l2solo-js-forest-watch`, `l2solo-rust-quest-forest-watch`, `l2solo-js-npc-talk`, `l2solo-js-quest-list`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-content.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/quests.rs::build`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/ForestWatchQuests.js`, `src/GameServer/Quest/QuestService.js`; symbols `create`, `clientJournal`
+- Data audit: No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.
+- Gap status: `open` - Pure forest_watch.rs has 0 unit tests and the family is not registered in native runtime; only Q1002/Q1003 reward rows are covered by scaling vectors (D7-G1/G14, issue 327).
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D1
+- Plan: Add unit tests for chain gating, kill tracker, corrupt kills JSON, abandon and rewards; register 1002-1006 with a forest adapter; data-audit chapter content against public references (issue 327).
+
+##### `quest.recipe_field_contract` - High-grade recipe field contracts and Q1007-Q1013 content closure
+
+- Rule mapping: registry rule `quest.recipe_field_contract`
+- Area: Quest rewards and representative quest invariants
+- In scope: yes
+- Formula: Seven L2Solo High-Grade Recipe Field Contracts Q1007-Q1013 are built from C4 source quests 358/372/375/376/377/617/619: each defines start NPC, min level, ordered hunts (target NPC lists/counts), recipe pools (deduped recipe IDs from exchange outcomes that resolve as recipes), optional required prior contract (Q1013 requires Q1012), partyKillCredit for Q1010-Q1013, level eligibility, claim/abandon/confirm_abandon and reward pool selection; claims/abandons consume/reset kill vars; reward grants a recipe with inventory/weight/stack reservation; capacity failure messages quest_reward_slots/quest_reward_weight/quest_reward_stack; next-contract chaining.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core quest definitions/engines and l2-server quest reward paths; row owner: cov-d67
+- Public citations: `l2solo-js-recipe-contract`, `l2solo-js-recipe-field-contracts`, `l2solo-data-recipe-quests`, `l2solo-data-items-tree`, `l2solo-js-c4-recipe-items`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-content.json`
+- Rust implementation: pureCore: `crates/l2-quest-core/src/recipe_contract.rs::can_start`, `crates/l2-quest-core/src/recipe_contract.rs::on_talk`, `crates/l2-quest-core/src/recipe_contract.rs::on_kill`; runtime: `crates/l2-server/src/game_server/quests.rs::build`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/RecipeFieldContract.js`, `src/GameServer/Items/RecipeFieldContracts.js`; symbols `create`, `contracts`
+- Data audit: Recipe-source audit in oracle-vectors/quest-content.json: 11 source quests, 7 contracts (Q1007-Q1013), 123 distinct referenced item ids, 62 missing from the item catalog; all 7 contract source quests are affected (D7-G11, issue 318). Evidence: `verification/c4/oracle-vectors/quest-content.json`
+- Gap status: `open` - L2Solo extension on C4 recipe data; pure recipe_contract.rs has no registry consumer and no catalog-to-contract builder; 62/123 recipe-source item refs are missing and Q1007-Q1013 are unregistered (issues 318/327).
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D2
+- Plan: Decide custom-quest scope; add catalog loader/pool builder and missing item/recipe closure; register Q1007-Q1013 after scripted/mid adapter; add pool/claim/abandon/capacity and Q1012->Q1013 chain tests (issue 327).
+
+##### `quest.third_profession_routes` - Third-profession route table and Q1001 finish checks
+
+- Rule mapping: registry rule `quest.third_profession_routes`
+- Area: Quest rewards and representative quest invariants
+- In scope: yes
+- Formula: 31 third-class routes map each parent second class to one third class with assignment stages (target NPCs/counts) and class names; for_parent_class/by_third_class lookups are bijective for the 31 C4 third classes; Q1001 Third Profession Field Trial is eligible at level >= 76 for a parent class with a route; offer/start/report/finish/confirm_abandon/abandon/refresh events; finish readiness requires the target class to match and exact equality cond == final_stage (number of stages) and kills == final_stage.count on the last stage (both over- and under-shoot are not ready); ready_to_finish_for_target handles non-standard assignments; Q1001 onKill tracks kills and kill NPCs derive from routes.
+- Model: No Lean model: route table and finish-readiness states are pinned by oracle-vectors/quest-content.json (31 routes; ready/wrong-target/count-short/count-over/cond-short/cond-over/nonstandard cases) and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core quest definitions/engines and l2-server quest reward paths; row owner: cov-d67
+- Public citations: `l2solo-js-third-prof-trial`, `l2solo-rust-quest-second-prof`, `l2solo-data-npcs-tree`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-content.json`
+- Rust implementation: pureCore: `crates/l2-quest-core/src/third_profession.rs::for_parent_class`, `crates/l2-quest-core/src/third_profession.rs::by_third_class`, `crates/l2-quest-core/src/third_profession.rs::ready_to_finish`; runtime: `crates/l2-server/src/game_server/admin.rs::handle_bypass_change_class`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/ThirdProfessionTrial.js`, `src/GameServer/Quest/quests/Q1001_ThirdProfessionTrial.js`; symbols `forClass`, `killNpcs`, `readyToFinish`
+- Data audit: Route audit in oracle-vectors/quest-content.json: 31 assignments and 31 routes, bijective mapping, min level 76, quest id 1001; admin class transfer already uses routes (D7 discovery). Evidence: `verification/c4/oracle-vectors/quest-content.json`
+- Gap status: `partial` - Routes/tables are data-verified and used by admin transfer, class-template expansion and bots, but Q1001 is unregistered and no public C4 route data audit has been completed (issue 327). Finish vectors use exact cond == final_stage and kills == final-stage count (not >=).
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D1
+- Plan: Audit the 31 route rows against public C4 class-tree data; register Q1001 with a third-prof adapter; keep admin level-only bypass behavior recorded; add finish/ready vectors.
+
+##### `npc.template_precedence` - NPC template first-match precedence and overlay order
+
+- Rule mapping: registry rule `npc.template_precedence`
+- Area: NPC skills, spawns and templates
+- In scope: yes
+- Formula: NPC templates are first-match-wins over the pre-cutover load order: gift files, quest-NPC overlay, npcs.json excluding id 135 and legacy IDs, legacy monsters, summons, 50+ zone files, c4_mobius_monsters, clan_halls, dynamic service NPCs (late-town 4, ziggurat 28, Giran Mammon 8126, Crystallization Station 90001, Giants Cave Surveyor 90002), Grand Boss overlay (12 rows replace/append), epic-drop/item overlay, raid-entity balance scale. Data-file first-match order matches pre-cutover: 3,750 unique data ids, 0 winner diffs, 0 missing ids; native adds 32 synthetic = 3,782 vs 3,785 pre-cutover (missing 8126/90001/90002).
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content; row owner: cov-d67
+- Public citations: `l2solo-js-datacache`, `l2solo-js-npcs-data`, `l2solo-js-quest-npcs-data`, `l2solo-js-npc-data`, `l2solo-js-legacy-npc-data`, `l2solo-js-c4-late-town-gatekeepers`, `l2solo-js-giran-mammon`, `l2solo-js-crystal-station`, `l2solo-js-giants-surveyor`, `l2solo-js-grand-boss-rules`, `l2solo-rust-data-loader`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/npc-content-audit.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::load_npc_templates`, `crates/l2-server/src/data_loader.rs::append_synthetic_gatekeeper_templates`, `crates/l2-server/src/data_loader.rs::apply_grand_boss_npc_overlay`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/DataCache.js`; symbols `npcs`, `applyNpcAiTypes`, `weakenTemplates`
+- Data audit: Precedence/template audit in oracle-vectors/npc-content-audit.json: 3,750 unique data ids, 32 synthetic templates, 3,782 native vs 3,785 pre-cutover, 0 winner differences, missing 8126/90001/90002; excluded non-runtime source files c4_*shops and c4_goddard_rune_source match pre-cutover. Evidence: `verification/c4/oracle-vectors/npc-content-audit.json`
+- Gap status: `partial` - Data-file precedence matches; Grand Boss overlay is wired separately (npc.grand_boss_overlay), while raid balance, AI types and the three service NPC overlays are missing (issues 328/335/351).
+- Issue: [#351](https://github.com/TON14/L2Solo/issues/351)
+- Cross domains: D4, D8
+- Plan: Add a precedence closure test/audit (unique ids, overlap winners, excluded files); load dynamic service NPCs; apply Grand Boss overlay before any balance policy; record exclusions explicitly (issue 351).
+
+##### `npc.raid_entity_balance` - Pre-cutover RaidBossBalance 0.75 policy for raid entities
+
+- Rule mapping: registry rule `npc.raid_entity_balance`
+- Area: NPC skills, spawns and templates
+- In scope: yes
+- Formula: If parity is chosen, every loaded template with template.raidBoss === true or whose selfId is a raid-boss minion id scales pAtk/mAtk/pDef/mDef/maxHp/revHp by max(1, round(value * 0.75)); untouched fields/absent/non-positive values; maxMp/speed/atkSpd/exp/sp unchanged. 179 raidBoss rows + 408 distinct minion ids from Minions/*.json (keyed by minionId, not selfId/npcId) and 9 grand-boss minions; 407 minion ids resolve to loaded templates (one orphan minion id has no template and is excluded) and none overlap raidBoss rows, so 179 + 407 = 586 affected templates; example 10001 Greyclaw Kutus raw 61/857/6/348/23712/117.62 becomes 46/643/5/261/17784/88. This is an L2Solo balance policy, not C4; if C4 accuracy is chosen the raw data is canonical and the 0.75 factor is a recorded intentional divergence.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content; row owner: cov-d67
+- Public citations: `l2solo-js-raid-boss-balance`, `l2solo-js-datacache`, `l2solo-js-raid-bosses-data`, `l2solo-js-grand-boss-rules`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/npc-content-audit.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::load_npc_templates`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/RaidBoss/RaidBossBalance.js`, `src/GameServer/DataCache.js`; symbols `RAID_ENTITY_SCALE`, `weakenTemplates`, `isRaidEntityTemplate`
+- Data audit: Affected-id audit in oracle-vectors/npc-content-audit.json: 179 raidBoss rows + 408 distinct minion ids (keyed by minionId in data/Npcs/Minions/c4_raid_bosses.json 284 rows, c4_group_leaders.json 118 rows and 9 grand-boss minions); 407 resolve to loaded NPC templates and one orphan is excluded; 179 + 407 = 586 affected templates. Raw/weakened values for 10001 and negative controls; policy decision pending in issue 335. Evidence: `verification/c4/oracle-vectors/npc-content-audit.json`
+- Gap status: `open` - No RaidBossBalance path exists natively; live raid encounters are ~33% stronger than pre-cutover JS; policy decision (port 0.75 or record divergence) is open (issue 335); apply after Grand Boss overlay if ported. Minion rows were originally keyed by selfId/npcId (0 ids); corrected to minionId, with 407 resolving to loaded templates and one orphan excluded (586 affected).
+- Issue: [#335](https://github.com/TON14/L2Solo/issues/335)
+- Cross domains: D1, D4
+- Plan: Decide port-vs-divergence (issue 335); if porting, add a pure helper + tests applied after Grand Boss overlay; keep the affected-id audit and negative controls.
+
+##### `npc.strong_type_max_hp_mul` - Strong Type maxHpMul data extraction and multiplier table
+
+- Rule mapping: registry rule `npc.strong_type_max_hp_mul`
+- Area: NPC skills, spawns and templates
+- In scope: yes
+- Formula: Permanent Strong Type maxHpMul = product of passive maxHpMul stats of all NPC skill bindings: skills 4303=2, 4304=3, 4305=4, 4306=5, 4307=6, 4310=9, 4311=0.5; 4302 race_fairy has no maxHpMul; resolved from data/Npcs/Skills/*.json (array or rows shapes) plus data/Pets/c4-quest-npcs.json skills, deduped by (npcId, skillId, level); invalid/non-positive/unsupported skills skipped; value multiplies hot kill EXP/SP before level-gap (D1 #434) and combat max HP via D3 npc.strong_type_max_hp (#316).
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content; row owner: cov-d67
+- Public citations: `l2solo-js-npc-skills`, `l2solo-js-npc-skills-data`, `l2solo-js-strong-type-legacy-skills-data`, `l2solo-js-strong-type-half-skills-data`, `l2solo-js-quest-npcs-data`, `l2solo-js-raid-bosses-data`, `l2solo-rust-data-loader`, `l2solo-js-npc`, `l2solo-js-mob-experience`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/npc-content-audit.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::load_npc_strong_type_max_hp_muls`, `crates/l2-server/src/data_loader.rs::apply_npc_strong_type_max_hp_muls`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Npc/NpcSkills.js`, `src/GameServer/Npc/Npc.js`; symbols `maxHpMultiplierFor`, `templateMaxHpMultiplierFor`, `fetchRewardMaxHpMultiplier`
+- Data audit: Strong Type audit in oracle-vectors/npc-content-audit.json + npc-strong-type-hp.json: 588 unique NPCs/bindings, 7 skills (4303/4304/4305/4306/4307/4310/4311), 0 NPCs with multiple Strong Type bindings, 4302 produces no scale, samples 794/798/919/920/921/5189/5198; quest-NPC rows included. Runtime reward scaling fixed in PR #434 and combat max HP fixed in #316 (D3 npc.strong_type_max_hp). Evidence: `verification/c4/oracle-vectors/npc-content-audit.json`, `verification/c4/oracle-vectors/npc-strong-type-hp.json`
+- Gap status: `closed` - Data extraction is complete and verified; reward scaling (D1 exp.strong_type_reward) and hot combat max HP (D3 npc.strong_type_max_hp, issue 316 closed) are wired in stacked slices. No remaining data gap for the Strong Type subset.
+- Issue: none
+- Cross domains: D1, D3
+- Plan: Keep data vectors; no runtime work remains for the Strong Type subset; cross-link D1/D3 rules and re-audit if NPC skill data changes.
+
+##### `npc.skill_binding_integrity` - NPC skill binding validity, duplicates and template closure
+
+- Rule mapping: registry rule `npc.skill_binding_integrity`
+- Area: NPC skills, spawns and templates
+- In scope: yes
+- Formula: NPC skill bindings are valid when npcId/skillId/level are finite positive values; bindings resolve to an NPC template (except documented pet-only ids 12526/12527) and a skill template in the merged catalogue; pre-cutover dedupes/overrides: skills.json rows for legacy and phantom ids are excluded, then c4_legacy_monsters.json and c4_phantom_summons.json rows are appended; pet/quest/special rows are added; duplicate triples must not multiply damage/EXP. Audit: 74 files, 9,781 rows, 2,367 NPCs, 513 skill ids, 465 distinct templates, 467 duplicate triples, 48 bound skill ids absent from NPC templates (all resolve in player skill catalogs), 2 pet-only NPC ids.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content; row owner: cov-d67
+- Public citations: `l2solo-js-npc-skills`, `l2solo-js-npc-skills-data`, `l2solo-js-quest-npcs-data`, `l2solo-js-legacy-npc-data`, `l2solo-data-npcs-tree`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/npc-content-audit.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::load_npc_strong_type_max_hp_muls`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Npc/NpcSkills.js`; symbols `prepareThreats`, `bindings`
+- Data audit: Binding audit in oracle-vectors/npc-content-audit.json: 74 files, 9,781 rows, 9,314 distinct triples, 467 duplicate triples, 2,367 NPCs, 513 skill ids, 48 NPC-template-less skill ids, 2 pet-only NPC ids (12526/12527). Evidence: `verification/c4/oracle-vectors/npc-content-audit.json`
+- Gap status: `partial` - Native loads only the Strong Type subset; a full NPC skill catalogue with legacy/phantom filtering and special pet/summon/grand-boss rows is absent; duplicate handling would diverge if a loader is added without the filters (D7-G12, issues 191/192/351).
+- Issue: [#351](https://github.com/TON14/L2Solo/issues/351)
+- Cross domains: D3
+- Plan: Add a read-only audit for counts/duplicates/missing refs; implement the NPC skill catalogue loader only with skill execution (D3b) and include pre-cutover filtering/ordering and special pet/summon/grand-boss rows (issue 351).
+
+##### `npc.skill_catalogue_composition` - NPC skill catalogue source composition and threat/combat filtering
+
+- Rule mapping: registry rule `npc.skill_catalogue_composition`
+- Area: NPC skills, spawns and templates
+- In scope: yes
+- Formula: Pre-cutover NPC skill catalogue composition: data/Skills/Active/active.json + data/Skills/Passive/passive.json + data/Npcs/Skills/active.json + c4_legacy_monster_templates.json + 21 zone *_templates.json + summon-action skills (4137/4139/4230/4378) + data/Pets/c4-skills.json + c4-quest-npcs.json skills + c4_phantom_summons.json templates + c4_grand_bosses.json skillTemplates; bindings from guard skills, quest-NPC skills, skills.json (legacy/phantom filtered), phantom rows, legacy rows, 40+ zone files and epic skillRows; threat membership is prepared for every loaded NPC; combat skills filter passive/notUsedInC4/skill type/target/distance (aura exception); pet special rows get pet-level-scaled levels.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content; row owner: cov-d67
+- Public citations: `l2solo-js-npc-skills`, `l2solo-js-npc-skills-data`, `l2solo-js-quest-npcs-data`, `l2solo-js-grand-boss-rules`, `l2solo-js-raid-bosses-data`, `l2solo-js-npc`, `l2solo-js-active-skills-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/npc-content-audit.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::load_npc_strong_type_max_hp_muls`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Npc/NpcSkills.js`, `src/GameServer/Npc/Npc.js`; symbols `prepareThreats`, `threatSkills`, `specialPetRows`
+- Data audit: Composition audit in oracle-vectors/npc-content-audit.json: pre-cutover selected catalogue has 465 distinct skill templates and 513 skill ids; 48 bound skill ids resolve only in player skill catalogs; native loads only the Strong Type subset (7 skills/588 rows). Evidence: `verification/c4/oracle-vectors/npc-content-audit.json`
+- Gap status: `partial` - NPC active skill execution and the full merged catalogue are absent natively (D3b-12/D4-G4; issues 191/192/351); threat membership/combat filters are unported.
+- Issue: [#351](https://github.com/TON14/L2Solo/issues/351)
+- Cross domains: D3, D4
+- Plan: Keep as data-verified until skill execution lands; add an NPC skill catalogue audit (rows/templates/sources) and threat-membership expected vectors; cross-link D3b skill.npc_skill_execution and D4 npc.ai.combat_skill_choice (issue 351).
+
+##### `npc.ai_type_assignment` - NPC AI type map coverage and explicit-vs-derived policy
+
+- Rule mapping: registry rule `npc.ai_type_assignment`
+- Area: NPC skills, spawns and templates
+- In scope: yes
+- Formula: data/Npcs/ai.json maps 5,863 NPC ids to explicit AI types (FIGHTER=0, MAGE=1, BALANCED=2, ARCHER=3, CORPSE special); when a loaded NPC row lacks template.ai, pre-cutover fills it from ai.json before threat preparation/combat choice. Native NpcTemplate has no ai field and never reads ai.json; cold mob_action derives AI from skills/attack radius with explicit AI none. Either load the explicit map or record the implicit derivation as canonical; neither may silently disagree on MAGE/ARCHER/BALANCED for covered rows.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content; row owner: cov-d67
+- Public citations: `l2solo-js-ai-data`, `l2solo-js-datacache`, `l2solo-js-npc-skills`, `l2solo-js-npc-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/npc-content-audit.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::parse_npc_template`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/DataCache.js`, `data/Npcs/ai.json`; symbols `applyNpcAiTypes`
+- Data audit: AI census in oracle-vectors/npc-content-audit.json: 5,863 entries (FIGHTER 4,169; BALANCED 1,337; ARCHER 253; MAGE 103; CORPSE 1); 0 loaded data rows carry template.ai; ai.json covers 3,421 of 3,742 unique rows (321 uncovered). Evidence: `verification/c4/oracle-vectors/npc-content-audit.json`
+- Gap status: `open` - Native ignores ai.json; no AI-type vector before this pass; latent while hot NPCs do not choose skills (D4-G4/D3b-12; issue 351).
+- Issue: [#351](https://github.com/TON14/L2Solo/issues/351)
+- Cross domains: D3, D4
+- Plan: Decide explicit-vs-derived AI; if explicit, add ai to NpcTemplate and load ai.json with an overlay test; if derived, record the policy and provenance; do not claim both as C4 authority (issue 351).
+
+##### `npc.quest_npc_availability` - Quest-NPC template/spawn availability and disabled-reason closure
+
+- Rule mapping: registry rule `npc.quest_npc_availability`
+- Area: NPC skills, spawns and templates
+- In scope: yes
+- Formula: Every NPC referenced by an active quest talk/kill/event/drop/take/reward path must have a loaded template and (for static quest NPCs) a world spawn; quest-exclusive dynamic spawns are exempt but listed as quest_spawns; disabled quest reasons must be justified by missing templates/spawns at the current data revision. Audit: all 153 distinct NPC ids referenced by the 41 live declarative quests have templates and spawns; 7989 (Q340 chest) has a template but no static spawn; of 16 disabled scripted quests Q35/Q38/Q39 now have all required NPCs/spawns and Q32 still lacks 8706 (135 now spawned); 13 others still lack at least one required NPC.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content; row owner: cov-d67
+- Public citations: `l2solo-js-quest-registry`, `l2solo-js-spawn-npcs`, `l2solo-rust-data-loader`, `l2solo-js-npcs-data`, `l2solo-js-quest-npcs-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/npc-content-audit.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::load_npc_templates`, `crates/l2-server/src/data_loader.rs::load_npc_spawns`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/QuestRegistry.js`, `src/GameServer/World/Generics/SpawnNpcs.js`; symbols `disabledReason`, `catalogueSpawns`
+- Data audit: Availability audit in oracle-vectors/npc-content-audit.json: 153 live-quest NPC refs with 0 missing templates/spawns; 16 disabled reasons, stale Q35/Q38/Q39, partly stale Q32, 13 still missing required NPCs; 7989 quest-exclusive; 8706 absent from templates (issue 327). Evidence: `verification/c4/oracle-vectors/npc-content-audit.json`
+- Gap status: `partial` - Disabled metadata is stale for Q35/Q38/Q39 and partly Q32; quest-exclusive 7989 has no static spawn (dynamic spawn path absent, issue 327); no reachability closure test in CI (issue 215/288).
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D4
+- Plan: Add a generated closure audit (quest metadata -> templates/spawns) and a test; refresh disabled reasons and re-enable Q35/Q38/Q39 with the scripted adapter; ensure Q1012/Q1013 Mara 90002 is added (issue 351/327).
+
+##### `npc.spawn_catalogue_integrity` - Static spawn catalogue counts, period data and template closure
+
+- Rule mapping: registry rule `npc.spawn_catalogue_integrity`
+- Area: NPC skills, spawns and templates
+- In scope: yes
+- Formula: Static spawn catalogue integrity across 10 data files: 3,337 areas, 10,320 definitions, 22,348 instances; every definition references a loaded NPC template (0 missing); totals non-zero with coordinates or polygon; period counts always 10,264, day 21, night 35; 3 definitions with respawn 0; synthetic gatekeepers add 4 late-town + 28 ziggurat definitions; c4_quest_content contributes 27 definitions; D4 owns runtime spawn/respawn/period behavior and territory Z.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content; row owner: cov-d67
+- Public citations: `l2solo-js-spawn-npcs`, `l2solo-js-day-night`, `l2solo-data-npcs-tree`, `l2solo-rust-data-loader`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/npc-content-audit.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::load_npc_spawns`, `crates/l2-server/src/data_loader.rs::parse_spawn_areas`, `crates/l2-server/src/data_loader.rs::append_synthetic_gatekeeper_spawns`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/World/Generics/SpawnNpcs.js`, `src/GameServer/World/DayNightSpawnManager.js`; symbols `catalogueSpawns`, `changeMode`
+- Data audit: Spawn census in oracle-vectors/npc-content-audit.json: 10 files, 3,337 areas, 10,320 definitions, 22,348 instances, 0 missing templates; synthetic 32; quest content 27; reference period/no-respawn counts recorded from the D7 audit (issue 215). Evidence: `verification/c4/oracle-vectors/npc-content-audit.json`
+- Gap status: `partial` - Referential closure is clean on the content side; D4 owns spawn/respawn/period runtime and territory Z (D4-G5/G10); spawn count/ordinal data gaps remain in issue 215.
+- Issue: [#215](https://github.com/TON14/L2Solo/issues/215)
+- Cross domains: D4
+- Plan: Add a spawn integrity audit/vector (done); coordinate D4 period/ordinal work and issue 215; preserve spawn ordinals when fixing counts.
+
+##### `npc.quest_content_bindings` - Quest-content NPC, pet/quiz and recipe-catalog bindings
+
+- Rule mapping: registry rule `npc.quest_content_bindings`
+- Area: NPC skills, spawns and templates
+- In scope: yes
+- Formula: Quest content files are internally consistent: data/Npcs/c4_quest_content.json (28 NPC templates) and its spawn file (27 static definitions; 7989 is quest-spawn-only for Q340); data/Pets/c4-quest-npcs.json (8 NPCs, 20 skill rows, 8 reward rows, 1 empty spawn area, 39/39 reward item refs resolve); data/Pets/c4-wolf-quiz.json (14 questions, 3 tutorial entries) required by Q419; data/Recipes/c4_high_grade_recipe_quests.json (11 source quests, 7 contracts, 123 distinct item refs of which 62 are missing); quest-NPC Strong Type rows 919/920/921/5189 at 0.5.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content; row owner: cov-d67
+- Public citations: `l2solo-data-quest-content`, `l2solo-data-quest-content-spawns`, `l2solo-js-quest-npcs-data`, `l2solo-data-wolf-quiz`, `l2solo-data-recipe-quests`, `l2solo-js-recipe-field-contracts`, `l2solo-js-spawn-npcs`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/npc-content-audit.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::load_npc_templates`, `crates/l2-server/src/data_loader.rs::load_npc_spawns`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/MidQuest.js`, `src/GameServer/Items/RecipeFieldContracts.js`; symbols `create`, `contracts`
+- Data audit: Quest-content audit in oracle-vectors/npc-content-audit.json: 28 templates, 27 spawns, 7989 no static spawn, 8 quest NPCs / 20 skills / 8 rewards, 14 quiz questions / 3 tutorials, 11 recipe source quests / 123 refs / 62 missing (upstream issue 318). Evidence: `verification/c4/oracle-vectors/npc-content-audit.json`
+- Gap status: `partial` - Wolf-quiz and recipe-catalog loaders are absent; 7989 dynamic spawn is absent; 62/123 recipe-source item refs are missing; Q635/other mid quests are unregistered (issues 318/327).
+- Issue: [#318](https://github.com/TON14/L2Solo/issues/318)
+- Cross domains: D2
+- Plan: Add content-binding audit tests; load wolf quiz + recipe catalog in the relevant adapters; add 7989 dynamic-spawn test; resolve missing item/recipe refs with D2 (issues 318/327).
+
+##### `npc.dynamic_service_npcs` - Pre-cutover service NPC overlays missing from native data
+
+- Rule mapping: registry rule `npc.dynamic_service_npcs`
+- Area: NPC skills, spawns and templates
+- In scope: yes
+- Formula: Pre-cutover DataCache appends service NPC templates/spawns not present in data files: 4 late-town gatekeepers (8275, 8320, 8256, 8300), 28 Seven Signs ziggurat gatekeepers (8095-8125 odd/even pairs), Giran Mammon 8126 (Blacksmith of Mammon, free unsealing when Seven Signs disabled; also used as traveling smith), Crystallization Station 90001 (custom service fee 15%, displays 8126), Giants Cave Surveyor Mara 90002 (Q1012/Q1013 contract NPC, model from 8833). Native synthesizes only 4+28, so 8126/90001/90002 are absent (3,782 vs 3,785 templates).
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content; row owner: cov-d67
+- Public citations: `l2solo-js-giran-mammon`, `l2solo-js-crystal-station`, `l2solo-js-giants-surveyor`, `l2solo-js-c4-late-town-gatekeepers`, `l2solo-js-seven-signs-dungeon-teleports`, `l2solo-rust-data-loader`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/npc-content-audit.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::append_synthetic_gatekeeper_templates`, `crates/l2-server/src/data_loader.rs::append_synthetic_gatekeeper_spawns`, `crates/l2-server/src/data_loader.rs::load_seven_signs_npcs`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/World/GiranMammon.js`, `src/GameServer/World/GiranCrystallizationStation.js`, `src/GameServer/World/GiantsCaveSurveyor.js`; symbols `npcId`, `npcs`, `spawns`, `template`
+- Data audit: Service overlay audit in oracle-vectors/npc-content-audit.json: 8126/90001/90002 absent from data/Npcs (3,782 native vs 3,785 pre-cutover); late-town 4 and ziggurat 28 synthetic present; 8688/8690 (Olympiad) present; 8126/90001/90002 flagged for issue 351. Evidence: `verification/c4/oracle-vectors/npc-content-audit.json`
+- Gap status: `open` - 8126/90001/90002 are not present in all data files or native code; native Seven Signs loader deliberately excludes Mammon/marketeers; custom 90001/90002 are L2Solo extensions that need an explicit scope decision (issue 351).
+- Issue: [#351](https://github.com/TON14/L2Solo/issues/351)
+- Cross domains: D4, D6
+- Plan: Add 8126/90001/90002 templates+spawns (or explicitly descope the custom 90001/90002 and record Mammon as D6 event); add tests; decide whether Mammon 8126 is static or event-gated (issue 351).
+
+##### `content.cross_reference_integrity` - Cross-reference integrity audit for quest and NPC content
+
+- Rule mapping: registry rule `content.cross_reference_integrity`
+- Area: Data/content audits
+- In scope: yes
+- Formula: A generated audit verifies every content reference checkable without runtime: quest metadata NPCs -> templates/spawns (153/153 live refs); quest-authored/runtime item IDs -> item catalog; NPC skill bindings -> NPC templates/skills/levels (48 NPC-template-less ids globally resolved, 2 pet-only); NPC reward items -> item catalog (39/39); spawn definitions -> NPC templates (10,320/10,320); quest content catalogs -> templates/spawns; recipe contract source items/pools -> recipe/item catalog (62/123 missing); disabled-reason mismatches (Q32/Q35/Q38/Q39) are listed.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: verification/c4 data-audit and content audit artifacts; row owner: cov-d67
+- Public citations: `l2solo-data-recipes-csv`, `l2solo-data-items-tree`, `l2solo-data-npcs-tree`, `l2solo-js-datacache`, `l2solo-js-npc-skills`, `l2solo-js-recipe-field-contracts`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/content-audit.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::load_from_dir`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/DataCache.js`, `src/GameServer/Item/ItemTemplateIndex.js`, `src/GameServer/Knowledge/GameDataCatalogue.js`, `src/GameServer/Knowledge/SpawnCatalog.js`; symbols `items`, `npcs`, `find`
+- Data audit: Cross-reference audit in oracle-vectors/content-audit.json: live quest NPC refs 153/153; spawn defs 10,320/10,320; Strong Type 588/588; quest-NPC reward refs 39/39; recipe source refs 62/123 missing (ids listed); 48 NPC-template-less skill ids; 2 pet-only NPC ids; disabled reason mismatches 32/35/38/39. Evidence: `verification/c4/oracle-vectors/content-audit.json`
+- Gap status: `partial` - No global closure test in CI; 62/123 recipe-source item refs missing (issue 318) and disabled-reason mismatches (issue 327) are the actionable failures; D2 owns the item/recipe catalog and D4 owns spawn/runtime (issue 288).
+- Issue: [#288](https://github.com/TON14/L2Solo/issues/288)
+- Cross domains: D2, D4, D8
+- Plan: Promote the generated audit to a reproducible read-only script/vector (done) and group remaining failures by owner (D2/D4/D7); add a CI-facing audit test without modifying data; open/keep issues only after repro (issues 288/318/327).
+
+##### `content.hash_manifest` - Content data hash manifest and public provenance anchors
+
+- Rule mapping: registry rule `content.hash_manifest`
+- Area: Data/content audits
+- In scope: yes
+- Formula: Content data files used by D6/D7 rules carry public provenance and SHA-256 anchors in citations.json/registry where authoritative (for example c4_grand_bosses.json records its Lisvus revision and per-source hashes; quest/NPC/spawn/seven-signs/castle/clan-hall/extractable/diamond/recipe data files are pinned in citations.json to the public data snapshot with per-file SHA-256). The manifest distinguishes public C4 reference anchors from L2Solo data-derived parity references (not C4 authority).
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: verification/c4 data-audit and content audit artifacts; row owner: cov-d67
+- Public citations: `l2solo-data-castle-services`, `l2solo-data-seven-signs`, `l2solo-data-clan-halls-catalog`, `l2solo-data-clan-halls-doors`, `l2solo-data-clan-halls-support`, `l2solo-data-dimensional-diamonds`, `l2solo-data-extractable-items`, `l2solo-data-quest-content`, `l2solo-data-quest-content-spawns`, `l2solo-data-wolf-quiz`, `l2solo-data-recipe-quests`, `l2solo-js-ai-data`, `l2solo-data-grand-bosses`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/content-audit.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `data/RaidBoss/c4_grand_bosses.json`, `data/World/c4_seven_signs.json`; symbols `sourceHashes`, `source`
+- Data audit: Hash manifest in oracle-vectors/content-audit.json covers 13 key content files with current SHA-256 values and the data snapshot commit 669313fbd; citations.json records the same SHA-256 anchors (including the Grand Boss sourceHashes for Lisvus fdc7e33a). Evidence: `verification/c4/oracle-vectors/content-audit.json`
+- Gap status: `closed` - Provenance metadata is now consistent for the D6/D7-audited files; D2/D4/D8 still own adjacent data manifests and the public C4 per-quest script hash anchors (not re-fetched during the coverage pass due to GitLab rate limiting).
+- Issue: none
+- Cross domains: D2, D8
+- Plan: Extend the manifest when new data files become authoritative; keep citations.json contentSha256 values in sync with data changes; record public script URLs with hashes when network access allows.
+
+##### `content.audit_coverage` - D7 audit coverage metrics and unchecked-item ledger
+
+- Rule mapping: registry rule `content.audit_coverage`
+- Area: Data/content audits
+- In scope: yes
+- Formula: D7 coverage metrics record what was audited, how (numeric/value-level diff vs structural-only), reference divergence records and remaining unchecked items, so structural validation is not reported as full audit. At this baseline: 41 live declarative quests runtime-covered of 164 active (123 unchecked at runtime); 588 Strong Type bindings value-audited; 4,614 spawned/template rows count-audited; 10,320 spawn defs referential audit; 9,781 skill bindings count/duplicate/template audit; 7 representative reward rows compared across public references; 11 recipe-source quests item-audited; 16 disabled reasons audited; Grand Boss (12) numerically diffed, raid balance affected ids audited (586 = 179 raidBoss + 407 resolved minion ids of 408; sample 10001 raw/weakened and negative controls, not all 586 value-diffed) and missing service NPCs (3) row-presence audited; 0 per-quest scripts modelled in Lean.
+- Model: No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: verification/c4 data-audit and content audit artifacts; row owner: cov-d67
+- Public citations: `l2solo-js-quest-registry`, `l2solo-rust-data-loader`, `l2solo-data-recipe-quests`, `l2solo-js-quest-service`, `l2solo-js-npc-skills`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/content-audit.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/QuestRegistry.js`, `src/GameServer/DataCache.js`; symbols `entries`, `npcs`
+- Data audit: Coverage metrics in oracle-vectors/content-audit.json: 41/164 live quests covered, 123 unchecked; 588 Strong Type; 4,614 spawned/template rows; 10,320 spawn defs; 9,781 skill bindings; 7 reward rows; 11 recipe quests; 16 disabled reasons; unchecked ledger lists full per-quest rewards, full 3,750 NPC audit, full item/recipe audit (D2) and per-quest public script comparison. Evidence: `verification/c4/oracle-vectors/content-audit.json`
+- Gap status: `partial` - Unchecked ledger remains: full per-quest reward values for all 164 active quests, full 3,750 NPC row audit, full item/recipe catalog audit (D2), public C4 per-quest script comparison for every quest; issue 288 tracks Phase 2 regression matrix expansion.
+- Issue: [#288](https://github.com/TON14/L2Solo/issues/288)
+- Cross domains: D8
+- Plan: Maintain the unchecked ledger in gap-report.md; expand representative/all-family reward and content audits; record unresolved reference ties (issue 335) and re-run the audit after each content wave (issue 288).
+
+##### `D7.oos-full-quest-scripts` - Out-of-scope: full per-quest scripts and line-by-line Lean
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Out-of-scope: full per-quest scripts
+- In scope: no - 180 defined / 164 active quests are content-defined handlers; proving each script line-by-line in Lean is high-churn and low-ROI, and l2-quest-core is not an Aeneas extraction target. D7 models generic engines, representative invariants and data audits.
+- Formula: Out of scope: 180 defined / 164 active quests are content-defined handlers; proving each script line-by-line in Lean is high-churn and low-ROI, and l2-quest-core is not an Aeneas extraction target. D7 models generic engines, representative invariants and data audits.
+- Model: No Lean model; out-of-scope boundary.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server platform/bot or content scripts; row owner: cov-d67
+- Public citations: none - Out-of-scope boundary; no C4 rule evidence is claimed.
+- Lean: status `not-applicable`
+- Refinement: status `not-applicable`
+- Oracle vectors: none - Out-of-scope boundary; no per-rule vectors.
+- Rust implementation: Out-of-scope: see reason.
+- JS reference: Out-of-scope: see reason.
+- Data audit: Out-of-scope boundary.
+- Gap status: `not-applicable`
+- Issue: none
+- Plan: Keep per-quest content as data audits + representative vectors and reference-divergence records; model generic engines/state invariants in C4Spec.QuestRuntime and cross-link D1 reward rules.
 
 
 ### D8 - Data & cross-cutting

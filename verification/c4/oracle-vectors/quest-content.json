@@ -1,0 +1,1537 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "quest.authored_reward_data",
+    "quest.forest_watch_chain",
+    "quest.recipe_field_contract",
+    "quest.third_profession_routes"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_data_audit",
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-data-items-tree",
+      "l2solo-data-recipe-quests",
+      "l2solo-js-forest-watch",
+      "l2solo-js-quest-service",
+      "l2solo-js-quest-state",
+      "l2solo-js-quest-step",
+      "l2solo-js-recipe-contract",
+      "l2solo-js-recipe-field-contracts",
+      "l2solo-js-third-prof-trial",
+      "l2solo-rust-quest-beginner",
+      "l2solo-rust-quest-declarative",
+      "l2solo-rust-quest-forest-watch",
+      "l2solo-rust-quest-low-level",
+      "l2solo-rust-quest-second-prof",
+      "lisvus-quest-q003",
+      "lisvus-quest-q215",
+      "lisvus-quest-q216",
+      "lisvus-quest-q303",
+      "lisvus-quest-q401",
+      "lisvus-quest-q402",
+      "mobius-quest-q003",
+      "mobius-quest-q215",
+      "mobius-quest-q216",
+      "mobius-quest-q303",
+      "mobius-quest-q401",
+      "mobius-quest-q402"
+    ]
+  },
+  "references": {
+    "note": "Representative authored reward rows plus full recipe-source and third-profession route inventories; Q003/Q215/Q216/Q402 reference divergences are recorded in knownDivergences and issue 335. Per-quest scripts are not modelled line-by-line."
+  },
+  "vectors": [
+    {
+      "id": "authored-01-q3",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 3,
+        "branch": null,
+        "authority": "Mobius C4 (current)"
+      },
+      "expected": {
+        "exp": 0,
+        "sp": 0,
+        "adena": 0,
+        "items": [
+          {
+            "id": 956,
+            "count": 1
+          }
+        ],
+        "referenceDivergence": {
+          "lisvus": {
+            "adena": 4900,
+            "exp": 5000,
+            "items": []
+          },
+          "mobius": {
+            "adena": 0,
+            "exp": 0,
+            "items": [
+              {
+                "id": 956,
+                "count": 1
+              }
+            ]
+          },
+          "issue": "335"
+        }
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "lisvus-quest-q003",
+          "lisvus-quest-q215",
+          "lisvus-quest-q216",
+          "lisvus-quest-q402",
+          "mobius-quest-q003",
+          "mobius-quest-q215",
+          "mobius-quest-q216",
+          "mobius-quest-q402",
+          "lisvus-quest-q303",
+          "mobius-quest-q303",
+          "lisvus-quest-q401",
+          "mobius-quest-q401"
+        ]
+      }
+    },
+    {
+      "id": "authored-02-q11",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 11,
+        "branch": null,
+        "authority": "Mobius C4 / pre-cutover reference"
+      },
+      "expected": {
+        "exp": 22787,
+        "sp": 0,
+        "adena": 0,
+        "items": [],
+        "referenceDivergence": null
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "lisvus-quest-q003",
+          "lisvus-quest-q215",
+          "lisvus-quest-q216",
+          "lisvus-quest-q402",
+          "mobius-quest-q003",
+          "mobius-quest-q215",
+          "mobius-quest-q216",
+          "mobius-quest-q402",
+          "lisvus-quest-q303",
+          "mobius-quest-q303",
+          "lisvus-quest-q401",
+          "mobius-quest-q401"
+        ]
+      }
+    },
+    {
+      "id": "authored-03-q215",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 215,
+        "branch": null,
+        "authority": "Mobius C4 / pre-cutover reference"
+      },
+      "expected": {
+        "exp": 77382,
+        "sp": 16000,
+        "adena": 0,
+        "items": [
+          {
+            "id": 7562,
+            "count": 8
+          }
+        ],
+        "referenceDivergence": {
+          "lisvus": {
+            "exp": 77832,
+            "sp": 16000
+          },
+          "mobius": {
+            "exp": 77382,
+            "sp": 16000
+          },
+          "issue": "335"
+        }
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "lisvus-quest-q003",
+          "lisvus-quest-q215",
+          "lisvus-quest-q216",
+          "lisvus-quest-q402",
+          "mobius-quest-q003",
+          "mobius-quest-q215",
+          "mobius-quest-q216",
+          "mobius-quest-q402",
+          "lisvus-quest-q303",
+          "mobius-quest-q303",
+          "lisvus-quest-q401",
+          "mobius-quest-q401"
+        ]
+      }
+    },
+    {
+      "id": "authored-04-q216",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 216,
+        "branch": null,
+        "authority": "Mobius C4 / pre-cutover reference"
+      },
+      "expected": {
+        "exp": 80993,
+        "sp": 12250,
+        "adena": 0,
+        "items": [
+          {
+            "id": 7562,
+            "count": 8
+          }
+        ],
+        "referenceDivergence": {
+          "lisvus": {
+            "exp": 80933,
+            "sp": 12250
+          },
+          "mobius": {
+            "exp": 80993,
+            "sp": 12250
+          },
+          "issue": "335"
+        }
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "lisvus-quest-q003",
+          "lisvus-quest-q215",
+          "lisvus-quest-q216",
+          "lisvus-quest-q402",
+          "mobius-quest-q003",
+          "mobius-quest-q215",
+          "mobius-quest-q216",
+          "mobius-quest-q402",
+          "lisvus-quest-q303",
+          "mobius-quest-q303",
+          "lisvus-quest-q401",
+          "mobius-quest-q401"
+        ]
+      }
+    },
+    {
+      "id": "authored-05-q216-alternate",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 216,
+        "branch": "alternate",
+        "authority": "Mobius C4 / pre-cutover reference"
+      },
+      "expected": {
+        "exp": 32000,
+        "sp": 3900,
+        "adena": 0,
+        "items": [],
+        "referenceDivergence": null
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "lisvus-quest-q003",
+          "lisvus-quest-q215",
+          "lisvus-quest-q216",
+          "lisvus-quest-q402",
+          "mobius-quest-q003",
+          "mobius-quest-q215",
+          "mobius-quest-q216",
+          "mobius-quest-q402",
+          "lisvus-quest-q303",
+          "mobius-quest-q303",
+          "lisvus-quest-q401",
+          "mobius-quest-q401"
+        ]
+      }
+    },
+    {
+      "id": "authored-06-q303",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 303,
+        "branch": null,
+        "authority": "Mobius C4 / pre-cutover reference"
+      },
+      "expected": {
+        "exp": 2000,
+        "sp": 0,
+        "adena": 1000,
+        "items": [],
+        "referenceDivergence": null
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "lisvus-quest-q003",
+          "lisvus-quest-q215",
+          "lisvus-quest-q216",
+          "lisvus-quest-q402",
+          "mobius-quest-q003",
+          "mobius-quest-q215",
+          "mobius-quest-q216",
+          "mobius-quest-q402",
+          "lisvus-quest-q303",
+          "mobius-quest-q303",
+          "lisvus-quest-q401",
+          "mobius-quest-q401"
+        ]
+      }
+    },
+    {
+      "id": "authored-07-q213",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 213,
+        "branch": null,
+        "authority": "Mobius C4 / pre-cutover reference"
+      },
+      "expected": {
+        "exp": 72126,
+        "sp": 11000,
+        "adena": 0,
+        "items": [],
+        "referenceDivergence": null
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "lisvus-quest-q003",
+          "lisvus-quest-q215",
+          "lisvus-quest-q216",
+          "lisvus-quest-q402",
+          "mobius-quest-q003",
+          "mobius-quest-q215",
+          "mobius-quest-q216",
+          "mobius-quest-q402",
+          "lisvus-quest-q303",
+          "mobius-quest-q303",
+          "lisvus-quest-q401",
+          "mobius-quest-q401"
+        ]
+      }
+    },
+    {
+      "id": "authored-08-q1002",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 1002,
+        "branch": null,
+        "authority": "Mobius C4 / pre-cutover reference"
+      },
+      "expected": {
+        "exp": 100000,
+        "sp": 4000,
+        "adena": 0,
+        "items": [],
+        "referenceDivergence": null
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "lisvus-quest-q003",
+          "lisvus-quest-q215",
+          "lisvus-quest-q216",
+          "lisvus-quest-q402",
+          "mobius-quest-q003",
+          "mobius-quest-q215",
+          "mobius-quest-q216",
+          "mobius-quest-q402",
+          "lisvus-quest-q303",
+          "mobius-quest-q303",
+          "lisvus-quest-q401",
+          "mobius-quest-q401"
+        ]
+      }
+    },
+    {
+      "id": "authored-09-q1003",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 1003,
+        "branch": null,
+        "authority": "Mobius C4 / pre-cutover reference"
+      },
+      "expected": {
+        "exp": 240000,
+        "sp": 9000,
+        "adena": 0,
+        "items": [],
+        "referenceDivergence": null
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "lisvus-quest-q003",
+          "lisvus-quest-q215",
+          "lisvus-quest-q216",
+          "lisvus-quest-q402",
+          "mobius-quest-q003",
+          "mobius-quest-q215",
+          "mobius-quest-q216",
+          "mobius-quest-q402",
+          "lisvus-quest-q303",
+          "mobius-quest-q303",
+          "lisvus-quest-q401",
+          "mobius-quest-q401"
+        ]
+      }
+    },
+    {
+      "id": "authored-10-q401",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 401,
+        "branch": null,
+        "authority": "Mobius C4 / pre-cutover reference"
+      },
+      "expected": {
+        "exp": 3200,
+        "sp": "class-path",
+        "adena": 0,
+        "items": [
+          {
+            "id": 1142,
+            "count": 1
+          }
+        ],
+        "referenceDivergence": null
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "lisvus-quest-q003",
+          "lisvus-quest-q215",
+          "lisvus-quest-q216",
+          "lisvus-quest-q402",
+          "mobius-quest-q003",
+          "mobius-quest-q215",
+          "mobius-quest-q216",
+          "mobius-quest-q402",
+          "lisvus-quest-q303",
+          "mobius-quest-q303",
+          "lisvus-quest-q401",
+          "mobius-quest-q401"
+        ]
+      }
+    },
+    {
+      "id": "authored-11-q402",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": 402,
+        "branch": null,
+        "authority": "Mobius C4 / pre-cutover reference"
+      },
+      "expected": {
+        "exp": 0,
+        "sp": 0,
+        "adena": 0,
+        "items": [
+          {
+            "id": 1181,
+            "count": 1
+          }
+        ],
+        "referenceDivergence": {
+          "lisvus": {
+            "exp": 0,
+            "sp": 0
+          },
+          "mobius": {
+            "exp": 3200,
+            "sp": "class-path"
+          },
+          "issue": "335"
+        }
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "lisvus-quest-q003",
+          "lisvus-quest-q215",
+          "lisvus-quest-q216",
+          "lisvus-quest-q402",
+          "mobius-quest-q003",
+          "mobius-quest-q215",
+          "mobius-quest-q216",
+          "mobius-quest-q402",
+          "lisvus-quest-q303",
+          "mobius-quest-q303",
+          "lisvus-quest-q401",
+          "mobius-quest-q401"
+        ]
+      }
+    },
+    {
+      "id": "authored-12-q403-418",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "questId": "403-418",
+        "branch": null,
+        "authority": "Mobius C4 / pre-cutover reference"
+      },
+      "expected": {
+        "exp": 3200,
+        "sp": "class-path",
+        "adena": 0,
+        "items": [],
+        "referenceDivergence": null
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests",
+          "lisvus-quest-q003",
+          "lisvus-quest-q215",
+          "lisvus-quest-q216",
+          "lisvus-quest-q402",
+          "mobius-quest-q003",
+          "mobius-quest-q215",
+          "mobius-quest-q216",
+          "mobius-quest-q402",
+          "lisvus-quest-q303",
+          "mobius-quest-q303",
+          "lisvus-quest-q401",
+          "mobius-quest-q401"
+        ]
+      }
+    },
+    {
+      "id": "first-profession-family",
+      "ruleId": "quest.authored_reward_data",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "quests": [
+          401,
+          403,
+          404,
+          405,
+          406,
+          407,
+          408,
+          409,
+          410,
+          411,
+          412,
+          413,
+          414,
+          415,
+          416,
+          417,
+          418
+        ],
+        "exp": 3200,
+        "q402NoExp": true,
+        "q402NoSp": true
+      },
+      "expected": {
+        "familyCount": 17,
+        "activeWithReward": 16,
+        "q402Zero": true,
+        "itemsNotRateScaled": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests"
+        ]
+      }
+    },
+    {
+      "id": "gate-ch0-l65",
+      "ruleId": "quest.forest_watch_chain",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "chapter": 0,
+        "level": 65,
+        "prevCompleted": false
+      },
+      "expected": {
+        "allowed": true,
+        "chapters": 5,
+        "questIds": [
+          1002,
+          1003,
+          1004,
+          1005,
+          1006
+        ],
+        "clientJournal": false
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests"
+        ]
+      }
+    },
+    {
+      "id": "gate-ch0-l64",
+      "ruleId": "quest.forest_watch_chain",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "chapter": 0,
+        "level": 64,
+        "prevCompleted": false
+      },
+      "expected": {
+        "allowed": false,
+        "chapters": 5,
+        "questIds": [
+          1002,
+          1003,
+          1004,
+          1005,
+          1006
+        ],
+        "clientJournal": false
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests"
+        ]
+      }
+    },
+    {
+      "id": "gate-ch1-prev-complete",
+      "ruleId": "quest.forest_watch_chain",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "chapter": 1,
+        "level": 65,
+        "prevCompleted": true
+      },
+      "expected": {
+        "allowed": true,
+        "chapters": 5,
+        "questIds": [
+          1002,
+          1003,
+          1004,
+          1005,
+          1006
+        ],
+        "clientJournal": false
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests"
+        ]
+      }
+    },
+    {
+      "id": "gate-ch1-prev-missing",
+      "ruleId": "quest.forest_watch_chain",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "chapter": 1,
+        "level": 65,
+        "prevCompleted": false
+      },
+      "expected": {
+        "allowed": false,
+        "chapters": 5,
+        "questIds": [
+          1002,
+          1003,
+          1004,
+          1005,
+          1006
+        ],
+        "clientJournal": false
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests"
+        ]
+      }
+    },
+    {
+      "id": "gate-ch4-prev-complete",
+      "ruleId": "quest.forest_watch_chain",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "chapter": 4,
+        "level": 75,
+        "prevCompleted": true
+      },
+      "expected": {
+        "allowed": true,
+        "chapters": 5,
+        "questIds": [
+          1002,
+          1003,
+          1004,
+          1005,
+          1006
+        ],
+        "clientJournal": false
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests"
+        ]
+      }
+    },
+    {
+      "id": "decode-kills-normal",
+      "ruleId": "quest.forest_watch_chain",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "raw": "[2,0,1,5,0]"
+      },
+      "expected": {
+        "kills": [
+          2,
+          0,
+          1,
+          5,
+          0
+        ],
+        "corruptHandled": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests"
+        ]
+      }
+    },
+    {
+      "id": "decode-kills-corrupt",
+      "ruleId": "quest.forest_watch_chain",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "raw": "not-json"
+      },
+      "expected": {
+        "kills": [],
+        "corruptHandled": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests"
+        ]
+      }
+    },
+    {
+      "id": "decode-kills-negative",
+      "ruleId": "quest.forest_watch_chain",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "raw": "[-1,2]"
+      },
+      "expected": {
+        "kills": [
+          0,
+          2
+        ],
+        "corruptHandled": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests"
+        ]
+      }
+    },
+    {
+      "id": "decode-kills-wrong-shape",
+      "ruleId": "quest.forest_watch_chain",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "raw": "{\"a\":1}"
+      },
+      "expected": {
+        "kills": [],
+        "corruptHandled": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests"
+        ]
+      }
+    },
+    {
+      "id": "chain-state",
+      "ruleId": "quest.forest_watch_chain",
+      "arithmetic": "data",
+      "inputs": {
+        "chapters": [
+          {
+            "id": 1002,
+            "next": 1003
+          },
+          {
+            "id": 1003,
+            "next": 1004
+          },
+          {
+            "id": 1004,
+            "next": 1005
+          },
+          {
+            "id": 1005,
+            "next": 1006
+          },
+          {
+            "id": 1006,
+            "next": null
+          }
+        ],
+        "killsVar": "kills",
+        "clientJournal": false,
+        "tests": 0
+      },
+      "expected": {
+        "chainLength": 5,
+        "killsTrackedPerChapter": true,
+        "clientJournal": false,
+        "unitTests": 0
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-rust-quest-second-prof",
+          "l2solo-rust-quest-forest-watch",
+          "l2solo-js-forest-watch",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-js-third-prof-trial",
+          "l2solo-data-recipe-quests"
+        ]
+      }
+    },
+    {
+      "id": "content-closure",
+      "ruleId": "quest.recipe_field_contract",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "data/Recipes/c4_high_grade_recipe_quests.json"
+      },
+      "expected": {
+        "sourceQuests": 11,
+        "contractIds": [
+          1007,
+          1008,
+          1009,
+          1010,
+          1011,
+          1012,
+          1013
+        ],
+        "distinctRefs": 123,
+        "missingRefs": 62,
+        "missingRefIds": [
+          5868,
+          5966,
+          5967,
+          5968,
+          5969,
+          5989,
+          5990,
+          5991,
+          5992,
+          5993,
+          5994,
+          5995,
+          5996,
+          5997,
+          5998,
+          5999,
+          6000,
+          6001,
+          5889,
+          5888,
+          5944,
+          5890,
+          5937,
+          5938,
+          5939,
+          5940,
+          5941,
+          5932,
+          5933,
+          5934,
+          5935,
+          5936,
+          5922,
+          5923,
+          5924,
+          5925,
+          5926,
+          5927,
+          5928,
+          5929,
+          5930,
+          5931,
+          5955,
+          5945,
+          5946,
+          5947,
+          5948,
+          5949,
+          5950,
+          5951,
+          5952,
+          5953,
+          5954,
+          7264,
+          7254,
+          7075,
+          7255,
+          7196,
+          7198,
+          7200,
+          7199,
+          7201
+        ],
+        "allContractSourcesAffected": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-data-recipe-quests",
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts",
+          "l2solo-data-items-tree",
+          "l2solo-rust-quest-second-prof"
+        ]
+      }
+    },
+    {
+      "id": "start-eligible",
+      "ruleId": "quest.recipe_field_contract",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 60,
+        "minLevel": 60,
+        "priorContract": null,
+        "requiredPrior": null
+      },
+      "expected": {
+        "canStart": true,
+        "partyKillCredit": true,
+        "l2soloExtension": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts"
+        ]
+      }
+    },
+    {
+      "id": "start-q1013-needs-q1012",
+      "ruleId": "quest.recipe_field_contract",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 70,
+        "minLevel": 70,
+        "priorContract": 1012,
+        "requiredPrior": 1012
+      },
+      "expected": {
+        "canStart": true,
+        "partyKillCredit": true,
+        "l2soloExtension": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts"
+        ]
+      }
+    },
+    {
+      "id": "start-q1013-missing-prior",
+      "ruleId": "quest.recipe_field_contract",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 70,
+        "minLevel": 70,
+        "priorContract": null,
+        "requiredPrior": 1012
+      },
+      "expected": {
+        "canStart": false,
+        "partyKillCredit": true,
+        "l2soloExtension": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts"
+        ]
+      }
+    },
+    {
+      "id": "start-level-too-low",
+      "ruleId": "quest.recipe_field_contract",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 59,
+        "minLevel": 60,
+        "priorContract": null,
+        "requiredPrior": null
+      },
+      "expected": {
+        "canStart": false,
+        "partyKillCredit": true,
+        "l2soloExtension": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts"
+        ]
+      }
+    },
+    {
+      "id": "capacity-messages",
+      "ruleId": "quest.recipe_field_contract",
+      "arithmetic": "data",
+      "inputs": {
+        "codes": [
+          "quest_reward_slots",
+          "quest_reward_weight",
+          "quest_reward_stack"
+        ]
+      },
+      "expected": {
+        "messages": {
+          "quest_reward_slots": "inventory slots",
+          "quest_reward_weight": "weight",
+          "quest_reward_stack": "stack limit"
+        },
+        "capacityChecked": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-recipe-contract",
+          "l2solo-js-recipe-field-contracts"
+        ]
+      }
+    },
+    {
+      "id": "route-table",
+      "ruleId": "quest.third_profession_routes",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "l2-quest-core third_profession ASSIGNMENTS/ROUTES"
+      },
+      "expected": {
+        "assignments": 31,
+        "routes": 31,
+        "minLevel": 76,
+        "questId": 1001,
+        "bijective": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-third-prof-trial",
+          "l2solo-rust-quest-second-prof"
+        ]
+      }
+    },
+    {
+      "id": "finish-ready",
+      "ruleId": "quest.third_profession_routes",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "parentClass": 1,
+        "targetClass": 2,
+        "cond": 10,
+        "kills": 10,
+        "expectedTarget": 2,
+        "finalStage": 10,
+        "finalStageCount": 10
+      },
+      "expected": {
+        "ready": true,
+        "levelGate": 76
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-third-prof-trial",
+          "l2solo-rust-quest-second-prof"
+        ]
+      }
+    },
+    {
+      "id": "finish-wrong-target",
+      "ruleId": "quest.third_profession_routes",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "parentClass": 1,
+        "targetClass": 3,
+        "cond": 10,
+        "kills": 10,
+        "expectedTarget": 2,
+        "finalStage": 10,
+        "finalStageCount": 10
+      },
+      "expected": {
+        "ready": false,
+        "levelGate": 76
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-third-prof-trial",
+          "l2solo-rust-quest-second-prof"
+        ]
+      }
+    },
+    {
+      "id": "finish-count-short",
+      "ruleId": "quest.third_profession_routes",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "parentClass": 1,
+        "targetClass": 2,
+        "cond": 10,
+        "kills": 9,
+        "expectedTarget": 2,
+        "finalStage": 10,
+        "finalStageCount": 10
+      },
+      "expected": {
+        "ready": false,
+        "levelGate": 76
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-third-prof-trial",
+          "l2solo-rust-quest-second-prof"
+        ]
+      }
+    },
+    {
+      "id": "finish-count-over",
+      "ruleId": "quest.third_profession_routes",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "parentClass": 1,
+        "targetClass": 2,
+        "cond": 10,
+        "kills": 11,
+        "expectedTarget": 2,
+        "finalStage": 10,
+        "finalStageCount": 10
+      },
+      "expected": {
+        "ready": false,
+        "levelGate": 76
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-third-prof-trial",
+          "l2solo-rust-quest-second-prof"
+        ]
+      }
+    },
+    {
+      "id": "finish-cond-short",
+      "ruleId": "quest.third_profession_routes",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "parentClass": 1,
+        "targetClass": 2,
+        "cond": 9,
+        "kills": 10,
+        "expectedTarget": 2,
+        "finalStage": 10,
+        "finalStageCount": 10
+      },
+      "expected": {
+        "ready": false,
+        "levelGate": 76
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-third-prof-trial",
+          "l2solo-rust-quest-second-prof"
+        ]
+      }
+    },
+    {
+      "id": "finish-cond-over",
+      "ruleId": "quest.third_profession_routes",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "parentClass": 1,
+        "targetClass": 2,
+        "cond": 11,
+        "kills": 10,
+        "expectedTarget": 2,
+        "finalStage": 10,
+        "finalStageCount": 10
+      },
+      "expected": {
+        "ready": false,
+        "levelGate": 76
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-third-prof-trial",
+          "l2solo-rust-quest-second-prof"
+        ]
+      }
+    },
+    {
+      "id": "finish-nonstandard-ready-for-target",
+      "ruleId": "quest.third_profession_routes",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "parentClass": 1,
+        "targetClass": 2,
+        "cond": 5,
+        "kills": 5,
+        "expectedTarget": 2,
+        "finalStage": 5,
+        "finalStageCount": 5
+      },
+      "expected": {
+        "ready": true,
+        "levelGate": 76
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-third-prof-trial",
+          "l2solo-rust-quest-second-prof"
+        ]
+      }
+    }
+  ]
+}

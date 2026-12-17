@@ -1,0 +1,3147 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "quest.declarative_requirements",
+    "quest.declarative_drop_rules",
+    "quest.declarative_deliver_gather",
+    "quest.declarative_exchange_convert",
+    "quest.declarative_cashout_bonus",
+    "quest.declarative_reward_choice",
+    "quest.definition_integrity"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "pre_cutover_js_transcribed",
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-declarative-quest",
+      "l2solo-js-quest-state",
+      "l2solo-js-quest-step",
+      "l2solo-rust-quest-beginner",
+      "l2solo-rust-quest-declarative",
+      "l2solo-rust-quest-low-level"
+    ]
+  },
+  "references": {
+    "note": "Declarative engine vectors transcribed from the pre-cutover DeclarativeQuest/QuestService semantics and pure l2-quest-core declarative engine; deterministic RNG roll inputs pin the f64 comparison order. D1 reward rate scaling is cross-linked, not duplicated."
+  },
+  "vectors": [
+    {
+      "id": "req-ok",
+      "ruleId": "quest.declarative_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "status": "created",
+        "level": 10,
+        "minLevel": 10,
+        "race": 0,
+        "allowedRace": null,
+        "classId": 0,
+        "allowedClasses": null,
+        "requiredAny": [],
+        "held": {}
+      },
+      "expected": {
+        "identity": true,
+        "prerequisite": true,
+        "allowed": true,
+        "canTalk": true
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "req-level-below",
+      "ruleId": "quest.declarative_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "status": "created",
+        "level": 9,
+        "minLevel": 10,
+        "race": 0,
+        "allowedRace": null,
+        "classId": 0,
+        "allowedClasses": null,
+        "requiredAny": [],
+        "held": {}
+      },
+      "expected": {
+        "identity": false,
+        "prerequisite": true,
+        "allowed": false,
+        "canTalk": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "req-race-mismatch",
+      "ruleId": "quest.declarative_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "status": "created",
+        "level": 10,
+        "minLevel": 10,
+        "race": 1,
+        "allowedRace": 0,
+        "classId": 0,
+        "allowedClasses": null,
+        "requiredAny": [],
+        "held": {}
+      },
+      "expected": {
+        "identity": false,
+        "prerequisite": true,
+        "allowed": false,
+        "canTalk": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "req-class-allowed",
+      "ruleId": "quest.declarative_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "status": "created",
+        "level": 10,
+        "minLevel": 10,
+        "race": 0,
+        "allowedRace": null,
+        "classId": 5,
+        "allowedClasses": [
+          5,
+          6
+        ],
+        "requiredAny": [],
+        "held": {}
+      },
+      "expected": {
+        "identity": true,
+        "prerequisite": true,
+        "allowed": true,
+        "canTalk": true
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "req-prereq-missing",
+      "ruleId": "quest.declarative_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "status": "created",
+        "level": 10,
+        "minLevel": 10,
+        "race": 0,
+        "allowedRace": null,
+        "classId": 0,
+        "allowedClasses": null,
+        "requiredAny": [
+          57
+        ],
+        "held": {}
+      },
+      "expected": {
+        "identity": true,
+        "prerequisite": false,
+        "allowed": false,
+        "canTalk": true
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "req-prereq-present",
+      "ruleId": "quest.declarative_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "status": "created",
+        "level": 10,
+        "minLevel": 10,
+        "race": 0,
+        "allowedRace": null,
+        "classId": 0,
+        "allowedClasses": null,
+        "requiredAny": [
+          57
+        ],
+        "held": {
+          "57": 1
+        }
+      },
+      "expected": {
+        "identity": true,
+        "prerequisite": true,
+        "allowed": true,
+        "canTalk": true
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "req-prereq-any-one-of-two",
+      "ruleId": "quest.declarative_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "status": "created",
+        "level": 10,
+        "minLevel": 10,
+        "race": 0,
+        "allowedRace": null,
+        "classId": 0,
+        "allowedClasses": null,
+        "requiredAny": [
+          57,
+          58
+        ],
+        "held": {
+          "57": 1
+        }
+      },
+      "expected": {
+        "identity": true,
+        "prerequisite": true,
+        "allowed": true,
+        "canTalk": true
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "req-prereq-any-none",
+      "ruleId": "quest.declarative_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "status": "created",
+        "level": 10,
+        "minLevel": 10,
+        "race": 0,
+        "allowedRace": null,
+        "classId": 0,
+        "allowedClasses": null,
+        "requiredAny": [
+          57,
+          58
+        ],
+        "held": {
+          "59": 1
+        }
+      },
+      "expected": {
+        "identity": true,
+        "prerequisite": false,
+        "allowed": false,
+        "canTalk": true
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "req-already-started",
+      "ruleId": "quest.declarative_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "status": "started",
+        "level": 10,
+        "minLevel": 10,
+        "race": 0,
+        "allowedRace": null,
+        "classId": 0,
+        "allowedClasses": null,
+        "requiredAny": [],
+        "held": {}
+      },
+      "expected": {
+        "identity": true,
+        "prerequisite": true,
+        "allowed": false,
+        "canTalk": true
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "req-already-completed",
+      "ruleId": "quest.declarative_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "status": "completed",
+        "level": 10,
+        "minLevel": 10,
+        "race": 0,
+        "allowedRace": null,
+        "classId": 0,
+        "allowedClasses": null,
+        "requiredAny": [],
+        "held": {}
+      },
+      "expected": {
+        "identity": true,
+        "prerequisite": true,
+        "allowed": false,
+        "canTalk": true
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-chance-hit",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "chance": 0.5,
+        "rng": 0.49,
+        "held": 0,
+        "cap": 10
+      },
+      "expected": {
+        "hit": true,
+        "granted": 1,
+        "heldAfter": 1
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-chance-miss-equal",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "chance": 0.5,
+        "rng": 0.5,
+        "held": 0,
+        "cap": 10
+      },
+      "expected": {
+        "hit": false,
+        "granted": 0,
+        "heldAfter": 0
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-cap-clamp",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "chance": 1,
+        "rng": 0,
+        "held": 4,
+        "cap": 5,
+        "amount": 3
+      },
+      "expected": {
+        "hit": true,
+        "granted": 1,
+        "heldAfter": 5
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-cap-full-skip",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "chance": 1,
+        "rng": 0,
+        "held": 5,
+        "cap": 5,
+        "amount": 1
+      },
+      "expected": {
+        "hit": true,
+        "granted": 0,
+        "heldAfter": 5
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-side-drop-hit",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "sideChance": 0.25,
+        "rng": 0.24
+      },
+      "expected": {
+        "hit": true,
+        "granted": 1
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-side-drop-miss",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "sideChance": 0.25,
+        "rng": 0.25
+      },
+      "expected": {
+        "hit": false,
+        "granted": 0
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-cascade-second-skipped-at-cap",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "cascade": [
+          {
+            "chance": 1,
+            "cap": 2
+          },
+          {
+            "chance": 1,
+            "cap": 3
+          }
+        ],
+        "rng": 0,
+        "held": 2
+      },
+      "expected": {
+        "results": [
+          {
+            "index": 0,
+            "skipped": true,
+            "reason": "cap"
+          },
+          {
+            "index": 1,
+            "hit": true,
+            "heldAfter": 3
+          }
+        ],
+        "heldAfter": 3
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-transform-consume",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "transform": {
+          "from": 100,
+          "count": 5,
+          "to": 200,
+          "toAmount": 1,
+          "consumeAll": false
+        },
+        "held": {
+          "100": 7
+        }
+      },
+      "expected": {
+        "enough": true,
+        "heldAfter": {
+          "100": 2,
+          "200": 1
+        }
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-transform-consume-all",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "transform": {
+          "from": 100,
+          "count": 5,
+          "to": 200,
+          "toAmount": 1,
+          "consumeAll": true
+        },
+        "held": {
+          "100": 7
+        }
+      },
+      "expected": {
+        "enough": true,
+        "heldAfter": {
+          "100": 0,
+          "200": 1
+        }
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-transform-insufficient",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "transform": {
+          "from": 100,
+          "count": 5,
+          "to": 200,
+          "toAmount": 1
+        },
+        "held": {
+          "100": 4
+        }
+      },
+      "expected": {
+        "enough": false,
+        "heldAfter": {
+          "100": 4
+        }
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-outcomes-first",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "outcomes": [
+          0.3,
+          0.7
+        ],
+        "rng": 0.2,
+        "held": 0,
+        "cap": 10
+      },
+      "expected": {
+        "selectedIndex": 0,
+        "dropped": true,
+        "granted": 1,
+        "heldAfter": 1
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-outcomes-second",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "outcomes": [
+          0.3,
+          0.7
+        ],
+        "rng": 0.5,
+        "held": 0,
+        "cap": 10
+      },
+      "expected": {
+        "selectedIndex": 1,
+        "dropped": true,
+        "granted": 1,
+        "heldAfter": 1
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-outcomes-boundary-next",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "outcomes": [
+          0.3,
+          0.7
+        ],
+        "rng": 0.3,
+        "held": 0,
+        "cap": 10
+      },
+      "expected": {
+        "selectedIndex": 1,
+        "dropped": true,
+        "granted": 1,
+        "heldAfter": 1
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-outcomes-no-drop",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "outcomes": [
+          0.3,
+          0.4
+        ],
+        "rng": 0.9,
+        "held": 0,
+        "cap": 10
+      },
+      "expected": {
+        "selectedIndex": null,
+        "dropped": false,
+        "granted": 0,
+        "heldAfter": 0
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-outcomes-no-drop-near-boundary",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "outcomes": [
+          0.3,
+          0.4
+        ],
+        "rng": 0.700001,
+        "held": 0,
+        "cap": 10
+      },
+      "expected": {
+        "selectedIndex": null,
+        "dropped": false,
+        "granted": 0,
+        "heldAfter": 0
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-outcomes-empty",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "outcomes": [],
+        "rng": 0.5,
+        "held": 0,
+        "cap": 10
+      },
+      "expected": {
+        "selectedIndex": null,
+        "dropped": false,
+        "granted": 0,
+        "heldAfter": 0
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-amounts-first",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "amounts": [
+          {
+            "chance": 0.5,
+            "amount": 2
+          },
+          {
+            "chance": 1,
+            "amount": 5
+          }
+        ],
+        "rng": 0.2,
+        "held": 0,
+        "cap": 10
+      },
+      "expected": {
+        "amount": 2,
+        "clamped": 2,
+        "heldAfter": 2
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-amounts-fallback",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "amounts": [
+          {
+            "chance": 0.5,
+            "amount": 2
+          },
+          {
+            "chance": 1,
+            "amount": 5
+          }
+        ],
+        "rng": 0.6,
+        "held": 0,
+        "cap": 10
+      },
+      "expected": {
+        "amount": 5,
+        "clamped": 5,
+        "heldAfter": 5
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-amounts-last-fallback",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "amounts": [
+          {
+            "chance": 0.5,
+            "amount": 2
+          },
+          {
+            "chance": 0.4,
+            "amount": 5
+          }
+        ],
+        "rng": 0.95,
+        "held": 0,
+        "cap": 10
+      },
+      "expected": {
+        "amount": 5,
+        "clamped": 5,
+        "heldAfter": 5
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "drop-amounts-clamped",
+      "ruleId": "quest.declarative_drop_rules",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "amounts": [
+          {
+            "chance": 0.5,
+            "amount": 2
+          },
+          {
+            "chance": 1,
+            "amount": 5
+          }
+        ],
+        "rng": 0.6,
+        "held": 8,
+        "cap": 10
+      },
+      "expected": {
+        "amount": 5,
+        "clamped": 2,
+        "heldAfter": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "deliver-deliver-gather-ok",
+      "ruleId": "quest.declarative_deliver_gather",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "deliver",
+        "held": {
+          "100": 5,
+          "200": 2
+        },
+        "takes": {
+          "100": 3
+        },
+        "gives": {
+          "200": 1
+        },
+        "finish": false,
+        "cond": 1,
+        "advanceCond": 2
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "held": {
+          "100": 2,
+          "200": 3
+        },
+        "takes": {
+          "100": 3
+        },
+        "gives": {
+          "200": 1
+        },
+        "status": "started",
+        "cond": 2,
+        "completions": 0
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "deliver-deliver-consume-all",
+      "ruleId": "quest.declarative_deliver_gather",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "deliver",
+        "held": {
+          "100": 5
+        },
+        "takes": {},
+        "consumeAll": {
+          "100": true
+        },
+        "gives": {},
+        "finish": false,
+        "cond": 1
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "held": {
+          "100": 0
+        },
+        "takes": {
+          "100": 5
+        },
+        "gives": {},
+        "status": "started",
+        "cond": 1,
+        "completions": 0
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "deliver-deliver-missing-take",
+      "ruleId": "quest.declarative_deliver_gather",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "deliver",
+        "held": {
+          "100": 2
+        },
+        "takes": {
+          "100": 3
+        },
+        "finish": false,
+        "cond": 1
+      },
+      "expected": {
+        "ok": false,
+        "code": "missing_take",
+        "held": {
+          "100": 2
+        }
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "deliver-deliver-finish",
+      "ruleId": "quest.declarative_deliver_gather",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "deliver",
+        "held": {
+          "100": 5
+        },
+        "takes": {
+          "100": 5
+        },
+        "givesOnFinish": {
+          "57": 1000
+        },
+        "rewards": {
+          "200": 1
+        },
+        "finish": true,
+        "repeatable": false,
+        "cond": 1
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "held": {
+          "57": 1000,
+          "100": 0,
+          "200": 1
+        },
+        "takes": {
+          "100": 5
+        },
+        "rewards": [
+          [
+            "57",
+            1000
+          ],
+          [
+            "200",
+            1
+          ]
+        ],
+        "receipt": {},
+        "status": "completed",
+        "cond": 0,
+        "completions": 1
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "deliver-deliver-finish-repeatable",
+      "ruleId": "quest.declarative_deliver_gather",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "deliver",
+        "held": {},
+        "takes": {},
+        "givesOnFinish": {},
+        "rewards": {},
+        "finish": true,
+        "repeatable": true,
+        "cond": 1
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "held": {},
+        "takes": {},
+        "rewards": [],
+        "receipt": {},
+        "status": "created",
+        "cond": 0,
+        "completions": 1
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "deliver-deliver-once-reward-first",
+      "ruleId": "quest.declarative_deliver_gather",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "deliver",
+        "held": {},
+        "takes": {},
+        "finish": true,
+        "onceReward": {
+          "key": "reward:x",
+          "item": 300,
+          "amount": 2
+        },
+        "receipt": {},
+        "cond": 1
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "held": {
+          "300": 2
+        },
+        "takes": {},
+        "rewards": [],
+        "receipt": {
+          "reward:x": "1"
+        },
+        "status": "completed",
+        "cond": 0,
+        "completions": 1
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "deliver-deliver-once-reward-already",
+      "ruleId": "quest.declarative_deliver_gather",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "deliver",
+        "held": {},
+        "takes": {},
+        "finish": true,
+        "onceReward": {
+          "key": "reward:x",
+          "item": 300,
+          "amount": 2
+        },
+        "receipt": {
+          "reward:x": "1"
+        },
+        "cond": 1
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "held": {},
+        "takes": {},
+        "rewards": [],
+        "receipt": {
+          "reward:x": "1"
+        },
+        "status": "completed",
+        "cond": 0,
+        "completions": 1
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "deliver-gather-exchange",
+      "ruleId": "quest.declarative_deliver_gather",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "gather",
+        "held": {
+          "100": 3
+        },
+        "takes": [
+          [
+            100,
+            3
+          ]
+        ],
+        "gives": [
+          [
+            200,
+            1
+          ]
+        ],
+        "alreadyHeld": false,
+        "cond": 1,
+        "advanceCond": 2
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "held": {
+          "100": 0,
+          "200": 1
+        },
+        "cond": 2,
+        "sound": "ItemSound.quest_middle"
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "deliver-gather-already-held",
+      "ruleId": "quest.declarative_deliver_gather",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "gather",
+        "held": {
+          "200": 1
+        },
+        "takes": [
+          [
+            100,
+            3
+          ]
+        ],
+        "gives": [
+          [
+            200,
+            1
+          ]
+        ],
+        "cond": 1
+      },
+      "expected": {
+        "ok": false,
+        "code": "already_held",
+        "held": {
+          "200": 1
+        }
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "deliver-gather-missing-take",
+      "ruleId": "quest.declarative_deliver_gather",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "gather",
+        "held": {
+          "100": 2
+        },
+        "takes": [
+          [
+            100,
+            3
+          ]
+        ],
+        "gives": [
+          [
+            200,
+            1
+          ]
+        ],
+        "cond": 1
+      },
+      "expected": {
+        "ok": false,
+        "code": "missing_take",
+        "held": {
+          "100": 2
+        }
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "deliver-reissue-needed",
+      "ruleId": "quest.declarative_deliver_gather",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "reissue",
+        "held": {},
+        "takes": [
+          [
+            100,
+            3
+          ]
+        ],
+        "recovery": [
+          [
+            100,
+            3
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "held": {
+          "100": 3
+        }
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "deliver-reissue-not-needed",
+      "ruleId": "quest.declarative_deliver_gather",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "reissue",
+        "held": {
+          "100": 3
+        },
+        "takes": [
+          [
+            100,
+            3
+          ]
+        ],
+        "recovery": [
+          [
+            100,
+            3
+          ]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "already_has_takes",
+        "held": {
+          "100": 3
+        }
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "convert-exchange-ok",
+      "ruleId": "quest.declarative_exchange_convert",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "cond": 2,
+        "nextCond": 3,
+        "held": {
+          "100": 5
+        },
+        "takes": [
+          [
+            100,
+            5
+          ]
+        ],
+        "gives": [
+          [
+            57,
+            1000
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "held": {
+          "57": 1000,
+          "100": 0
+        },
+        "cond": 3
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "convert-exchange-missing-take",
+      "ruleId": "quest.declarative_exchange_convert",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "cond": 2,
+        "held": {
+          "100": 4
+        },
+        "takes": [
+          [
+            100,
+            5
+          ]
+        ],
+        "gives": [
+          [
+            57,
+            1000
+          ]
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "code": "missing_take",
+        "held": {
+          "100": 4
+        }
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "convert-exchange-consume-all",
+      "ruleId": "quest.declarative_exchange_convert",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "cond": 2,
+        "held": {
+          "100": 5
+        },
+        "consumeAll": [
+          [
+            100,
+            5
+          ]
+        ],
+        "takes": [],
+        "gives": [
+          [
+            57,
+            100
+          ]
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "held": {
+          "57": 100,
+          "100": 0
+        },
+        "cond": 2
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "convert-convert-all-min",
+      "ruleId": "quest.declarative_exchange_convert",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "cond": 2,
+        "convertAll": true,
+        "from": 100,
+        "to": 200,
+        "amount": 2,
+        "min": 1,
+        "max": 3,
+        "roll": 0,
+        "held": {
+          "100": 5
+        }
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "held": {
+          "100": 0,
+          "200": 2
+        },
+        "factor": 1,
+        "consumed": 5,
+        "cond": 2
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "convert-convert-all-max",
+      "ruleId": "quest.declarative_exchange_convert",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "cond": 2,
+        "convertAll": true,
+        "from": 100,
+        "to": 200,
+        "amount": 2,
+        "min": 1,
+        "max": 3,
+        "roll": 0.999,
+        "held": {
+          "100": 5
+        }
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "held": {
+          "100": 0,
+          "200": 6
+        },
+        "factor": 3,
+        "consumed": 5,
+        "cond": 2
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "convert-convert-all-no-from",
+      "ruleId": "quest.declarative_exchange_convert",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "cond": 2,
+        "convertAll": true,
+        "from": 100,
+        "to": 200,
+        "amount": 2,
+        "min": 1,
+        "max": 3,
+        "roll": 0,
+        "held": {
+          "100": 0
+        }
+      },
+      "expected": {
+        "ok": false,
+        "code": "missing_from",
+        "held": {
+          "100": 0
+        }
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "cashout-cashout-basic",
+      "ruleId": "quest.declarative_cashout_bonus",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "held": {
+          "100": 3,
+          "200": 2
+        },
+        "prices": [
+          [
+            100,
+            10
+          ],
+          [
+            200,
+            5
+          ]
+        ],
+        "finish": false,
+        "cond": 1,
+        "nextCond": 2
+      },
+      "expected": {
+        "ok": true,
+        "held": {
+          "100": 0,
+          "200": 0
+        },
+        "takes": {
+          "100": 3,
+          "200": 2
+        },
+        "adena": 40,
+        "scaledAdena": 40,
+        "paid": true,
+        "bonusEligible": false,
+        "cond": 2,
+        "cashouts": 0,
+        "status": "started"
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "cashout-cashout-bonus-threshold",
+      "ruleId": "quest.declarative_cashout_bonus",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "held": {
+          "100": 3
+        },
+        "prices": [
+          [
+            100,
+            10
+          ]
+        ],
+        "bonusItems": [
+          100
+        ],
+        "bonusAt": 2,
+        "bonusAdena": 500,
+        "finish": false,
+        "cond": 1
+      },
+      "expected": {
+        "ok": true,
+        "held": {
+          "100": 0
+        },
+        "takes": {
+          "100": 3
+        },
+        "adena": 530,
+        "scaledAdena": 530,
+        "paid": true,
+        "bonusEligible": true,
+        "cond": 1,
+        "cashouts": 0,
+        "status": "started"
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "cashout-cashout-bonus-below",
+      "ruleId": "quest.declarative_cashout_bonus",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "held": {
+          "100": 1
+        },
+        "prices": [
+          [
+            100,
+            10
+          ]
+        ],
+        "bonusItems": [
+          100
+        ],
+        "bonusAt": 2,
+        "bonusAdena": 500,
+        "finish": false,
+        "cond": 1
+      },
+      "expected": {
+        "ok": true,
+        "held": {
+          "100": 0
+        },
+        "takes": {
+          "100": 1
+        },
+        "adena": 10,
+        "scaledAdena": 10,
+        "paid": true,
+        "bonusEligible": false,
+        "cond": 1,
+        "cashouts": 0,
+        "status": "started"
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "cashout-cashout-bonus-item",
+      "ruleId": "quest.declarative_cashout_bonus",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "held": {
+          "100": 5,
+          "200": 2
+        },
+        "prices": [
+          [
+            100,
+            10
+          ],
+          [
+            200,
+            5
+          ]
+        ],
+        "bonuses": [
+          {
+            "item": 100,
+            "at": 5,
+            "andItem": 200,
+            "andAt": 2,
+            "adena": 1000,
+            "gives": [
+              [
+                57,
+                100
+              ]
+            ]
+          }
+        ],
+        "finish": false,
+        "cond": 1
+      },
+      "expected": {
+        "ok": true,
+        "held": {
+          "57": 100,
+          "100": 0,
+          "200": 0
+        },
+        "takes": {
+          "100": 5,
+          "200": 2
+        },
+        "adena": 1060,
+        "scaledAdena": 1060,
+        "paid": true,
+        "bonusEligible": false,
+        "cond": 1,
+        "cashouts": 0,
+        "status": "started"
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "cashout-cashout-only-if-missing",
+      "ruleId": "quest.declarative_cashout_bonus",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "held": {
+          "100": 2
+        },
+        "prices": [
+          [
+            100,
+            10
+          ]
+        ],
+        "bonuses": [
+          {
+            "item": 100,
+            "at": 1,
+            "adena": 0,
+            "gives": [
+              [
+                300,
+                1
+              ]
+            ],
+            "onlyIfMissing": true
+          }
+        ],
+        "finish": false,
+        "cond": 1
+      },
+      "expected": {
+        "ok": true,
+        "held": {
+          "100": 0,
+          "300": 1
+        },
+        "takes": {
+          "100": 2
+        },
+        "adena": 20,
+        "scaledAdena": 20,
+        "paid": true,
+        "bonusEligible": false,
+        "cond": 1,
+        "cashouts": 0,
+        "status": "started"
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "cashout-cashout-owned-bonus",
+      "ruleId": "quest.declarative_cashout_bonus",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "held": {
+          "100": 2
+        },
+        "prices": [
+          [
+            100,
+            10
+          ]
+        ],
+        "ownedBonuses": [
+          {
+            "item": 300,
+            "adena": 200
+          }
+        ],
+        "finish": false,
+        "cond": 1
+      },
+      "expected": {
+        "ok": true,
+        "held": {
+          "100": 0
+        },
+        "takes": {
+          "100": 2
+        },
+        "adena": 20,
+        "scaledAdena": 20,
+        "paid": true,
+        "bonusEligible": false,
+        "cond": 1,
+        "cashouts": 0,
+        "status": "started"
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "cashout-cashout-hand-in-extra",
+      "ruleId": "quest.declarative_cashout_bonus",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "held": {
+          "100": 2,
+          "400": 1
+        },
+        "prices": [
+          [
+            100,
+            10
+          ]
+        ],
+        "handInExtras": [
+          {
+            "takes": [
+              [
+                400,
+                1
+              ]
+            ],
+            "adena": 50
+          }
+        ],
+        "finish": false,
+        "cond": 1
+      },
+      "expected": {
+        "ok": true,
+        "held": {
+          "100": 0,
+          "400": 0
+        },
+        "takes": {
+          "100": 2
+        },
+        "adena": 70,
+        "scaledAdena": 70,
+        "paid": true,
+        "bonusEligible": false,
+        "cond": 1,
+        "cashouts": 0,
+        "status": "started"
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "cashout-cashout-finish",
+      "ruleId": "quest.declarative_cashout_bonus",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "held": {
+          "100": 2
+        },
+        "prices": [
+          [
+            100,
+            10
+          ]
+        ],
+        "finish": true,
+        "cond": 1,
+        "repeatable": false
+      },
+      "expected": {
+        "ok": true,
+        "held": {
+          "100": 0
+        },
+        "takes": {
+          "100": 2
+        },
+        "adena": 20,
+        "scaledAdena": 20,
+        "paid": true,
+        "bonusEligible": false,
+        "cond": 0,
+        "cashouts": 1,
+        "status": "completed"
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "cashout-cashout-quit-pays",
+      "ruleId": "quest.declarative_cashout_bonus",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "held": {
+          "100": 2,
+          "999": 1
+        },
+        "prices": [
+          [
+            100,
+            10
+          ]
+        ],
+        "finish": true,
+        "quitPays": true,
+        "unequippedQuestItems": {
+          "999": 1
+        },
+        "cond": 1
+      },
+      "expected": {
+        "ok": true,
+        "held": {
+          "100": 0,
+          "999": 0
+        },
+        "takes": {
+          "100": 2
+        },
+        "adena": 20,
+        "scaledAdena": 20,
+        "paid": true,
+        "bonusEligible": false,
+        "cond": 0,
+        "cashouts": 1,
+        "status": "completed"
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "cashout-cashout-adena-rate",
+      "ruleId": "quest.declarative_cashout_bonus",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "held": {
+          "100": 3
+        },
+        "prices": [
+          [
+            100,
+            10
+          ]
+        ],
+        "finish": false,
+        "adenaRate": 0.5,
+        "cond": 1
+      },
+      "expected": {
+        "ok": true,
+        "held": {
+          "100": 0
+        },
+        "takes": {
+          "100": 3
+        },
+        "adena": 30,
+        "scaledAdena": 15,
+        "paid": true,
+        "bonusEligible": false,
+        "cond": 1,
+        "cashouts": 0,
+        "status": "started"
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "choice-base",
+      "ruleId": "quest.declarative_reward_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "rng": 0,
+        "choices": [],
+        "base": {
+          "exp": 100,
+          "sp": 10,
+          "adena": 50,
+          "gives": [
+            [
+              57,
+              50
+            ]
+          ]
+        }
+      },
+      "expected": {
+        "branch": false,
+        "index": 0,
+        "gives": [
+          [
+            57,
+            50
+          ]
+        ],
+        "adena": 50,
+        "exp": 100,
+        "sp": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-js-quest-step"
+        ]
+      }
+    },
+    {
+      "id": "choice-choice-first",
+      "ruleId": "quest.declarative_reward_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "rng": 0.1,
+        "choices": [
+          {
+            "weight": 30,
+            "exp": 100,
+            "sp": 10
+          },
+          {
+            "weight": 70,
+            "exp": 50,
+            "sp": 5
+          }
+        ]
+      },
+      "expected": {
+        "branch": false,
+        "index": 0,
+        "roll": 10,
+        "gives": [],
+        "adena": 0,
+        "exp": 100,
+        "sp": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-js-quest-step"
+        ]
+      }
+    },
+    {
+      "id": "choice-choice-second",
+      "ruleId": "quest.declarative_reward_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "rng": 0.5,
+        "choices": [
+          {
+            "weight": 30,
+            "exp": 100,
+            "sp": 10
+          },
+          {
+            "weight": 70,
+            "exp": 50,
+            "sp": 5
+          }
+        ]
+      },
+      "expected": {
+        "branch": false,
+        "index": 1,
+        "roll": 20,
+        "gives": [],
+        "adena": 0,
+        "exp": 50,
+        "sp": 5
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-js-quest-step"
+        ]
+      }
+    },
+    {
+      "id": "choice-choice-fallback-last",
+      "ruleId": "quest.declarative_reward_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "rng": 0.999,
+        "choices": [
+          {
+            "weight": 30,
+            "exp": 100,
+            "sp": 10
+          },
+          {
+            "weight": 70,
+            "exp": 50,
+            "sp": 5
+          }
+        ]
+      },
+      "expected": {
+        "branch": false,
+        "index": 1,
+        "roll": 69.9,
+        "gives": [],
+        "adena": 0,
+        "exp": 50,
+        "sp": 5
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-js-quest-step"
+        ]
+      }
+    },
+    {
+      "id": "choice-if-owned-true",
+      "ruleId": "quest.declarative_reward_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "ifOwned": {
+          "item": 300
+        },
+        "owned": {
+          "300": 1
+        },
+        "rng": 0,
+        "choices": [],
+        "base": {
+          "exp": 1,
+          "sp": 1
+        }
+      },
+      "expected": {
+        "branch": true,
+        "index": 0,
+        "gives": [],
+        "adena": 0,
+        "exp": 1,
+        "sp": 1
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-js-quest-step"
+        ]
+      }
+    },
+    {
+      "id": "choice-if-owned-false",
+      "ruleId": "quest.declarative_reward_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "ifOwned": {
+          "item": 300
+        },
+        "owned": {},
+        "rng": 0,
+        "choices": [],
+        "base": {
+          "exp": 1,
+          "sp": 1
+        }
+      },
+      "expected": {
+        "branch": false,
+        "index": 0,
+        "gives": [],
+        "adena": 0,
+        "exp": 1,
+        "sp": 1
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-js-quest-step"
+        ]
+      }
+    },
+    {
+      "id": "choice-per-item-adena",
+      "ruleId": "quest.declarative_reward_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "rng": 0,
+        "choices": [
+          {
+            "weight": 1,
+            "perItemAdena": {
+              "100": 7
+            },
+            "exp": 1,
+            "sp": 1
+          }
+        ],
+        "owned": {
+          "100": 3
+        }
+      },
+      "expected": {
+        "branch": false,
+        "index": 0,
+        "roll": 0,
+        "gives": [],
+        "adena": 21,
+        "exp": 1,
+        "sp": 1
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-js-quest-step"
+        ]
+      }
+    },
+    {
+      "id": "choice-authored-exp-precedence",
+      "ruleId": "quest.declarative_reward_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "rng": 0,
+        "choices": [],
+        "base": {
+          "exp": 100,
+          "sp": 10
+        },
+        "authoredRef": {
+          "exp": 999,
+          "sp": 0
+        }
+      },
+      "expected": {
+        "branch": false,
+        "index": 0,
+        "gives": [],
+        "adena": 0,
+        "exp": 999,
+        "sp": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-js-quest-step"
+        ]
+      }
+    },
+    {
+      "id": "choice-authored-sp-precedence",
+      "ruleId": "quest.declarative_reward_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "rng": 0,
+        "choices": [],
+        "base": {
+          "exp": 100,
+          "sp": 10
+        },
+        "authoredRef": {
+          "exp": 0,
+          "sp": 77
+        }
+      },
+      "expected": {
+        "branch": false,
+        "index": 0,
+        "gives": [],
+        "adena": 0,
+        "exp": 100,
+        "sp": 77
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-js-quest-step"
+        ]
+      }
+    },
+    {
+      "id": "choice-adena-rate-floor",
+      "ruleId": "quest.declarative_reward_choice",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "rng": 0,
+        "choices": [],
+        "base": {
+          "adena": 11,
+          "exp": 1,
+          "sp": 1
+        },
+        "adenaRate": 0.5
+      },
+      "expected": {
+        "branch": false,
+        "index": 0,
+        "gives": [],
+        "adena": 5,
+        "exp": 1,
+        "sp": 1
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner",
+          "l2solo-js-quest-step"
+        ]
+      }
+    },
+    {
+      "id": "validate-valid",
+      "ruleId": "quest.definition_integrity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "definition": {
+          "name": "Q",
+          "stages": [
+            {
+              "type": "kill_collect",
+              "drops": [
+                {
+                  "chance": 0.5
+                }
+              ],
+              "objectives": [
+                {
+                  "count": 5
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "valid": true,
+        "errors": []
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "validate-empty-name",
+      "ruleId": "quest.definition_integrity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "definition": {
+          "name": "",
+          "stages": [
+            {
+              "type": "kill_collect",
+              "drops": [
+                {
+                  "chance": 0.5
+                }
+              ],
+              "objectives": [
+                {
+                  "count": 5
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "valid": false,
+        "errors": [
+          "empty_name"
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "validate-empty-stages",
+      "ruleId": "quest.definition_integrity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "definition": {
+          "name": "Q",
+          "stages": []
+        }
+      },
+      "expected": {
+        "valid": false,
+        "errors": [
+          "empty_stages"
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "validate-choice-no-choices",
+      "ruleId": "quest.definition_integrity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "definition": {
+          "name": "Q",
+          "stages": [
+            {
+              "type": "choice",
+              "choices": [],
+              "events": [
+                "a"
+              ],
+              "next": [
+                1
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "valid": false,
+        "errors": [
+          "choice_empty_choices"
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "validate-choice-next-out-of-range",
+      "ruleId": "quest.definition_integrity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "definition": {
+          "name": "Q",
+          "stages": [
+            {
+              "type": "choice",
+              "choices": [
+                {}
+              ],
+              "events": [
+                "a"
+              ],
+              "next": [
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "valid": false,
+        "errors": [
+          "choice_next_out_of_range"
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "validate-kill-no-drops",
+      "ruleId": "quest.definition_integrity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "definition": {
+          "name": "Q",
+          "stages": [
+            {
+              "type": "kill_collect",
+              "drops": [],
+              "objectives": [
+                {
+                  "count": 1
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "valid": false,
+        "errors": [
+          "missing_drops"
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "validate-kill-zero-objective",
+      "ruleId": "quest.definition_integrity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "definition": {
+          "name": "Q",
+          "stages": [
+            {
+              "type": "kill_collect",
+              "drops": [
+                {
+                  "chance": 0.5
+                }
+              ],
+              "objectives": [
+                {
+                  "count": 0
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "valid": false,
+        "errors": [
+          "bad_objectives"
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "validate-collect-no-npc",
+      "ruleId": "quest.definition_integrity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "definition": {
+          "name": "Q",
+          "stages": [
+            {
+              "type": "collect",
+              "drops": [
+                {
+                  "chance": 0.5
+                }
+              ],
+              "prices": [
+                {
+                  "item": 1,
+                  "price": 1
+                }
+              ],
+              "npc": 0
+            }
+          ]
+        }
+      },
+      "expected": {
+        "valid": false,
+        "errors": [
+          "collect_missing_prices_or_npc"
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "validate-gather-no-sources",
+      "ruleId": "quest.definition_integrity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "definition": {
+          "name": "Q",
+          "stages": [
+            {
+              "type": "gather",
+              "sources": [],
+              "objectives": [
+                {
+                  "count": 1
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "valid": false,
+        "errors": [
+          "gather_missing_sources_or_objectives"
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "validate-deliver-no-takes",
+      "ruleId": "quest.definition_integrity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "definition": {
+          "name": "Q",
+          "stages": [
+            {
+              "type": "deliver",
+              "takes": [],
+              "objectives": [
+                {
+                  "count": 1
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "valid": false,
+        "errors": [
+          "deliver_missing_takes_or_objectives"
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "validate-chance-zero",
+      "ruleId": "quest.definition_integrity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "definition": {
+          "name": "Q",
+          "stages": [
+            {
+              "type": "kill_collect",
+              "drops": [
+                {
+                  "chance": 0
+                }
+              ],
+              "objectives": [
+                {
+                  "count": 1
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "valid": false,
+        "errors": [
+          "chance_out_of_range"
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "validate-chance-over-one",
+      "ruleId": "quest.definition_integrity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "definition": {
+          "name": "Q",
+          "stages": [
+            {
+              "type": "kill_collect",
+              "drops": [
+                {
+                  "chance": 1.1
+                }
+              ],
+              "objectives": [
+                {
+                  "count": 1
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "valid": false,
+        "errors": [
+          "chance_out_of_range"
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-rust-quest-declarative",
+          "l2solo-rust-quest-low-level",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    }
+  ]
+}
