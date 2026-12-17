@@ -501,7 +501,7 @@ function modelStatusForEntries(entries) {
   if (pending.length > 0) {
     return { level: 'pending', label: 'pending model correction — do not treat current model as final', decisionIds: uniqueSorted(pending.map((entry) => entry.id)), doNotTreatAsFinal: true };
   }
-  const followUp = list.filter((entry) => /follow-up|wording|verify/i.test(entry.status));
+  const followUp = list.filter((entry) => /follow-up|parity|verify/i.test(entry.status));
   if (followUp.length > 0) {
     return { level: 'follow-up', label: 'follow-up / model wording check', decisionIds: uniqueSorted(followUp.map((entry) => entry.id)), doNotTreatAsFinal: false };
   }

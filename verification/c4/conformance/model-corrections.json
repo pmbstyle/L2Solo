@@ -23,7 +23,7 @@
     {
       "id": "D-02",
       "topic": "clan_war.declaration_requirements",
-      "status": "no model change (reference wording only)",
+      "status": "no model change (reference note only)",
       "rules": [
         "clan_war.declaration_requirements"
       ],
@@ -182,7 +182,7 @@
     "clan_war.declaration_requirements": [
       {
         "id": "D-02",
-        "status": "no model change (reference wording only)",
+        "status": "no model change (reference note only)",
         "doNotTreatAsFinal": false
       }
     ],

@@ -6,14 +6,14 @@
 
 | Input | SHA-256 | Bytes |
 | --- | --- | --- |
-| mapping.json | `d16b55a46b55e570645c5eb12363c4bf1a4e2b291136d82cde5a42c25a20151f` | 630,879 |
+| mapping.json | `d2c31a73b63cfc77d66e8c9d89d7dcbf4f039601d252ed095c128ae0744768d8` | 630,873 |
 | adapter-results.json | `df34ea759daa7ffff439d333db4fef6e66ccef0150ced17446829010262ab87f` | 370,776 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `b0759cc59c5f48e5b776a65258ce169652750475a079f7c0ebbdfd0e2022981e` | 3,618 |
-| handoff-notes.md | `7c86f246028c59aa7854d52c8396156d481ed601d3e323f90275f18f075b727b` | 15,702 |
+| handoff-notes.md | `8b2e7734c334202f0f46a26000ba7a41769d7d7a31ea1a459a3dfcfc3d3db42e` | 16,386 |
 | verification/c4/reference-divergences.json | `252a88f4677834a11c0b3b7de162701f9cb2a4660084e10703ba69b977fcef7c` | 342,247 |
 | divergence-crosswalk.json | `c15c11e54a76d15fee8dc503de90cc46f52d22606fa79b550e443811af39515e` | 6,581 |
-| model-corrections.json | `bd40aff3e29137c2aa983c43970d8836ec1eb0ebe5095e0b982645911d825cba` | 11,194 |
+| model-corrections.json | `5d7a0747b6db55b01546b5ff5c515c767e5d64b9d804f75c17dae50e0e4461bc` | 11,188 |
 
 ## Overall summary
 
@@ -145,7 +145,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | Decision | Topic | Status | Rules | Note |
 | --- | --- | --- | --- | --- |
 | D-01 | Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors) | pending model correction | death.exp_loss_brackets, death.quarter_penalty, death.level_interval_rounding, death.penalty_context_derivation, death.lucky_protection, death.no_penalty_contexts, death.karma_item_drop | Death penalty loss model is under correction: current 10/7/4 basis-point model and related death oracle vectors are provisional (replacement linear-taper family; same-clan/alliance 25% non-peace, peace cell 0, special-zone multiplier, event no-death-exp flag, Lucky<=4). PR #473 marks death.exp_loss_brackets and death.... |
-| D-02 | clan_war.declaration_requirements | no model change (reference wording only) | clan_war.declaration_requirements | Accept level>=3 and >=15 members for normal/manual declarations; target threshold waived only when target already declared war on declarer; max 30 outgoing wars; admin switch can disable member check. No C4Spec/vector change. |
+| D-02 | clan_war.declaration_requirements | no model change (reference note only) | clan_war.declaration_requirements | Accept level>=3 and >=15 members for normal/manual declarations; target threshold waived only when target already declared war on declarer; max 30 outgoing wars; admin switch can disable member check. No C4Spec/vector change. |
 | D-03 | clan_war.period_and_cooldown | open question / no model change | clan_war.period_and_cooldown | 24h default war timeout accepted; no server-enforced 5-day re-declaration cooldown found; the 5-day client-string restriction stays an open client-vs-server question. No model change unless timeout is later modelled. |
 | D-04 | clan_hall.auction_and_rent | no model change / rent open | clan_hall.auction_and_rent | Auction/rent policy accepted: 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid; rent/upkeep schedule remains open. No model change unless spec differs; keep open items explicit. |
 | D-05 | manor.order_and_trade | no model change | manor.order_and_trade | Direction accepted: seed sales credit treasury, crop procurement debits treasury, unspent reserve credited back, 5% commission on crop sale, 10% crop-count reduction in valuation/transfer; policy differences recorded. No model change unless spec differs. |
@@ -383,7 +383,7 @@ Vectors: **745** across **73** rule(s); **55** rule(s) have matching documented 
 | `effect.impairment_gates` | 2 | partial (some vectors supported) | effect.impairment_gates#1 | adapter limitation (not a mismatch); related documented divergence(s): effect.impairment_gates#1 | - | effect.impairment_gates: fakeDeath gate lives in l2-server toggle_skills, not EffectImpairments |
 | `npc.ai.control_suspend` | 2 | partial (some vectors supported) | npc.ai.control_suspend#1 | adapter limitation (not a mismatch); related documented divergence(s): npc.ai.control_suspend#1 | - | fight-end/chase-restart action vector: no pure function models the action string |
 | `aggro.detection` | 1 | partial (some vectors supported) | aggro.detection#1 | adapter limitation (not a mismatch); related documented divergence(s): aggro.detection#1 | - | data-invariant aggro range table audit vector (data/Npcs/aggro-ranges.json) |
-| `clan_war.declaration_requirements` | 1 | partial (some vectors supported) | clan_war.declaration_requirements#1 | adapter limitation (not a mismatch); related documented divergence(s): clan_war.declaration_requirements#1 | follow-up / model wording check (D-02) | pure war_declaration has no war-privilege parameter (privilege gate is l2-server runtime) |
+| `clan_war.declaration_requirements` | 1 | partial (some vectors supported) | clan_war.declaration_requirements#1 | adapter limitation (not a mismatch); related documented divergence(s): clan_war.declaration_requirements#1 | - | pure war_declaration has no war-privilege parameter (privilege gate is l2-server runtime) |
 | `crit.physical_skill` | 1 | partial (some vectors supported) | crit.physical_skill#1, crit.physical_skill#2 | adapter limitation (not a mismatch); related documented divergence(s): crit.physical_skill#1, crit.physical_skill#2 | - | crit.physical_skill: data-audit vector (no baseCritRate) |
 | `effect.stack_displacement` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | effect.stack_displacement: data-audit vector |
 | `geodata.barrier_garden_of_eva` | 1 | partial (some vectors supported) | geodata.barrier_garden_of_eva#1 | adapter limitation (not a mismatch); related documented divergence(s): geodata.barrier_garden_of_eva#1 | - | data-invariant door table audit vector (data/World/garden_of_eva_doors.json) |

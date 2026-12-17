@@ -74,7 +74,7 @@ const PRIORITIES = ['P0', 'P1', 'P2', 'none'];
 const PRIORITY_SET = new Set(PRIORITIES);
 const ADAPTER_COMMAND = 'cargo run -q -p l2-c4-conformance -- --list-supported';
 const PENDING_STATUS_RE = /pending model correction/i;
-const FOLLOW_UP_STATUS_RE = /follow-up|wording|verify/i;
+const FOLLOW_UP_STATUS_RE = /follow-up|parity|verify/i;
 const OPEN_STATUS_RE = /open/i;
 const HARNESS = {
   D1: 'headless l2-server + temp SQLite DB (character progression/skill-state flow)',
@@ -943,7 +943,7 @@ function renderMarkdown(mapping, modelCorrections) {
   out.push('');
   out.push('By status (rule assignments; a rule may appear under more than one decision status): ' + Object.entries(modelCorrections.totals.byStatus).map(([status, count]) => count + ' - ' + status).join('; ') + '.');
   out.push('');
-  out.push('Status buckets: pending (doNotTreatAsFinal or pending-model-correction status; currently ' + (pendingDecisions.map((d) => d.id).join(', ') || 'none') + ') > follow-up (status mentions follow-up/wording/verify) > open (status mentions open) > no-change; each rule is counted in one bucket, while the by-status tally counts every rule-decision assignment.');
+  out.push('Status buckets: pending (doNotTreatAsFinal or pending-model-correction status; currently ' + (pendingDecisions.map((d) => d.id).join(', ') || 'none') + ') > follow-up (status mentions follow-up/parity/verify) > open (status mentions open) > no-change; each rule is counted in one bucket, while the by-status tally counts every rule-decision assignment.');
   out.push('');
   if (pendingDecisions.length > 0) out.push('After the reference-arbitration and model-correction changes land, regenerate mapping/report and reclassify the affected rules; pending model-correction mismatches and handoff entries (' + pendingDecisions.map((d) => d.id).join(', ') + ') remain provisional until then.');
   else out.push('No model-correction rules are pending in this baseline; after any future reference-arbitration or model-correction change, regenerate mapping/report and reclassify the affected rules.');
