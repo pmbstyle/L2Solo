@@ -4260,7 +4260,7 @@
         "crate": "crates/l2-progression-lean",
         "module": "ProgressionLean/Proofs.lean",
         "definitions": [
-          "ProgressionLean.levelForExperience",
+          "l2_progression_verified.level_for_experience",
           "l2_progression_verified.resolve_exp_progression"
         ],
         "theorems": [
@@ -18158,7 +18158,7 @@
         "crate": "crates/l2-economy-lean",
         "module": "EconomyLean/Proofs.lean",
         "definitions": [
-          "EconomyLean.apply_enchant"
+          "l2_economy_verified.apply_enchant"
         ],
         "theorems": [
           "EconomyLean.Proofs.apply_enchant_spec"
@@ -32879,7 +32879,7 @@
           "C4Spec.QuestState.questDropRate",
           "C4Spec.QuestState.givePlan",
           "C4Spec.QuestState.takeHeld",
-          "C4Spec.QuestState.trialWeaponIds",
+          "C4Spec.QuestState.trialWeaponFor",
           "C4Spec.QuestState.takeItemEligible",
           "C4Spec.QuestState.capacityAdmits"
         ],
@@ -47193,7 +47193,7 @@
         "module": "CombatLean/Proofs.lean",
         "definitions": [
           "l2_combat_verified.clamp_hit_chance_permille",
-          "l2_hot_combat_core.hit_chance"
+          "l2_combat_verified.HIT_CHANCE_MAX_PERMILLE"
         ],
         "theorems": [
           "CombatLean.Proofs.clamp_hit_chance_spec"
@@ -49365,7 +49365,7 @@
         "module": "CombatLean/Proofs.lean",
         "definitions": [
           "l2_combat_verified.melee_reflection_split",
-          "l2_hot_combat_core.resolve_melee_hit"
+          "l2_combat_verified.ReflectionSplit"
         ],
         "theorems": [
           "CombatLean.Proofs.melee_reflection_split_spec"
@@ -53436,7 +53436,7 @@
         "module": "CombatLean/Proofs.lean",
         "definitions": [
           "l2_combat_verified.melee_reflection_split",
-          "l2_hot_combat_core.resolve_melee_hit"
+          "l2_combat_verified.ReflectionSplit"
         ],
         "theorems": [
           "CombatLean.Proofs.melee_reflection_split_spec"

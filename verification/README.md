@@ -274,6 +274,7 @@ bash verification/check-proofs.sh c4-refinement
 node verification/c4/gen-oracle-vectors.mjs --check
 node verification/c4/gen-crosscutting-catalog.mjs --check
 python3 verification/c4/check-citations.py --check
+python3 verification/c4/check-jsref-symbols.py --check
 # Lean formalization depth matrix (v2.0) drift and taxonomy/closure check
 node verification/c4/gen-depth-matrix.mjs --check
 python3 verification/c4/check-depth.py --check
