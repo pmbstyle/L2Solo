@@ -139,10 +139,11 @@ theorem respawnHp_known :
       respawnHp 100 = 70 ∧ respawnHp 101 = 71 ∧ respawnHp 1000 = 700 := by
   decide
 
-/-- Exact-rational half-boundary model values (math model target C). The runtime
+/-- Exact-rational half-boundary model values (math model target C). Runtime/Rust
 f64 `Math.round(maxHp * 0.7)` evaluates these to 31/59/115/122/227; the 36
-mismatches in 1..2000 are pinned by the counterexample vectors and recorded in
-the `restart.revive_state` limit. -/
+mismatches in 1..2000 are recorded in the `restart.revive_state` limit and
+reference divergence `restart.revive_state#4`; oracle vectors are restricted to
+maxHp values where runtime/Rust f64 and the rational model agree. -/
 theorem respawnHp_half_boundary_model_values :
     respawnHp 45 = 32 ∧ respawnHp 85 = 60 ∧ respawnHp 165 = 116 ∧
       respawnHp 175 = 123 ∧ respawnHp 325 = 228 := by

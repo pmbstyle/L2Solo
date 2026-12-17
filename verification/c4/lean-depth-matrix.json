@@ -1614,12 +1614,12 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d4d5",
-      "justification": "Target C: exact-rational half-up revive HP model (max 1, floor((maxHp*7+5)/10)) + SocialAction 9/recovery reason/no-EXP-restore/townReviveState specs proved in C4Spec/Restart.lean; runtime Math.round(maxHp*0.7) is f64 and differs for 36 of maxHp 1..2000 (45->32 vs 31, 85->60 vs 59, 165/175/325) so the f64 boundary is vector/limit pinned, not bit-exact.",
+      "justification": "Target C: exact-rational half-up revive HP model (max 1, floor((maxHp*7+5)/10)) + SocialAction 9/recovery reason/no-EXP-restore/townReviveState specs proved in C4Spec/Restart.lean; runtime/Rust f64 Math.round(maxHp*0.7) differs for 36 of maxHp 1..2000 at binary half boundaries (45 -> 31 runtime vs 32 model; 85 -> 59 vs 60; 165/175/325 likewise), recorded as reference divergence restart.revive_state#4; oracle vectors pin only agreeing values (1/5/10/15/100/101/1000), so the f64 boundary is limit/divergence-documented, not bit-exact.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Restart.lean",
       "leanTheoremCount": 10,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "f64 boundary: runtime respawn HP is Math.round(maxHp * 0.7) in IEEE-754 f64; the Lean model is exact-rational round-half-up of maxHp*7/10. Counterexample vectors pin 45/85/165/175/325 (runtime 31/59/115/122/227 vs model 32/60/116/123/228); 36 mismatches in 1..2000. Bit-exact f64 evaluation, f64/Inf/negative boundaries and the D4/stacked runtime helper remain runtime/vector-pinned (no double-exactness claim); runtime wiring gaps remain issue 295/323."
+      "limit": "f64 boundary: runtime JS and both Rust respawn_hp helpers (l2-world-data::restart and stacked l2-cold-world-core::resurrect) use max(1, Math.round(maxHp * 0.7)) in IEEE-754 f64, while the Lean model is exact-rational round-half-up max(1, floor((maxHp*7+5)/10)). For 36 of maxHp=1..2000 the f64 result is one lower (45, 85, 165, 175, 325, ...); this is recorded as reference divergence restart.revive_state#4, not pinned by oracle vectors (oracle vectors are restricted to agreeing values 1/5/10/15/100/101/1000 because the frozen Rust oracle test asserts runtime/Rust parity). Bit-exact f64 evaluation, f64/Inf/negative boundaries and the D4/stacked helper parity remain runtime/vector-pinned (no double-exactness claim); runtime wiring gaps remain issue 295/323; the runtime f64 fix is out of model scope."
     },
     {
       "ruleId": "movement.validate_position",
