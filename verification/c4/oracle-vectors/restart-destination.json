@@ -8078,6 +8078,48 @@
       }
     },
     {
+      "id": "revive-hp-45",
+      "ruleId": "restart.revive_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxHp": 45
+      },
+      "expected": {
+        "hp": 31,
+        "socialActionId": 9,
+        "recoveryReason": "restart_to_town"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-revive",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "revive-hp-85",
+      "ruleId": "restart.revive_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxHp": 85
+      },
+      "expected": {
+        "hp": 59,
+        "socialActionId": 9,
+        "recoveryReason": "restart_to_town"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-revive",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
       "id": "revive-hp-100",
       "ruleId": "restart.revive_state",
       "arithmetic": "integer",
@@ -8107,6 +8149,69 @@
       },
       "expected": {
         "hp": 71,
+        "socialActionId": 9,
+        "recoveryReason": "restart_to_town"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-revive",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "revive-hp-165",
+      "ruleId": "restart.revive_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxHp": 165
+      },
+      "expected": {
+        "hp": 115,
+        "socialActionId": 9,
+        "recoveryReason": "restart_to_town"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-revive",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "revive-hp-175",
+      "ruleId": "restart.revive_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxHp": 175
+      },
+      "expected": {
+        "hp": 122,
+        "socialActionId": 9,
+        "recoveryReason": "restart_to_town"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-revive",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "revive-hp-325",
+      "ruleId": "restart.revive_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxHp": 325
+      },
+      "expected": {
+        "hp": 227,
         "socialActionId": 9,
         "recoveryReason": "restart_to_town"
       },

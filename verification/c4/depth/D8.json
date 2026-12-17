@@ -8,7 +8,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rounding.lean (current proven); migrate leanStatus to math-model for target C.",
+      "justification": "Target C (math-model) reached: C4Spec/Rounding.lean jsRound/jsFloor/jsCeil model: exact-rational half-tie direction, intCast/fractional/monotonic/bound proofs; Node Math.* vectors pin f64 values, -0 and NaN/+-Infinity. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Gap: issue 287.",
       "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "rng.roll_semantics": {
@@ -16,7 +16,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "RNG-driven rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 27 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rng.lean (current proven); migrate leanStatus to math-model for target C.",
+      "justification": "Target C (math-model) reached: C4Spec/Rng.lean sampleUnit/rollStrict/rollInclusive/rollGroup/rollCritical/clampChance/rawHitChance/hitChance/weightedPick model with boundary, monotonicity, clamp and weighted-tie proofs; hit/critical/weighted-drop vectors cross-checked against real Formulas/ProgressionRates. The model is the rule-level unit-interval/boundary contract; seeded RNG state and scheduling are out of scope. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds.",
       "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     "data.c4_table_schema": {
@@ -25,7 +25,7 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "Reference table schema invariants (experience length 80 + cap index, pet stats 12x81, skill tree 89 classes/510 ids, D2 baseline 195 files); Lean table-schema predicate + dataEvidence; issue 288.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "limit": "Data-invariant: Lean schema predicates/anchors only; concrete 80-level EXP table, 972 pet rows, 648 skills and 1,638 tree entries pinned by c4-table-schema vectors and table-schema-inventory hashes, not formalized row-by-row (issue 288)."
     }
   }
 }

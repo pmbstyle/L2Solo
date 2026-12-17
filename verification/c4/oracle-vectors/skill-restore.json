@@ -228,7 +228,8 @@
         "baseCoolMs": 3000,
         "speed": 333,
         "magic": true,
-        "spiritshot": false
+        "spiritshot": false,
+        "staticHitTime": false
       },
       "expected": {
         "coolTime": 3000
@@ -258,7 +259,8 @@
         "baseCoolMs": 3000,
         "speed": 333,
         "magic": true,
-        "spiritshot": true
+        "spiritshot": true,
+        "staticHitTime": false
       },
       "expected": {
         "coolTime": 2100
@@ -288,7 +290,8 @@
         "baseCoolMs": 3000,
         "speed": 333,
         "magic": false,
-        "spiritshot": true
+        "spiritshot": true,
+        "staticHitTime": false
       },
       "expected": {
         "coolTime": 3000
@@ -318,10 +321,73 @@
         "baseCoolMs": 1000,
         "speed": 500,
         "magic": true,
-        "spiritshot": false
+        "spiritshot": false,
+        "staticHitTime": false
       },
       "expected": {
         "coolTime": 666
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cool-cool-3000-static",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "integer",
+      "inputs": {
+        "baseCoolMs": 3000,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": true,
+        "staticHitTime": true
+      },
+      "expected": {
+        "coolTime": 3000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cool-cool-zero",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "integer",
+      "inputs": {
+        "baseCoolMs": 0,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": true,
+        "staticHitTime": false
+      },
+      "expected": {
+        "coolTime": 0
       },
       "provenance": {
         "method": "reference_formula",

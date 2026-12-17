@@ -1515,7 +1515,7 @@
       "inputs": {
         "state": {
           "hp": 100,
-          "mounted": false
+          "isSummon": true
         },
         "requirements": {
           "hpCost": 100
@@ -1523,7 +1523,73 @@
       },
       "expected": {
         "allowed": false,
-        "reason": "hp_cost"
+        "reason": "hp_cost",
+        "message": "Not enough HP."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-hp-cost-nonsummon-pass",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 50
+        },
+        "requirements": {
+          "hpCost": 100
+        }
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "message": null,
+        "weaponMask": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-hp-cost-summon-pass",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 101,
+          "isSummon": true
+        },
+        "requirements": {
+          "hpCost": 100
+        }
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "message": null,
+        "weaponMask": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -1556,7 +1622,8 @@
       },
       "expected": {
         "allowed": false,
-        "reason": "mounted"
+        "reason": "mounted",
+        "message": "Physical skills cannot be used while riding a strider."
       },
       "provenance": {
         "method": "reference_formula",
@@ -1585,6 +1652,68 @@
           "physicalSkill": true,
           "spell": true
         }
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "message": null,
+        "weaponMask": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-mounted-nonspell-fail",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "mounted": true
+        },
+        "requirements": {}
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "mounted",
+        "message": "Physical skills cannot be used while riding a strider."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "req-mounted-skill325-pass",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 500,
+          "mounted": true,
+          "skillId": 325
+        },
+        "requirements": {}
       },
       "expected": {
         "allowed": true,
@@ -1900,6 +2029,39 @@
       }
     },
     {
+      "id": "req-hp-percent-zero-max-pass",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": {
+          "hp": 50,
+          "maxHp": 0
+        },
+        "requirements": {
+          "hpPercentAtMost": 50
+        }
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "message": null,
+        "weaponMask": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weapon-mask",
+          "l2solo-js-skill-requirements",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-attack",
+          "l2solo-js-skill-item-requirements",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
       "id": "req-clan-leader-fail",
       "ruleId": "skillreq.conditions_and_reagents",
       "arithmetic": "boolean",
@@ -1945,7 +2107,8 @@
       },
       "expected": {
         "allowed": false,
-        "reason": "elemental_seeds"
+        "reason": "elemental_seeds",
+        "message": "Proper elemental seeds required."
       },
       "provenance": {
         "method": "reference_formula",

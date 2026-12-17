@@ -1464,8 +1464,9 @@ function refShotCastHitTime(baseHitTime, speed, magic, spiritshot, staticHitTime
   if (magic && spiritshot) hitTime = Math.floor(hitTime * 0.70);
   return base >= 500 ? Math.max(500, hitTime) : hitTime;
 }
-function refShotCoolTime(baseCoolMs, speed, magic, spiritshot) {
+function refShotCoolTime(baseCoolMs, speed, magic, spiritshot, staticHitTime = false) {
   const base = Math.max(0, Number(baseCoolMs) || 0);
+  if (!base || staticHitTime) return base;
   const scaled = Math.floor((base * 333) / speed);
   return magic && spiritshot ? Math.floor(scaled * 0.70) : scaled;
 }
@@ -3894,7 +3895,10 @@ function buildRestartDestination() {
   }
   // Revive state: HP = max(1, round(maxHp * 0.7)); delay-0 SocialAction 9;
   // town recovery reason `restart_to_town`.
-  for (const maxHp of [1, 5, 10, 15, 100, 101, 1000]) {
+  // 45/85/165/175/325 are f64 half-boundary counterexamples: JS Math.round(maxHp*0.7)
+  // rounds down (31/59/115/122/227) while the exact-rational half-up model gives
+  // 32/60/116/123/228; they are documented in the restart.revive_state limit.
+  for (const maxHp of [1, 5, 10, 15, 45, 85, 100, 101, 165, 175, 325, 1000]) {
     vectors.push(vec("restart.revive_state", "revive-hp-" + maxHp, { maxHp }, {
       hp: refRespawnHp(maxHp),
       socialActionId: 9,
@@ -11028,8 +11032,8 @@ function d3ConditionFlagsHolds(input) {
 function d3ActiveRequirement(input) {
   const s = input.state || {};
   const r = input.requirements || {};
-  if (r.hpCost && (s.hp || 0) <= r.hpCost) return { allowed: false, reason: "hp_cost" };
-  if (r.physicalSkill && s.mounted && !r.spell && r.skillId !== 325) return { allowed: false, reason: "mounted" };
+  if (r.hpCost && s.isSummon && (s.hp || 0) <= r.hpCost) return { allowed: false, reason: "hp_cost", message: "Not enough HP." };
+  if (s.mounted && !r.spell && s.skillId !== 325) return { allowed: false, reason: "mounted", message: "Physical skills cannot be used while riding a strider." };
   if (r.summon && !s.summonValid) return { allowed: false, reason: "summon" };
   if (r.genericReagent && (s.itemCount || 0) < r.itemCount) return { allowed: false, reason: "items", message: "Not enough required items." };
   if (r.createItemMaterial && (s.materialCount || 0) < r.materialCount) return { allowed: false, reason: "material", message: "Not enough required items." };
@@ -11039,13 +11043,13 @@ function d3ActiveRequirement(input) {
   if (r.shield && !s.hasShield) return { allowed: false, reason: "shield", message: "A shield must be equipped." };
   if (r.standing && s.seated) return { allowed: false, reason: "standing", message: "Cannot use while sitting." };
   if (r.hpPercentAtMost !== undefined && r.hpPercentAtMost !== null) {
-    const maxHp = Number(s.maxHp);
-    if (!(maxHp > 0) || Number(s.hp) * 100 > maxHp * Number(r.hpPercentAtMost)) {
+    const maxHp = Number(s.maxHp) || 0;
+    if (maxHp > 0 && Number(s.hp) * 100 > maxHp * Number(r.hpPercentAtMost)) {
       return { allowed: false, reason: "hp_percent", message: "Can only be used when one's own remaining HP is " + r.hpPercentAtMost + "% or less." };
     }
   }
   if (r.clanLeader && !s.clanLeader) return { allowed: false, reason: "clan_leader" };
-  if (r.elementalSeeds && !s.elementalSeeds) return { allowed: false, reason: "elemental_seeds" };
+  if (r.elementalSeeds && !s.elementalSeeds) return { allowed: false, reason: "elemental_seeds", message: "Proper elemental seeds required." };
   if (r.night && !s.isNight) return { allowed: false, reason: "night" };
   if (r.siegeAttacker && !s.siegeAttacker) return { allowed: false, reason: "siege_attacker" };
   return { allowed: true, reason: null, message: null, weaponMask };
@@ -11181,9 +11185,13 @@ function buildSkillReq() {
   // skillreq.conditions_and_reagents: failure matrix, charges, createItem, reagent consumption.
   const reqCases = [
     ["pass", {}, {}],
-    ["hp-cost-fail", { hp: 100, mounted: false }, { hpCost: 100 }],
+    ["hp-cost-fail", { hp: 100, isSummon: true }, { hpCost: 100 }],
+    ["hp-cost-nonsummon-pass", { hp: 50 }, { hpCost: 100 }],
+    ["hp-cost-summon-pass", { hp: 101, isSummon: true }, { hpCost: 100 }],
     ["mounted-physical-fail", { hp: 500, mounted: true, weaponKind: "Weapon.Sword", hasShield: false }, { physicalSkill: true }],
     ["mounted-spell-pass", { hp: 500, mounted: true }, { physicalSkill: true, spell: true }],
+    ["mounted-nonspell-fail", { hp: 500, mounted: true }, {}],
+    ["mounted-skill325-pass", { hp: 500, mounted: true, skillId: 325 }, {}],
     ["summon-fail", { hp: 500, summonValid: false }, { summon: true }],
     ["generic-reagent-fail", { hp: 500, itemCount: 2 }, { genericReagent: true, itemCount: 3 }],
     ["create-item-material-fail", { hp: 500, materialCount: 0 }, { createItemMaterial: true, materialCount: 1 }],
@@ -11193,6 +11201,7 @@ function buildSkillReq() {
     ["standing-fail", { hp: 500, seated: true }, { standing: true }],
     ["hp-percent-fail", { hp: 60, maxHp: 100 }, { hpPercentAtMost: 50 }],
     ["hp-percent-pass", { hp: 50, maxHp: 100 }, { hpPercentAtMost: 50 }],
+    ["hp-percent-zero-max-pass", { hp: 50, maxHp: 0 }, { hpPercentAtMost: 50 }],
     ["clan-leader-fail", { hp: 500, clanLeader: false }, { clanLeader: true }],
     ["elemental-seeds-fail", { hp: 500, elementalSeeds: false }, { elementalSeeds: true }],
     ["night-fail", { hp: 500, isNight: false }, { night: true }],
@@ -11583,11 +11592,11 @@ function buildSkillRestore() {
       "f64", citations, "reference_formula",
     ));
   }
-  for (const [id, baseCoolMs, speed, magic, spiritshot] of [["cool-3000", 3000, 333, true, false], ["cool-3000-spiritshot", 3000, 333, true, true], ["cool-3000-physical", 3000, 333, false, true], ["cool-1000-speed500", 1000, 500, true, false]]) {
+  for (const [id, baseCoolMs, speed, magic, spiritshot, staticHitTime] of [["cool-3000", 3000, 333, true, false, false], ["cool-3000-spiritshot", 3000, 333, true, true, false], ["cool-3000-physical", 3000, 333, false, true, false], ["cool-1000-speed500", 1000, 500, true, false, false], ["cool-3000-static", 3000, 333, true, true, true], ["cool-zero", 0, 333, true, true, false]]) {
     vectors.push(vec(
       "skill.cast_timeline", "cool-" + id,
-      { baseCoolMs, speed, magic, spiritshot },
-      { coolTime: refShotCoolTime(baseCoolMs, speed, magic, spiritshot) },
+      { baseCoolMs, speed, magic, spiritshot, staticHitTime },
+      { coolTime: refShotCoolTime(baseCoolMs, speed, magic, spiritshot, staticHitTime) },
       "integer", citations, "reference_formula",
     ));
   }
@@ -12007,7 +12016,8 @@ function d3StackDisplace(existing, incoming) {
     const same = existing.filter((e) => e.key === incoming.key);
     if (same.length) {
       const maxLevel = Math.max(...same.map((e) => Number(e.level || 0)));
-      if (incoming.debuff ? maxLevel >= Number(incoming.level || 0) : maxLevel > Number(incoming.level || 0)) blocked = true;
+      const incLevel = Number(incoming.level || 1);
+      if (incoming.debuff ? maxLevel >= incLevel : maxLevel > incLevel) blocked = true;
       else removedKeys = same.map((e) => e.key);
     }
   }
@@ -12038,8 +12048,9 @@ function d3DotTick(hp, damage, kills) {
 const D3_ABNORMAL_MASKS = { bleed: 0x1, poison: 0x2, stun: 0x40, sleep: 0x80, silence: 0x100, root: 0x200, paralyze: 0x400, petrification: 0x800 };
 function d3AbnormalMask(key) { return D3_ABNORMAL_MASKS[key] || 0; }
 function d3Impairments(effects) {
-  const imp = { disabled: false, afraid: false, confused: false, rooted: false, silenced: false, physicalMuted: false, magicMuted: false, immobile: false };
-  for (const e of effects) {
+  const imp = { disabled: false, afraid: false, confused: false, rooted: false, silenced: false, physicalMuted: false, magicMuted: false, slowed: false };
+  for (const e of effects || []) {
+    if (e.debuff === false) continue;
     const key = String(e.key || "").trim();
     const cat = String(e.category || "").trim();
     const is = (n) => key === n || cat === n;
@@ -12048,16 +12059,20 @@ function d3Impairments(effects) {
     if (is("confusion")) imp.confused = true;
     if (is("root")) imp.rooted = true;
     if (is("silence")) imp.silenced = true;
-    if (e.boolStats && e.boolStats.physicalMute) imp.physicalMuted = true;
-    if (e.boolStats && e.boolStats.magicMute) imp.magicMuted = true;
-    if ((e.boolStats && e.boolStats.immobile) || (e.numericStats && Number(e.numericStats.immobile) !== 0)) imp.immobile = true;
+    if (is("slow")) imp.slowed = true;
+    if (e.boolStats && e.boolStats.physicalMute === true) imp.physicalMuted = true;
+    if (e.boolStats && e.boolStats.magicMute === true) imp.magicMuted = true;
   }
   return imp;
 }
-function d3CanAttack(imp) { return !imp.disabled; }
-function d3CanMove(imp) { return !(imp.disabled || imp.rooted || imp.immobile); }
-function d3CanCast(imp, magic) { return !(imp.disabled || imp.silenced) && (magic ? !imp.magicMuted : !imp.physicalMuted); }
-function d3CanBasic(imp) { return !imp.disabled; }
+function d3CanAttack(imp, fakeDeath = false) { return !fakeDeath && !(imp.disabled || imp.physicalMuted); }
+function d3CanMove(imp, effects, fakeDeath = false) {
+  if (fakeDeath) return false;
+  if ((effects || []).some((e) => (e.boolStats && e.boolStats.immobile === true) || (e.stats && e.stats.immobile === true))) return false;
+  return !(imp.disabled || imp.rooted);
+}
+function d3CanCast(imp, fakeDeath = false) { return !fakeDeath && !(imp.disabled || imp.silenced || imp.magicMuted); }
+function d3CanBasic(imp, fakeDeath = false) { return !fakeDeath && !imp.disabled; }
 function d3RefReflectsSkill(chance, roll) { return Number(chance) > roll * 100; }
 function d3RevAt(kind, level) {
   const data = readRepoJson("data/Templates/Revitalize/revitalize.json");
@@ -12141,6 +12156,13 @@ function buildEffects() {
     ["same-key-debuff-higher-replaces", [{ key: "k", family: null, order: 2, debuff: true, level: 2 }], { key: "k", family: null, order: 3, debuff: true, level: 3 }],
     ["same-key-buff-higher-only-blocks", [{ key: "k", family: null, order: 2, debuff: false, level: 2 }], { key: "k", family: null, order: 2, debuff: false, level: 2 }],
     ["same-key-buff-replace-equal", [{ key: "k", family: null, order: 2, debuff: false, level: 2 }], { key: "k", family: null, order: 3, debuff: false, level: 3 }],
+    ["no-family-debuff-higher-blocks", [{ key: "k", family: null, order: 2, debuff: true, level: 3 }], { key: "k", family: null, order: 2, debuff: true, level: 2 }],
+    ["no-family-buff-higher-blocks", [{ key: "k", family: null, order: 2, debuff: false, level: 3 }], { key: "k", family: null, order: 2, debuff: false, level: 2 }],
+    ["no-family-buff-equal-replaces", [{ key: "k", family: null, order: 2, debuff: false, level: 2 }], { key: "k", family: null, order: 2, debuff: false, level: 2 }],
+    ["no-family-level-zero-fallback", [{ key: "k", family: null, debuff: true, level: 0 }], { key: "k", family: null, debuff: true, level: 0 }],
+    ["no-family-multiple-same-key", [{ key: "k", family: null, debuff: true, level: 1 }, { key: "k", family: null, debuff: true, level: 3 }], { key: "k", family: null, debuff: true, level: 3 }],
+    ["family-level-fallback-blocks", [{ key: "a", family: "atk", debuff: false, level: 5 }], { key: "b", family: "atk", debuff: false, level: 3 }],
+    ["family-order-overrides-level", [{ key: "a", family: "atk", order: 3, debuff: false, level: 9 }], { key: "b", family: "atk", order: 5, debuff: false, level: 1 }],
   ];
   for (const [id, existing, incoming] of stackCases) {
     vectors.push(vec("effect.stack_displacement", "stack-" + id, { existing, incoming }, d3StackDisplace(existing, incoming), "boolean+integer", citations, "reference_formula"));
@@ -12206,18 +12228,21 @@ function buildEffects() {
   }
   vectors.push(vec("effect.periodic_ticks", "dot-data-audit", { audit: "Dot tick entries" }, { dotCount: dotIds.length, hotCount: hotIds.length, manadotCount: manadotIds.length, samples: dotAudit }, "integer+data", citations, "data_scan"));
   // effect.impairment_gates
-  for (const [id, effects] of [
+  for (const [id, effects, fakeDeath] of [
     ["stun", [{ key: "stun" }]], ["sleep", [{ key: "sleep" }]], ["paralyze", [{ key: "paralyze" }]], ["fear", [{ key: "fear" }]],
     ["root", [{ key: "root" }]], ["silence", [{ key: "silence" }]], ["confusion", [{ key: "confusion" }]],
     ["physical-mute", [{ key: "physicalMute", boolStats: { physicalMute: true } }]], ["magic-mute", [{ key: "magicMute", boolStats: { magicMute: true } }]],
-    ["immobile-stat", [{ key: "immobile", numericStats: { immobile: 1 } }]], ["slow", [{ key: "slow" }]],
+    ["immobile-stat", [{ key: "immobile", numericStats: { immobile: 1 } }]], ["immobile-bool-buff", [{ key: "snipe", debuff: false, boolStats: { immobile: true } }]],
+    ["slow", [{ key: "slow" }]], ["buff-stun", [{ key: "stun", debuff: false }]],
     ["stun-plus-root", [{ key: "stun" }, { key: "root" }]],
+    ["fake-death-stun", [{ key: "stun" }], true], ["fake-death-empty", [], true],
   ]) {
     const imp = d3Impairments(effects);
+    const input = fakeDeath ? { effects, fakeDeath: true } : { effects };
     vectors.push(vec(
       "effect.impairment_gates", "impairment-" + id,
-      { effects },
-      { impairments: imp, canAttack: d3CanAttack(imp), canMove: d3CanMove(imp), canCastPhysical: d3CanCast(imp, false), canCastMagic: d3CanCast(imp, true), canBasic: d3CanBasic(imp) },
+      input,
+      { impairments: imp, canAttack: d3CanAttack(imp, !!fakeDeath), canMove: d3CanMove(imp, effects, !!fakeDeath), canCastPhysical: d3CanCast(imp, !!fakeDeath), canCastMagic: d3CanCast(imp, !!fakeDeath), canBasic: d3CanBasic(imp, !!fakeDeath) },
       "boolean", citations, "reference_formula",
     ));
   }
@@ -12373,7 +12398,7 @@ function buildSaSetsEnchant() {
     { audit: "weapon_sa attackAngle entries" }, { entries: attackAngleEntries, defaultAngle: 120, maxTargetsBase: 4 },
     "integer+data", citations, "data_scan",
   ));
-  for (const [id, angle, targetOffsetDeg, facing] of [["180-behind", 180, 0, true], ["180-side", 180, 100, true], ["120-front", 120, 0, true], ["120-behind", 120, 180, false]]) {
+  for (const [id, angle, targetOffsetDeg, facing] of [["180-behind", 180, 0, true], ["180-side", 180, 100, false], ["120-front", 120, 0, true], ["120-behind", 120, 180, false]]) {
     const diff = Math.abs(Math.atan2(Math.sin(targetOffsetDeg * Math.PI / 180), Math.cos(targetOffsetDeg * Math.PI / 180)));
     const inCone = diff <= (angle / 2) * Math.PI / 180;
     vectors.push(vec("sa.attack_angle", "angle-" + id, { attackAngle: angle, targetOffsetDeg }, { facing: inCone, expectedFacing: facing }, "boolean", citations, "reference_formula"));

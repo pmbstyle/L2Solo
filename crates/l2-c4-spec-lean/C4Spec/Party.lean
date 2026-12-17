@@ -93,4 +93,47 @@ def rawShare (levels : List Nat) (baseExp : Rat) (index : Nat) : Rat :=
 def roundedShare (levels : List Nat) (baseExp : Rat) (index : Nat) : Nat :=
   roundHalfUpClamped (rawShare levels baseExp index)
 
+-- ## Party reward scope (`party.group_scope`)
+
+/-- C4 EXP/SP reward sharing scope: the attacker party roster only. Command
+channel members never enter the bonus table, cutoff weights or shares. -/
+def rewardScopeLevels (partyLevels _channelLevels : List Nat) : List Nat := partyLevels
+
+def scopeValidMemberIndexes (partyLevels channelLevels : List Nat) : List Nat :=
+  validMemberIndexes (rewardScopeLevels partyLevels channelLevels)
+
+def scopeValidCount (partyLevels channelLevels : List Nat) : Nat :=
+  (scopeValidMemberIndexes partyLevels channelLevels).length
+
+def scopeValidBonus (partyLevels channelLevels : List Nat) : Rat :=
+  validBonus (rewardScopeLevels partyLevels channelLevels)
+
+def scopeValidWeightTotal (partyLevels channelLevels : List Nat) : Nat :=
+  validWeightTotal (rewardScopeLevels partyLevels channelLevels)
+
+def scopeRawShare (partyLevels channelLevels : List Nat) (baseExp : Rat) (index : Nat) : Rat :=
+  rawShare (rewardScopeLevels partyLevels channelLevels) baseExp index
+
+def scopeRoundedShare (partyLevels channelLevels : List Nat) (baseExp : Rat)
+    (index : Nat) : Nat :=
+  roundedShare (rewardScopeLevels partyLevels channelLevels) baseExp index
+
+/-- Kill kind for the reward-scope model: raid-boss kills use the ordinary
+attackable-kill party pipeline. -/
+inductive RewardNpcKind where
+  | ordinary
+  | raidBoss
+  deriving Repr, DecidableEq
+
+/-- Levels participating in a kill's party pipeline: the attacker party roster
+only, for both ordinary NPCs and raid bosses. -/
+def rewardPipelineLevels (_kind : RewardNpcKind) (partyLevels channelLevels : List Nat) :
+    List Nat :=
+  rewardScopeLevels partyLevels channelLevels
+
+/-- Weight assigned to command-channel entries: zero (they neither reach the
+party bonus table nor the cutoff weight sum). -/
+def commandChannelWeight (channelLevels : List Nat) : Nat :=
+  (channelLevels.map (fun _ => 0)).sum
+
 end C4Spec.Party

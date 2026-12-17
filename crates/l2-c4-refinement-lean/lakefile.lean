@@ -14,6 +14,7 @@ require «l2-c4-spec-lean» from "../l2-c4-spec-lean"
 require «l2-progression-lean» from "../l2-progression-lean"
 require «l2-c4-rules-lean» from "../l2-c4-rules-lean"
 require «l2-economy-lean» from "../l2-economy-lean"
+require «l2-geodata-lean» from "../l2-geodata-lean"
 
 package «l2-c4-refinement-lean» where
 
