@@ -182,6 +182,16 @@ for (const [file, text] of Object.entries(workflows)) {
 }
 
 const wf = (name) => workflows[name] || '';
+function jobBlock(text, jobName) {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((l) => l === '  ' + jobName + ':');
+  if (start === -1) return '';
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (/^ {2}[A-Za-z0-9_-]+:\s*$/.test(lines[i])) { end = i; break; }
+  }
+  return lines.slice(start, end).join('\n');
+}
 if (Object.keys(workflows).length > 0) {
   // c4-verification guard wiring.
   const c4v = wf('c4-verification.yml');
@@ -209,13 +219,24 @@ if (Object.keys(workflows).length > 0) {
     ]) {
       if (!c4v.includes(needle)) fail('c4-verification.yml missing required wiring: ' + needle);
     }
-    if ((c4v.match(/uses: \.\/\.github\/actions\/setup-python/g) || []).length < 2) fail('c4-verification.yml must use setup-python in both c4-spec and c4-refinement (c4-refinement runs check-theorem-audits --list-declared)');
-    if ((c4v.match(/uses: \.\/\.github\/actions\/setup-lean/g) || []).length < 2) fail('c4-verification.yml must use setup-lean in both c4-spec and c4-refinement');
-    const guardIdx = c4v.indexOf('check-reference-status.mjs --check');
-    const leanIdx = c4v.indexOf('verification/check-proofs.sh c4-spec');
+    for (const job of ['c4-spec', 'c4-refinement']) {
+      const block = jobBlock(c4v, job);
+      if (!block) { fail('c4-verification.yml missing job ' + job); continue; }
+      if (!/uses: \.\/\.github\/actions\/setup-python/.test(block)) fail('c4-verification.yml job ' + job + ' must set up pinned Python 3.14 (setup-python)');
+      if (!/uses: \.\/\.github\/actions\/setup-lean/.test(block)) fail('c4-verification.yml job ' + job + ' must set up pinned Lean 4.36.0 (setup-lean)');
+    }
+    const specBlock = jobBlock(c4v, 'c4-spec');
+    const guardIdx = specBlock.indexOf('check-reference-status.mjs --check');
+    const leanIdx = specBlock.indexOf('verification/check-proofs.sh c4-spec');
+    const nodeSetupIdx = specBlock.indexOf('uses: ./.github/actions/setup-node');
+    const pySetupIdx = specBlock.indexOf('uses: ./.github/actions/setup-python');
+    const leanSetupIdx = specBlock.indexOf('uses: ./.github/actions/setup-lean');
     if (guardIdx === -1 || leanIdx === -1 || guardIdx > leanIdx) fail('c4-verification.yml should run the stale-reference guard before the c4-spec Lean build (fail fast)');
+    if (nodeSetupIdx === -1 || pySetupIdx === -1 || leanSetupIdx === -1 || guardIdx < nodeSetupIdx || guardIdx > pySetupIdx || guardIdx > leanSetupIdx) {
+      fail('c4-verification.yml c4-spec should run the Node-only stale-reference guard after setup-node and before setup-python/setup-lean (fail fast)');
+    }
     if (!/fetch-depth:\s*0/.test(c4v)) fail('c4-verification.yml must keep fetch-depth: 0');
-    info('c4-verification.yml: stale-reference guard (--check + --selftest) wired into c4-spec before Lean build; full C4 check list + strict depth covered');
+    info('c4-verification.yml: stale-reference guard (--check + --selftest) wired into c4-spec after setup-node and before setup-python/setup-lean/Lean build; full C4 check list + strict depth covered');
   }
   // pr-checks issue-token guard + ci-lint.
   const pr = wf('pr-checks.yml');
@@ -281,11 +302,30 @@ if (Object.keys(workflows).length > 0) {
     }
     const nightlyCount = (lv.match(/nightly: nightly-2026-11-25/g) || []).length;
     if (nightlyCount < 2) fail('lean-verification.yml must pass the pinned Charon nightly to both lean-proofs and promoted-lean-proofs');
+    if ((lv.match(/uses: \.\/\.github\/actions\/setup-python/g) || []).length < 3) fail('lean-verification.yml must use setup-python in all 3 jobs (progression-core + lean-proofs + promoted-lean-proofs)');
     if ((lv.match(/uses: \.\/\.github\/actions\/setup-rust/g) || []).length < 3) fail('lean-verification.yml must use setup-rust in progression-core, lean-proofs and promoted-lean-proofs');
     if ((lv.match(/uses: \.\/\.github\/actions\/setup-aeneas/g) || []).length < 2) fail('lean-verification.yml must use setup-aeneas in lean-proofs and promoted-lean-proofs');
     if ((lv.match(/uses: \.\/\.github\/actions\/setup-lean/g) || []).length < 2) fail('lean-verification.yml must use setup-lean in lean-proofs and promoted-lean-proofs');
+    for (const job of ['progression-core', 'lean-proofs', 'promoted-lean-proofs']) {
+      const block = jobBlock(lv, job);
+      if (!block) { fail('lean-verification.yml missing job ' + job); continue; }
+      if (!/uses: \.\/\.github\/actions\/setup-python/.test(block)) {
+        fail('lean-verification.yml job ' + job + ' must set up pinned Python 3.14 (setup-python); verify.sh/check-proofs.sh call check-theorem-audits.py');
+      }
+    }
+    for (const job of ['lean-proofs', 'promoted-lean-proofs']) {
+      const block = jobBlock(lv, job);
+      const pyIdx = block.indexOf('uses: ./.github/actions/setup-python');
+      const verifyIdx = block.indexOf('bash verification/verify.sh');
+      if (pyIdx === -1 || verifyIdx === -1 || pyIdx > verifyIdx) {
+        fail('lean-verification.yml job ' + job + ' must set up Python before running verify.sh');
+      }
+      if (!/uses: \.\/\.github\/actions\/setup-lean/.test(block)) fail('lean-verification.yml job ' + job + ' must set up Lean 4.36.0');
+      if (!/uses: \.\/\.github\/actions\/setup-aeneas/.test(block)) fail('lean-verification.yml job ' + job + ' must set up pinned Aeneas/Charon');
+      if (!/uses: \.\/\.github\/actions\/setup-rust/.test(block)) fail('lean-verification.yml job ' + job + ' must set up pinned Rust + Charon nightly');
+    }
     if (/rustup toolchain install stable|if ! \(rustc -vV/.test(lv)) fail('lean-verification.yml must not install floating stable Rust; use setup-rust composite');
-    info('lean-verification.yml: pinned stable + Charon nightly + Lean/Aeneas composites; all 8 verified pairs (extraction drift + proofs + axiom audits + sorry scan) covered');
+    info('lean-verification.yml: all 3 jobs use pinned Python 3.14; pinned stable + Charon nightly + Lean/Aeneas composites; all 8 verified pairs (extraction drift + proofs + axiom audits + sorry scan) covered');
   }
   // launcher/release composites.
   const launcher = wf('launcher.yml');

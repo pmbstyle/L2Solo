@@ -15,6 +15,9 @@ name: Lean verification (EXP progression, C4 rules, economy, combat, stat, geoda
 # Python 3.14, Rust stable 1.100.1 + Charon nightly-2026-11-25 (rustc-dev/llvm-tools/rust-src),
 # Lean 4.36.0 (cached ~/.elan), and Aeneas nightly-2026.12.11-0a8562f (bundled Charon
 # 3f69bd9f4c823f77943875ae377a43b7e2c3117a, cached ~/.local/opt/aeneas-toolchain).
+# All three jobs set up Python 3.14: progression-core runs check-theorem-audits.py directly,
+# and verify.sh -> check-proofs.sh calls check-theorem-audits.py --list-declared for the
+# dynamic theorem list in lean-proofs and promoted-lean-proofs.
 # fetch-depth: 0 is required by verify.sh/gen-js-vectors.mjs (pinned JS reference commit)
 # and extraction provenance. Path filter includes .github/actions/** so pin changes re-run CI.
 #
@@ -140,6 +143,9 @@ jobs:
       - name: Setup Node.js
         uses: ./.github/actions/setup-node
 
+      - name: Setup Python
+        uses: ./.github/actions/setup-python
+
       - name: Setup Rust stable + Charon nightly (2026-11-25) and cache
         uses: ./.github/actions/setup-rust
         with:
@@ -177,6 +183,9 @@ jobs:
 
       - name: Setup Node.js
         uses: ./.github/actions/setup-node
+
+      - name: Setup Python
+        uses: ./.github/actions/setup-python
 
       - name: Setup Rust stable + Charon nightly (2026-11-25) and cache
         uses: ./.github/actions/setup-rust

@@ -69,19 +69,19 @@ jobs:
       - name: Setup Node.js
         uses: ./.github/actions/setup-node
 
-      - name: Setup Python
-        uses: ./.github/actions/setup-python
-
-      - name: Setup Lean 4.36.0 (elan, cached)
-        uses: ./.github/actions/setup-lean
-
-      # Cheap stale-reference guard runs before the Lean build so stale status text
-      # fails fast without waiting for the Lean toolchain build.
+      # Cheap Node-only stale-reference guard runs before Python/Lean toolchain setup
+      # and the Lean build so stale status text fails fast.
       - name: Reference status stale-wording and current-vs-frozen guard
         run: node verification/c4/check-reference-status.mjs --check
 
       - name: Reference status guard selftest (positive/negative fixtures)
         run: node verification/c4/check-reference-status.mjs --selftest
+
+      - name: Setup Python
+        uses: ./.github/actions/setup-python
+
+      - name: Setup Lean 4.36.0 (elan, cached)
+        uses: ./.github/actions/setup-lean
 
       - name: C4 spec Lean build, sorry scan and axiom audit
         run: bash verification/check-proofs.sh c4-spec
