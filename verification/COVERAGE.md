@@ -291,9 +291,7 @@ withdraw functions (not a Rust export).
 
 ### 8.1 Proven in Lean 4
 
-`crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification (no Aeneas, no Mathlib) of the
-The D2 coverage slice adds `C4Spec/Items.lean`, `C4Spec/Inventory.lean`, `C4Spec/Enchant.lean`, `C4Spec/Craft.lean` and `C4Spec/Store.lean` (96 theorems), extends `C4Spec/Trade.lean` (12 escrow/settlement theorems) and `C4Spec/Economy.lean` (14 shop price/buy-guard theorems), for 122 new audited theorems (679 total).
-C4 progression, rewards, D2 drop/spoil, D2 trade receiver capacity, D3a Strong Type NPC max HP, D1 resurrection, D2-1 castle shop tax/treasury/quote, D3b hot shot stock/load/multiplier, D4 movement/restart component and D2-4 personal warehouse capacity/Expand Storage/ExStorage/admission rules for exact integers/rationals.
+`crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification (no Aeneas, no Mathlib) of C4 progression, rewards, D2 drop/spoil, D2 trade receiver capacity, D3a Strong Type NPC max HP, D1 resurrection, D2-1 castle shop tax/treasury/quote, D3b hot shot stock/load/multiplier, D4 movement/restart component, D2-4 personal warehouse capacity/Expand Storage/ExStorage/admission rules and the D2 coverage slice (items, inventory, enchant, craft, private stores, trade escrow/settlement and shop price/buy guards) for exact integers/rationals. The D2 coverage slice adds `C4Spec/Items.lean`, `C4Spec/Inventory.lean`, `C4Spec/Enchant.lean`, `C4Spec/Craft.lean` and `C4Spec/Store.lean` (96 theorems), extends `C4Spec/Trade.lean` (12 escrow/settlement theorems) and `C4Spec/Economy.lean` (14 shop price/buy-guard theorems), for 122 new audited theorems (679 total).
 `verification/check-proofs.sh c4-spec` builds it, scans for `sorry`/`admit` and audits all
 **679** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
 or none).

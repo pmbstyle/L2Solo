@@ -1006,17 +1006,17 @@
       "notes": "Pre-cutover Rust declarative quest context and reward computation; Adena is floor(authoredAdena * questAdenaRate)."
     },
     "l2solo-rust-cold-world-core-rewards": {
-      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-cold-world-core/src/rewards.rs",
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a9cdf84b8c7d94a70227aaf276ca1678/crates/l2-cold-world-core/src/rewards.rs",
       "kind": "public_l2solo_reference",
       "repository": "https://github.com/TON14/L2Solo",
-      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "commit": "ecc75441a9cdf84b8c7d94a70227aaf276ca1678",
       "path": "crates/l2-cold-world-core/src/rewards.rs",
       "symbols": [
         "progression_preset_multiplier",
         "quest_rates"
       ],
-      "contentSha256": "02971e54a7f49e6cd682ea063883268d5df31ef540c34b7ef340756b1092f25b",
-      "notes": "Pre-cutover Rust pure reward rate helpers; progression_preset_multiplier accepts any positive xN preset."
+      "contentSha256": "77a36a181cdb28de27a1893af5f205efabe3f34ac8e468949d155e3c980caced",
+      "notes": "Native cold-world-core reward rate helpers at develop commit ecc75441a; progression_preset_multiplier is at rewards.rs:510-520 and quest_rates at 639. The pre-cutover b7df commit did not yet contain these helpers (they were added later in 106a1d81c), so this citation is anchored to develop rather than b7df."
     },
     "lisvus-rates-properties": {
       "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Rates.properties",

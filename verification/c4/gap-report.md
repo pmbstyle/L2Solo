@@ -136,7 +136,7 @@ Verification used for this report:
 
 ### G-07 Low - Native preset parser accepts x<N> values that pre-cutover JS treats as x1
 
-- Rust `crates/l2-cold-world-core/src/rewards.rs:498-513` (`progression_preset_multiplier`) accepts any positive numeric `x<number>` for QA tooling. Pre-cutover JS `src/GameServer/ProgressionRates.js` (`normalizePreset`) accepts only `x1`, `x10`, `x50` and otherwise falls back to `x1`.
+- Rust `crates/l2-cold-world-core/src/rewards.rs:505-520` (`progression_preset_multiplier`, at develop `ecc75441a`; the helper is absent at pre-cutover `b7df731ac` and was added in `106a1d81c`) accepts any positive numeric `x<number>` for QA tooling. Pre-cutover JS `src/GameServer/ProgressionRates.js` (`normalizePreset`) accepts only `x1`, `x10`, `x50` and otherwise falls back to `x1`.
 - Normal presets are identical. A configured preset such as `x2` would differ (Rust 2 vs JS 1). This is an intentional/documented divergence in Rust comments, but it is still a reference parity difference for non-standard configuration.
 
 ### G-08 Low (pure rules added in M2-3; runtime wiring open) - Mass/pet resurrection and scroll-item paths
