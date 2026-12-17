@@ -144,6 +144,18 @@ function refWarDeclaration(i) {
   if (!i.hasWarPrivilege) return { reason: 'no_privilege' };
   return { reason: null, accepted: true, declaration: { from: i.clanId, to: i.targetId, active: 1, revision: 1 } };
 }
+function refAllianceIdentity(i) {
+  const allyId = Number(i.allyId) || 0;
+  const allyName = String(i.allyName ?? '');
+  const allyCrestId = Number(i.allyCrestId) || 0;
+  const targetAllyId = Number(i.targetAllyId) || 0;
+  const memberClanId = Number(i.memberClanId) || 0;
+  const ownerClanId = Number(i.castleOwnerClanId) || 0;
+  const allianceClans = Array.isArray(i.allianceClans) ? i.allianceClans.map(Number) : [];
+  const sameAllianceRefusesWar = allyId !== 0 && allyId === targetAllyId;
+  const memberClanIsCastleClan = ownerClanId !== 0 && (memberClanId === ownerClanId || allianceClans.includes(ownerClanId));
+  return { sameAllianceRefusesWar, memberClanIsCastleClan, fields: ['allyId', 'allyName', 'allyCrestId'], allyId, allyName, allyCrestId };
+}
 
 function buildD67Clan(ctx) {
   const { vec, makeFile, addFile } = ctx;
@@ -324,7 +336,13 @@ function buildD67Clan(ctx) {
     pushW('clan_war.quartering_input', 'quarter-' + id, i, { outgoing: quarter, quarterPenalty: quarter, bps }, 'boolean+integer', ['l2solo-js-clan-wars-doc', 'l2solo-js-clan-war-runtime', 'l2solo-js-death-experience', 'l2solo-js-die', 'l2solo-rust-c4-rules-verified']);
   }
   pushW('clan_war.period_and_cooldown', 'policy-timers', { config: { redeclareCooldownMs: 6 * 60 * 60 * 1000, quietWithdrawMs: 60 * 60 * 1000, operationMs: 15 * 60 * 1000 } }, { c4AutoExpiry: false, redeclareCooldownMs: 6 * 60 * 60 * 1000, quietWithdrawMs: 60 * 60 * 1000, operationMs: 15 * 60 * 1000, authority: 'unresolved' }, 'data+policy', ['l2solo-js-clan-war-config', 'l2solo-js-clan-war-policy', 'l2solo-js-clan-war-director', 'l2solo-js-clan-war-combat']);
-  pushW('alliance.identity_and_relations', 'ally-display-and-same-alliance-refusal', { allyId: 4, allyName: 'TestAlly', allyCrestId: 123, targetAllyId: 4, castleOwnerClanId: 9, allianceClans: [7, 9] }, { sameAllianceRefusesWar: true, memberClanIsCastleClan: true, fields: ['allyId', 'allyName', 'allyCrestId'] }, 'data+boolean', ['l2solo-js-clan-alliance-rules', 'l2solo-js-seven-signs-dialog', 'l2solo-js-clan-wars-doc']);
+  for (const [id, i] of [
+    ['ally-display-and-same-alliance-refusal', { allyId: 4, allyName: 'TestAlly', allyCrestId: 123, targetAllyId: 4, memberClanId: 7, castleOwnerClanId: 9, allianceClans: [7, 9] }],
+    ['ally-display-empty-control', { allyId: 0, allyName: '', allyCrestId: 0, targetAllyId: 4, memberClanId: 7, castleOwnerClanId: 0, allianceClans: [] }],
+    ['ally-display-direct-castle-owner', { allyId: 5, allyName: 'CastleOwners', allyCrestId: 55, targetAllyId: 6, memberClanId: 7, castleOwnerClanId: 7, allianceClans: [7, 8] }],
+    ['ally-different-alliance-allowed', { allyId: 4, allyName: 'TestAlly', allyCrestId: 123, targetAllyId: 5, memberClanId: 7, castleOwnerClanId: 9, allianceClans: [7, 9] }],
+    ['ally-no-castle-in-alliance', { allyId: 4, allyName: 'TestAlly', allyCrestId: 123, targetAllyId: 4, memberClanId: 7, castleOwnerClanId: 10, allianceClans: [7, 9] }],
+  ]) pushW('alliance.identity_and_relations', id, i, refAllianceIdentity(i), 'data+boolean', ['l2solo-js-clan-service', 'l2solo-js-pledge-helpers', 'l2solo-js-response-index', 'l2solo-js-clan-war-rules', 'l2solo-js-seven-signs-dialog', 'l2solo-js-clan-wars-doc']);
   pushW('alliance.management', 'gap-audit', { handlers: 0, opcodes: 0, schemaTables: 0 }, { implemented: false, maxAllianceClans: null, authority: 'unresolved', conflictingPublicLimits: [3, 5, 12] }, 'data', ['l2solo-js-clan-alliance-rules', 'l2solo-js-clan-service']);
   addFile('clan-war.json', makeFile(['clan_war.declaration_requirements', 'clan_war.direction_and_state', 'clan_war.relation_bits', 'clan_war.quartering_input', 'clan_war.period_and_cooldown', 'alliance.identity_and_relations', 'alliance.management'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_formula', 'pre_cutover_js_transcribed'], citationIds: [] }, warVectors, { references: { note: 'C4/L2Solo clan-war rules: level 3+, 30 outgoing cap, 0x10000 declaration + 0x08000 mutual; manual declarations exempt the autonomous 15-member minimum (R-D6-2 authority note); automatic duration/cooldown unresolved (R-D6-3).' } }));
 }
@@ -1012,6 +1030,32 @@ function buildD67Quest(ctx) {
     if (!i.started) { push('quest.abort_cleanup', 'abort-' + id, i, { ok: false, taken: [], stateUnchanged: true, questListSent: true }, 'boolean+state', ['l2solo-js-quest-abort', 'l2solo-js-quest-step', 'l2solo-js-quest-state']); continue; }
     if (i.casFails) { push('quest.abort_cleanup', 'abort-' + id, i, { ok: false, actionFailed: true, taken: [], stateUnchanged: true, questListSent: false }, 'boolean+state', ['l2solo-js-quest-abort', 'l2solo-js-quest-step']); continue; }
     push('quest.abort_cleanup', 'abort-' + id, i, { ok: true, taken: i.heldUnequipped, equippedRetained: i.equippedHeld, keptReceiptVars: i.receiptVars, keptCounters: i.counters, status: 'created', questListSent: true }, 'integer+state', ['l2solo-js-quest-abort', 'l2solo-js-quest-step', 'l2solo-js-quest-state']);
+  }
+  const abortNewCits = ['l2solo-js-quest-abort', 'l2solo-js-quest-step', 'l2solo-js-quest-state', 'l2solo-rust-quest-declarative'];
+  for (const [id, i] of [
+    ['abort-missing-quest', { started: false, missingQuest: true, heldUnequipped: { 123: 2 }, equippedHeld: {}, receiptVars: {}, counters: {} }],
+    ['abort-empty-receipts', { started: true, heldUnequipped: { 123: 2 }, equippedHeld: { 789: 1 }, receiptVars: {}, counters: { completions: 0, cashouts: 0 } }],
+    ['abort-keeps-only-nonempty-receipts', { started: true, heldUnequipped: { 123: 2 }, equippedHeld: { 789: 1 }, stateVars: { cond: '3', stage: '1' }, receiptVars: { 'reward:a': '1', 'reward:empty': '', other: 'x' }, counters: { completions: 2, cashouts: 1 } }],
+    ['abort-family-fallback', { started: true, hasCustomOnAbort: false, heldUnequipped: { 123: 2 }, equippedHeld: { 789: 1 }, receiptVars: {}, counters: { completions: 0, cashouts: 0 } }],
+    ['abort-family-fallback-nonzero-counters', { started: true, hasCustomOnAbort: false, heldUnequipped: { 123: 2 }, equippedHeld: { 789: 1 }, receiptVars: { 'reward:a': '1' }, counters: { completions: 3, cashouts: 2 } }],
+  ]) {
+    if (!i.started) {
+      const expected = { ok: false, taken: [], stateUnchanged: true, questListSent: true };
+      if (i.missingQuest) expected.missingQuest = true;
+      push('quest.abort_cleanup', id, i, expected, 'boolean+state', abortNewCits);
+      continue;
+    }
+    const receiptVars = i.receiptVars || {};
+    const fallback = i.hasCustomOnAbort === false;
+    const kept = {};
+    if (!fallback) for (const [k, v] of Object.entries(receiptVars)) if (k.startsWith('reward:') && v !== '') kept[k] = v;
+    const dropped = fallback
+      ? [...new Set([...Object.keys(i.stateVars || {}), ...Object.keys(receiptVars), ...Object.keys(i.counters || {})])].sort()
+      : [...new Set([...Object.keys(i.stateVars || {}), ...Object.entries(receiptVars).filter(([k, v]) => !(k.startsWith('reward:') && v !== '')).map(([k]) => k)])].sort();
+    const expected = { ok: true, taken: i.heldUnequipped, equippedRetained: i.equippedHeld, keptReceiptVars: kept, keptCounters: fallback ? { completions: 0, cashouts: 0 } : i.counters, status: 'created', questListSent: true };
+    if (fallback) expected.handler = 'fallback';
+    if (dropped.length) expected.droppedVars = dropped;
+    push('quest.abort_cleanup', id, i, expected, 'integer+state', abortNewCits);
   }
   for (const [id, i] of [['ok', { currentClassId: 0, targetClassId: 1, level: 20, targetInFirstProfessionMap: true, persistenceOk: true }], ['level-19', { currentClassId: 0, targetClassId: 1, level: 19, targetInFirstProfessionMap: true, persistenceOk: true }], ['wrong-class-path', { currentClassId: 0, targetClassId: 99, level: 20, targetInFirstProfessionMap: false, persistenceOk: true }], ['persistence-fails', { currentClassId: 0, targetClassId: 1, level: 20, targetInFirstProfessionMap: true, persistenceOk: false }]]) {
     const ok = i.level >= 20 && i.targetInFirstProfessionMap && i.persistenceOk; push('quest.first_profession_transfer', 'transfer-' + id, i, { transferred: ok, oldClassRestoredOnFailure: !i.persistenceOk, questCompletionCommitted: ok, refreshAfterTransfer: ok }, 'boolean+state', ['l2solo-js-scripted-quest', 'l2solo-js-quest-service']);
