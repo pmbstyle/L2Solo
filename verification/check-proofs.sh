@@ -47,14 +47,14 @@ for key in $TARGETS; do
       MODULE="ProgressionLean"
       ROOT="ProgressionLean.lean"
       NAMESPACE="ProgressionLean.Proofs"
-      REQUIRED="effective_level_cap_spec effective_level_cap_c4 clamp_level_spec maximum_allowed_experience_spec clamp_total_experience_spec apply_exp_award_spec level_for_experience_loop_spec level_for_experience_spec level_for_experience_monotone resolve_exp_progression_spec"
+      REQUIRED="effective_level_cap_spec effective_level_cap_c4 clamp_level_spec maximum_allowed_experience_spec clamp_total_experience_spec apply_exp_award_spec level_for_experience_loop_spec level_for_experience_spec level_for_experience_monotone resolve_exp_progression_spec thresholds_getElem!_eq cast_u32_usize_val u32_le_usize_rMax"
       ;;
     c4-rules)
       LEAN_DIR="$REPO/crates/l2-c4-rules-lean"
       MODULE="C4Lean"
       ROOT="C4Lean.lean"
       NAMESPACE="C4Lean.Proofs"
-      REQUIRED="clamp_crit_rate_spec clamp_patk_spd_spec clamp_cast_spd_spec clamp_run_spd_spec clamp_base_stat_index_spec death_exp_loss_bps_spec death_exp_loss_spec weight_penalty_grade_spec weight_penalty_grade_thresholds weight_penalty_run_spd_pct_spec weight_penalty_regen_pct_spec weight_penalty_blocks_combat_spec weight_penalty_blocks_move_spec default_weapon_enchant_chance_spec servitor_exp_penalty_spec henna_slots_spec henna_cancel_fee_spec raid_curse_applies_spec npc_buy_price_spec"
+      REQUIRED="clamp_crit_rate_spec clamp_patk_spd_spec clamp_cast_spd_spec clamp_run_spd_spec clamp_base_stat_index_spec death_exp_loss_bps_spec death_exp_loss_spec weight_penalty_grade_spec weight_penalty_grade_thresholds weight_penalty_run_spd_pct_spec weight_penalty_regen_pct_spec weight_penalty_blocks_combat_spec weight_penalty_blocks_move_spec default_weapon_enchant_chance_spec servitor_exp_penalty_spec henna_slots_spec henna_cancel_fee_spec raid_curse_applies_spec npc_buy_price_spec i32_saturating_add_eq"
       ;;
     economy)
       LEAN_DIR="$REPO/crates/l2-economy-lean"
@@ -135,28 +135,26 @@ for key in $TARGETS; do
   fi
 
   if [ "$DYNAMIC_REQUIRED" = "1" ]; then
-    # Derive the required list from the checked-in CheckAxioms file and make
-    # sure every theorem declared in the proof modules is audited there.
+    # Derive the required list from declared theorem/lemma names (robust Lean
+    # parser: comments/strings/attributes/private/section/multi-open aware) and
+    # make sure every declared theorem is audited in CheckAxioms.lean.
     AXIOMS_FILE="$LEAN_DIR/$MODULE/CheckAxioms.lean"
     REQUIRED_FULL=""
-    for proof_file in "$PROOFS_DIR"/*.lean; do
-      [ -f "$proof_file" ] || continue
-      base="$(basename "$proof_file" .lean)"
-      if [ "$key" = "c4-spec" ]; then
-        ns="C4Spec.Proofs.$base"
-      else
-        ns="C4Refinement.$base"
+    # Dynamic projects (c4-spec, c4-refinement) are expected to use fully
+    # qualified "#print axioms" entries; static projects may use open-qualified
+    # short names (the static checker resolves both).
+    if ! DECL_LIST="$(python3 "$HERE/c4/check-theorem-audits.py" --list-declared "$key")"; then
+      echo "error: cannot enumerate declared theorems for $key" >&2
+      exit 1
+    fi
+    while read -r full; do
+      [ -n "$full" ] || continue
+      if ! grep -Fqx "#print axioms $full" "$AXIOMS_FILE"; then
+        echo "error: theorem $full is not listed in $AXIOMS_FILE" >&2
+        exit 1
       fi
-      while read -r name; do
-        [ -n "$name" ] || continue
-        full="$ns.$name"
-        if ! grep -Fqx "#print axioms $full" "$AXIOMS_FILE"; then
-          echo "error: theorem $full is not listed in $AXIOMS_FILE" >&2
-          exit 1
-        fi
-        REQUIRED_FULL="$REQUIRED_FULL $full"
-      done < <(sed -nE 's/^theorem ([A-Za-z0-9_]+).*/\1/p' "$proof_file")
-    done
+      REQUIRED_FULL="$REQUIRED_FULL $full"
+    done <<< "$DECL_LIST"
     if [ -z "$REQUIRED_FULL" ]; then
       echo "error: no theorems found for $key" >&2
       exit 1
@@ -170,7 +168,7 @@ for key in $TARGETS; do
           exit 1
           ;;
       esac
-    done < <(sed -nE 's/^#print axioms ([A-Za-z0-9_.]+).*/\1/p' "$AXIOMS_FILE")
+    done < <(sed -nE "s/^#print axioms ([A-Za-z0-9_.!?']+).*/\1/p" "$AXIOMS_FILE")
   fi
 
   echo "== [$key] static sorry/admit check =="

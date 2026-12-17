@@ -100,7 +100,14 @@ party, same command channel, same clan/alliance, inside a peace zone or on the
 same siege side; true for a monster attacker, same-event different-team
 participants, both in a PvP zone, mutual clan war, positive karma or an active
 PvP flag. There is no separate siege-enemy cause (siege relationships are
-`RelationChanged` bits); a one-sided war is not a cause (mutual war only). -/
+`RelationChanged` bits); a one-sided war is not a cause (mutual war only).
+
+Model scope: this predicate covers the 16 modeled inputs. Two reference branches
+are not modeled because native has no runtime inputs for them: the olympiad
+branch (playable attacker inOlympiadMode -> target inOlympiadMode &&
+olympiadStart && same gameId) and the non-playable `L2SiegeGuardInstance`
+attacker branch (active siege && target ZONE_SIEGE && siegeState==1 &&
+side==castleId). See the `pvp.relation_state` limit. -/
 def autoAttackable (attackerNull attackerSelf attackerOwnPet attackerMonster sameParty
     sameCommandChannel sameEvent sameEventTeam peaceZone sameSiegeSide bothPvpZone
     sameClan sameAlly mutualWar karmaPos pvpFlag : Bool) : Bool :=
@@ -188,11 +195,13 @@ def karmaAfterAward (karma award : Nat) : Nat := min 2147483647 (karma + award)
 /-- No passive decay and no decrement on death: the counter is preserved. -/
 def karmaAfterDeath (karma : Nat) : Nat := karma
 
-/-- `TownGuard.canEngage` predicate (2-D distance, no Z gate, LOS required,
-siege guards excluded). -/
+/-- Shared town-guard engagement predicate: identical to
+`C4Spec.WorldRules.townGuardEngages` (the guard classification and engagement
+model is owned by the `aggro.town_guard` rule; this rule reuses it for the
+karma/gatekeeper guards). A town guard (not a siege guard) with positive karma,
+alive, not in combat, within 1000 units (2-D) and with line of sight. -/
 def guardEngages (isTownGuard siegeGuard karma alive inCombat los : Bool) (distSq : Int) : Bool :=
-  isTownGuard && !siegeGuard && karma && alive && !inCombat && los &&
-    decide (distSq ≤ 1000 * 1000)
+  townGuardEngages isTownGuard siegeGuard karma alive inCombat los distSq
 
 /-- C4 default `AltKarmaPlayerCanUseGK = False`: gatekeepers refuse karma > 0. -/
 def gatekeeperRefuses (karma : Nat) : Bool := chaotic karma
@@ -307,12 +316,16 @@ def automaticArenaBuff (passive notUsedInC4 selfTarget buffEffect effectOrHealPc
 /-- C4 party member limit (leader plus eight members). -/
 def maxPartyMembers : Nat := 9
 
-/-- Invitation eligibility: leader, online target, not self, not already in a
-party, not in a pending transaction, party not full. -/
-def canInvite (isLeader targetOnline targetSelf targetInParty targetPending : Bool)
+/-- Invite eligibility: an in-party requester (`inParty = true`) must be the
+leader, while a solo requester (`inParty = false`) may start a new party; the target
+must be online, not self, not already in a party and not in a pending
+transaction, and the party must have fewer than nine members. Matches native
+`party.rs` (`inParty ? isLeader : true`); the pre-cutover reference exposes the
+first argument as the partition function of the requester's party state. -/
+def canInvite (inParty isLeader targetOnline targetSelf targetInParty targetPending : Bool)
     (partySize : Nat) : Bool :=
-  isLeader && targetOnline && !targetSelf && !targetInParty && !targetPending &&
-    partySize < maxPartyMembers
+  (!inParty || isLeader) && targetOnline && !targetSelf && !targetInParty &&
+    !targetPending && partySize < maxPartyMembers
 
 /-- Leaving disbands when the party had at most two members (a non-leader
 leaves a two-member party; a leader leaving one or two members ends it). -/
@@ -405,5 +418,163 @@ def channelDisbands (parties : Nat) : Bool := parties < 2
 /-- Party leader change propagates to the channel leader. -/
 def channelLeaderFollowsParty (partyHeldChannelLeader changed : Bool) : Bool :=
   partyHeldChannelLeader && changed
+
+
+/-! ## Additional D5 model components -/
+
+/-- Pending party-invite timeout (`L2Request.REQUEST_TIMEOUT = 15 s`). -/
+def inviteTimeoutMs : Nat := 15000
+
+/-- Expiry timestamp of an invite created at `createdAt`. -/
+def inviteExpiresAt (createdAt : Nat) : Nat := createdAt + inviteTimeoutMs
+
+/-- An invite created at `createdAt` has expired at `now` when the 15 s window
+has elapsed. -/
+def inviteExpired (createdAt now : Nat) : Bool := decide (createdAt + inviteTimeoutMs ≤ now)
+
+/-- Leave-transition outcome for a party of `beforeSize` members: disband,
+promote the next member, or remove a non-leader. -/
+inductive LeaveOutcome
+  | disband
+  | promoteLeader
+  | removeMember
+  deriving DecidableEq, Repr
+
+def leaveOutcome (isLeader : Bool) (beforeSize : Nat) : LeaveOutcome :=
+  if leaveDisbands beforeSize then .disband
+  else if isLeader then .promoteLeader
+  else .removeMember
+
+/-- Oust-transition outcome: leader-only, non-self, known target; ousting the
+last other member disbands the party. -/
+inductive OustOutcome
+  | refused
+  | disband
+  | removeMember
+  deriving DecidableEq, Repr
+
+def oustOutcome (isLeader targetIsSelf targetKnown : Bool) (beforeSize : Nat) : OustOutcome :=
+  if isLeader && !targetIsSelf && targetKnown then
+    if oustDisbands beforeSize then .disband else .removeMember
+  else .refused
+
+/-- Explicit party dismissal by the leader. -/
+def dismissAllowed (isLeader : Bool) : Bool := isLeader
+
+/-- Logout clears pending invitations. -/
+def logoutClearsPending (pending : List Nat) : List Nat := []
+
+/-- Party reward participant ids: living, in-world, in-radius members of the
+attacker party only (the command-channel list contributes nothing). -/
+def rewardParticipantIds (members : List (Nat × Bool)) : List Nat :=
+  (members.filter (fun m => m.2)).map (fun m => m.1)
+
+/-- Quest kill-credit eligibility: within the 400-unit height difference and
+not the killer. -/
+def questRecipientEligible (dz : Int) (isKiller : Bool) : Bool :=
+  decide (Int.natAbs dz ≤ partyQuestMaxHeightDiff) && !isKiller
+
+/-- New-party distribution stores the clamped invite value; an existing party
+keeps its stored value and ignores the invite value. -/
+def newPartyDistribution (raw : Int) : Int := distributionClamp raw
+def existingPartyDistribution (stored raw : Int) : Int := stored
+
+/-- Loot cursor advance: +1 in the two round-robin order modes, unchanged in
+the looter/random modes. -/
+def nextLootCursor (mode : LootMode) (cursor : Nat) : Nat :=
+  match mode with
+  | .order | .orderSpoil => cursor + 1
+  | _ => cursor
+
+/-- Gatekeeper refusal decision: a chaotic character is refused with the exact
+say text and ActionFailed before any Adena is charged. -/
+structure GatekeeperDecision where
+  refused : Bool
+  sayText : String
+  actionFailed : Bool
+  adenaCharged : Bool
+  deriving DecidableEq, Repr
+
+def gatekeeperDecision (karma : Nat) : GatekeeperDecision :=
+  if gatekeeperRefuses karma then
+    { refused := true, sayText := gatekeeperRefusalText, actionFailed := true,
+      adenaCharged := false }
+  else
+    { refused := false, sayText := "", actionFailed := false, adenaCharged := true }
+
+/-- Arena preparation timeout: 10 minutes. -/
+def duelPrepareTimeoutMs : Nat := 600000
+
+/-- Automatic arena buff-mode eligibility: an entered preparation only. -/
+def arenaBuffModeAllowed (state : DuelState) (entered : Bool) : Bool :=
+  decide (state = .prepared) && !entered
+
+/-- Arena healing is only allowed before the player enters the duel. -/
+def arenaHealAllowed (entered : Bool) : Bool := !entered
+
+/-- Command-channel state: active flag, party count and the party holding the
+channel leadership. -/
+structure ChannelState where
+  active : Bool
+  parties : Nat
+  leaderParty : Option Nat
+  deriving DecidableEq, Repr
+
+/-- Create a command channel: clan leader, clan level above 4, not already in
+a channel. The creating party holds the channel leadership. -/
+def channelCreate (requesterClanLeader clanLevelOk inChannel : Bool) (party : Nat) :
+    Option ChannelState :=
+  if requesterClanLeader && clanLevelOk && !inChannel then
+    some { active := true, parties := 1, leaderParty := some party }
+  else none
+
+/-- Add a party to a channel (requires the channel leader and an eligible
+target party); increments the party count. -/
+def channelAddParty (st : ChannelState) (requesterChannelLeader targetPartyLeader
+    targetInParty targetInChannel sameParty : Bool) : Option ChannelState :=
+  if canAddPartyToChannel requesterChannelLeader targetPartyLeader targetInParty
+      targetInChannel sameParty st.parties then
+    some { st with parties := st.parties + 1 }
+  else none
+
+/-- Remove a party from a channel: fewer than two remaining parties or removal
+of the party that held the channel leadership disbands the channel. -/
+def channelRemoveParty (st : ChannelState) (removedHeldLeader : Bool) : ChannelState :=
+  if st.parties - 1 < 2 ∨ removedHeldLeader then
+    { active := false, parties := 0, leaderParty := none }
+  else { st with parties := st.parties - 1 }
+
+/-- Oust a party from a channel: channel-leader only. -/
+def channelOustParty (st : ChannelState) (requesterChannelLeader : Bool) :
+    Option ChannelState :=
+  if requesterChannelLeader = true then
+    if st.parties - 1 < 2 then
+      some { active := false, parties := 0, leaderParty := none }
+    else some { st with parties := st.parties - 1 }
+  else none
+
+/-- Party-leader change propagates to the channel leader when the changed
+party held the channel leadership. -/
+def channelLeaderAfterChange (st : ChannelState) (partyHeldChannelLeader changed : Bool)
+    (newLeader : Nat) : ChannelState :=
+  if channelLeaderFollowsParty partyHeldChannelLeader changed then
+    { st with leaderParty := some newLeader }
+  else st
+
+/-! ## Arena-death restart model -/
+
+/-- An arena death restart fires only when the session is in an arena death and
+the restarting actor is the duel participant. -/
+def arenaDeathActive (sessionArenaDeath duelForActor : Bool) : Bool :=
+  sessionArenaDeath && duelForActor
+
+/-- Arena-death restart destination: the Giran Arena restart point. -/
+def arenaDeathDestination : Int × Int × Int := (73890, 142656, -3778)
+
+/-- Arena-death restart uses same-map restart (no town teleport) and never fails
+with ActionFailed. -/
+def arenaDeathSameMap : Bool := true
+def arenaDeathCanFail : Bool := false
+
 
 end C4Spec.PvpParty

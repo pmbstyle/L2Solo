@@ -17,11 +17,12 @@ pre-cutover ReceivedHit.js / HitRules.js and C4SkillEffects.js:
   and percent inputs; the RNG stream and f64 stat assembly are oracle-pinned.
 
 The melee split is aligned to the reference `HitRules` formula and to the D3a
-`C4Spec/Combat.lean` reflectionSplit (not yet merged at this base). When D3a lands,
-this module will import C4Spec.Combat for the shared melee split and keep only the
-skill-reflection/redirect contract here; the shared helper is deliberately not
-claimed twice. The runtime hot melee path currently passes reflectPct = 0 and has no
-skill reflection branch (issue 330/331); those are runtime gaps, not model gaps. -/
+`C4Spec/Combat.lean` reflectionSplit (present on integration). Known model limit L1:
+this module keeps its own aligned split definitions; sharing the D3a helper is a
+de-dup follow-up, and no theorem is claimed by both rules (damage.reflection is a
+separate rule owning the shared helper evidence). The runtime hot melee path
+currently passes reflectPct = 0 and has no skill reflection branch (issue 330/331);
+those are runtime gaps, not model gaps. -/
 
 namespace C4Spec.Reflection
 

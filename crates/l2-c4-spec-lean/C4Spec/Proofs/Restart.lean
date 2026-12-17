@@ -12,7 +12,7 @@ open C4Spec.Restart
 /-! Clean-room proofs for the `TownRespawn` restart-destination selection
     invariants. Every theorem is audited in `C4Spec/CheckAxioms.lean`. -/
 
-private theorem rat_floor_eq_of_bounds {a : Rat} {k : Int}
+theorem rat_floor_eq_of_bounds {a : Rat} {k : Int}
     (hlo : (k : Rat) ≤ a) (hhi : a < ((k + 1 : Int) : Rat)) : Rat.floor a = k := by
   have h1 : k ≤ Rat.floor a := (Rat.le_floor_iff).mpr (by simpa using hlo)
   have h2 : Rat.floor a < k + 1 := (Rat.floor_lt_iff).mpr (by simpa using hhi)
@@ -62,7 +62,7 @@ theorem chaoticIndex_lt_count (count : Nat) (roll : Rat) (hc : 0 < count) :
       Nat.min_le_left _ _
     omega
 
-private theorem chaoticIndex_eq_of_floor_nat {count : Nat} {roll : Rat} {k : Nat}
+theorem chaoticIndex_eq_of_floor_nat {count : Nat} {roll : Rat} {k : Nat}
     (hc : 0 < count) (hkcount : k < count)
     (hfloor : Rat.floor (roll * (count : Rat)) = (k : Int)) :
     chaoticIndex count roll = k := by
@@ -106,6 +106,111 @@ theorem gatekeeperDestination_spec (x y z : Int) :
 
 theorem gatekeeperDestination_known :
     gatekeeperDestination (-84108) 244604 (-3728) = (-84058, 244604, -3728) := by
+  decide
+
+
+/-! ### Revive state and nearest-town selection -/
+
+theorem respawnHp_ge_one (maxHp : Nat) : 1 ≤ respawnHp maxHp := by
+  unfold respawnHp
+  exact Nat.le_max_left 1 _
+
+theorem respawnHp_le_self (maxHp : Nat) (h : 1 ≤ maxHp) : respawnHp maxHp ≤ maxHp := by
+  unfold respawnHp
+  apply Nat.max_le.mpr
+  constructor
+  · exact h
+  · rw [Nat.div_le_iff_le_mul (by decide)]
+    have h7 : maxHp * 7 ≤ maxHp * 10 := Nat.mul_le_mul_left maxHp (by decide)
+    omega
+
+theorem respawnHp_mono {a b : Nat} (h : a ≤ b) : respawnHp a ≤ respawnHp b := by
+  unfold respawnHp
+  apply Nat.max_le.mpr
+  constructor
+  · exact Nat.le_max_left 1 _
+  · have h1 : a * 7 + 5 ≤ b * 7 + 5 :=
+      Nat.add_le_add_right (Nat.mul_le_mul_right 7 h) 5
+    have hdiv : (a * 7 + 5) / 10 ≤ (b * 7 + 5) / 10 := Nat.div_le_div_right h1
+    exact Nat.le_trans hdiv (Nat.le_max_right 1 _)
+
+theorem respawnHp_known :
+    respawnHp 1 = 1 ∧ respawnHp 5 = 4 ∧ respawnHp 10 = 7 ∧ respawnHp 15 = 11 ∧
+      respawnHp 100 = 70 ∧ respawnHp 101 = 71 ∧ respawnHp 1000 = 700 := by
+  decide
+
+/-- Exact-rational half-boundary model values (math model target C). The runtime
+f64 `Math.round(maxHp * 0.7)` evaluates these to 31/59/115/122/227; the 36
+mismatches in 1..2000 are pinned by the counterexample vectors and recorded in
+the `restart.revive_state` limit. -/
+theorem respawnHp_half_boundary_model_values :
+    respawnHp 45 = 32 ∧ respawnHp 85 = 60 ∧ respawnHp 165 = 116 ∧
+      respawnHp 175 = 123 ∧ respawnHp 325 = 228 := by
+  decide
+
+theorem reviveSocialActionId_eq : reviveSocialActionId = 9 := rfl
+
+theorem townRecoveryReason_eq : townRecoveryReason = "restart_to_town" := rfl
+
+theorem townRestoreExpPercent_eq : townRestoreExpPercent = none := rfl
+
+theorem townReviveState_spec (maxHp : Nat) :
+    (townReviveState maxHp).hp = max 1 ((maxHp * 7 + 5) / 10) ∧
+      (townReviveState maxHp).socialAction = 9 ∧
+      (townReviveState maxHp).recoveryReason = "restart_to_town" ∧
+      (townReviveState maxHp).restoreExpPercent = none := by
+  simp [townReviveState, respawnHp, reviveSocialActionId, townRecoveryReason,
+    townRestoreExpPercent]
+
+theorem townReviveState_known :
+    townReviveState 1 = { hp := 1, socialAction := 9, recoveryReason := "restart_to_town", restoreExpPercent := none } ∧
+      townReviveState 5 = { hp := 4, socialAction := 9, recoveryReason := "restart_to_town", restoreExpPercent := none } ∧
+      townReviveState 10 = { hp := 7, socialAction := 9, recoveryReason := "restart_to_town", restoreExpPercent := none } ∧
+      townReviveState 15 = { hp := 11, socialAction := 9, recoveryReason := "restart_to_town", restoreExpPercent := none } ∧
+      townReviveState 100 = { hp := 70, socialAction := 9, recoveryReason := "restart_to_town", restoreExpPercent := none } ∧
+      townReviveState 101 = { hp := 71, socialAction := 9, recoveryReason := "restart_to_town", restoreExpPercent := none } ∧
+      townReviveState 1000 = { hp := 700, socialAction := 9, recoveryReason := "restart_to_town", restoreExpPercent := none } := by
+  decide
+
+theorem nearestTownFrom_none_iff (x y : Int) (towns : List (Nat × Int × Int)) :
+    nearestTownFrom x y towns = none ↔ towns = [] := by
+  cases towns with
+  | nil => simp [nearestTownFrom]
+  | cons head rest =>
+    obtain ⟨idx, tx, ty⟩ := head
+    unfold nearestTownFrom
+    cases hr : nearestTownFrom x y rest with
+    | none => simp
+    | some r =>
+      obtain ⟨j, dj⟩ := r
+      by_cases hle : townDistSq tx ty x y ≤ dj <;> simp [hle]
+
+theorem nearestTownFrom_tie_keeps_earlier (x y : Int) (idx : Nat) (tx ty : Int)
+    (rest : List (Nat × Int × Int)) {j : Nat} {dj : Int}
+    (hr : nearestTownFrom x y rest = some (j, dj))
+    (hle : townDistSq tx ty x y ≤ dj) :
+    nearestTownFrom x y ((idx, tx, ty) :: rest) = some (idx, townDistSq tx ty x y) := by
+  unfold nearestTownFrom
+  rw [hr]
+  dsimp only
+  rw [if_pos hle]
+
+theorem nearestTownFrom_strict_head (x y : Int) (idx : Nat) (tx ty : Int)
+    (rest : List (Nat × Int × Int)) {j : Nat} {dj : Int}
+    (hr : nearestTownFrom x y rest = some (j, dj))
+    (hlt : dj < townDistSq tx ty x y) :
+    nearestTownFrom x y ((idx, tx, ty) :: rest) = some (j, dj) := by
+  unfold nearestTownFrom
+  rw [hr]
+  dsimp only
+  rw [if_neg (by omega)]
+
+theorem nearestTownFrom_known :
+    nearestTownFrom 5 0 [(1, 0, 0), (2, 10, 0)] = some (1, 25) ∧
+      nearestTownFrom 6 0 [(1, 0, 0), (2, 10, 0)] = some (2, 16) ∧
+      nearestTownFrom 4 0 [(1, 0, 0), (2, 10, 0)] = some (1, 16) ∧
+      nearestTownFrom 9 0 [(1, 0, 0), (2, 10, 0), (3, 20, 0)] = some (2, 1) ∧
+      nearestTownFrom 0 0 [] = none := by
   decide
 
 end C4Spec.Proofs.Restart

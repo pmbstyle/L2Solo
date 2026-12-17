@@ -86,4 +86,34 @@ theorem droppedEnchant_known_values :
       droppedEnchant false 7 = 7 ∧
       droppedEnchant true 0 = 0 := by decide
 
+-- Pet-lock boundary guard and stackable-default semantics
+theorem boundaryGuard_iff (boundary : PetLockBoundary) (otherwiseEligible inUse dead expired : Bool) :
+    boundaryGuard boundary otherwiseEligible inUse dead expired = true ↔
+      otherwiseEligible = true ∧ inUse = false ∧ dead = false ∧ expired = false := by
+  unfold boundaryGuard petLocked
+  cases otherwiseEligible <;> cases inUse <;> cases dead <;> cases expired <;> simp
+
+theorem boundaryGuard_guards_pet_locked (boundary : PetLockBoundary)
+    (otherwiseEligible : Bool) (inUse dead expired : Bool)
+    (h : petLocked inUse dead expired = true) :
+    boundaryGuard boundary otherwiseEligible inUse dead expired = false := by
+  unfold boundaryGuard; simp [h]
+
+theorem hotStackable_eq (explicit : Option Bool) :
+    hotStackable explicit = effectiveStackable explicit false := rfl
+
+theorem coldStackable_eq (explicit : Option Bool) :
+    coldStackable explicit = effectiveStackable explicit false := rfl
+
+theorem nonStrictStackable_eq (explicit : Option Bool) :
+    nonStrictStackable explicit = effectiveStackable explicit true := rfl
+
+theorem effectiveStackable_known_values :
+    effectiveStackable (some true) false = true ∧
+    effectiveStackable (some false) true = false ∧
+    effectiveStackable none false = false ∧
+    effectiveStackable none true = true := by decide
+
+theorem nonStrictStackable_missing_true : nonStrictStackable none = true := rfl
+
 end C4Spec.Proofs.Items

@@ -90,7 +90,7 @@ All three commands succeeded; details are in section 2's baseline log. At the au
 | c4-rules | 20 | 19 | `i32_saturating_add_eq` |
 | economy | 9 | 9 | none |
 
-`COVERAGE.md` / `verification/README.md` say `l2-c4-rules-lean` has 19 theorems and 19 audited; the proof file has 20 declarations, with `i32_saturating_add_eq` being a helper referenced in COVERAGE but not included in `check-proofs.sh` `REQUIRED`. The four helper lemmas are proof infrastructure; all public required theorems are audited. For completeness, future integration can include helpers in the axiom printout too.
+`COVERAGE.md` / `verification/README.md` say `l2-c4-rules-lean` has 19 theorems and 19 audited; the proof file has 20 declarations, with `i32_saturating_add_eq` being a helper referenced in COVERAGE but not included in `check-proofs.sh` `REQUIRED`. The four helper lemmas are proof infrastructure; all public required theorems are audited. For completeness, future integration can include helpers in the axiom printout too. **Superseded by the theorem-audit governance pass:** `i32_saturating_add_eq` (C4Lean 20/20), the three unlisted ProgressionLean theorems (13/13), the five formerly private C4Spec helper lemmas (Manor/Movement/Restart) and the `C4Spec/Rounding.jsRound_eq_roundHalfUp` model theorem are now audited in their CheckAxioms; C4Spec has 1,560 audits and `check-theorem-audits.py` enforces cross-crate closure. Sections 1-5 of this inventory remain the historical baseline at `50cf7912b`.
 
 ### 3.3 Runtime usage (canonical)
 

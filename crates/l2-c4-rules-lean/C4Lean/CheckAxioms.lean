@@ -24,3 +24,4 @@ open C4Lean.Proofs
 #print axioms henna_cancel_fee_spec
 #print axioms raid_curse_applies_spec
 #print axioms npc_buy_price_spec
+#print axioms i32_saturating_add_eq

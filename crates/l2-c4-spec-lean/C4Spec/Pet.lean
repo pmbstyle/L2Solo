@@ -114,4 +114,18 @@ def partyBaseExp (adjustedExp remaining : Rat) : Rat := adjustedExp * remaining
 /-- Party base SP after pet damage shares: `baseSp * remainingShare`. -/
 def partyBaseSp (baseSp remaining : Rat) : Rat := baseSp * remaining
 
+/-- Pet reward pipeline composition: gap-adjusted/overhit-adjusted base EXP is
+scaled by the pet damage remaining share and then by the owner's
+`(1 - ownerShare) * (1 - servitorPenalty)` factor. -/
+def petRewardPipelineOwnerBase (adjustedExp remaining ownerShare servitorPenalty : Rat) : Rat :=
+  partyBaseExp adjustedExp remaining * (1 - ownerShare) * (1 - servitorPenalty)
+
+/-- Pet side of the same pipeline: `pet base = base * remaining * ownerShare`. -/
+def petRewardPipelinePetBase (adjustedExp remaining ownerShare : Rat) : Rat :=
+  partyBaseExp adjustedExp remaining * ownerShare
+
+/-- Gain added by one pet EXP award before capping: `max(0, round(exp * expRate))`. -/
+def petAwardExpGain (exp : Nat) (expRate : Rat) : Nat :=
+  roundHalfUpClamped ((exp : Rat) * expRate)
+
 end C4Spec.Pet

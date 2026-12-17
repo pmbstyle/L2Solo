@@ -411,4 +411,53 @@ theorem soloPipeline_order_matters :
       simpa using roundHalfUpClamped_natCast 2
     rw [h2]
 
+-- Strong Type reward and kill-pipeline composition (audit M5 evidence fixes)
+theorem strongTypeMul_known_values :
+    strongTypeMul 4303 = 2 ∧ strongTypeMul 4304 = 3 ∧ strongTypeMul 4305 = 4 ∧
+    strongTypeMul 4306 = 5 ∧ strongTypeMul 4307 = 6 ∧ strongTypeMul 4310 = 9 ∧
+    strongTypeMul 4311 = 1 / 2 ∧ strongTypeMul 0 = 1 := by
+  simp [strongTypeMul]
+
+theorem strongTypeMul_pos (id : Nat) : 0 < strongTypeMul id := by
+  unfold strongTypeMul; split <;> grind
+
+theorem strongTypeMul_le_nine (id : Nat) : strongTypeMul id ≤ 9 := by
+  unfold strongTypeMul; split <;> grind
+
+theorem strongTypeRewardExp_eq (level coeff : Nat) (mul : Rat) :
+    strongTypeRewardExp level coeff mul = calcAcquiredExpRat level (coeff : Rat) * mul := rfl
+
+theorem strongTypeRewardExp_nonneg (level coeff : Nat) {mul : Rat} (hm : 0 ≤ mul) :
+    0 ≤ strongTypeRewardExp level coeff mul := by
+  unfold strongTypeRewardExp
+  exact Rat.mul_nonneg (calcAcquiredExpRat_nonneg level Rat.natCast_nonneg) hm
+
+theorem strongTypeRewardSp_eq (sp : Nat) (mul : Rat) :
+    strongTypeRewardSp sp mul = (sp : Rat) * mul := rfl
+
+theorem strongTypeRewardSp_nonneg (sp : Nat) {mul : Rat} (hm : 0 ≤ mul) :
+    0 ≤ strongTypeRewardSp sp mul := by
+  unfold strongTypeRewardSp
+  exact Rat.mul_nonneg Rat.natCast_nonneg hm
+
+theorem strongTypeReward_known_values :
+    strongTypeRewardExp 40 10 9 = 144000 ∧ strongTypeRewardExp 40 10 2 = 32000 ∧
+    strongTypeRewardSp 100 9 = 900 := by
+  unfold strongTypeRewardExp strongTypeRewardSp calcAcquiredExpRat; grind
+
+theorem killPipelineExp_eq (gapAdjustedExp bonusRatio expRate expMul : Rat) :
+    killPipelineExp gapAdjustedExp bonusRatio expRate expMul =
+      soloPipelineFromShare
+        (roundHalfUpClamped (applyOverhitRatio gapAdjustedExp bonusRatio)) expRate expMul := rfl
+
+theorem killPipelineExp_zero_rate (gapAdjustedExp bonusRatio expMul : Rat) :
+    killPipelineExp gapAdjustedExp bonusRatio 0 expMul = 0 := by
+  unfold killPipelineExp soloPipelineExp
+  exact soloPipelineFromShare_zero_rate _ _
+
+theorem killPipelineExp_zero_mul (gapAdjustedExp bonusRatio expRate : Rat) :
+    killPipelineExp gapAdjustedExp bonusRatio expRate 0 = 0 := by
+  unfold killPipelineExp soloPipelineExp
+  exact soloPipelineFromShare_zero_mul _ _
+
 end C4Spec.Proofs.Rewards

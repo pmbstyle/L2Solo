@@ -192,8 +192,8 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Redirect-first reference split with maxHp cap (kept = damage - redirected), cap vector and general conservation/bounds; skill roll/redirect gates; D3a shared split de-dup plan.",
-      "limit": "Math-model scope: redirect-first rational/integer split with maxHp cap, roll boundary and redirect gates; runtime f64 stat assembly and RNG draw order are oracle-pinned, hot melee reflection/skill redirect remain unwired (#330/#331), and melee split de-dup with D3a C4Spec.Combat lands on rebase."
+      "justification": "Redirect-first reference split with maxHp cap (kept = damage - redirected), cap vector and general conservation/bounds; skill roll/redirect gates; melee split aligned to D3a C4Spec.Combat.reflectionSplit (sharing helper is known limit L1).",
+      "limit": "Math-model scope: redirect-first rational/integer split with maxHp cap, roll boundary and redirect gates; runtime f64 stat assembly and RNG draw order are oracle-pinned, hot melee reflection/skill redirect remain unwired (#330/#331). Known model limit L1: Reflection.lean keeps its own reference-aligned melee split; importing D3a C4Spec.Combat.reflectionSplit is a de-dup follow-up."
     },
     "shot.cost_modifiers": {
       "formalizability": "rng-roll",

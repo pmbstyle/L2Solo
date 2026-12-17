@@ -113,6 +113,9 @@ jobs:
             crates/l2-planner-lean/PlannerLean crates/l2-planner-lean/PlannerLean.lean \
             crates/l2-wish-lean/WishLean crates/l2-wish-lean/WishLean.lean
 
+      - name: Cross-crate theorem-audit closure check
+        run: python3 verification/c4/check-theorem-audits.py --check
+
   lean-proofs:
     name: "Aeneas extraction drift + Lean 4 proofs + axiom audit (canonical: progression, C4 rules, economy)"
     runs-on: ubuntu-latest

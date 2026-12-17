@@ -174,7 +174,7 @@
   "counts": {
     "rules": 316,
     "rulesWithDivergences": 219,
-    "divergences": 398,
+    "divergences": 399,
     "byClassification": {
       "f64_tested_only": 26,
       "reference_divergence": 83,
@@ -193,7 +193,7 @@
       "testing_note": 5,
       "reference_data": 3,
       "data_gap": 4,
-      "documented_behavior": 3,
+      "documented_behavior": 4,
       "conservation_edge": 1,
       "memory_policy": 1,
       "data_audit_pending": 1,
@@ -1528,7 +1528,7 @@
       "domain": "D2",
       "classification": "f64_tested_only",
       "severity": "low",
-      "summary": "Rate selection is a finite f64 lookup and invalid/negative configured values fall back through numberOr; vectors pin the matrix and the D1 profile vectors pin profile construction. No Lean model is claimed for f64 profile lookup.",
+      "summary": "Rate selection is pinned by exact-rational C4Spec/Drops.lean groupRate/groupRateOf and 11 audited theorems (exhaustive selector, epic-before-Adena precedence for drops, epic ignored for spoils, seven branch equalities and known vector values). f64 profile lookup, invalid/negative configured-value fallbacks (numberOr) and env/preset construction remain oracle-vector pinned; profile construction is rates.progression_profile.",
       "citations": [
         "l2solo-js-progression-rates",
         "lisvus-rates-properties"
@@ -1972,7 +1972,7 @@
       "domain": "D2",
       "classification": "reference_gap",
       "severity": "low",
-      "summary": "The C4 patch-notes capacity table is the authority cited by the D2 discovery notes, but no content-verified public patch-notes URL was pinned in citations.json for this batch; vectors and runtime match the pre-cutover JS InventoryLimits formula. Lisvus Expand Inventory skill 1372 symbol verification is also pending.",
+      "summary": "Bounded authority: no content-verified public patch-notes URL for the C4 capacity table is pinned in citations.json for this batch, and this rule does not claim a patch-notes citation. The public C4 skill 1372 (Expand Inventory) reference is the bounded authority for +6 slots per level, and Lisvus skill 1372 symbol verification remains pending; the verified basis for this pass is the pre-cutover JS InventoryLimits formula plus oracle vectors.",
       "citations": [
         "l2hub-c4-skill-1372-expand-inventory",
         "l2solo-js-inventory-limits"
@@ -7677,6 +7677,26 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "R-D3b-2: JS C4WeightPenalty keeps runSpdMul 0.5 for Lv2-4; the proven run_spd_pct(4)=0 encodes the Lv4 immobility block (not the wire stat). Both must be pinned separately.",
+      "citations": [
+        "l2solo-js-weight-penalty",
+        "l2solo-js-inventory-limits",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-rust-c4-rules-verified",
+        "l2solo-js-formulas"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/weight-penalty.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "weight.penalty_grade_and_effects#3",
+      "ruleId": "weight.penalty_grade_and_effects",
+      "domain": "D3",
+      "classification": "documented_behavior",
+      "severity": "low",
+      "summary": "Weight-penalty regen for grades above 4: the extracted weight_penalty_regen_pct returns 10 while C4Spec.Inventory.weightPenaltyRegenPct returns 100; grades above 4 are unreachable from weight_penalty_grade (which returns 0..4), so the refinement holds on the reachable domain.",
       "citations": [
         "l2solo-js-weight-penalty",
         "l2solo-js-inventory-limits",

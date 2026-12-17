@@ -237,4 +237,76 @@ theorem settle_stack_cap {a b : TradeBag} {offerA offerB : Offer} {x : Nat}
   have hsub : a.count x - offerA x ≤ a.count x := Nat.sub_le _ _
   omega
 
+-- ## Player trade item eligibility and offer admission
+
+theorem tradeTradable_iff (item : TradeItem) (class2 : Nat) :
+    tradeTradable item class2 = true ↔
+      0 < item.amount ∧ item.equipped = false ∧
+      ¬ C4Spec.Items.isBeginnerShot item.selfId ∧ item.selfId ≠ 3870 ∧
+      ¬ C4Spec.Items.isCastleRegalia item.selfId ∧ class2 ≠ 3 ∧
+      item.isQuestKind = false ∧ item.isPetCollarKind = false ∧
+      item.petLocked = false ∧ item.isReserved = false := by
+  unfold tradeTradable
+  simp [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+
+theorem tradeTradable_known_values :
+    tradeTradable { selfId := 1060, amount := 5, owned := 5 } 5 = true ∧
+    tradeTradable { selfId := 57, amount := 100, owned := 100 } 4 = true ∧
+    tradeTradable { selfId := 51, amount := 1, owned := 1 } 0 = true ∧
+    tradeTradable { selfId := 51, amount := 1, owned := 1, equipped := true } 0 = false ∧
+    tradeTradable { selfId := 5789, amount := 10, owned := 10 } 5 = false ∧
+    tradeTradable { selfId := 5790, amount := 10, owned := 10 } 5 = false ∧
+    tradeTradable { selfId := 3870, amount := 1, owned := 1, isQuestKind := true } 3 = false ∧
+    tradeTradable { selfId := 6834, amount := 1, owned := 1 } 1 = false ∧
+    tradeTradable { selfId := 6842, amount := 1, owned := 1 } 1 = true ∧
+    tradeTradable { selfId := 1000, amount := 1, owned := 1, isQuestKind := true } 3 = false ∧
+    tradeTradable { selfId := 2375, amount := 1, owned := 1, isPetCollarKind := true } 5 = false ∧
+    tradeTradable { selfId := 2375, amount := 1, owned := 1, petLocked := true } 5 = false ∧
+    tradeTradable { selfId := 1060, amount := 1, owned := 1 } 3 = false ∧
+    tradeTradable { selfId := 1060, amount := 0, owned := 0 } 5 = false := by
+  decide
+
+theorem offerAllowed_iff (item : TradeItem) (class2 : Nat) (stackable : Bool)
+    (duplicateObjectId : Bool) (lines lineLimit : Nat) :
+    offerAllowed item class2 stackable duplicateObjectId lines lineLimit = true ↔
+      tradeTradable item class2 = true ∧ 1 ≤ item.amount ∧ item.amount ≤ item.owned ∧
+      (stackable = true ∨ item.amount = 1) ∧ duplicateObjectId = false ∧
+      lines < lineLimit := by
+  unfold offerAllowed
+  simp [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, and_assoc]
+
+theorem offerAllowed_known_values :
+    offerAllowed { selfId := 1060, amount := 5, owned := 10 } 5 true false 0 64 = true ∧
+    offerAllowed { selfId := 1060, amount := 11, owned := 10 } 5 true false 0 64 = false ∧
+    offerAllowed { selfId := 51, amount := 1, owned := 1 } 0 false false 0 64 = true ∧
+    offerAllowed { selfId := 51, amount := 2, owned := 2 } 0 false false 0 64 = false ∧
+    offerAllowed { selfId := 51, amount := 1, owned := 1 } 0 false true 1 64 = false ∧
+    offerAllowed { selfId := 1060, amount := 1, owned := 10 } 5 true false 64 64 = false ∧
+    offerAllowed { selfId := 1060, amount := 1, owned := 10 } 5 true false 63 64 = true := by
+  decide
+
+theorem offerCheckLines_known_values :
+    offerCheckLines { selfId := 1060, amount := 5, owned := 10 } 5 true false 0 64 = none ∧
+    offerCheckLines { selfId := 1060, amount := 11, owned := 10 } 5 true false 0 64 = some .amount ∧
+    offerCheckLines { selfId := 51, amount := 2, owned := 2 } 0 false false 0 64 = some .nonStackableCount ∧
+    offerCheckLines { selfId := 51, amount := 1, owned := 1 } 0 false true 1 64 = some .duplicateObject ∧
+    offerCheckLines { selfId := 1060, amount := 1, owned := 10 } 5 true false 64 64 = some .lineLimit ∧
+    offerCheckLines { selfId := 51, amount := 1, owned := 1, equipped := true } 0 false false 0 64 = some .notTradable := by
+  decide
+
+/-- The C4 player-trade line limit is 64; the pre-cutover bot-trade limit of 8
+is a documented bot policy delta (D2-12), not a C4 player rule. -/
+theorem tradeLineLimit_policy_delta :
+    jsBotTradeLineLimit < nativeTradeLineLimit ∧
+    nativeTradeLineLimit = 64 ∧ jsBotTradeLineLimit = 8 ∧
+    botTradeMinAdenaRetain = 1000 ∧ botTradeMaxItemAmount = 10000 := by
+  decide
+
+theorem offerAllowed_line_limit_boundary (item : TradeItem) (class2 : Nat) :
+    offerAllowed item class2 true false 64 nativeTradeLineLimit = false ∧
+    offerAllowed item class2 true false 63 nativeTradeLineLimit =
+      offerAllowed item class2 true false 0 nativeTradeLineLimit := by
+  unfold offerAllowed nativeTradeLineLimit
+  simp
+
 end C4Spec.Proofs.Trade

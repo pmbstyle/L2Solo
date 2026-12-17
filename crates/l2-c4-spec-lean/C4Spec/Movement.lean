@@ -68,4 +68,106 @@ def undergroundSnapZ (canCheck : Bool) (previousZ targetZ floorZ : Nat) : Option
   else if floorZ - previousZ > fallThroughTolerance then none
   else some floorZ
 
+
+/-! ## ValidatePosition admission decision -/
+
+/-- Outcome of `ValidatePosition` admission. -/
+inductive Admission
+  | accepted
+  | ignored
+  | ignoredStopMove
+  deriving DecidableEq, Repr
+
+/-- Immobile-state gate: dead, Fake Death, non-movable, seated, private-store
+or weight-penalty-level-4 actors cannot move. -/
+def immobileGate (dead fakeDeath canMove seated privateStore weightPenaltyLv4 : Bool) : Bool :=
+  dead || fakeDeath || !canMove || seated || privateStore || weightPenaltyLv4
+
+/-- `ValidatePosition` admission: teleport-pending reports are ignored without
+StopMove; immobile actors (`immobileGate`) are ignored and emit StopMove only
+when the reported delta exceeds the immobile tolerance; the fall cooldown
+ignores mobile actors; everything else is accepted. -/
+def validatePositionAdmission (teleportPending dead fakeDeath canMove seated
+    privateStore weightPenaltyLv4 falling flying : Bool) (dx dy dz : Rat) : Admission :=
+  if teleportPending then .ignored
+  else if immobileGate dead fakeDeath canMove seated privateStore weightPenaltyLv4 then
+    if immobileStopNeeded dx dy dz then .ignoredStopMove else .ignored
+  else if falling && !flying then .ignored
+  else .accepted
+
+/-! ## StopMove tolerance -/
+
+/-- Native StopMove 3-D tolerance: accept the reported position within 512. -/
+def stopMoveNativeAccepts (dx dy dz : Int) : Bool :=
+  decide (dx * dx + dy * dy + dz * dz ≤ 512 * 512)
+
+/-- JS StopMove is a relay-only notification: it never updates the actor
+position (the next ValidatePosition commits). -/
+def stopMoveJsUpdatesPosition : Bool := false
+
+/-! ## MoveToLocation destination normalization -/
+
+/-- Truncation toward zero of a rational (JS `Math.trunc`). -/
+def truncRat (q : Rat) : Int :=
+  if 0 ≤ q then Rat.floor q else -Rat.floor (-q)
+
+/-- MoveToLocation destination Z: client floor Z plus actor size. The protocol
+fields are integers, so the rational truncation is the identity; the identity
+is recorded by `destinationZ_eq_truncRat`. -/
+def destinationZ (dstZ size : Int) : Int := dstZ + size
+
+/-- `PlayerMoveDestination` snap admission: not flying/in water/on a boat,
+within the 9900 direct-distance bound, geodata present at both endpoints,
+both height corrections within 64, the end cell differs from the destination
+Z and the straight walk is clear. -/
+def destinationSnapAllowed (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
+    (flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight : Bool) : Bool :=
+  let toZ := destinationZ dstZ size
+  !(flying || stateWater || inWater || boat) &&
+    decide (¬ (9900 * 9900 < (toX - fromX) * (toX - fromX) + (toY - fromY) * (toY - fromY))) &&
+    hasGeoFrom && hasGeoTo &&
+    decide (¬ (64 < Int.natAbs (startCellZ - fromZ))) &&
+    decide (¬ (64 < Int.natAbs (endCellZ - toZ))) &&
+    decide (endCellZ ≠ toZ) && canWalkStraight
+
+/-- `PlayerMoveDestination`: resolve the destination Z to the end-cell floor
+when the snap is admitted, otherwise keep the normalized destination Z. The
+second component records whether the snap was applied. -/
+def playerMoveDestination (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
+    (flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight : Bool) : Int × Bool :=
+  if destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
+      flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight = true then
+    (endCellZ, true)
+  else (destinationZ dstZ size, false)
+
+/-! ## Movement heading -/
+
+/-- JS `Math.round` on a rational (half toward +∞). -/
+def jsRound (q : Rat) : Int := Rat.floor (q + 1 / 2)
+
+/-- Rust `f64::round` on a rational (half away from zero). -/
+def rustRound (q : Rat) : Int :=
+  if 0 ≤ q then Rat.floor (q + 1 / 2) else -Rat.floor (-q + 1 / 2)
+
+/-- C4 16-bit heading wrap: `raw & 0xFFFF` (two's-complement low 16 bits). -/
+def wrap16 (raw : Int) : Nat := (Int.emod raw 65536).toNat
+
+/-- Heading from the angle-scaled value `q = atan2(dy, dx) * 32768 / π`. -/
+def headingFromQ (q : Rat) : Nat := wrap16 (jsRound q)
+
+/-- Rust-round variant of the heading from the same angle-scaled value. -/
+def headingFromQrust (q : Rat) : Nat := wrap16 (rustRound q)
+
+/-- Heading of a movement delta with the zero-delta fallback: when
+`dx = dy = 0` the previous heading is kept; otherwise the heading is
+`headingFromQ` of the abstract angle-scaled value `q`. -/
+def movementHeading (dx dy : Rat) (q : Rat) (fallback : Nat) : Nat :=
+  if dx = 0 ∧ dy = 0 then fallback else headingFromQ q
+
+/-- Fall damage emits SystemMessage 296 iff the damage is positive. -/
+def fallMessage296 (damage : Nat) : Bool := decide (0 < damage)
+
+/-- Fall cooldown deadline: `now + FALLING_VALIDATION_DELAY_MS`. -/
+def fallCooldownUntil (now : Nat) : Nat := now + fallingValidationDelayMs
+
 end C4Spec.Movement
