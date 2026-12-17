@@ -696,14 +696,28 @@ theorem authoredAudit_divergence_rows :
       (authoredAuditRows.filter (fun r => !r.recorded)).length = 8 := by decide
 
 theorem firstProfessionFamily_count :
-    firstProfessionQuestIds.length = 17 ∧
-      (firstProfessionQuestIds.filter (fun q => q ≠ 401)).length = 16 ∧
-      402 ∉ firstProfessionQuestIds := by decide
+    firstProfessionQuestIds.length = 18 ∧
+      (firstProfessionQuestIds.filter (fun q => q ≠ 401)).length = 17 ∧
+      402 ∈ firstProfessionQuestIds := by decide
 
-theorem q402_zero_reward :
-    authoredQ402.reward.exp = 0 ∧ authoredQ402.reward.sp = some 0 ∧
-      authoredQ402.reward.adena = 0 ∧ authoredQ402.reward.itemIds = [1181] := by
+theorem q402_reward :
+    authoredQ402.reward.exp = 3200 ∧ authoredQ402.reward.sp = some 1500 ∧
+      authoredQ402.reward.adena = 0 ∧ authoredQ402.reward.itemIds = [1161] := by
   decide
+
+theorem q402Sp_known :
+    q402Sp 3 = 1500 ∧ q402Sp 4 = 3420 ∧ q402Sp 5 = 5340 ∧ q402Sp 6 = 7260 := by
+  decide
+
+theorem q402Sp_bounds {coins : Nat} (h3 : q402MinCoins ≤ coins) (h6 : coins ≤ q402MaxCoins) :
+    1500 ≤ q402Sp coins ∧ q402Sp coins ≤ 7260 := by
+  unfold q402Sp q402MinCoins q402MaxCoins at *
+  omega
+
+theorem q402Sp_monotone {a b : Nat} (ha : q402MinCoins ≤ a) (hab : a ≤ b) (hb : b ≤ q402MaxCoins) :
+    q402Sp a ≤ q402Sp b := by
+  unfold q402Sp q402MinCoins q402MaxCoins at *
+  omega
 
 theorem items_not_rate_scaled (rate : Rat) (r : AuthoredReward) :
     (scaleAdenaOnly rate r).itemIds = r.itemIds := rfl

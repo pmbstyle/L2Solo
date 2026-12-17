@@ -334,11 +334,11 @@ Final axiom-audit counts (Aeneas-extracted Rust cores; `check-proofs.sh <key>` /
 | Planner | 9 |
 | Wish | 11 |
 
-`check-theorem-audits.py --check` closes the declared/claimed theorem chain across all ten Lean projects (C4Spec 4866, C4Refinement 62, C4Lean 20, ProgressionLean 13, EconomyLean 9, CombatLean 7, StatLean 7, GeodataLean 9, PlannerLean 9, WishLean 11); 0 unlisted declarations and 0 unaudited claims; 4,526 rule theorem claims across 6 projects are bound to their claimed module crate.
+`check-theorem-audits.py --check` closes the declared/claimed theorem chain across all ten Lean projects (C4Spec 4869, C4Refinement 62, C4Lean 20, ProgressionLean 13, EconomyLean 9, CombatLean 7, StatLean 7, GeodataLean 9, PlannerLean 9, WishLean 11); 0 unlisted declarations and 0 unaudited claims; 4,529 rule theorem claims across 6 projects are bound to their claimed module crate.
 
 ### 8.2 C4Spec clean-room specification
 
-- **Theorems:** 4,866 audited declarations in `crates/l2-c4-spec-lean/C4Spec/CheckAxioms.lean`; only `propext`, `Classical.choice`, `Quot.sound` or no axioms; no `sorry`/`admit`; built by `check-proofs.sh c4-spec`.
+- **Theorems:** 4,869 audited declarations in `crates/l2-c4-spec-lean/C4Spec/CheckAxioms.lean`; only `propext`, `Classical.choice`, `Quot.sound` or no axioms; no `sorry`/`admit`; built by `check-proofs.sh c4-spec`.
 - **Modules:** 61 model modules (`C4Spec/*.lean`, no `CheckAxioms`) and 61 proof/audit modules (`C4Spec/Proofs/*.lean`); no Aeneas or Mathlib dependency. `C4Spec/BridgeKernels.lean` contributes 46 bridge-kernel theorems.
 - **Module inventory by integration pass:**
 
@@ -377,10 +377,10 @@ Final axiom-audit counts (Aeneas-extracted Rust cores; `check-proofs.sh <key>` /
 
 ### 8.4 Audit note and commands
 
-`check-proofs.sh c4-spec` enumerates declared theorems through `check-theorem-audits.py --list-declared c4-spec` and fails on any missing audit or private theorem; `check-proofs.sh c4-refinement` does the same for the refinement crate. Governance closure (`check-theorem-audits.py --check`) audits all 10 Lean projects; C4Spec grew from 2,060 at the governance baseline (`b68725835`) to 4,866 (0 unlisted, 0 unaudited); 4,526 rule theorem claims across 6 projects are bound to their claimed module crate. M0 introduced the A–E depth taxonomy and target mapping; M5 audits: baseline `tmp/c4-depth-audit-baseline.md`, final `tmp/c4-depth-audit-final.md` (task-12). `check-theorem-audits.py --check` additionally binds every rule claim in `rule-registry.json` to its owning project's `CheckAxioms.lean`. The C4Spec spec has no Aeneas extraction step; only the eight kernel pairs above are extracted/refinement-drift checked. `verification/c4/lean-assets.md` is a manual inventory, not a generated artifact; regenerate/verify counts with the commands below.
+`check-proofs.sh c4-spec` enumerates declared theorems through `check-theorem-audits.py --list-declared c4-spec` and fails on any missing audit or private theorem; `check-proofs.sh c4-refinement` does the same for the refinement crate. Governance closure (`check-theorem-audits.py --check`) audits all 10 Lean projects; C4Spec grew from 2,060 at the governance baseline (`b68725835`) to 4,869 (0 unlisted, 0 unaudited); 4,529 rule theorem claims across 6 projects are bound to their claimed module crate. M0 introduced the A–E depth taxonomy and target mapping; M5 audits: baseline `tmp/c4-depth-audit-baseline.md`, final `tmp/c4-depth-audit-final.md` (task-12). `check-theorem-audits.py --check` additionally binds every rule claim in `rule-registry.json` to its owning project's `CheckAxioms.lean`. The C4Spec spec has no Aeneas extraction step; only the eight kernel pairs above are extracted/refinement-drift checked. `verification/c4/lean-assets.md` is a manual inventory, not a generated artifact; regenerate/verify counts with the commands below.
 
 ```bash
-bash verification/check-proofs.sh c4-spec        # 4866 theorem audits
+bash verification/check-proofs.sh c4-spec        # 4869 theorem audits
 bash verification/check-proofs.sh c4-refinement  # 62 theorem audits
 python3 verification/c4/check-theorem-audits.py --check
 python3 verification/c4/check-coverage.py --check

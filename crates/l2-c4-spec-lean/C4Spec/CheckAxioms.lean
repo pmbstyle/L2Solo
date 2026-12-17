@@ -1013,7 +1013,10 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.Proofs.DataSchema.authoredAudit_count
 #print axioms C4Spec.Proofs.DataSchema.authoredAudit_divergence_rows
 #print axioms C4Spec.Proofs.DataSchema.firstProfessionFamily_count
-#print axioms C4Spec.Proofs.DataSchema.q402_zero_reward
+#print axioms C4Spec.Proofs.DataSchema.q402_reward
+#print axioms C4Spec.Proofs.DataSchema.q402Sp_known
+#print axioms C4Spec.Proofs.DataSchema.q402Sp_bounds
+#print axioms C4Spec.Proofs.DataSchema.q402Sp_monotone
 #print axioms C4Spec.Proofs.DataSchema.items_not_rate_scaled
 #print axioms C4Spec.Proofs.DataSchema.exp_not_rate_scaled
 #print axioms C4Spec.Proofs.DataSchema.sp_not_rate_scaled

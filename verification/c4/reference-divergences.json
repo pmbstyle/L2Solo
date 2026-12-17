@@ -311,7 +311,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/335",
       "owner": "lead",
-      "status": "resolved publicly (2026-12-17): Q215 77,382 EXP / 16,000 SP; Q216 80,993 EXP / 12,250 SP; Q402 3,200 EXP and SP 1,500 + 1,920 per extra coin for 3..6 Coins of Lords (1,500/3,420/5,340/7,260; max 7,260); old l2hub 31,000/3,700 (Q215) and 32,000/3,900 (Q216) pages are pre-patch/legacy; current L2Solo Q402 zero EXP/SP remains a recorded divergence to correct (D-11)"
+      "status": "resolved publicly (2026-12-17): Q215 77,382 EXP / 16,000 SP; Q216 80,993 EXP / 12,250 SP; Q402 3,200 EXP and SP 1,500 + 1,920 per extra coin for 3..6 Coins of Lords (1,500/3,420/5,340/7,260; max 7,260) plus Sword of Ritual item 1161; old l2hub 31,000/3,700 (Q215) and 32,000/3,900 (Q216) pages are pre-patch/legacy; the v2.1 model/vector correction applies Q402 (item 1161), while the l2-quest-core runtime Q402 zero-EXP/SP path remains a clean-core follow-up (D-11)"
     }
   ],
   "counts": {
@@ -4942,7 +4942,7 @@
       "domain": "D7",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Q003 rewards item 956 only (l2hub/Mobius; Lisvus 4900 Adena + 5000 EXP is legacy). Q215/Q216 current C4 rewards are resolved publicly: Q215 77,382 EXP / 16,000 SP; Q216 80,993 EXP / 12,250 SP (C4 patch notes, l2elo, l2-servera and Mobius); old l2hub pages showing 31,000/3,700 (Q215) and 32,000/3,900 (Q216) are pre-patch/legacy. Q402 rewards 3,200 EXP and SP 1,500 + 1,920 per extra coin for 3..6 Coins of Lords (1,500 / 3,420 / 5,340 / 7,260; max 7,260; l2hub's 2,260 SP lower bound is inconsistent with the explicit formula and treated as an outlier) plus Sword of Ritual; current L2Solo authored zero EXP/SP is a recorded divergence and remains to be corrected. Legacy Lisvus branches remain recorded divergences (issues #218/#335).",
+      "summary": "Q003 rewards item 956 only (l2hub/Mobius; Lisvus 4900 Adena + 5000 EXP is legacy). Q215/Q216 current C4 rewards are resolved publicly: Q215 77,382 EXP / 16,000 SP; Q216 80,993 EXP / 12,250 SP (C4 patch notes, l2elo, l2-servera and Mobius); old l2hub pages showing 31,000/3,700 (Q215) and 32,000/3,900 (Q216) are pre-patch/legacy. Q402 Path to a Human Knight awards 3,200 EXP and SP 1,500 + 1,920 per extra coin for 3..6 Coins of Lords (1,500 / 3,420 / 5,340 / 7,260; max 7,260) plus Sword of Ritual (item 1161); the v2.1 model/vector correction applies these values, while Lisvus's no-EXP/SP variant (0/0, item 1161) remains the recorded reference divergence and the l2-quest-core Q402 reward remains a clean-core follow-up (issues #218/#335).",
       "citations": [
         "lisvus-quest-q003",
         "mobius-quest-q003",

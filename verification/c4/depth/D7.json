@@ -136,7 +136,7 @@
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (15 audited theorems): authored reward record schema with reference-divergence consistency (recorded iff Mobius/Lisvus differ), 12 representative rows, first-profession 17/16/Q402-zero counts and non-rate-scaled item/EXP/SP fields; full per-quest rows pinned by vector/data audit.",
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (18 audited theorems): authored reward record schema with reference-divergence consistency (recorded iff Mobius/Lisvus differ), 12 representative rows, first-profession 18/17/Q402-reward counts, Q402 coin-SP formula/bounds/monotonicity (3,200 EXP + SP 1,500 + 1,920 per extra coin for 3..6 coins, 1,500/3,420/5,340/7,260, max 7,260, item 1161) and non-rate-scaled item/EXP/SP fields; full per-quest rows pinned by vector/data audit.",
       "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/218)."
     },
     "quest.definition_integrity": {

@@ -4256,7 +4256,7 @@
       "symbols": [
         "quest"
       ],
-      "notes": "Q402 Path to Knight reference: no EXP/SP, Sword of Ritual/profession only (diverges from Mobius 3,200 EXP + SP; issue 335)."
+      "notes": "Q402 Path to Knight reference: no EXP/SP, Sword of Ritual/profession only (diverges from Mobius 3,200 EXP + SP 1,500..7,260; issue 335)."
     },
     "lisvus-quest-q401": {
       "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/scripts/quests/Q401_PathToWarrior/Q401_PathToWarrior.java",
@@ -4322,7 +4322,7 @@
       "symbols": [
         "quest"
       ],
-      "notes": "Mobius C4 Q402 reference: 3,200 EXP + SP (current follows Lisvus no-EXP/SP; issue 335)."
+      "notes": "Mobius C4 Q00402_PathOfTheHumanKnight: addExpAndSp(player, 3200, 1500 + (1920 * (coinCount - 3))) for 3..6 Coins of Lords (1,500/3,420/5,340/7,260) and Sword of Ritual item 1161; issue 335."
     },
     "mobius-quest-q401": {
       "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00401_PathOfTheWarrior/Q00401_PathOfTheWarrior.java",
@@ -8292,7 +8292,7 @@
       ]
     },
     "oracle-vectors/quest-content.json": {
-      "sha256": "8967421fad2ab3e50a73a95c5f88a6070f1018b8d50ea2b454b130e1c90acc02",
+      "sha256": "e56424f895e2f8d5f385943481d2b764376409500d61ed12c00eaabf930670aa",
       "rules": [
         "quest.authored_reward_data",
         "quest.forest_watch_chain",
@@ -8300,6 +8300,9 @@
         "quest.third_profession_routes"
       ],
       "citationIds": [
+        "c4-patch-notes-quest-awards",
+        "l2elo-c4-quest-402",
+        "l2hub-c4-quest-402",
         "l2solo-data-items-tree",
         "l2solo-data-recipe-quests",
         "l2solo-js-forest-watch",
