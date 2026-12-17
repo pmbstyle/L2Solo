@@ -371,6 +371,39 @@ items are not required to open the talk page). -/
 def canTalkAt (status : QStatus) (identity : Bool) : Bool :=
   decide (status = .started) || decide (status = .completed) || identity
 
+/-- Talk outcome classification: started/completed quest page, Accept offer,
+"required items" page (identity holds, prerequisite missing), or refusal page. -/
+inductive TalkDecision
+  | startedOrCompleted
+  | accept
+  | requiredItems
+  | refusal
+  deriving DecidableEq, Repr
+
+def talkDecision (status : QStatus) (identity prerequisite : Bool) : TalkDecision :=
+  if status = .started ∨ status = .completed then .startedOrCompleted
+  else if identity && prerequisite then .accept
+  else if identity then .requiredItems
+  else .refusal
+
+/-- Observable result of a declarative `start` step. -/
+structure StartStep where
+  accepted : Bool
+  cond : Nat
+  startItems : List (Nat × Nat)
+  sound : String
+  deriving Repr, DecidableEq
+
+/-- Start step: accepted only when `canStart` holds; on accept it sets cond=1,
+gives the authored start items and emits `ItemSound.quest_accept`; otherwise it
+gives nothing and leaves cond 0. -/
+def startStep (status : QStatus) (identity prerequisite : Bool)
+    (startItems : List (Nat × Nat)) : StartStep :=
+  if canStart status identity prerequisite then
+    { accepted := true, cond := 1, startItems := startItems, sound := "ItemSound.quest_accept" }
+  else
+    { accepted := false, cond := 0, startItems := [], sound := "" }
+
 /-! ## Declarative cashout/choice helpers (cashout bonus and reward choice) -/
 
 /-- Bonus threshold: at least one unit paid and the qualifying count reaches

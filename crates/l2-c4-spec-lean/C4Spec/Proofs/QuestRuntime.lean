@@ -1050,4 +1050,205 @@ theorem ifOwnedBranch_iff (n : Nat) : ifOwnedBranch n = true ↔ 0 < n := by
   unfold ifOwnedBranch
   simp
 
+/-! ## Strengthened D7 specs: requirement talk pages/start step, abort contents,
+    spawn ownership generality and the general reward-choice walk -/
+
+theorem talkDecision_spec (status : QStatus) (identity prerequisite : Bool) :
+    (talkDecision status identity prerequisite = .startedOrCompleted ↔
+        status = .started ∨ status = .completed) ∧
+      (talkDecision status identity prerequisite = .accept ↔
+        status = .created ∧ identity = true ∧ prerequisite = true) ∧
+      (talkDecision status identity prerequisite = .requiredItems ↔
+        status = .created ∧ identity = true ∧ prerequisite = false) ∧
+      (talkDecision status identity prerequisite = .refusal ↔
+        status = .created ∧ identity = false) := by
+  cases status <;> cases identity <;> cases prerequisite <;> decide
+
+theorem talkDecision_accept_iff (status : QStatus) (identity prerequisite : Bool) :
+    talkDecision status identity prerequisite = .accept ↔
+      canStart status identity prerequisite = true := by
+  constructor
+  · intro h
+    exact (canStart_iff _ _ _).mpr ((talkDecision_spec status identity prerequisite).2.1.mp h)
+  · intro h
+    exact ((talkDecision_spec status identity prerequisite).2.1).mpr
+      ((canStart_iff _ _ _).mp h)
+
+theorem talkDecision_requiredItems_iff (status : QStatus) (identity prerequisite : Bool) :
+    talkDecision status identity prerequisite = .requiredItems ↔
+      status = .created ∧ identity = true ∧ prerequisite = false :=
+  (talkDecision_spec status identity prerequisite).2.2.1
+
+theorem talkDecision_refusal_iff (status : QStatus) (identity prerequisite : Bool) :
+    talkDecision status identity prerequisite = .refusal ↔
+      status = .created ∧ identity = false :=
+  (talkDecision_spec status identity prerequisite).2.2.2
+
+theorem startStep_accept_iff (status : QStatus) (identity prerequisite : Bool)
+    (items : List (Nat × Nat)) :
+    (startStep status identity prerequisite items).accepted = true ↔
+      canStart status identity prerequisite = true := by
+  constructor
+  · intro h
+    unfold startStep at h
+    by_cases hc : canStart status identity prerequisite = true
+    · exact hc
+    · simp [hc] at h
+  · intro hc
+    unfold startStep
+    simp [hc]
+
+theorem startStep_accept_iff_spec (status : QStatus) (identity prerequisite : Bool)
+    (items : List (Nat × Nat)) :
+    (startStep status identity prerequisite items).accepted = true ↔
+      status = .created ∧ identity = true ∧ prerequisite = true := by
+  rw [startStep_accept_iff, canStart_iff]
+
+theorem startStep_cond_of_accept (status : QStatus) (identity prerequisite : Bool)
+    (items : List (Nat × Nat))
+    (h : (startStep status identity prerequisite items).accepted = true) :
+    (startStep status identity prerequisite items).cond = 1 := by
+  have hc : canStart status identity prerequisite = true :=
+    (startStep_accept_iff status identity prerequisite items).mp h
+  unfold startStep
+  simp [hc]
+
+theorem startStep_items_of_accept (status : QStatus) (identity prerequisite : Bool)
+    (items : List (Nat × Nat))
+    (h : (startStep status identity prerequisite items).accepted = true) :
+    (startStep status identity prerequisite items).startItems = items := by
+  have hc : canStart status identity prerequisite = true :=
+    (startStep_accept_iff status identity prerequisite items).mp h
+  unfold startStep
+  simp [hc]
+
+theorem startStep_sound_of_accept (status : QStatus) (identity prerequisite : Bool)
+    (items : List (Nat × Nat))
+    (h : (startStep status identity prerequisite items).accepted = true) :
+    (startStep status identity prerequisite items).sound = "ItemSound.quest_accept" := by
+  have hc : canStart status identity prerequisite = true :=
+    (startStep_accept_iff status identity prerequisite items).mp h
+  unfold startStep
+  simp [hc]
+
+theorem startStep_refusal_no_items (status : QStatus) (identity prerequisite : Bool)
+    (items : List (Nat × Nat))
+    (h : (startStep status identity prerequisite items).accepted = false) :
+    (startStep status identity prerequisite items).startItems = [] := by
+  unfold startStep at h ⊢
+  by_cases hc : canStart status identity prerequisite = true
+  · simp [hc] at h
+  · simp [hc]
+
+theorem startStep_refusal_cond_zero (status : QStatus) (identity prerequisite : Bool)
+    (items : List (Nat × Nat))
+    (h : (startStep status identity prerequisite items).accepted = false) :
+    (startStep status identity prerequisite items).cond = 0 := by
+  unfold startStep at h ⊢
+  by_cases hc : canStart status identity prerequisite = true
+  · simp [hc] at h
+  · simp [hc]
+
+theorem abortStep_success_contents (s : AbortState) (hasCustom : Bool) :
+    (abortStep true true true hasCustom s).state.vars =
+        (if hasCustom then s.vars.filter isKeptVar else []) ∧
+      (abortStep true true true hasCustom s).keptVars =
+        (if hasCustom then s.vars.filter isKeptVar else []) ∧
+      (abortStep true true true hasCustom s).keptCompletions =
+        (if hasCustom then s.completions else 0) ∧
+      (abortStep true true true hasCustom s).keptCashouts =
+        (if hasCustom then s.cashouts else 0) ∧
+      (abortStep true true true hasCustom s).state.completions =
+        (if hasCustom then s.completions else 0) ∧
+      (abortStep true true true hasCustom s).state.cashouts =
+        (if hasCustom then s.cashouts else 0) := by
+  cases hasCustom <;> simp [abortStep]
+
+theorem spawn_owner_visible_no_timer (a q elapsed : Nat) :
+    spawnVisible (makeQuestSpawn a q none) a q false elapsed = true := by
+  simp [spawnVisible, spawnDespawned, makeQuestSpawn, questSpawnOwnedBy]
+
+theorem spawn_owner_visible_timer_iff (a q d elapsed : Nat) :
+    spawnVisible (makeQuestSpawn a q (some d)) a q false elapsed = true ↔ elapsed < d := by
+  by_cases h : elapsed < d
+  · have hnd : ¬ d ≤ elapsed := by omega
+    simp [spawnVisible, spawnDespawned, makeQuestSpawn, questSpawnOwnedBy, hnd, h]
+  · have hd : d ≤ elapsed := by omega
+    simp [spawnVisible, spawnDespawned, makeQuestSpawn, questSpawnOwnedBy, hd, h]
+
+theorem makeQuestSpawn_persisted (a q : Nat) (d : Option Nat) :
+    (makeQuestSpawn a q d).persisted = false := rfl
+
+theorem radarEntry_fields :
+    radarEntry.radarArmed = true ∧ radarEntry.persisted = false := by
+  exact ⟨rfl, rfl⟩
+
+theorem ownedCountOf_nil (query : Nat) : ownedCountOf [] query = 0 := rfl
+
+theorem ownedCountOf_cons_self (itemId count : Nat) (rest : List (Nat × Nat)) :
+    ownedCountOf ((itemId, count) :: rest) itemId = count := by
+  simp [ownedCountOf]
+
+theorem ownedCountOf_cons_other (itemId count query : Nat) (rest : List (Nat × Nat))
+    (h : itemId ≠ query) :
+    ownedCountOf ((itemId, count) :: rest) query = ownedCountOf rest query := by
+  simp [ownedCountOf, h]
+
+theorem perItemAdena_empty_owned (prices : List (Nat × Nat)) :
+    perItemAdena [] prices = 0 := by
+  induction prices with
+  | nil => rfl
+  | cons p rest ih =>
+    rcases p with ⟨id, unit⟩
+    rw [perItemAdena_cons, ownedCountOf_nil, ih]
+    omega
+
+theorem rewardChoiceSelect_cons_lt {r : Rat} {w : Nat} {rest : List Nat}
+    (h : r < (w : Rat)) : rewardChoiceSelect r (w :: rest) = 0 := by
+  cases rest with
+  | nil => simp [rewardChoiceSelect]
+  | cons w2 rest2 => simp [rewardChoiceSelect, h]
+
+theorem rewardChoiceSelect_cons_ge {r : Rat} {w : Nat} {rest : List Nat}
+    (h : (w : Rat) ≤ r) (hrest : rest ≠ []) :
+    rewardChoiceSelect r (w :: rest) = 1 + rewardChoiceSelect (r - (w : Rat)) rest := by
+  cases rest with
+  | nil => exact absurd rfl hrest
+  | cons w2 rest2 =>
+    have hnot : ¬ r < (w : Rat) := by grind
+    simp [rewardChoiceSelect, hnot]
+
+/-- General choice-walk spec: when the roll lies in the cumulative interval of
+index `i` (`prefix(i) <= r < prefix(i+1)`), the walk selects `i`. Together with
+`rewardChoiceSelect_cons_lt/ge` this is the exact subtract-until-negative rule
+with last-choice fallback. -/
+theorem rewardChoiceSelect_spec {r : Rat} {ws : List Nat} {i : Nat}
+    (hr0 : 0 ≤ r) (hi : i < ws.length)
+    (hlo : (((ws.take i).sum : Nat) : Rat) ≤ r)
+    (hhi : r < (((ws.take (i + 1)).sum : Nat) : Rat)) :
+    rewardChoiceSelect r ws = i := by
+  induction ws generalizing r i with
+  | nil => simp at hi
+  | cons w rest ih =>
+    cases i with
+    | zero =>
+      have htake : (w :: rest).take 1 = [w] := by simp
+      have hw : r < (w : Rat) := by
+        have hh := hhi
+        rw [htake] at hh
+        simpa using hh
+      exact rewardChoiceSelect_cons_lt hw
+    | succ i' =>
+      have hi' : i' < rest.length := by simp at hi; omega
+      have hrest : rest ≠ [] := by intro h; subst h; simp at hi'
+      simp only [List.take_succ_cons, List.sum_cons] at hlo hhi
+      have hw : (w : Rat) ≤ r := by
+        have hsum0 : (0 : Rat) ≤ (((rest.take i').sum : Nat) : Rat) := Rat.natCast_nonneg
+        grind
+      have hrw : 0 ≤ r - (w : Rat) := by grind
+      have hlo' : (((rest.take i').sum : Nat) : Rat) ≤ r - (w : Rat) := by grind
+      have hhi' : r - (w : Rat) < (((rest.take (i' + 1)).sum : Nat) : Rat) := by grind
+      rw [rewardChoiceSelect_cons_ge hw hrest, ih hrw hi' hlo' hhi']
+      omega
+
 end C4Spec.Proofs.QuestRuntime

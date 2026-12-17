@@ -40,7 +40,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (20 audited theorems, all listed in CheckAxioms.lean): full boolean gate spec (NPC bound, event permitted, talk candidate, personalNpcs, quest-spawn ownership, start identity/prerequisite), every condition proven necessary, and the documented native show_quest divergence modelled explicitly",
+      "justification": "Bypass-specific general gate spec in C4Spec/QuestRuntime.lean (16 audited theorems): BypassContext gate conjunction (quest npcs binding, eventNpc permission, show_quest talk candidate, personalNpcs allowance, quest-spawn ownership) with every condition proven necessary, native show_quest-at-non-start-NPC divergence modelled, start identity/prerequisite composition and oracle-vector cases. Proof set is no longer shared with quest.talk_selection (old talk point theorems removed).",
       "currentLevel": "A"
     },
     "quest.hook_dispatch": {
@@ -48,23 +48,23 @@
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d7",
-      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (31 audited theorems, all listed in CheckAxioms.lean): full dispatch-gate spec for kill/partyKill/attack/skillSee/summonDeath (started gate, actor/spawn ownership, bot exclusion, 2500/400 party boundaries, pre-death attack resolution, landed alive Spoil, owner active quest), strict dispatch order, and rewarded-set",
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (31 audited theorems, all listed in CheckAxioms.lean): full dispatch-gate spec for kill/partyKill/attack/skillSee/summonDeath (started gate, actor/spawn ownership, bot exclusion, 2500/400 party boundaries, pre-death attack resolution, landed alive Spoil, owner active quest), strict dispatch order, and rewarded-set partyKillCredit opt-in",
       "currentLevel": "A"
     },
     "quest.client_journal_condition": {
       "formalizability": "state-pipeline",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (12 audited theorems, all listed in CheckAxioms.lean): full journal entry visibility/condition spec: started + registered + clientJournal != false, clientCondition override vs cond variable fallback, forest hidden and unregistered-row cases",
-      "currentLevel": "A"
+      "justification": "General visibility/condition model in C4Spec/QuestRuntime.lean (12 audited theorems): journalVisible_iff (started + registered + clientJournal != false), clientCondition override vs cond fallback, forest-hidden/unregistered/not-started cases. Target B: QuestList resend triggers and per-family overrides are runtime/vector-pinned (limit below).",
+      "limit": "Ceiling B: journal entry visibility (started + registered + clientJournal != false), condition selection (clientCondition override else cond) and forest/unregistered/not-started cases are proven generally; the QuestList resend triggers (login and after hook/talk/event/abort active-set changes) and per-family clientCondition/clientJournal overrides are runtime/vector-pinned and natively missing (D7-G8, issue 327)."
     },
     "quest.abort_cleanup": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (24 audited theorems, all listed in CheckAxioms.lean): full abort transition spec: missing/not-started/CAS-failure identity, success takes all unequipped items, retains equipped items, keeps only non-empty reward:* receipt variables plus counters for custom onAbort, fallback clears receipts/counters, resets status",
+      "justification": "Full general abortStep transition spec in C4Spec/QuestRuntime.lean (25 audited theorems): missing/not-started/CAS-failure identity with ActionFailed and no QuestList; success takes all unequipped items, retains equipped items, keeps exactly the non-empty reward:* receipt variables plus counters (exact vars/counters formula for custom vs fallback onAbort), resets status to created and sends a fresh QuestList. SQLite CAS/transaction atomicity and non-declarative family abort paths remain runtime/vector-pinned (noted in scope).",
       "currentLevel": "A"
     },
     "quest.first_profession_transfer": {
@@ -72,23 +72,23 @@
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d7",
-      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (10 audited theorems, all listed in CheckAxioms.lean): full first-profession transfer eligibility (level >= 20, valid target map) and atomic outcome spec: success commits class change + quest completion + refresh together, persistence failure restores the old class and commits nothing, ineligible requests do nothi",
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (10 audited theorems, all listed in CheckAxioms.lean): full first-profession transfer eligibility (level >= 20, valid target map) and atomic outcome spec: success commits class change + quest completion + refresh together, persistence failure restores the old class and commits nothing, ineligible requests do nothing",
       "currentLevel": "A"
     },
     "quest.quest_spawn_ownership": {
       "formalizability": "state-pipeline",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (14 audited theorems, all listed in CheckAxioms.lean): full quest-spawn ownership lifetime: owner actor + quest id visibility, static-respawn exclusion, despawn timer boundary (60000/59999), non-persistence and session-local radar arming",
-      "currentLevel": "A"
+      "justification": "General ownership/visibility model in C4Spec/QuestRuntime.lean (18 audited theorems): spawnVisible_iff (static exclusion + owner actor/quest + not despawned), spawnDespawned_iff, general no-timer/timer visibility (visible iff elapsed < d), non-persistence and session-local radar arming. Target B: spawn creation coords, grid/AoI, radar packets, Q501 CHEST_HP and static-catalogue exclusion remain runtime/data (limit below).",
+      "limit": "Ceiling B: ownership visibility (owner actor + quest match, static-respawn exclusion), general despawn-timer spec (none always visible; some d visible iff elapsed < d), non-persistence and session-local radar arming are proven; spawn creation at actor/explicit coords, grid/AoI removal, radar arming/visible/remove packet payloads, Q501 CHEST_HP and quest-exclusive static-catalogue exclusion are runtime/data clauses pinned by vectors and the npc.quest_content_bindings data audit (D7-G6, issue 327)."
     },
     "quest.declarative_requirements": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (18 audited theorems, all listed in CheckAxioms.lean): full requirements spec: level/race/class identity, any-of prerequisite item gate, start gate status=created and talk visibility (started/completed/identity, prerequisite-independent) plus boundary vectors",
+      "justification": "General requirements spec in C4Spec/QuestRuntime.lean (29 audited theorems): identity (level/race/class), any-of prerequisite gate, start gate and talk visibility, full talk-page classification (started/completed, Accept, required-items, level/race/class refusal via talkDecision_spec) and start step (cond=1, authored start items, ItemSound.quest_accept; nothing on refusal via startStep_*). Runtime DB persistence/family config remain vector-pinned.",
       "currentLevel": "A"
     },
     "quest.declarative_drop_rules": {
@@ -104,7 +104,7 @@
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d7",
-      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (36 audited theorems, all listed in CheckAxioms.lean): full deliver/gather/once-reward/reissue spec: sequential affordable take, give grants, non-finish and finish results (givesOnFinish + rewards + once-reward receipt first/already, repeatable/non-repeatable status, cond reset, completions bump), gather already-h",
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (36 audited theorems, all listed in CheckAxioms.lean): full deliver/gather/once-reward/reissue spec: sequential affordable take, give grants, non-finish and finish results (givesOnFinish + rewards + once-reward receipt first/already, repeatable/non-repeatable status, cond reset, completions bump), gather already-held/missing-take/ok branches and reissue",
       "currentLevel": "A"
     },
     "quest.declarative_exchange_convert": {
@@ -120,15 +120,15 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Component/invariant model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (27 audited theorems): unit-price sum, threshold bonus, item-bonus condition, owned bonus, hand-in extra and Adena floor components with known values; the ordered bonus/onlyIfMissing/quitPays/paid/cashouts composition is vector-pinned (see limit)",
-      "limit": "Ceiling B: unit-price sum, threshold bonus, item-bonus condition, owned bonus, hand-in extra and Adena floor components are proven with known values; the ordered pipeline (per-item price iteration and takes map, bonus/onlyIfMissing ordering, owned/hand-in extras, paid flag, quitPays cleanup, cashouts counter and finish status) is pinned by quest-declarative.json vectors and not formalized as one composed function."
+      "justification": "Component model in C4Spec/QuestRuntime.lean (16 audited theorems): cashout unit-sum body, threshold bonus, item-bonus condition, owned bonus, hand-in extra and known values; de-duplicated from reward_choice. Target B: ordered cashout/bonus/quitPays pipeline vector-pinned (limit below).",
+      "limit": "Ceiling B: unit-price sum, threshold bonus, item-bonus condition, owned bonus, hand-in extra and known values are proven; the ordered pipeline (per-item price iteration and takes map, bonus/onlyIfMissing ordering, owned/hand-in extras, paid flag, quitPays cleanup, cashouts counter, finish status and D1 Adena-rate floor) is pinned by quest-declarative.json vectors and not formalized as one composed function. Evidence is de-duplicated from quest.declarative_reward_choice (no shared reward-choice helper claims)."
     },
     "quest.declarative_reward_choice": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (22 audited theorems, all listed in CheckAxioms.lean): full weighted reward-choice spec: one roll rng*totalWeight, subtract-until-negative selection with last fallback, if_owned branch, per-item owned*unit Adena sum, authored EXP/SP non-zero precedence, and Adena rate floor",
+      "justification": "Full general reward-choice spec in C4Spec/QuestRuntime.lean (28 audited theorems): roll rng*totalWeight, general subtract-until-negative walk with last fallback and cumulative-interval selection theorem (rewardChoiceSelect_spec), if_owned branch, per-item owned*unit Adena sum with structural cons/self/other/empty lemmas, authored EXP/SP precedence and Adena rate floor. Proof set is no longer shared with quest.declarative_cashout_bonus.",
       "currentLevel": "A"
     },
     "quest.authored_reward_data": {
@@ -144,7 +144,7 @@
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d7",
-      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (19 audited theorems, all listed in CheckAxioms.lean): full structural validator predicate: non-empty name/stages, per-kind stage requirements (choice events/choices/1-based next index within stage count, kill/collect drops+objectives, collect prices+npc, gather sources+objectives, deliver takes+objectives) and dr",
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (19 audited theorems, all listed in CheckAxioms.lean): full structural validator predicate: non-empty name/stages, per-kind stage requirements (choice events/choices/1-based next index within stage count, kill/collect drops+objectives, collect prices+npc, gather sources+objectives, deliver takes+objectives) and drop chance in (0,1]; all 12 oracle-vector",
       "currentLevel": "A"
     },
     "quest.forest_watch_chain": {

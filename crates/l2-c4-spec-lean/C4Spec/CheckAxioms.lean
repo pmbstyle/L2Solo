@@ -2076,3 +2076,28 @@ import C4Spec.Proofs.Pet
 #print axioms C4Spec.Proofs.QuestRuntime.perItemAdena_known
 #print axioms C4Spec.Proofs.QuestRuntime.rewardChoiceRoll_nonneg
 #print axioms C4Spec.Proofs.QuestRuntime.ifOwnedBranch_iff
+
+-- C4Spec/Proofs/QuestRuntime.lean (D7 review additions)
+#print axioms C4Spec.Proofs.QuestRuntime.talkDecision_spec
+#print axioms C4Spec.Proofs.QuestRuntime.talkDecision_accept_iff
+#print axioms C4Spec.Proofs.QuestRuntime.talkDecision_requiredItems_iff
+#print axioms C4Spec.Proofs.QuestRuntime.talkDecision_refusal_iff
+#print axioms C4Spec.Proofs.QuestRuntime.startStep_accept_iff
+#print axioms C4Spec.Proofs.QuestRuntime.startStep_accept_iff_spec
+#print axioms C4Spec.Proofs.QuestRuntime.startStep_cond_of_accept
+#print axioms C4Spec.Proofs.QuestRuntime.startStep_items_of_accept
+#print axioms C4Spec.Proofs.QuestRuntime.startStep_sound_of_accept
+#print axioms C4Spec.Proofs.QuestRuntime.startStep_refusal_no_items
+#print axioms C4Spec.Proofs.QuestRuntime.startStep_refusal_cond_zero
+#print axioms C4Spec.Proofs.QuestRuntime.abortStep_success_contents
+#print axioms C4Spec.Proofs.QuestRuntime.spawn_owner_visible_no_timer
+#print axioms C4Spec.Proofs.QuestRuntime.spawn_owner_visible_timer_iff
+#print axioms C4Spec.Proofs.QuestRuntime.makeQuestSpawn_persisted
+#print axioms C4Spec.Proofs.QuestRuntime.radarEntry_fields
+#print axioms C4Spec.Proofs.QuestRuntime.ownedCountOf_nil
+#print axioms C4Spec.Proofs.QuestRuntime.ownedCountOf_cons_self
+#print axioms C4Spec.Proofs.QuestRuntime.ownedCountOf_cons_other
+#print axioms C4Spec.Proofs.QuestRuntime.perItemAdena_empty_owned
+#print axioms C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_cons_lt
+#print axioms C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_cons_ge
+#print axioms C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_spec
