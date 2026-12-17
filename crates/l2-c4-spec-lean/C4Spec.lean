@@ -84,3 +84,7 @@ import C4Spec.Stats
 import C4Spec.Combat
 import C4Spec.Proofs.Stats
 import C4Spec.Proofs.Combat
+import C4Spec.Modifiers
+import C4Spec.Timing
+import C4Spec.Proofs.Modifiers
+import C4Spec.Proofs.Timing

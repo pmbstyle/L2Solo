@@ -53,27 +53,27 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Model pending (target C): no Lean definitions or proofs for the stat-key accumulation; current evidence is oracle vectors only. Planned rational product/sum model with default-1/0 invariants, guards and known values; 13-key resistance table/keys stay vector/data-pinned.",
-      "limit": "Model pending (target C): no Lean definitions or proofs for the stat-key accumulation; current evidence is oracle vectors only. Planned rational product/sum model with default-1/0 invariants, guards and known values; 13-key resistance table/keys stay vector/data-pinned.",
-      "currentLevel": null
+      "justification": "C4Spec.Modifiers stat-key model (12 thms): foldMulKey default-1 product and foldAddKey default-0 sum, nonnegativity, statKeyValue/critStatValue dispatch, 33-key domain counts (13 resist additive / 20 multiplicative; 6 resist with data source / 7 without), 18 multiplicative and 13 additive stacking known values, and 16 crit aggregate known values; f64 evaluation and the full source/unhandled-key census stay vector/data-audit-pinned.",
+      "limit": "f64 evaluation/rounding, the full source census and unhandled-key census (data-audit vectors), runtime application order and duplicate-source ordering remain pinned by oracle vectors; key-domain data-audit counts (sources/occurrences/unhandled keys) are data-audit-pinned only. Known-value coverage: 18 multiplicative + 13 additive stacking keys and 16 crit aggregates.",
+      "currentLevel": "C"
     },
     "damage.target_modifiers": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Model pending (target C): no Lean definitions or proofs for the target/PvP/race/undead/vulnerability modifier product and round-after ordering; current evidence is oracle vectors only. Planned rational product/default-1 model with known values; key-domain selection and hot caller ordering stay vector-pinned (55 vectors).",
-      "limit": "Model pending (target C): no Lean definitions or proofs for the target/PvP/race/undead/vulnerability modifier product and round-after ordering; current evidence is oracle vectors only. Planned rational product/default-1 model with known values; key-domain selection and hot caller ordering stay vector-pinned (55 vectors).",
-      "currentLevel": null
+      "justification": "C4Spec.Modifiers target-modifier model (11 thms): magic element-only path, physical weapon/undead/race product, default-1 absence, element/weapon/race lookup tables, 53 known modifier vectors covering every functional target_modifiers case, and round-after ordering targetAdjustedDamage = jsRound(base*modifier); f64 evaluation, stat-source loading, caller ordering and 2 data-audit census vectors stay vector-pinned.",
+      "limit": "f64 product/rounding, NPC/bot passive and equipment stat-source loading, hot caller ordering and the 2 data-audit census vectors (loaded NPC passives, grand-boss overlay) remain pinned by oracle vectors; the 53 functional vectors are exactly covered by targetModifier_known_values.",
+      "currentLevel": "C"
     },
     "pvp.damage_multiplier": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Model pending (target C): no Lean definitions or proofs for playable-vs-playable PvP channel multiplier selection/product ordering; current evidence is oracle vectors only. Planned rational gating/multiplier model with known values; 20 vectors pin selection/product and f64.",
-      "limit": "Model pending (target C): no Lean definitions or proofs for playable-vs-playable PvP channel multiplier selection/product ordering; current evidence is oracle vectors only. Planned rational gating/multiplier model with known values; 20 vectors pin selection/product and f64.",
-      "currentLevel": null
+      "justification": "C4Spec.Modifiers PvP-multiplier model (8 thms): playable-vs-playable gating, channel stat selection with default 1, nonnegativity, id>=2,000,000 thresholds, all 19 known multiplier vectors and round-after ordering; f64 evaluation, playable classification beyond ids, D5 legality/CP and the data-audit census stay vector-pinned.",
+      "limit": "f64 evaluation/rounding, playable classification beyond the id threshold (summon/pet), PvP legality/flags/karma and CP absorption (D5), caller ordering and the data-audit source census remain vector/data-pinned; 19 functional vectors are exactly covered by pvpDamageMultiplierIds_known_values.",
+      "currentLevel": "C"
     },
     "stats.base_stat_tables": {
       "formalizability": "exact",
@@ -141,9 +141,9 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Model pending (target C): no Lean definitions or proofs for behind-target situational crit multipliers; current evidence is oracle vectors only. Planned rational multiplier/clamp model with position predicate and known values; data entries and hot wiring remain vector/data-pinned.",
-      "limit": "Model pending (target C): no Lean definitions or proofs for behind-target situational crit multipliers; current evidence is oracle vectors only. Planned rational multiplier/clamp model with position predicate and known values; data entries and hot wiring remain vector/data-pinned.",
-      "currentLevel": null
+      "justification": "C4Spec.Modifiers situational crit model (9 thms): position-filtered pCritRateMul product (default 1) and pCritRateAdd sum (default 0), clamp [0,500] bounds, base monotonicity, no-match identity, 14 multiplier known values, add known value, front/no-match and clamp-500 vectors; entry predicate/data census and hot behind_target wiring (G-D3a-9) stay data/vector-pinned.",
+      "limit": "Entry weapon-kind/condition predicates, other situational stats (pCritDamageMul etc.), data-scanned 15-entry/14-multiplier/220-add census and hot behind_target wiring (gap G-D3a-9) remain data/vector-pinned; f64 evaluation and the reference clamp/rounding boundary details are pinned by stats-base.json.",
+      "currentLevel": "C"
     },
     "hit.physical": {
       "formalizability": "f64-rational-rounding",
@@ -159,9 +159,9 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Model pending (target C): no Lean definitions or proofs for melee/bow/skill attack/reuse/draw timing; current evidence is oracle vectors only. Planned rational timing/floor/min-500 model with bounds and known values; f64 timing/RNG scheduling stays vector-pinned.",
-      "limit": "Model pending (target C): no Lean definitions or proofs for melee/bow/skill attack/reuse/draw timing; current evidence is oracle vectors only. Planned rational timing/floor/min-500 model with bounds and known values; f64 timing/RNG scheduling stays vector-pinned.",
-      "currentLevel": null
+      "justification": "C4Spec.Timing attack-timing model (15 thms): melee/bow low/high band formulas, 64.4% draw, bow reuse/cycle, skillHitTime static/magic+spiritshot floor/min-500, skill reuse floor, MP cost floor(+1e-9), nonnegativity and rational known values for 7 melee + 8 bow + 6 skillHit + 5 mpCost vectors; the f64 floor boundary on the 1000/333 spiritshot vector (699 vs rational 700) and fractional/negative rates stay vector-pinned.",
+      "limit": "f64 evaluation and floor boundaries: the 1000/333 magic+spiritshot vector evaluates to 699 in f64 while the exact-rational model gives 700 (documented by skillHitTime_f64_floor_boundary); fractional/nonpositive rates and speed, weapon-specific speeds, negative reuse clamps, packet scheduling and RNG timing remain vector-pinned.",
+      "currentLevel": "C"
     },
     "hit.shield_block": {
       "formalizability": "rng-roll",
@@ -204,27 +204,27 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Model pending (target C): no Lean definitions or proofs for the effect-land success pipeline; current evidence is oracle vectors only. Planned rational/abstract chained-multiplier and [1,99] clamp model; transcendental pow/sqrt terms and trait-resist data stay vector-pinned.",
-      "limit": "Model pending (target C): no Lean definitions or proofs for the effect-land success pipeline; current evidence is oracle vectors only. Planned rational/abstract chained-multiplier and [1,99] clamp model; transcendental pow/sqrt terms and trait-resist data stay vector-pinned.",
-      "currentLevel": null
+      "justification": "C4Spec.Timing effect-land model (17 thms): save-stat code map, default levelDepend, level delta and band modifier (70+ doubling, -20/-3), shot modifier/threshold transform as rational pieces, abstract pow/sqrt parameters, immunity, [1,99] clamp bounds and exact known values (immune 0, paralyze 80, unmapped 83.2) plus stat/level/shot known values; irrational factor values and runtime ordering/gates stay vector-pinned.",
+      "limit": "Transcendental (mAtk/mDef)^0.2 and sqrt save-stat values, f64 evaluation, the remaining 18 chance vectors with irrational factors (e.g. 91.9837, 38.6370, 70.7567, 76.6530), trait-resist/vuln data and runtime ordering/gates (G-D3a-11) remain pinned by hit-land.json.",
+      "currentLevel": "C"
     },
     "hit.lethal_strike": {
       "formalizability": "rng-roll",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Model pending (target C): no Lean definitions or proofs for lethal-strike chance/half-kill branching; current evidence is oracle vectors only. Planned rational piecewise model with guards and bounds; f64 trunc/boundaries and RNG stay vector-pinned.",
-      "limit": "Model pending (target C): no Lean definitions or proofs for lethal-strike chance/half-kill branching; current evidence is oracle vectors only. Planned rational piecewise model with guards and bounds; f64 trunc/boundaries and RNG stay vector-pinned.",
-      "currentLevel": null
+      "justification": "C4Spec.Timing lethal-strike model (7 thms): piecewise chance (magicLevel=0/delta>=-3 -> 2*atk/tgt; -9..-4 -> 0; <=-10 -> 2/15), guards maxHp<=1/hp<=1/guarded, sourceFormula strict roll, kill/half-Kill outcomes with max(1,floor(maxHp/2)), nonnegativity and all 13 chance + 8 outcome known vectors; f64/RNG boundaries, target-class guards and hot application (issue 293) stay vector-pinned.",
+      "limit": "f64/RNG evaluation and roll boundary streams, sourceFormula target-class guards (raid/boss/door/siege), CP/half-kill application and the hot runtime caller gap (skill.lethal_strike, issue 293) remain pinned by hit-land.json and issue 293; all 21 lethal vectors are covered by the two known-value theorems.",
+      "currentLevel": "C"
     },
     "hit.cast_break": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Not modeled yet in Lean (target C). Round 1 did not model cast-break chance/level-difference and toggle behavior; target C with rational formula + bounds; limit: open-gap wiring issue 345 and f64/RNG vectors.",
-      "limit": "Model pending (target C): no Lean definitions or proofs for cast-break chance/level-difference/toggle behavior; current evidence is oracle vectors only. Planned rational formula/bounds model; open-gap wiring (issue 345) and f64/RNG stay vector-pinned.",
-      "currentLevel": null
+      "justification": "C4Spec.Timing cast-break model (16 thms): clamp(15 + sqrtTerm - ((MENmod*100)-100) + cancelAdd, 1, 99), bounds/clamp lemmas, monotonicity/antitonicity, strict roll iff, exact clamp known values and d100/men20 roll hit/miss under sqrt(1300) bounds; irrational sqrt/f64 values, MEN table, guards and the open interruption/cancelAdd wiring (issue 345) stay vector-pinned.",
+      "limit": "Irrational sqrt/f64 values (d1/men10=7.6055, d100/men20=29.0555, d100/men20/cancel-20=9.0555, cancel+5=34.0555), the MEN base-stat table, raid/invulnerable/casting guards and the open cast-break interruption/cancelAdd wiring (issue 345) remain pinned by hit-land.json and issue 345.",
+      "currentLevel": "C"
     },
     "damage.physical_formula": {
       "formalizability": "f64-rational-rounding",
@@ -276,9 +276,9 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3a",
-      "justification": "Model pending (target C): no Lean definitions or proofs for drain/absorbed-HP (percent of min(damage,target hp), missing-HP cap, max 0); current evidence is oracle vectors only. Planned rational model with cap/monotonicity theorems; open-gap hot path wiring and f64 stay vector-pinned.",
-      "limit": "Model pending (target C): no Lean definitions or proofs for drain/absorbed-HP (percent of min(damage,target hp), missing-HP cap, max 0); current evidence is oracle vectors only. Planned rational model with cap/monotonicity theorems; open-gap hot path wiring and f64 stay vector-pinned.",
-      "currentLevel": null
+      "justification": "C4Spec.Modifiers life-steal model (7 thms): max/min/floor absorbed-HP formula with percent<=0 guard, nonnegativity, missing-HP cap, full-HP and zero-damage zeroing, damage monotonicity and all 7 oracle known values; f64 evaluation, HP/death ordering and the open hot wiring gap (G-D3a-10) stay vector-pinned.",
+      "limit": "f64 evaluation/rounding, the hot application gap (G-D3a-10: absorbDam dropped, only cold helper/fight loop), HP/death ordering, bow/skill exclusions and the data SA/skill absorbDam census remain pinned by oracle vectors and issue 330.",
+      "currentLevel": "C"
     },
     "damage.overhit_capture": {
       "formalizability": "state-pipeline",
