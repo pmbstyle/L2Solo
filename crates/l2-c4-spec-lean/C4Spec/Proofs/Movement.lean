@@ -13,13 +13,13 @@ open C4Spec.Movement
     fall-damage / underground-snap models. Every theorem is audited in
     `C4Spec/CheckAxioms.lean`. -/
 
-private theorem rat_floor_eq_of_bounds {a : Rat} {k : Int}
+theorem rat_floor_eq_of_bounds {a : Rat} {k : Int}
     (hlo : (k : Rat) ≤ a) (hhi : a < ((k + 1 : Int) : Rat)) : Rat.floor a = k := by
   have h1 : k ≤ Rat.floor a := (Rat.le_floor_iff).mpr (by simpa using hlo)
   have h2 : Rat.floor a < k + 1 := (Rat.floor_lt_iff).mpr (by simpa using hhi)
   omega
 
-private theorem rat_floor_zero : Rat.floor (0 : Rat) = 0 := by
+theorem rat_floor_zero : Rat.floor (0 : Rat) = 0 := by
   apply rat_floor_eq_of_bounds (k := 0) <;> grind
 
 theorem fallHeight_eq : fallHeight = 333 := rfl

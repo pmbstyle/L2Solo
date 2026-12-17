@@ -15,3 +15,6 @@ open ProgressionLean.Proofs
 #print axioms level_for_experience_spec
 #print axioms level_for_experience_monotone
 #print axioms resolve_exp_progression_spec
+#print axioms thresholds_getElem!_eq
+#print axioms cast_u32_usize_val
+#print axioms u32_le_usize_rMax

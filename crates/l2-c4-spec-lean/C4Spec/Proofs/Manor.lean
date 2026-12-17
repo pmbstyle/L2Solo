@@ -58,7 +58,7 @@ theorem strongMultiplier_4302 : strongMultiplier [4302] = 1 := by decide
 theorem strongMultiplier_combined : strongMultiplier [4303, 4304] = 6 := by decide
 theorem strongMultiplier_order_independent : strongMultiplier [4304, 4303] = 6 := by decide
 theorem strongMultiplier_high_combo : strongMultiplier [4305, 4311] = 40 := by decide
-private theorem strongMultiplier_foldl_ge_one (ids : List Nat) (acc : Nat) (h : 1 ≤ acc) :
+theorem strongMultiplier_foldl_ge_one (ids : List Nat) (acc : Nat) (h : 1 ≤ acc) :
     1 ≤ ids.foldl (fun mult skillId =>
       if isStrongType skillId then mult * (skillId - 4301) else mult) acc := by
   induction ids generalizing acc with
