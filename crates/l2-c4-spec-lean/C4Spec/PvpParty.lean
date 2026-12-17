@@ -548,4 +548,20 @@ def channelLeaderAfterChange (st : ChannelState) (partyHeldChannelLeader changed
     { st with leaderParty := some newLeader }
   else st
 
+/-! ## Arena-death restart model -/
+
+/-- An arena death restart fires only when the session is in an arena death and
+the restarting actor is the duel participant. -/
+def arenaDeathActive (sessionArenaDeath duelForActor : Bool) : Bool :=
+  sessionArenaDeath && duelForActor
+
+/-- Arena-death restart destination: the Giran Arena restart point. -/
+def arenaDeathDestination : Int × Int × Int := (73890, 142656, -3778)
+
+/-- Arena-death restart uses same-map restart (no town teleport) and never fails
+with ActionFailed. -/
+def arenaDeathSameMap : Bool := true
+def arenaDeathCanFail : Bool := false
+
+
 end C4Spec.PvpParty

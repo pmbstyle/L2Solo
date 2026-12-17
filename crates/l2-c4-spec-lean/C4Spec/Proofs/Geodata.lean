@@ -505,4 +505,79 @@ theorem losDecision_missing_data_same_cell (sb gb cs ce n2 bd : Bool) (z tz : In
   subst h1; subst h2; subst h3; subst h4
   simp [losDecision]
 
+/-! ### Siege side and battlefield participant -/
+
+theorem siegeSide_piecewise (owner clan originalOwner : Nat)
+    (a d f b : Bool) :
+    siegeSide owner clan originalOwner a d f b =
+      (if clan = 0 then none
+       else if clan = owner then some .defender
+       else if a || f then some .attacker
+       else if d then (if !b || originalOwner = owner then some .defender else some .attacker)
+       else none) := rfl
+
+theorem siegeSide_zero (owner originalOwner : Nat) (a d f b : Bool) :
+    siegeSide owner 0 originalOwner a d f b = none := by
+  unfold siegeSide
+  simp
+
+theorem siegeSide_owner_defender (owner : Nat) (howner : owner ≠ 0)
+    (originalOwner : Nat) (a d f b : Bool) :
+    siegeSide owner owner originalOwner a d f b = some .defender := by
+  unfold siegeSide
+  simp [howner]
+
+theorem siegeSide_attacker_reg (owner clan : Nat) (hne0 : clan ≠ 0) (hne : clan ≠ owner)
+    (originalOwner : Nat) (d f b : Bool) :
+    siegeSide owner clan originalOwner true d f b = some .attacker := by
+  unfold siegeSide
+  simp [hne0, hne]
+
+theorem siegeSide_former_owner_attacker (owner clan : Nat) (hne0 : clan ≠ 0) (hne : clan ≠ owner)
+    (originalOwner : Nat) (d b : Bool) :
+    siegeSide owner clan originalOwner false d true b = some .attacker := by
+  unfold siegeSide
+  simp [hne0, hne]
+
+theorem siegeSide_defender_reg_idle (owner clan originalOwner : Nat) (hne0 : clan ≠ 0)
+    (hne : clan ≠ owner) :
+    siegeSide owner clan originalOwner false true false false = some .defender := by
+  unfold siegeSide
+  simp [hne0, hne]
+
+theorem siegeSide_defender_reg_battle_other (owner clan originalOwner : Nat) (hne0 : clan ≠ 0)
+    (hne : clan ≠ owner) (hother : originalOwner ≠ owner) :
+    siegeSide owner clan originalOwner false true false true = some .attacker := by
+  unfold siegeSide
+  simp [hne0, hne, hother]
+
+theorem siegeSide_nonparticipant_none (owner clan originalOwner : Nat) (hne0 : clan ≠ 0)
+    (hne : clan ≠ owner) (b : Bool) :
+    siegeSide owner clan originalOwner false false false b = none := by
+  unfold siegeSide
+  simp [hne0, hne]
+
+theorem siegeParticipant_none (active inside other : Bool) :
+    siegeParticipant active none inside other = false := by
+  unfold siegeParticipant
+  simp
+
+theorem siegeParticipant_iff (active : Bool) (side : Option SiegeSide) (inside other : Bool) :
+    siegeParticipant active side inside other = true ↔
+      active = true ∧ side.isSome = true ∧ inside = true ∧
+        ¬ (side = some .attacker ∧ other = true) := by
+  unfold siegeParticipant
+  cases side with
+  | none =>
+    simp only [Option.isSome_none, Bool.and_false, Bool.false_and, Bool.false_eq_true]
+    constructor
+    · intro h; cases h
+    · rintro ⟨_, h, _⟩; cases h
+  | some s =>
+    cases s <;> simp [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, and_assoc]
+
+theorem astarHeuristic_closed_form (cz endZ : Int) :
+    astarHeuristic cz endZ = ((Int.natAbs (endZ - cz) + 63) / 64) * 16 := rfl
+
+
 end C4Spec.Proofs.Geodata

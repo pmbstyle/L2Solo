@@ -1221,4 +1221,19 @@ theorem channelLeaderAfterChange_iff (st : ChannelState) (held changed : Bool)
 theorem commandChannel_rewards_unaffected (party cc : List Nat) :
     rewardMembers party cc = party := rfl
 
+/-! ### Arena-death restart -/
+
+theorem arenaDeathActive_iff (s d : Bool) :
+    arenaDeathActive s d = true ↔ s = true ∧ d = true := by
+  unfold arenaDeathActive
+  simp only [Bool.and_eq_true]
+
+theorem arenaDeathDestination_eq :
+    arenaDeathDestination = (73890, 142656, -3778) := rfl
+
+theorem arenaDeathSameMap_eq : arenaDeathSameMap = true := rfl
+
+theorem arenaDeathCanFail_eq : arenaDeathCanFail = false := rfl
+
+
 end C4Spec.Proofs.PvpParty
