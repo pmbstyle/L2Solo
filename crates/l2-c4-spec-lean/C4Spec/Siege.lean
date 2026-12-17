@@ -600,7 +600,7 @@ inductive HallDepositOutcome | returned | forfeited deriving DecidableEq, Repr
 def hallDepositOutcome (sold cancelled : Bool) : HallDepositOutcome :=
   if sold && !cancelled then .returned else .forfeited
 
-/-- Canonical no-bid settlement (reference `lin_SetAgitAuction`): no sale, owner and
+/-- Canonical no-bid settlement (reference auction-settlement DB procedure): no sale, owner and
 round unchanged; the auction id is cleared and next_cost/cost_fail reset.
 L2Solo's round-bump/no-bid re-auction is simulation policy (`hallSettleWinner`). -/
 def hallSettleWinnerPts (st : HallState) (winner : Option HallBid) (now : Nat) : HallState :=
@@ -611,7 +611,7 @@ def hallSettleWinnerPts (st : HallState) (winner : Option HallBid) (now : Nat) :
   | none => st
 
 /-- Canonical unowned-hall auto-sale trigger: state 1, or state 4 with the
-auto-sell flag set and its timer elapsed (`info+0x8cc == 1 && info+0x8d0 <= now`). -/
+auto-sell flag set and its timer elapsed. -/
 def hallAutoSellTriggered (owner state : Nat) (autoSellFlag : Bool) (autoSellAt now : Nat) : Bool :=
   owner = 0 && (state = 1 || (autoSellFlag && state = 4 && autoSellAt ≤ now))
 

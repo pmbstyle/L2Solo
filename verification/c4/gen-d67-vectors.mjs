@@ -552,7 +552,7 @@ function buildD67Siege(ctx) {
   for (const [id, i] of [['winner', { bids: [{ clanId: 5, amount: 30000000, placedAt: 10 }, { clanId: 6, amount: 20000000, placedAt: 5 }] }], ['tie-earlier-wins', { bids: [{ clanId: 6, amount: 30000000, placedAt: 10 }, { clanId: 5, amount: 30000000, placedAt: 5 }] }], ['tie-same-time-lower-clan', { bids: [{ clanId: 7, amount: 30000000, placedAt: 5 }, { clanId: 5, amount: 30000000, placedAt: 5 }] }], ['no-bids', { bids: [] }]]) {
     const sorted = [...i.bids].sort((a, b) => b.amount - a.amount || a.placedAt - b.placedAt || a.clanId - b.clanId);
     // DEC-20/D-04 canonical: top bid (amount desc, attend_id/placedAt asc) wins;
-    // no bids = no sale, owner/round unchanged (lin_SetAgitAuction clears auction/
+    // no bids = no sale, owner/round unchanged (the reference auction-settlement DB procedure clears auction/
     // next_cost/cost_fail; L2Solo's round bump + 1-day re-auction is policy).
     pushH('clan_hall.auction_and_rent', 'settle-' + id, i, { winnerClanId: sorted[0]?.clanId ?? null, round: 1, noSale: sorted.length === 0, nextAuctionDelayMs: 0, winnerAmount: sorted[0]?.amount ?? null, selection: 'highest amount; tie attend_id/placedAt asc, then clanId asc' }, 'integer+state', ['l2solo-js-clan-hall-policy', 'l2solo-js-clan-hall-runtime', 'lisvus-auction', 'mobius-clan-hall-auction']);
   }
@@ -569,7 +569,7 @@ function buildD67Siege(ctx) {
   }
   for (const [id, i] of [['auto-sale-unowned-state1', { owner: 0, state: 1, autoSellFlag: false, autoSellAt: 0, now: 0 }], ['auto-sale-timer-elapsed', { owner: 0, state: 4, autoSellFlag: true, autoSellAt: 1000, now: 1000 }], ['auto-sale-timer-pending', { owner: 0, state: 4, autoSellFlag: true, autoSellAt: 1000, now: 999 }], ['auto-sale-owned-not-triggered', { owner: 5, state: 1, autoSellFlag: true, autoSellAt: 0, now: 1000 }]]) {
     const triggered = i.owner === 0 && (i.state === 1 || (i.autoSellFlag && i.state === 4 && i.autoSellAt <= i.now));
-    pushH('clan_hall.auction_and_rent', id, i, { triggered, autoSellDay: 7, saleTaxPct: 10, autoSellPriceSource: 'standard auction price (+0x8d4)' }, 'integer+state', ['l2get-c4-clan-hall-dion', 'l2get-c4-clan-hall-gludio', 'l2get-c4-clan-hall-giran', 'c4-patch-notes-clan-halls']);
+    pushH('clan_hall.auction_and_rent', id, i, { triggered, autoSellDay: 7, saleTaxPct: 10, autoSellPriceSource: 'standard auction price (the standard auto-sell price)' }, 'integer+state', ['l2get-c4-clan-hall-dion', 'l2get-c4-clan-hall-gludio', 'l2get-c4-clan-hall-giran', 'c4-patch-notes-clan-halls']);
   }
   for (const [id, i] of [['sale-cancel-lockout-elapsed', { lastCancel: 1000, now: 1000 + 604800 }], ['sale-cancel-lockout-active', { lastCancel: 1000, now: 1000 + 604799 }]]) {
     pushH('clan_hall.auction_and_rent', id, i, { locked: i.now < i.lastCancel + 604800, lockoutSec: 604800 }, 'boolean+state', ['lisvus-auction', 'mobius-clan-hall-auction']);

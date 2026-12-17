@@ -7169,7 +7169,7 @@
       ]
     },
     "oracle-vectors/clan-hall.json": {
-      "sha256": "c574c8a9c3e990cf4193ebfd2966d90b5a6e109a8af5bcf7625bfa66d3b0e154",
+      "sha256": "0dee3976590584ab919ced08779aabf234fd18c2927f074c8f6597ceb04f133b",
       "rules": [
         "clan_hall.auction_and_rent",
         "clan_hall.functions"

@@ -80,7 +80,7 @@
         "pet.xp_rates_and_caps"
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/322",
-      "status": "final policy (D-11 item 9): canonical pet owner-share = four-build cross-check get_exp_type owner-retained split (Sin Eater 0; baby 70 L1-19 / 90 L20-81; normal -1 solo no split owner 100%, party owner 1 - min(1, petDamage/(partyDamage/memberCount))); L2Solo per-pet damage-share and diff>5/diff>8 table remain documented L2Solo policy/approximations; servitor EXP penalty canonical policy = EXP-only solo, EXP+SP party per both public emulators (Lisvus+Mobius), while frozen blocking servitor.exp_penalty vectors and pre-cutover JS remain EXP-only (unchanged); internal reference review servitor scope not traced (residual open probe); runtime absent (#322)"
+      "status": "final policy (D-11 item 9): canonical pet owner-share = four-build cross-check get_exp_type owner-retained split (Sin Eater 0; baby 70 L1-19 / 90 L20-81; normal -1 solo no split owner 100%, party owner 1 - min(1, petDamage/(partyDamage/memberCount))); L2Solo per-pet damage-share and diff>5/diff>8 table remain documented L2Solo policy/approximations; servitor EXP penalty canonical policy = EXP-only solo, EXP+SP party per both public emulators (Lisvus+Mobius), while frozen blocking servitor.exp_penalty vectors and pre-cutover JS remain EXP-only (unchanged); internal reference review servitor scope not traced (residual open probe); runtime absent (#322). D-07 scope exception: the shared EXP/EXPSP expMul applies to EXP+SP in kill/party/quest pipelines, while the pet reward pipeline keeps EXP-only expMul (owner EXP only; owner/pet SP use spRate) in C4Spec/Pet + pet-rewards vectors and frozen pre-cutover runtime; pet EXP+SP expMul parity is a clean-core follow-up (#322/#387)"
     },
     {
       "id": "DEC-8",
@@ -154,7 +154,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/364",
       "owner": "lead",
-      "status": "resolved (D-03 final; internal provisional canonical, four-build cross-check): observed war timeout = 24h default (config default 86400 s; SQL WAR_END_TIMEOUT/24h comment) and no server-enforced 5-day re-declaration check/cooldown in reviewed server paths; canonical model = 24h expiry with no 5-day server enforcement; public C4 client strings 245/247/628 and guides intend a 5-day re-declaration cooldown, recorded as public divergence with enforcement layer open (client/DB/server); C4Spec/Clan WarTiming constants + proofs and clan-war vectors updated; pre-cutover JS has no auto-expiry and bot timers are simulation policy; clean-core follow-up TON14/L2Solo#334/#364"
+      "status": "resolved (D-03 final; internal provisional canonical, four-build cross-check): observed war timeout = 24h default (config default 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day re-declaration check/cooldown in reviewed server paths; canonical model = 24h expiry with no 5-day server enforcement; public C4 client strings 245/247/628 and guides intend a 5-day re-declaration cooldown, recorded as public divergence with enforcement layer open (client/DB/server); C4Spec/Clan WarTiming constants + proofs and clan-war vectors updated; pre-cutover JS has no auto-expiry and bot timers are simulation policy; clean-core follow-up TON14/L2Solo#334/#364"
     },
     {
       "id": "DEC-16",
@@ -189,14 +189,14 @@
     },
     {
       "id": "DEC-19",
-      "topic": "EXP/EXPSP multiplier (expMul) applies to both EXP and SP",
+      "topic": "EXP/EXPSP multiplier (expMul) applies to both EXP and SP (kill/party/quest scope; pet pipeline EXP-only exception)",
       "ruleIds": [
         "exp.exp_mul_application",
         "quest.reward_scaling"
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/387",
       "owner": "lead",
-      "status": "internal provisional canonical (four-build cross-check; internal reference review, not a public citation): the shared EXP/EXPSP multiplier (C4 [event] exprate / Grade Penalty rExp / public emulator Stat.EXPSP_RATE) applies to both EXP and SP in kill, party and quest rewards; C4Spec.ExpMul, C4Spec.Party.postShareSp and C4Spec.Quest plus exp-mul-application, exp-kill-pipeline and quest-reward-scaling vectors updated; frozen L2Solo runtime applies expMul to EXP only, recorded as a parity divergence with clean-core follow-up (TON14/L2Solo#387)"
+      "status": "internal provisional canonical (four-build cross-check; internal reference review, not a public citation): the shared EXP/EXPSP multiplier (C4 [event] exprate / Grade Penalty rExp / public emulator Stat.EXPSP_RATE) applies to both EXP and SP in the kill, party and quest reward pipelines; C4Spec.ExpMul and C4Spec.Party.postShareSp model it, and exp-mul-application and exp-kill-pipeline vectors pin it; C4Spec/Quest and the blocking quest.reward_scaling rule/vectors remain on the frozen runtime EXP-only quest SP parity model, annotated with the canonical D-07 divergence. The pet reward pipeline keeps the frozen EXP-only expMul parity model as an explicit D-07 scope exception (recorded on pet.reward_pipeline; clean-core follow-up #322/#387). Frozen L2Solo runtime applies expMul to EXP only, recorded as a parity divergence with clean-core follow-up (TON14/L2Solo#387)"
     },
     {
       "id": "DEC-20",
@@ -206,7 +206,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/349",
       "owner": "lead",
-      "status": "resolved (D-04 final; four-build cross-check + public C4 DB/HTML/pinned emulators): canonical clan-hall auction/rent rules = seller-chosen nDay auction duration (end = now + nDay*86400; auto-sale nDay=7, tax=10), per-hall deposit from clan warehouse at listing (returned on sale, forfeited on cancel or no successful bids), 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid, top-bid settlement (attend_id asc), no bids = no sale/no round bump, rent cost-failure counter (fail<8 keeps deadline+fail; fail>=8 auto-sale), unowned auto-sale from state 1 or state 4 timer, per-hall rent/deposit/standard-price data (C Dion 8M/500k/200k; B Gludio 20M/1M/500k; A Giran 50M/1.5M/1M); L2Solo 1-day round/round-bump/weekly repossession/two-week service reserve = recorded simulation policy; residual open implementation details: nDay default/range, fails timing/24h payment processing, per-hall data source; runtime gap #349"
+      "status": "resolved (D-04 final; four-build cross-check + public C4 DB/HTML/pinned emulators): canonical clan-hall auction/rent rules = seller-chosen nDay auction duration (end = now + nDay*86400; auto-sale nDay=7, tax=10), per-hall deposit from clan warehouse at listing (returned on sale, forfeited on cancel or no successful bids), 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid, top-bid settlement (highest bid, earliest bid id on ties), no bids = no sale/no round bump, rent cost-failure counter (fail<8 keeps deadline+fail; fail>=8 auto-sale), unowned auto-sale from state 1 or state 4 timer, per-hall rent/deposit/standard-price data (C Dion 8M/500k/200k; B Gludio 20M/1M/500k; A Giran 50M/1.5M/1M); L2Solo 1-day round/round-bump/weekly repossession/two-week service reserve = recorded simulation policy; residual open implementation details: nDay default/range, fails timing/24h payment processing, per-hall data source; runtime gap #349"
     },
     {
       "id": "DEC-21",
@@ -232,7 +232,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "owner": "lead",
-      "status": "final internal provisional canonical (D-11 item 1; four-build cross-check; medium-high): get_exp_type is owner-retained % by pet level (Sin Eater 0; baby 70 L1-19 / 90 L20-81; normal pets/hatchlings/striders/wyvern -1). Fixed split after exprate with per-part truncation: owner=trunc(get%*pool/100*expRate), pet=trunc((100-get%)*pool/100*expRate), EXP/SP separately; no owner<->pet range check; no alive check in split (GetSummon returns active summon). -1 semantics: solo no split (owner 100%); party owner=1 - min(1, petDamage/(partyDamage/memberCount)), pet remainder; pet own contribution rewarded directly. Pet death: 2x linear taper trunc, peace/town zone zero, enemy/war or PvP/war flag quarter (safe-cell zero), no PvP/Siege emulator exemption; 2179 restore param 200 clamps to 100% effective. Public divergence: Mobius C4 owner 73/77-84/80-85/95-97 and baby 95 L50+ (not C4-specific); Lisvus pet-taken 0.10 normal / 0.30->0.10 baby; C4 has 90 at L20-81; emulators diverge on death formula/zone. C4Spec/Pet + Proofs + pet-rewards/pet-death-loss vectors updated; L2Solo damage-share/level-penalty policy remains DEC-7; frozen runtime/data unchanged -> clean-core handoff #322/#295; restore-200 binary clamp open"
+      "status": "final internal provisional canonical (D-11 item 1; four-build cross-check; medium-high): get_exp_type is owner-retained % by pet level (Sin Eater 0; baby 70 L1-19 / 90 L20-81; normal pets/hatchlings/striders/wyvern -1). Fixed split after exprate with per-part truncation: owner=trunc(get%*pool/100*expRate), pet=trunc((100-get%)*pool/100*expRate), EXP/SP separately; no owner<->pet range check; no alive check in split (GetSummon returns active summon). -1 semantics: solo no split (owner 100%); party owner=1 - min(1, petDamage/(partyDamage/memberCount)), pet remainder; pet own contribution rewarded directly. Pet death: 2x linear taper trunc, peace/town zone zero, enemy/war or PvP/war flag quarter (safe-cell zero), no PvP/Siege emulator exemption; 2179 restore param 200 clamps to 100% effective. Public divergence: Mobius C4 owner 73/77-84/80-85/95-97 and baby 95 L50+ (not C4-specific); Lisvus pet-taken 0.10 normal / 0.30->0.10 baby; C4 has 90 at L20-81; emulators diverge on death formula/zone. C4Spec/Pet + Proofs + pet-rewards/pet-death-loss vectors updated; L2Solo damage-share/level-penalty policy remains DEC-7; frozen runtime/data unchanged -> clean-core handoff #322/#295; restore-200 binary clamp open; D-07 scope exception: the pet reward pipeline (pet.reward_pipeline) keeps EXP-only expMul (owner EXP only; owner/pet SP use spRate), while canonical shared EXP+SP expMul covers kill/party/quest; pet EXP+SP parity is clean-core follow-up #322/#387"
     },
     {
       "id": "DEC-23",
@@ -259,7 +259,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/330",
       "owner": "lead",
-      "status": "emulator consensus and public C4 l2hub effect data recorded: resisted magic = 1, min 1 physical/blow, magic crit only on full success, ignore levelDepend in magic failure roll, block-first shield order, Purify/Cancel/Bane public thresholds/rates; JS/native divergences remain under their runtime issues; internal reference review of C4 data for weapon SA 3075/3079 (Magic Paralyze): p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s (unit-calibrated; lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act); C4 item data + Mobius C4 item XML bind 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; 15 s remains the current L2Solo compatibility policy, Mobius C4 30 s is an outlier (other chronicle/emulator values vary); data/runtime adoption open under issue #329. D-11 SA final reference disposition: adopt C4 data canonical 120 s / activate_rate 20 / p_block_act paralyze + basic_property wit (3075 L1-2 ML64/67; 3079 L1-6 ML46/49/52/55/28/61) and source-confirmed item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; four-build cross-check confirms CSkillEffect_p_block_act action-block state and no -50% speed modifiers in C4; data/Items/weapon_sa.json + WEAPON_SA.md are frozen (15 s compatibility, 5639 10%, 6315/7718 3079-1, no 3079-3) so adoption is a clean-core data/runtime handoff (#329); C4Spec/WeaponSets models the constants/bindings and sa.weapon_procs vectors pin them; activate_rate roll/binary order and -50% emulator modifiers remain open"
+      "status": "emulator consensus and public C4 l2hub effect data recorded: resisted magic = 1, min 1 physical/blow, magic crit only on full success, ignore levelDepend in magic failure roll, block-first shield order, Purify/Cancel/Bane public thresholds/rates; JS/native divergences remain under their runtime issues; internal reference review of C4 data for weapon SA 3075/3079 (Magic Paralyze): p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s (unit-calibrated; lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act); C4 item data + Mobius C4 item XML bind 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; 15 s remains the current L2Solo compatibility policy, Mobius C4 30 s is an outlier (other chronicle/emulator values vary); data/runtime adoption is a clean-core handoff (#329). D-11 SA final reference disposition: adopt C4 data canonical 120 s / activate_rate 20 / p_block_act paralyze + basic_property wit (3075 L1-2 ML64/67; 3079 L1-6 ML46/49/52/55/28/61) and source-confirmed item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; four-build cross-check confirms the action-block effect state and no -50% speed modifiers in C4; data/Items/weapon_sa.json + WEAPON_SA.md are frozen (15 s compatibility, 5639 10%, 6315/7718 3079-1, no 3079-3) so adoption is a clean-core data/runtime handoff (#329); C4Spec/WeaponSets models the constants/bindings and sa.weapon_procs vectors pin them; activate_rate roll/binary order and -50% emulator modifiers remain open"
     },
     {
       "id": "DEC-25",
@@ -320,12 +320,12 @@
   "counts": {
     "rules": 316,
     "rulesWithDivergences": 220,
-    "divergences": 407,
+    "divergences": 409,
     "byClassification": {
       "f64_tested_only": 26,
       "reference_divergence": 83,
       "implementation_bug": 16,
-      "runtime_gap": 31,
+      "runtime_gap": 32,
       "unresolved_authority": 3,
       "documented_behavior": 11,
       "implementation_detail": 3,
@@ -344,7 +344,7 @@
       "conservation_edge": 1,
       "memory_policy": 1,
       "data_audit_pending": 1,
-      "policy_decision": 4,
+      "policy_decision": 5,
       "feature_scope": 4,
       "representation": 3,
       "feature_gap": 3,
@@ -963,7 +963,7 @@
       "domain": "D1",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "D-07/DEC-19 canonical: the shared EXP/EXPSP multiplier applies to both quest EXP and quest SP (C4Spec.ExpMul.questSp; exp.exp_mul_application quest vectors). This blocking runtime-parity rule and its vectors remain on the frozen L2Solo model (expMul on quest EXP only, quest SP uses questSpRate); recorded parity divergence with clean-core follow-up TON14/L2Solo#295/#383.",
+      "summary": "D-07/DEC-19 canonical: the shared EXP/EXPSP multiplier applies to both quest EXP and quest SP (C4Spec.ExpMul.questSp; exp.exp_mul_application quest vectors). This blocking runtime-parity rule and its vectors remain on the frozen L2Solo model (expMul on quest EXP only, quest SP uses questSpRate); recorded parity divergence with clean-core follow-up TON14/L2Solo#387.",
       "citations": [
         "l2solo-js-quest-step",
         "l2solo-js-experience-reward",
@@ -2527,7 +2527,7 @@
       "domain": "D2",
       "classification": "documented_behavior",
       "severity": "low",
-      "summary": "D-11 shop-tax field mapping (internal reference review; four-build cross-check): +0x878 current tax_rate; +0x88c tax_rate_to_change (SetTaxRates/lin_WriteCastleTax type 1, -1 on load -> current); +0x884 tax_child_rate and +0x890 child to_change (SetChildTaxRates/type 2); +0x880 shop_income/treasury and +0x894 shop_income_temp (SaveIncome persists both); ReportShopTax nTax comes from the DB dd packet (CMonRacePacket::DoReply case 5), gross = trunc(max(0, 100 - +0x87c)/100 * nTax), parent tribute = trunc(+0x884/100 * gross) recursively, remainder to +0x894. The +0x87c field is not part of the DB load/save tax paths (only a FUN_008cfe10 command writes it); its exact command/semantics remains an open next probe. No blocking vector change; runtime/DB settlement remains #317.",
+      "summary": "D-11 shop-tax field mapping (internal reference review; four-build cross-check): the current parent tax-rate field current tax_rate; the requested parent tax-rate field tax_rate_to_change (the parent tax-rate setter/the reference castle-tax DB save type 1, -1 on load -> current); the current child tax-rate field tax_child_rate and the requested child tax-rate field child to_change (the child tax-rate setter/type 2); the shop-income treasury field shop_income/treasury and the temporary shop-income field shop_income_temp (SaveIncome persists both); the shop-tax reporting handler nTax comes from the DB tax-report packet (the DB reply handler case 5), gross = trunc(max(0, 100 - the tax-complement term)/100 * nTax), parent tribute = trunc(the current child tax-rate field/100 * gross) recursively, remainder to the temporary shop-income field. The the tax-complement term field is not part of the DB load/save tax paths (only a a reference builder command handler command writes it); its exact command/semantics remains an open next probe. No blocking vector change; runtime/DB settlement remains #317.",
       "citations": [
         "l2solo-js-buy-shop",
         "l2solo-js-castle-finance",
@@ -4890,7 +4890,7 @@
       "domain": "D6",
       "classification": "reference_divergence",
       "severity": "low",
-      "summary": "Internal provisional canonical (four-build cross-check; internal reference review, not a public citation) observes a 24-hour default war timeout (config default 86400 s; SQL WAR_END_TIMEOUT/24h comment) and no server-enforced 5-day re-declaration check/cooldown in the reviewed paths. Public C4 client strings 245/247/628 and guides (Gamechosis: neither clan can declare new wars for 5 days) state a 5-day re-declaration/refusal restriction; that public/retail-intended rule is recorded as an open public divergence (enforcement layer client/DB/server unresolved). Frozen runtime has no automatic expiry/cooldown; bot timers are simulation policy (DEC-15, TON14/L2Solo#334/#364).",
+      "summary": "Internal provisional canonical (four-build cross-check; internal reference review, not a public citation) observes a 24-hour default war timeout (config default 86400 s; SQL war-timeout end status/24h comment) and no server-enforced 5-day re-declaration check/cooldown in the reviewed paths. Public C4 client strings 245/247/628 and guides (Gamechosis: neither clan can declare new wars for 5 days) state a 5-day re-declaration/refusal restriction; that public/retail-intended rule is recorded as an open public divergence (enforcement layer client/DB/server unresolved). Frozen runtime has no automatic expiry/cooldown; bot timers are simulation policy (DEC-15, TON14/L2Solo#334/#364).",
       "citations": [
         "l2solo-js-clan-war-config",
         "l2solo-js-clan-wars-doc",
@@ -5096,7 +5096,7 @@
       "domain": "D1",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Internal provisional canonical (four-build cross-check; internal reference review, not a public citation) and public references agree: the shared EXP/EXPSP multiplier applies to both EXP and SP (the four builds apply [event] exprate to both EXP and SP; Lisvus L2Attackable/L2Party/QuestState, Mobius Attackable/Party and NodeL2 apply the rate/EXPSP_RATE multiplier to both; C4 Grade Penalty skill 4267 is the rExp source). The frozen L2Solo runtime applies expMul to EXP only (kill/party/quest SP omit it); recorded parity divergence with clean-core follow-up (DEC-19, TON14/L2Solo#295/#383).",
+      "summary": "Internal provisional canonical (four-build cross-check; internal reference review, not a public citation) and public references agree: the shared EXP/EXPSP multiplier applies to both EXP and SP (the four builds apply [event] exprate to both EXP and SP; Lisvus L2Attackable/L2Party/QuestState, Mobius Attackable/Party and NodeL2 apply the rate/EXPSP_RATE multiplier to both; C4 Grade Penalty skill 4267 is the rExp source). The frozen L2Solo runtime applies expMul to EXP only (kill/party/quest SP omit it); recorded parity divergence with clean-core follow-up (DEC-19, TON14/L2Solo#387). D-07 canonical scope covers the kill, party and quest reward pipelines; the pet reward pipeline keeps EXP-only expMul as an explicit scope exception recorded on pet.reward_pipeline (TON14/L2Solo#322/#387).",
       "citations": [
         "l2solo-js-experience-reward",
         "l2solo-js-quest-step",
@@ -5521,6 +5521,25 @@
       "citations": [
         "l2solo-js-npc-died",
         "lisvus-party",
+        "lisvus-pet-instance",
+        "mobius-party"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/pet-rewards.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/322"
+    },
+    {
+      "id": "pet.reward_pipeline#3",
+      "ruleId": "pet.reward_pipeline",
+      "domain": "D1",
+      "classification": "runtime_gap",
+      "severity": "low",
+      "summary": "D-07 scope exception (frozen EXP-only expMul parity): the canonical shared EXP/EXPSP expMul applies to both EXP and SP in the kill, party and quest reward pipelines, while the pet reward pipeline (C4Spec/Pet and pet-rewards vectors; frozen pre-cutover pipeline) applies expMul to owner EXP only and passes owner/pet SP through spRate without expMul. Four-build pet-split evidence establishes the get_exp_type owner/pet share applied after the event rate for EXP and SP separately; an actor expMul on pet SP is not separately confirmed. Pet EXP+SP expMul parity remains a clean-core follow-up (TON14/L2Solo#322/#387).",
+      "citations": [
+        "l2solo-js-npc-died",
+        "l2solo-js-pet-runtime",
         "lisvus-pet-instance",
         "mobius-party"
       ],
@@ -7901,6 +7920,23 @@
       "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
+      "id": "effect.impairment_gates#2",
+      "ruleId": "effect.impairment_gates",
+      "domain": "D3",
+      "classification": "policy_decision",
+      "severity": "medium",
+      "summary": "Approved TON14/L2Solo#193 action-gate policy: physicalMute blocks physical skill casts only and does not block normal auto-attacks or monster chase AI; magicMute blocks magic casts only; silence blocks all casts; slow is a movement-speed modifier with no impairment field. C4Spec/Effects and effect.impairment_gates vectors follow this approved split; the original C4/Lisvus EffectRestrictions coupled canAttack to physicalMute and exposed a slowed flag.",
+      "citations": [
+        "l2solo-js-effect-restrictions",
+        "l2solo-js-effect-store"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/effects.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
+    },
+    {
       "id": "effect.damage_reflection#1",
       "ruleId": "effect.damage_reflection",
       "domain": "D3",
@@ -8140,7 +8176,7 @@
       "domain": "D3",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Internal reference review of C4 skill data gives 3075/3079 p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s; the lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act, and public C4 Might/Decrease Weight (1200 = 20 min) vs Dryad Root (30 = 30 s) calibrate 120 = 120 s. Mobius C4 XML declares 30 s (outlier; other chronicle/emulator values vary); Lisvus XML has no duration/effect body; 15 s is the current L2Solo compatibility policy. internal reference review of C4 item data and public Mobius C4 item XML agree: 5639 -> 3075 L1 5%, 6315/7718 -> 3079 L3 5%; current catalog uses 5639 10% and 3079 L1. Data/runtime stay frozen pending clean-core follow-up; binary/retail confirmation of the data answer remains open (DEC-24, issue #329). Canonical C4 data answer (D-11 final reference): abnormal_time 120 s, activate_rate 20, p_block_act/paralyze, basic_property wit; C4 item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5% (3079-3 proc definition missing in frozen catalog). Four-build cross-check confirms CSkillEffect_p_block_act applies the action-block state and finds no -50% speed modifiers in the C4 effect. Frozen data/Items/weapon_sa.json keeps the 15 s compatibility policy, 5639 10% and 6315/7718 3079-level-1; adoption of the canonical values is a clean-core data/runtime follow-up (#329). Binary/retail application of activate_rate=20, proc-then-resist ordering and emulator -50% speed modifiers remain open.",
+      "summary": "Internal reference review of C4 skill data gives 3075/3079 p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s; the lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act, and public C4 Might/Decrease Weight (1200 = 20 min) vs Dryad Root (30 = 30 s) calibrate 120 = 120 s. Mobius C4 XML declares 30 s (outlier; other chronicle/emulator values vary); Lisvus XML has no duration/effect body; 15 s is the current L2Solo compatibility policy. internal reference review of C4 item data and public Mobius C4 item XML agree: 5639 -> 3075 L1 5%, 6315/7718 -> 3079 L3 5%; current catalog uses 5639 10% and 3079 L1. Data/runtime stay frozen pending clean-core follow-up; binary/retail confirmation of the data answer remains open (DEC-24, issue #329). Canonical C4 data answer (D-11 final reference): abnormal_time 120 s, activate_rate 20, p_block_act/paralyze, basic_property wit; C4 item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5% (3079-3 proc definition missing in frozen catalog). Four-build cross-check confirms the action-block passive effect applies the action-block state and finds no -50% speed modifiers in the C4 effect. Frozen data/Items/weapon_sa.json keeps the 15 s compatibility policy, 5639 10% and 6315/7718 3079-level-1; adoption of the canonical values is a clean-core data/runtime follow-up (#329). Binary/retail application of activate_rate=20, proc-then-resist ordering and emulator -50% speed modifiers remain open.",
       "citations": [
         "lisvus-skills-xml-3000-3099",
         "mobius-skills-xml-3000-3099",

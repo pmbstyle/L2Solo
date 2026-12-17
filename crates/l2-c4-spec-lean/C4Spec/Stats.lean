@@ -172,7 +172,7 @@ def weightRegenPct (grade : Nat) : Nat :=
   | _ => 10
 
 /-- No weight-grade-gated combat mute in the four-build cross-check
-(grade +0xb78 is only consumed for speed/regen and ETC status). -/
+(the weight-penalty grade field is only consumed for speed/regen and ETC status). -/
 def weightBlocksCombat (_grade : Nat) : Bool := false
 
 /-- Lv4 speed is 0 in the canonical model, so movement is blocked at Lv4. -/

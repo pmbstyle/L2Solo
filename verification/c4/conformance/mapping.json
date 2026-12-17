@@ -1870,7 +1870,7 @@
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: l2-c4-conformance adapter supported 1/7 vectors (pass 1, fail 0, unsupported 6).",
-      "knownDivergences": 2,
+      "knownDivergences": 3,
       "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [
@@ -6315,7 +6315,7 @@
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: l2-c4-conformance adapter supported 14/16 vectors (pass 14, fail 0, unsupported 2).",
-      "knownDivergences": 1,
+      "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [],

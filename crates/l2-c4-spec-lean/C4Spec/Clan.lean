@@ -701,7 +701,7 @@ def quarteringInput (outgoing incoming festival : Bool) : Bool :=
 /-- Auto-sale/clan-war timing policy carrier for the parameterized expiry and
 redeclaration predicates. Internal provisional canonical (DEC-15, four-build
 cross-check): the observed server war timer is 24h (`warTimeoutSec` = 86400 s;
-SQL WAR_END_TIMEOUT / 24h comment) with no 5-day server-enforced cooldown;
+reference DB timeout-end status with 24h comment) with no 5-day server-enforced cooldown;
 public C4 client strings 245/247/628 and guides intend a 5-day re-declaration
 cooldown (`publicRedeclareCooldownSec` = 432000 s), recorded as a public
 divergence. `autoExpiry`, `durationMs` and `redeclareCooldownMs` remain caller

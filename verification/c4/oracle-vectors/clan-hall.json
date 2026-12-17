@@ -803,7 +803,7 @@
         "triggered": true,
         "autoSellDay": 7,
         "saleTaxPct": 10,
-        "autoSellPriceSource": "standard auction price (+0x8d4)"
+        "autoSellPriceSource": "standard auction price (the standard auto-sell price)"
       },
       "provenance": {
         "method": "reference_formula",
@@ -830,7 +830,7 @@
         "triggered": true,
         "autoSellDay": 7,
         "saleTaxPct": 10,
-        "autoSellPriceSource": "standard auction price (+0x8d4)"
+        "autoSellPriceSource": "standard auction price (the standard auto-sell price)"
       },
       "provenance": {
         "method": "reference_formula",
@@ -857,7 +857,7 @@
         "triggered": false,
         "autoSellDay": 7,
         "saleTaxPct": 10,
-        "autoSellPriceSource": "standard auction price (+0x8d4)"
+        "autoSellPriceSource": "standard auction price (the standard auto-sell price)"
       },
       "provenance": {
         "method": "reference_formula",
@@ -884,7 +884,7 @@
         "triggered": false,
         "autoSellDay": 7,
         "saleTaxPct": 10,
-        "autoSellPriceSource": "standard auction price (+0x8d4)"
+        "autoSellPriceSource": "standard auction price (the standard auto-sell price)"
       },
       "provenance": {
         "method": "reference_formula",
