@@ -196,9 +196,9 @@
   "totals": {
     "rules": 316,
     "byClass": {
-      "vector-executable": 185,
+      "vector-executable": 183,
       "known-divergence": 39,
-      "uncovered": 28,
+      "uncovered": 30,
       "runtime-path": 31,
       "data-only": 17,
       "model-only": 16
@@ -207,9 +207,9 @@
       "D1": {
         "rules": 51,
         "byClass": {
-          "vector-executable": 42,
+          "vector-executable": 40,
           "known-divergence": 7,
-          "uncovered": 1,
+          "uncovered": 3,
           "runtime-path": 1,
           "data-only": 0,
           "model-only": 0
@@ -294,22 +294,22 @@
       }
     },
     "oracleFiles": 102,
-    "oracleVectors": 7207,
+    "oracleVectors": 7243,
     "existingTestRules": 68,
     "adapterRules": 178,
-    "adapterRulesWithExecution": 152,
-    "adapterRulesAllUnsupported": 26,
-    "adapterSupportedVectors": 3474,
-    "adapterUnsupportedVectors": 745,
-    "adapterPass": 3430,
-    "adapterFail": 44,
-    "adapterHandledVectors": 4219,
-    "uncovered": 28,
+    "adapterRulesWithExecution": 147,
+    "adapterRulesAllUnsupported": 31,
+    "adapterSupportedVectors": 3406,
+    "adapterUnsupportedVectors": 845,
+    "adapterPass": 3293,
+    "adapterFail": 113,
+    "adapterHandledVectors": 4251,
+    "uncovered": 30,
     "handoffP0": 15,
-    "handoffP1": 42,
-    "handoffP2": 2,
-    "existingOracleExecutedVectors": 615,
-    "existingOracleFileLevelVectors": 692,
+    "handoffP1": 43,
+    "handoffP2": 3,
+    "existingOracleExecutedVectors": 549,
+    "existingOracleFileLevelVectors": 626,
     "modelCorrections": {
       "decisions": 11,
       "rulesWithDecision": 26,
@@ -381,13 +381,13 @@
     {
       "ruleId": "death.exp_loss_brackets",
       "domain": "D1",
-      "title": "Death EXP loss brackets 10% / 7% / 4%",
-      "classification": "refined",
+      "title": "Death EXP loss linear taper (4%..10%)",
+      "classification": "tested-only",
       "leanStatus": "proven",
       "gapStatus": "partial",
       "issue": null,
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, death_exp_loss_vectors_match_c4_reference, exp_death_loss_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/10 oracle vectors executed); l2-c4-conformance adapter supported 10/10 vectors (pass 10, fail 0, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, death_exp_loss_vectors_match_c4_reference, exp_death_loss_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 7/12 vectors (pass 4, fail 3, unsupported 5).",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -412,7 +412,7 @@
       "oracleFiles": [
         "oracle-vectors/death-exp-loss.json"
       ],
-      "oracleVectors": 10,
+      "oracleVectors": 12,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -423,13 +423,13 @@
         ],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 10,
-        "adapterHandled": 10,
-        "adapterSupported": 10,
-        "adapterPass": 10,
-        "adapterFail": 0,
-        "adapterUnsupported": 0,
-        "oracleVectors": 10,
+        "adapterVectors": 12,
+        "adapterHandled": 12,
+        "adapterSupported": 7,
+        "adapterPass": 4,
+        "adapterFail": 3,
+        "adapterUnsupported": 5,
+        "oracleVectors": 12,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -507,13 +507,13 @@
     {
       "ruleId": "death.level_interval_rounding",
       "domain": "D1",
-      "title": "Death EXP loss interval selection and Math.round",
+      "title": "Death EXP interval selection, truncation and context loss",
       "classification": "tested-only",
       "leanStatus": "proven",
       "gapStatus": "closed",
       "issue": null,
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: existing fixture-corpus test(s) death_exp_loss_vectors_match_c4_reference, exp_death_loss_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/26 oracle vectors executed); l2-c4-conformance adapter supported 26/26 vectors (pass 26, fail 0, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) death_exp_loss_vectors_match_c4_reference, exp_death_loss_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/27 oracle vectors executed); l2-c4-conformance adapter supported 8/27 vectors (pass 3, fail 5, unsupported 19).",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -540,7 +540,7 @@
       "oracleFiles": [
         "oracle-vectors/death-exp-loss.json"
       ],
-      "oracleVectors": 26,
+      "oracleVectors": 27,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -550,13 +550,13 @@
         ],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 26,
-        "adapterHandled": 26,
-        "adapterSupported": 26,
-        "adapterPass": 26,
-        "adapterFail": 0,
-        "adapterUnsupported": 0,
-        "oracleVectors": 26,
+        "adapterVectors": 27,
+        "adapterHandled": 27,
+        "adapterSupported": 8,
+        "adapterPass": 3,
+        "adapterFail": 5,
+        "adapterUnsupported": 19,
+        "oracleVectors": 27,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -567,13 +567,13 @@
     {
       "ruleId": "death.lucky_protection",
       "domain": "D1",
-      "title": "Lucky skill 194 prevents death EXP loss at low levels",
+      "title": "Lucky skill 194 skips death EXP loss at levels below 5",
       "classification": "tested-only",
       "leanStatus": "proven",
       "gapStatus": "closed",
       "issue": null,
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: existing oracle-corpus test(s) death_no_penalty_vectors_match_rust execute 4/4 oracle vectors; l2-c4-conformance adapter supported 4/4 vectors (pass 4, fail 0, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) death_no_penalty_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/4 oracle vectors executed); l2-c4-conformance adapter supported 4/4 vectors (pass 2, fail 2, unsupported 0).",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -602,8 +602,8 @@
         "oracle-vectors/death-no-penalty.json"
       ],
       "oracleVectors": 4,
-      "oracleVectorsExecutable": 4,
-      "oracleVectorsFileLevel": 4,
+      "oracleVectorsExecutable": 0,
+      "oracleVectorsFileLevel": 0,
       "executor": {
         "existingTests": [
           "death_no_penalty_vectors_match_rust"
@@ -613,12 +613,12 @@
         "adapterVectors": 4,
         "adapterHandled": 4,
         "adapterSupported": 4,
-        "adapterPass": 4,
-        "adapterFail": 0,
+        "adapterPass": 2,
+        "adapterFail": 2,
         "adapterUnsupported": 0,
         "oracleVectors": 4,
-        "oracleVectorsExecutable": 4,
-        "oracleVectorsFileLevel": 4,
+        "oracleVectorsExecutable": 0,
+        "oracleVectorsFileLevel": 0,
         "oracleFiles": [
           "oracle-vectors/death-no-penalty.json"
         ]
@@ -627,13 +627,13 @@
     {
       "ruleId": "death.no_penalty_contexts",
       "domain": "D1",
-      "title": "Death EXP no-penalty contexts and priority order",
+      "title": "Death EXP skip contexts and priority order",
       "classification": "tested-only",
       "leanStatus": "proven",
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: existing oracle-corpus test(s) death_no_penalty_vectors_match_rust execute 27/27 oracle vectors; l2-c4-conformance adapter supported 27/27 vectors (pass 27, fail 0, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) death_no_penalty_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/35 oracle vectors executed); l2-c4-conformance adapter supported 35/35 vectors (pass 29, fail 6, unsupported 0).",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -657,24 +657,24 @@
       "oracleFiles": [
         "oracle-vectors/death-no-penalty.json"
       ],
-      "oracleVectors": 27,
-      "oracleVectorsExecutable": 27,
-      "oracleVectorsFileLevel": 27,
+      "oracleVectors": 35,
+      "oracleVectorsExecutable": 0,
+      "oracleVectorsFileLevel": 0,
       "executor": {
         "existingTests": [
           "death_no_penalty_vectors_match_rust"
         ],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 27,
-        "adapterHandled": 27,
-        "adapterSupported": 27,
-        "adapterPass": 27,
-        "adapterFail": 0,
+        "adapterVectors": 35,
+        "adapterHandled": 35,
+        "adapterSupported": 35,
+        "adapterPass": 29,
+        "adapterFail": 6,
         "adapterUnsupported": 0,
-        "oracleVectors": 27,
-        "oracleVectorsExecutable": 27,
-        "oracleVectorsFileLevel": 27,
+        "oracleVectors": 35,
+        "oracleVectorsExecutable": 0,
+        "oracleVectorsFileLevel": 0,
         "oracleFiles": [
           "oracle-vectors/death-no-penalty.json"
         ]
@@ -731,13 +731,13 @@
     {
       "ruleId": "death.penalty_context_derivation",
       "domain": "D1",
-      "title": "Death penalty context derivation from runtime state",
+      "title": "Death penalty context derivation from runtime state (v2.1 enemy/war and zone context)",
       "classification": "tested-only",
       "leanStatus": "proven",
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: existing oracle-corpus test(s) death_context_derivation_vectors_match_rust execute 35/35 oracle vectors; l2-c4-conformance adapter supported 35/35 vectors (pass 35, fail 0, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) death_context_derivation_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/42 oracle vectors executed); l2-c4-conformance adapter supported 42/42 vectors (pass 0, fail 42, unsupported 0).",
       "knownDivergences": 3,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -767,24 +767,24 @@
       "oracleFiles": [
         "oracle-vectors/death-context-derivation.json"
       ],
-      "oracleVectors": 35,
-      "oracleVectorsExecutable": 35,
-      "oracleVectorsFileLevel": 35,
+      "oracleVectors": 42,
+      "oracleVectorsExecutable": 0,
+      "oracleVectorsFileLevel": 0,
       "executor": {
         "existingTests": [
           "death_context_derivation_vectors_match_rust"
         ],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 35,
-        "adapterHandled": 35,
-        "adapterSupported": 35,
-        "adapterPass": 35,
-        "adapterFail": 0,
+        "adapterVectors": 42,
+        "adapterHandled": 42,
+        "adapterSupported": 42,
+        "adapterPass": 0,
+        "adapterFail": 42,
         "adapterUnsupported": 0,
-        "oracleVectors": 35,
-        "oracleVectorsExecutable": 35,
-        "oracleVectorsFileLevel": 35,
+        "oracleVectors": 42,
+        "oracleVectorsExecutable": 0,
+        "oracleVectorsFileLevel": 0,
         "oracleFiles": [
           "oracle-vectors/death-context-derivation.json"
         ]
@@ -793,13 +793,13 @@
     {
       "ruleId": "death.quarter_penalty",
       "domain": "D1",
-      "title": "Clan war / festival death EXP loss quartering",
-      "classification": "refined",
+      "title": "Enemy/war and festival death EXP loss quartering (25%)",
+      "classification": "tested-only",
       "leanStatus": "proven",
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, death_exp_loss_vectors_match_c4_reference, exp_death_loss_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/10 oracle vectors executed); l2-c4-conformance adapter supported 10/10 vectors (pass 10, fail 0, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, death_exp_loss_vectors_match_c4_reference, exp_death_loss_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 4/12 vectors (pass 4, fail 0, unsupported 8).",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -824,7 +824,7 @@
       "oracleFiles": [
         "oracle-vectors/death-exp-loss.json"
       ],
-      "oracleVectors": 10,
+      "oracleVectors": 12,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -835,13 +835,13 @@
         ],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 10,
-        "adapterHandled": 10,
-        "adapterSupported": 10,
-        "adapterPass": 10,
+        "adapterVectors": 12,
+        "adapterHandled": 12,
+        "adapterSupported": 4,
+        "adapterPass": 4,
         "adapterFail": 0,
-        "adapterUnsupported": 0,
-        "oracleVectors": 10,
+        "adapterUnsupported": 8,
+        "oracleVectors": 12,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -1069,13 +1069,13 @@
     {
       "ruleId": "exp.kill_pipeline_rounding",
       "domain": "D1",
-      "title": "Kill reward ordering and per-member rate/expMul rounding",
+      "title": "Kill reward ordering and post-share nested truncations",
       "classification": "tested-only",
       "leanStatus": "math-model",
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust, exp_solo_kill_rate_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/14 oracle vectors executed); l2-c4-conformance adapter supported 14/14 vectors (pass 14, fail 0, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust, exp_solo_kill_rate_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed); adapter registered but all 17 vectors are Unsupported (shape/runtime limitation); executable only via existing test coverage.",
       "knownDivergences": 3,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -1100,7 +1100,7 @@
       "oracleFiles": [
         "oracle-vectors/exp-kill-pipeline.json"
       ],
-      "oracleVectors": 14,
+      "oracleVectors": 17,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -1110,13 +1110,13 @@
         ],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 14,
-        "adapterHandled": 14,
-        "adapterSupported": 14,
-        "adapterPass": 14,
+        "adapterVectors": 17,
+        "adapterHandled": 17,
+        "adapterSupported": 0,
+        "adapterPass": 0,
         "adapterFail": 0,
-        "adapterUnsupported": 0,
-        "oracleVectors": 14,
+        "adapterUnsupported": 17,
+        "oracleVectors": 17,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -1127,15 +1127,15 @@
     {
       "ruleId": "exp.kill_reward_eligibility",
       "domain": "D1",
-      "title": "Kill reward participant eligibility, reward level and attackable/dead guards",
+      "title": "Kill reward participant eligibility: strict 3-D 1500 range, attackable/dead guards",
       "classification": "tested-only",
       "leanStatus": "proven",
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/291",
-      "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 9/9 vectors (pass 9, fail 0, unsupported 0).",
+      "conformanceClass": "uncovered",
+      "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 12 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 12 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
       "knownDivergences": 1,
-      "handoffPriority": "none",
+      "handoffPriority": "P1",
       "modelCorrection": {
         "decisionIds": [],
         "statuses": [],
@@ -1156,20 +1156,20 @@
       "oracleFiles": [
         "oracle-vectors/exp-kill-eligibility.json"
       ],
-      "oracleVectors": 9,
+      "oracleVectors": 12,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
         "existingTests": [],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 9,
-        "adapterHandled": 9,
-        "adapterSupported": 9,
-        "adapterPass": 9,
+        "adapterVectors": 12,
+        "adapterHandled": 12,
+        "adapterSupported": 0,
+        "adapterPass": 0,
         "adapterFail": 0,
-        "adapterUnsupported": 0,
-        "oracleVectors": 9,
+        "adapterUnsupported": 12,
+        "oracleVectors": 12,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -1294,13 +1294,13 @@
     {
       "ruleId": "exp.party_bonus_table",
       "domain": "D1",
-      "title": "Party EXP/SP bonus table for 1..9 members",
+      "title": "Party EXP/SP bonus table (10 entries; 1.72 ninth-member row; empty/>9 fallback)",
       "classification": "tested-only",
       "leanStatus": "proven",
       "gapStatus": "partial",
       "issue": null,
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/13 oracle vectors executed); l2-c4-conformance adapter supported 13/13 vectors (pass 13, fail 0, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/13 oracle vectors executed); l2-c4-conformance adapter supported 13/13 vectors (pass 8, fail 5, unsupported 0).",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -1337,8 +1337,8 @@
         "adapterVectors": 13,
         "adapterHandled": 13,
         "adapterSupported": 13,
-        "adapterPass": 13,
-        "adapterFail": 0,
+        "adapterPass": 8,
+        "adapterFail": 5,
         "adapterUnsupported": 0,
         "oracleVectors": 13,
         "oracleVectorsExecutable": 0,
@@ -1351,13 +1351,13 @@
     {
       "ruleId": "exp.party_shares",
       "domain": "D1",
-      "title": "Party shares by squared level with Math.round",
+      "title": "Party shares: pool before bonus, truncation and random remainder units",
       "classification": "tested-only",
       "leanStatus": "math-model",
       "gapStatus": "partial",
       "issue": null,
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/13 oracle vectors executed); l2-c4-conformance adapter supported 13/13 vectors (pass 13, fail 0, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/15 oracle vectors executed); adapter registered but all 15 vectors are Unsupported (shape/runtime limitation); executable only via existing test coverage.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -1382,7 +1382,7 @@
       "oracleFiles": [
         "oracle-vectors/exp-party.json"
       ],
-      "oracleVectors": 13,
+      "oracleVectors": 15,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -1391,13 +1391,13 @@
         ],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 13,
-        "adapterHandled": 13,
-        "adapterSupported": 13,
-        "adapterPass": 13,
+        "adapterVectors": 15,
+        "adapterHandled": 15,
+        "adapterSupported": 0,
+        "adapterPass": 0,
         "adapterFail": 0,
-        "adapterUnsupported": 0,
-        "oracleVectors": 13,
+        "adapterUnsupported": 15,
+        "oracleVectors": 15,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -1408,13 +1408,13 @@
     {
       "ruleId": "exp.party_valid_cutoff",
       "domain": "D1",
-      "title": "Party level-cutoff eligibility via marginal bonus",
+      "title": "Party >=20 low-level exclusion from bonus count only (no marginal/sqLevel cutoff)",
       "classification": "tested-only",
       "leanStatus": "math-model",
       "gapStatus": "partial",
       "issue": null,
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust, exp_party_cutoff_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/11 oracle vectors executed); l2-c4-conformance adapter supported 11/11 vectors (pass 11, fail 0, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust, exp_party_cutoff_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); adapter registered but all 12 vectors are Unsupported (shape/runtime limitation); executable only via existing test coverage.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -1439,7 +1439,7 @@
       "oracleFiles": [
         "oracle-vectors/exp-party.json"
       ],
-      "oracleVectors": 11,
+      "oracleVectors": 12,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -1449,13 +1449,13 @@
         ],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 11,
-        "adapterHandled": 11,
-        "adapterSupported": 11,
-        "adapterPass": 11,
+        "adapterVectors": 12,
+        "adapterHandled": 12,
+        "adapterSupported": 0,
+        "adapterPass": 0,
         "adapterFail": 0,
-        "adapterUnsupported": 0,
-        "oracleVectors": 11,
+        "adapterUnsupported": 12,
+        "oracleVectors": 12,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -1588,10 +1588,10 @@
       "leanStatus": "proven-component",
       "gapStatus": "closed",
       "issue": null,
-      "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 6/6 vectors (pass 6, fail 0, unsupported 0).",
+      "conformanceClass": "uncovered",
+      "reason": "uncovered: pure-core implementation exists (3 symbol(s)) and 8 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=closed; adapter registered but all 8 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
       "knownDivergences": 1,
-      "handoffPriority": "none",
+      "handoffPriority": "P2",
       "modelCorrection": {
         "decisionIds": [
           "D-08"
@@ -1616,20 +1616,20 @@
       "oracleFiles": [
         "oracle-vectors/party-scope.json"
       ],
-      "oracleVectors": 6,
+      "oracleVectors": 8,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
         "existingTests": [],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 6,
-        "adapterHandled": 6,
-        "adapterSupported": 6,
-        "adapterPass": 6,
+        "adapterVectors": 8,
+        "adapterHandled": 8,
+        "adapterSupported": 0,
+        "adapterPass": 0,
         "adapterFail": 0,
-        "adapterUnsupported": 0,
-        "oracleVectors": 6,
+        "adapterUnsupported": 8,
+        "oracleVectors": 8,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -12142,13 +12142,13 @@
     {
       "ruleId": "party.reward_scope",
       "domain": "D5",
-      "title": "Party reward scope: attacker party only, command channel adds nothing, radius/height eligibility",
+      "title": "Party reward scope: attacker party only, strict 3-D 1500 reward range, separate quest credit",
       "classification": "tested-only",
       "leanStatus": "proven-component",
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/291",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 5/6 vectors (pass 5, fail 0, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 6/7 vectors (pass 0, fail 6, unsupported 1).",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -12174,20 +12174,20 @@
       "oracleFiles": [
         "oracle-vectors/party-state.json"
       ],
-      "oracleVectors": 6,
+      "oracleVectors": 7,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
         "existingTests": [],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 6,
-        "adapterHandled": 6,
-        "adapterSupported": 5,
-        "adapterPass": 5,
-        "adapterFail": 0,
+        "adapterVectors": 7,
+        "adapterHandled": 7,
+        "adapterSupported": 6,
+        "adapterPass": 0,
+        "adapterFail": 6,
         "adapterUnsupported": 1,
-        "oracleVectors": 6,
+        "oracleVectors": 7,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -13464,13 +13464,13 @@
     {
       "ruleId": "clan_war.quartering_input",
       "domain": "D6",
-      "title": "Outgoing clan-war declaration as the death-penalty quartering input",
+      "title": "Enemy/war relation as the death-penalty quartering input",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 5/5 vectors (pass 5, fail 0, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 1/5 vectors (pass 1, fail 0, unsupported 4).",
       "knownDivergences": 0,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -13500,10 +13500,10 @@
         "adapterRegistered": true,
         "adapterVectors": 5,
         "adapterHandled": 5,
-        "adapterSupported": 5,
-        "adapterPass": 5,
+        "adapterSupported": 1,
+        "adapterPass": 1,
         "adapterFail": 0,
-        "adapterUnsupported": 0,
+        "adapterUnsupported": 4,
         "oracleVectors": 5,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
@@ -15929,7 +15929,7 @@
       "oracleFiles": [
         "oracle-vectors/quest-content.json"
       ],
-      "oracleVectors": 13,
+      "oracleVectors": 17,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -15942,7 +15942,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 13,
+        "oracleVectors": 17,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -17107,34 +17107,27 @@
     {
       "binary": "c4_death_oracle_vectors",
       "test": "death_context_derivation_vectors_match_rust",
-      "corpus": "oracle",
+      "corpus": "fixture",
       "vectors": 35,
       "rules": [
         "death.penalty_context_derivation"
       ],
-      "oracleFiles": [
-        "oracle-vectors/death-context-derivation.json"
-      ],
-      "vectorsByRule": {
-        "death.penalty_context_derivation": 35
-      }
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_death_context_derivation_frozen.json"
+      ]
     },
     {
       "binary": "c4_death_oracle_vectors",
       "test": "death_no_penalty_vectors_match_rust",
-      "corpus": "oracle",
+      "corpus": "fixture",
       "vectors": 31,
       "rules": [
         "death.lucky_protection",
         "death.no_penalty_contexts"
       ],
-      "oracleFiles": [
-        "oracle-vectors/death-no-penalty.json"
-      ],
-      "vectorsByRule": {
-        "death.lucky_protection": 4,
-        "death.no_penalty_contexts": 27
-      }
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_death_no_penalty_frozen.json"
+      ]
     },
     {
       "binary": "c4_death_oracle_vectors",
