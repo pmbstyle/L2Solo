@@ -1,9 +1,10 @@
 name: C4 conformance (advisory report + blocking stable groups)
 
 # Independent path-filtered workflow for the C4 reference-to-Rust conformance bridge:
-#   - existing C4 Rust integration tests (blocking group, also run by pr-checks.yml)
+#   - existing C4 Rust integration tests (run once inside the advisory pipeline; enforced blocking)
 #   - l2-c4-conformance adapter runner over committed oracle vectors
 #   - deterministic mapping/report/handoff artifacts: conformance-report.{json,md}, handoff.md
+#   - path filter is broad on purpose: adapters depend on pure-core crates, static data and Cargo files.
 #
 # Advisory vs blocking semantics:
 #   - Advisory: all mapped rules not listed in verification/c4/conformance/blocking-rules.json,
@@ -20,14 +21,11 @@ name: C4 conformance (advisory report + blocking stable groups)
 on:
   pull_request:
     paths:
-      - 'crates/l2-c4-conformance/**'
-      - 'crates/l2-server/tests/c4_*.rs'
-      - 'crates/l2-server/tests/fixtures/c4_*.json'
-      - 'verification/c4/conformance/**'
-      - 'verification/c4/rule-registry.json'
-      - 'verification/c4/oracle-vectors/**'
-      - 'verification/c4/citations.json'
-      - 'verification/c4/reference-divergences.json'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'data/**'
+      - 'verification/c4/**'
       - '.github/workflows/c4-conformance.yml'
   workflow_dispatch:
 
@@ -63,12 +61,13 @@ jobs:
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
 
-      - name: Existing C4 Rust conformance tests (blocking)
-        run: cargo test --locked -p l2-server --test c4_parity_vectors --test c4_reference_vectors --test c4_death_oracle_vectors --test c4_damage_modifier_oracle_vectors --test c4_world_oracle_vectors
-
       - name: Build conformance harness
         run: cargo build --locked -p l2-c4-conformance
 
+      # Runs the existing C4 Rust test binaries once (inside the pipeline), the adapter
+      # runner, and the deterministic mapping/report/handoff generators. Advisory mode
+      # never fails on vector mismatches/unsupported; existing-test failures are enforced
+      # by the blocking step from the verified report.
       - name: Run conformance report (advisory)
         id: advisory
         continue-on-error: true

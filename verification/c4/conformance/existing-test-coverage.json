@@ -382,7 +382,11 @@
       ],
       "oracleFiles": [
         "oracle-vectors/death-no-penalty.json"
-      ]
+      ],
+      "vectorsByRule": {
+        "death.lucky_protection": 4,
+        "death.no_penalty_contexts": 27
+      }
     },
     {
       "binary": "c4_death_oracle_vectors",
@@ -394,7 +398,10 @@
       ],
       "oracleFiles": [
         "oracle-vectors/death-context-derivation.json"
-      ]
+      ],
+      "vectorsByRule": {
+        "death.penalty_context_derivation": 35
+      }
     },
     {
       "binary": "c4_death_oracle_vectors",
@@ -406,7 +413,10 @@
       ],
       "oracleFiles": [
         "oracle-vectors/pk-item-drop.json"
-      ]
+      ],
+      "vectorsByRule": {
+        "death.karma_item_drop": 52
+      }
     },
     {
       "binary": "c4_death_oracle_vectors",
@@ -418,7 +428,10 @@
       ],
       "oracleFiles": [
         "oracle-vectors/karma-exp-wash.json"
-      ]
+      ],
+      "vectorsByRule": {
+        "karma.exp_wash": 2
+      }
     },
     {
       "binary": "c4_damage_modifier_oracle_vectors",
@@ -430,7 +443,10 @@
       ],
       "oracleFiles": [
         "oracle-vectors/damage-modifiers.json"
-      ]
+      ],
+      "vectorsByRule": {
+        "damage.target_modifiers": 53
+      }
     },
     {
       "binary": "c4_damage_modifier_oracle_vectors",
@@ -442,7 +458,10 @@
       ],
       "oracleFiles": [
         "oracle-vectors/damage-modifiers.json"
-      ]
+      ],
+      "vectorsByRule": {
+        "pvp.damage_multiplier": 19
+      }
     },
     {
       "binary": "c4_damage_modifier_oracle_vectors",
@@ -454,7 +473,10 @@
       ],
       "oracleFiles": [
         "oracle-vectors/damage-modifiers.json"
-      ]
+      ],
+      "vectorsByRule": {
+        "stats.effect_stat_keys": 2
+      }
     },
     {
       "binary": "c4_damage_modifier_oracle_vectors",
@@ -468,7 +490,12 @@
       ],
       "oracleFiles": [
         "oracle-vectors/damage-modifiers.json"
-      ]
+      ],
+      "vectorsByRule": {
+        "damage.target_modifiers": 2,
+        "pvp.damage_multiplier": 1,
+        "stats.effect_stat_keys": 1
+      }
     },
     {
       "binary": "c4_world_oracle_vectors",
@@ -480,7 +507,10 @@
       ],
       "oracleFiles": [
         "oracle-vectors/restart-destination.json"
-      ]
+      ],
+      "vectorsByRule": {
+        "restart.town_destination": 166
+      }
     },
     {
       "binary": "c4_world_oracle_vectors",
@@ -492,7 +522,10 @@
       ],
       "oracleFiles": [
         "oracle-vectors/restart-destination.json"
-      ]
+      ],
+      "vectorsByRule": {
+        "restart.town_destination": 1
+      }
     },
     {
       "binary": "c4_world_oracle_vectors",
@@ -505,7 +538,11 @@
       ],
       "oracleFiles": [
         "oracle-vectors/restart-destination.json"
-      ]
+      ],
+      "vectorsByRule": {
+        "restart.chaotic_point": 69,
+        "restart.revive_state": 7
+      }
     },
     {
       "binary": "c4_world_oracle_vectors",
@@ -517,7 +554,10 @@
       ],
       "oracleFiles": [
         "oracle-vectors/movement-validate-fall.json"
-      ]
+      ],
+      "vectorsByRule": {
+        "movement.validate_position": 16
+      }
     },
     {
       "binary": "c4_world_oracle_vectors",
@@ -530,7 +570,11 @@
       ],
       "oracleFiles": [
         "oracle-vectors/movement-validate-fall.json"
-      ]
+      ],
+      "vectorsByRule": {
+        "movement.fall_damage": 20,
+        "movement.underground_snap": 17
+      }
     },
     {
       "binary": "c4_world_oracle_vectors",
@@ -542,7 +586,8 @@
         "movement.underground_snap",
         "movement.validate_position"
       ],
-      "oracleFiles": []
+      "oracleFiles": [],
+      "vectorsByRule": {}
     }
   ],
   "ruleCoverage": {

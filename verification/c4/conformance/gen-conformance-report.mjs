@@ -674,6 +674,7 @@ function buildReport() {
     const exec = mr.executor && typeof mr.executor === 'object' ? mr.executor : {};
     const oracleVectors = num(exec.oracleVectors !== undefined ? exec.oracleVectors : mr.oracleVectors);
     const oracleVectorsExecutable = num(exec.oracleVectorsExecutable !== undefined ? exec.oracleVectorsExecutable : mr.oracleVectorsExecutable);
+    const oracleVectorsFileLevel = num(exec.oracleVectorsFileLevel !== undefined ? exec.oracleVectorsFileLevel : mr.oracleVectorsFileLevel);
     const oracleFiles = toStringList(exec.oracleFiles !== undefined ? exec.oracleFiles : mr.oracleFiles);
     const adapterExpected = exec.adapter === true;
     const row = adapterRows.get(ruleId);
@@ -775,7 +776,7 @@ function buildReport() {
       reasons,
       oracleVectors: {
         total: oracleVectors,
-        executableByExistingOracleTests: oracleVectorsExecutable,
+        executableByExistingOracleTests: oracleVectorsFileLevel,
         executedByExistingOracleTests: existingExecutedVectors,
         adapterHandled: adapterRow.executed,
         adapterSupported: adapterRow.supported,
@@ -885,6 +886,7 @@ function buildReport() {
     adapterFail: num(a.totals.fail),
     adapterUnsupported: num(a.totals.unsupported),
     executableByExistingOracleTests: oracleExecutableExisting,
+    fileLevelByExistingOracleTests: oracleExecutableExisting,
     executedByExistingOracleTests: oracleExecutedExisting,
     overlap: {
       rules: overlapRules.length,
@@ -904,7 +906,7 @@ function buildReport() {
       combinedLowerBoundPct: pct(oracleUnionLower, totalOracle),
       combinedUpperBoundPct: pct(oracleUnionUpper, totalOracle),
     },
-    definition: 'Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7207 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors covered by existing oracle-corpus tests that actually ran in existing-test-results.json (mapping executor.oracleVectorsExecutable), reported separately. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist.',
+    definition: 'Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7207 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist.',
   };
 
   const adapterSection = {
@@ -1355,7 +1357,7 @@ function renderMd(report) {
   const bl = report.blocking;
   L.push('# C4 Conformance Report');
   L.push('');
-  L.push('> Generated deterministically by `verification/c4/conformance/gen-conformance-report.mjs --write` from `mapping.json`, `adapter-results.json`, `existing-test-results.json`, `blocking-rules.json` and optional `handoff-notes.md`. Do not hand-edit; `--check` fails when this file, `conformance-report.json` or `handoff.md` is out of sync. No timestamps or commit SHAs are recorded: provenance is input content hashes only.');
+  L.push('> Generated deterministically by `verification/c4/conformance/gen-conformance-report.mjs --write` from `mapping.json`, `adapter-results.json`, `existing-test-results.json`, `blocking-rules.json` and optional `handoff-notes.md`. Do not hand-edit; `--check` fails when this file, `conformance-report.json` or `handoff.md` is out of sync. No timestamps or machine paths; provenance is input content hashes only. Explicit baseline labels (e.g. develop baseline commit) appear only as prose in notes/model-corrections, never as provenance.');
   L.push('');
   L.push('## Provenance');
   L.push('');
@@ -1374,7 +1376,7 @@ function renderMd(report) {
     ['Rule execution status', 'pass ' + fmtNum(s.rules.byStatus.pass) + ' / fail ' + fmtNum(s.rules.byStatus.fail) + ' / unsupported ' + fmtNum(s.rules.byStatus.unsupported) + ' / not-executed ' + fmtNum(s.rules.byStatus['not-executed'])],
     ['Oracle vectors: adapter-handled (incl. unsupported)', fmtNum(o.adapterHandled) + ' / ' + fmtNum(o.total) + ' (' + formatPct(o.coverage.adapterHandledPct) + ')'],
     ['Oracle vectors: adapter supported (pass+fail)', fmtNum(o.adapterSupported) + ' / ' + fmtNum(o.total) + ' (' + formatPct(o.coverage.adapterVerdictPct) + ')'],
-    ['Oracle vectors: existing oracle tests executed', fmtNum(o.executedByExistingOracleTests) + ' / ' + fmtNum(o.total) + ' (' + formatPct(o.coverage.existingOracleTestsPct) + '); executable: ' + fmtNum(o.executableByExistingOracleTests)],
+    ['Oracle vectors: existing oracle tests executed', fmtNum(o.executedByExistingOracleTests) + ' / ' + fmtNum(o.total) + ' (' + formatPct(o.coverage.existingOracleTestsPct) + '); file-level vectors in linked oracle files: ' + fmtNum(o.fileLevelByExistingOracleTests)],
     ['Oracle vectors: combined union lower..upper bound', fmtNum(o.union.lowerBound) + '..' + fmtNum(o.union.upperBound) + ' / ' + fmtNum(o.total) + ' (' + formatPct(o.coverage.combinedLowerBoundPct) + '..' + formatPct(o.coverage.combinedUpperBoundPct) + ')' + (o.union.exact ? ' - exact at rule level' : '') + '; overlap ' + fmtNum(o.overlap.rules) + ' rule(s) / ' + fmtNum(o.overlap.vectorsLowerBound) + '..' + fmtNum(o.overlap.vectorsUpperBound) + ' vector(s)'],
     ['Oracle files / vectors', fmtNum(o.files) + ' files / ' + fmtNum(o.total) + ' vectors'],
     ['Existing C4 Rust tests', fmtNum(ex.totals.binaries) + ' binaries, ' + fmtNum(ex.totals.tests) + ' tests: ' + fmtNum(ex.totals.pass) + ' pass, ' + fmtNum(ex.totals.fail) + ' fail, ' + fmtNum(ex.totals.ignored) + ' ignored'],
@@ -1445,7 +1447,7 @@ function renderMd(report) {
   L.push('- Total: **' + fmtNum(o.total) + '** oracle vectors in **' + fmtNum(o.files) + '** files.');
   L.push('- Adapter-handled (incl. unsupported; runner `executed`): **' + fmtNum(o.adapterHandled) + '** (' + formatPct(o.coverage.adapterHandledPct) + ').');
   L.push('- Adapter supported (pass+fail, i.e. vectors with an adapter verdict): **' + fmtNum(o.adapterSupported) + '** (' + formatPct(o.coverage.adapterVerdictPct) + '): ' + fmtNum(o.adapterPass) + ' pass / ' + fmtNum(o.adapterFail) + ' fail / ' + fmtNum(o.adapterUnsupported) + ' unsupported.');
-  L.push('- Existing oracle-corpus tests execute **' + fmtNum(o.executedByExistingOracleTests) + '** oracle vectors at vector level (' + formatPct(o.coverage.existingOracleTestsPct) + '); executable under existing oracle tests: ' + fmtNum(o.executableByExistingOracleTests) + '. Reported separately from adapters.');
+  L.push('- Existing oracle-corpus tests execute **' + fmtNum(o.executedByExistingOracleTests) + '** oracle vectors at vector level (' + formatPct(o.coverage.existingOracleTestsPct) + '); file-level vectors in linked oracle files: ' + fmtNum(o.fileLevelByExistingOracleTests) + ' (filtered/audit subsets execute fewer). Reported separately from adapters.');
   L.push('- Overlap: **' + fmtNum(o.overlap.rules) + '** rule(s) have both adapter-supported and existing-oracle-covered vectors (' + fmtNum(o.overlap.vectorsLowerBound) + '..' + fmtNum(o.overlap.vectorsUpperBound) + ' vector(s) overlap). Adapter supported + existing executed is therefore not additive.');
   L.push('- Combined per-rule union: **' + fmtNum(o.union.lowerBound) + '..' + fmtNum(o.union.upperBound) + '** / ' + fmtNum(o.total) + ' (' + formatPct(o.coverage.combinedLowerBoundPct) + '..' + formatPct(o.coverage.combinedUpperBoundPct) + ')' + (o.union.exact ? ' - exact at rule level for this snapshot' : ' - lower/upper bounds') + '.');
   L.push('');
@@ -1457,7 +1459,7 @@ function renderMd(report) {
   L.push('');
   L.push('- Binaries: **' + fmtNum(ex.totals.binaries) + '**; tests: **' + fmtNum(ex.totals.tests) + '**; pass: **' + fmtNum(ex.totals.pass) + '**; fail: **' + fmtNum(ex.totals.fail) + '**; ignored: **' + fmtNum(ex.totals.ignored) + '**.');
   L.push('- Expected test binaries complete: **' + (ex.complete ? 'yes' : 'no') + '**' + (ex.missingTargets.length ? ' (missing: ' + ex.missingTargets.join(', ') + ')' : '') + '.');
-  L.push('- Mapping coverage: **' + fmtNum(ex.mappedTests) + '** mapped tests; oracle vectors executable / executed by existing oracle-corpus tests: **' + fmtNum(ex.oracleVectorsExecutableByExistingOracleTests) + ' / ' + fmtNum(ex.oracleVectorsExecutedByExistingOracleTests) + '**.');
+  L.push('- Mapping coverage: **' + fmtNum(ex.mappedTests) + '** mapped tests; oracle vectors file-level / executed by existing oracle-corpus tests: **' + fmtNum(ex.oracleVectorsExecutableByExistingOracleTests) + ' / ' + fmtNum(ex.oracleVectorsExecutedByExistingOracleTests) + '**.');
   if (ex.missingMappedTests.length) L.push('- Mapped tests absent from results: ' + ex.missingMappedTests.map((t) => '`' + t.test + '`').join(', ') + '.');
   if (ex.unmappedResultTests.length) L.push('- Result tests absent from mapping: ' + ex.unmappedResultTests.map((t) => '`' + t.test + '`').join(', ') + '.');
   L.push('');
@@ -1658,13 +1660,13 @@ function renderHandoff(report, notesText) {
   const ruleById = new Map(report.rules.map((r) => [r.ruleId, r]));
   L.push('# C4 Conformance - Clean-Core Handoff (auto-populated draft)');
   L.push('');
-  L.push('> Generated deterministically by `verification/c4/conformance/gen-conformance-report.mjs --write` from `mapping.json`, `adapter-results.json`, `existing-test-results.json`, `blocking-rules.json`, `verification/c4/reference-divergences.json`, `divergence-crosswalk.json`, `model-corrections.json` and `handoff-notes.md`. No timestamps or commit SHAs; provenance hashes live in `conformance-report.json`. Do not hand-edit generated sections: add manual analysis to `verification/c4/conformance/handoff-notes.md` (embedded under Lead notes) and regenerate. Reference truth is owned by Goal 5; this draft hands mismatches and unexecuted groups off, it does not change them.');
+  L.push('> Generated deterministically by `verification/c4/conformance/gen-conformance-report.mjs --write` from `mapping.json`, `adapter-results.json`, `existing-test-results.json`, `blocking-rules.json`, `verification/c4/reference-divergences.json`, `divergence-crosswalk.json`, `model-corrections.json` and `handoff-notes.md`. No timestamps or machine paths; provenance hashes live in `conformance-report.json`; explicit baseline labels (e.g. develop baseline commit) appear only as prose in notes/model-corrections. Do not hand-edit generated sections: add manual analysis to `verification/c4/conformance/handoff-notes.md` (embedded under Lead notes) and regenerate. Reference truth is owned by Goal 5; this draft hands mismatches and unexecuted groups off, it does not change them.');
   L.push('');
   L.push('## Snapshot');
   L.push('');
   L.push('- Rules mapped: **' + fmtNum(s.rules.total) + '** (D1-D8); executed: **' + fmtNum(s.rules.executed) + '**; not executed: **' + fmtNum(s.rules.notExecuted) + '**.');
-  L.push('- Oracle vectors: **' + fmtNum(report.oracleVectors.total) + '** in **' + fmtNum(report.oracleVectors.files) + '** files; adapter-handled (incl. unsupported) **' + fmtNum(report.oracleVectors.adapterHandled) + '** (' + formatPct(report.oracleVectors.coverage.adapterHandledPct) + '), adapter supported (pass+fail, vectors with a verdict) **' + fmtNum(report.oracleVectors.adapterSupported) + '** (' + formatPct(report.oracleVectors.coverage.adapterVerdictPct) + '); existing oracle-corpus tests execute **' + fmtNum(report.oracleVectors.executedByExistingOracleTests) + '** (' + formatPct(report.oracleVectors.coverage.existingOracleTestsPct) + '); combined per-rule union **' + fmtNum(report.oracleVectors.union.lowerBound) + '..' + fmtNum(report.oracleVectors.union.upperBound) + '** (' + formatPct(report.oracleVectors.coverage.combinedLowerBoundPct) + '..' + formatPct(report.oracleVectors.coverage.combinedUpperBoundPct) + ')' + (report.oracleVectors.union.exact ? ' - exact at rule level' : '') + '; overlap ' + fmtNum(report.oracleVectors.overlap.rules) + ' rule(s) / ' + fmtNum(report.oracleVectors.overlap.vectorsLowerBound) + '..' + fmtNum(report.oracleVectors.overlap.vectorsUpperBound) + ' vector(s).');
-  L.push('- Coverage statement: at least ' + formatPct(report.oracleVectors.coverage.adapterVerdictPct) + ' of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute ' + fmtNum(report.oracleVectors.executedByExistingOracleTests) + ' oracle vectors at vector level (' + formatPct(report.oracleVectors.coverage.existingOracleTestsPct) + '). Adapter-handled (' + fmtNum(report.oracleVectors.adapterHandled) + ') includes unsupported outcomes and is not a verdict count.');
+  L.push('- Oracle vectors: **' + fmtNum(report.oracleVectors.total) + '** in **' + fmtNum(report.oracleVectors.files) + '** files; adapter-handled (incl. unsupported) **' + fmtNum(report.oracleVectors.adapterHandled) + '** (' + formatPct(report.oracleVectors.coverage.adapterHandledPct) + '), adapter supported (pass+fail, vectors with a verdict) **' + fmtNum(report.oracleVectors.adapterSupported) + '** (' + formatPct(report.oracleVectors.coverage.adapterVerdictPct) + '); existing oracle-corpus tests execute **' + fmtNum(report.oracleVectors.executedByExistingOracleTests) + '** (' + formatPct(report.oracleVectors.coverage.existingOracleTestsPct) + '; file-level linked vectors: **' + fmtNum(report.oracleVectors.fileLevelByExistingOracleTests) + '**); combined per-rule union **' + fmtNum(report.oracleVectors.union.lowerBound) + '..' + fmtNum(report.oracleVectors.union.upperBound) + '** (' + formatPct(report.oracleVectors.coverage.combinedLowerBoundPct) + '..' + formatPct(report.oracleVectors.coverage.combinedUpperBoundPct) + ')' + (report.oracleVectors.union.exact ? ' - exact at rule level' : '') + '; overlap ' + fmtNum(report.oracleVectors.overlap.rules) + ' rule(s) / ' + fmtNum(report.oracleVectors.overlap.vectorsLowerBound) + '..' + fmtNum(report.oracleVectors.overlap.vectorsUpperBound) + ' vector(s).');
+  L.push('- Coverage statement: at least ' + formatPct(report.oracleVectors.coverage.adapterVerdictPct) + ' of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute ' + fmtNum(report.oracleVectors.executedByExistingOracleTests) + ' oracle vectors at vector level (' + formatPct(report.oracleVectors.coverage.existingOracleTestsPct) + '; file-level linked vectors: ' + fmtNum(report.oracleVectors.fileLevelByExistingOracleTests) + '). Adapter-handled (' + fmtNum(report.oracleVectors.adapterHandled) + ') includes unsupported outcomes and is not a verdict count.');
   L.push('- Adapters: **' + fmtNum(report.adapters.rulesWithAdapter) + '** rules with adapter (' + fmtNum(report.adapters.rulesSupported) + ' with supported verdict, ' + fmtNum(report.adapters.rulesAllUnsupported) + ' all-unsupported/not executable); vectors: ' + fmtNum(report.adapters.executed) + ' adapter-handled (incl. unsupported), ' + fmtNum(report.adapters.supported) + ' supported (pass+fail): ' + fmtNum(report.adapters.pass) + ' pass, ' + fmtNum(report.adapters.fail) + ' fail, ' + fmtNum(report.adapters.unsupported) + ' unsupported.');
   L.push('- Existing C4 Rust tests: **' + fmtNum(report.existingTests.totals.pass) + '/' + fmtNum(report.existingTests.totals.tests) + '** passed across **' + fmtNum(report.existingTests.totals.binaries) + '** binaries; failed: **' + fmtNum(report.existingTests.totals.fail) + '**.');
   L.push('- Blocking gate: **' + (report.blocking.status === 'pass' ? 'PASS' : 'FAIL') + '**; blocking rules configured: **' + fmtNum(report.blocking.ruleIds.length) + '**.');

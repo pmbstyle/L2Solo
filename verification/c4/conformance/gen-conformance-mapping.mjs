@@ -285,6 +285,21 @@ function loadCoverage(registry, oracleIndex) {
           const found = files.some((f) => (((oracleIndex.fileRuleCounts.get(path.basename(f)) || {})[r]) || 0) > 0);
           if (!found) errors.push(t.test + ': rule ' + r + ' does not appear in its listed oracleFiles');
         }
+        if (!t.vectorsByRule || typeof t.vectorsByRule !== 'object' || Array.isArray(t.vectorsByRule)) {
+          errors.push(t.test + ': oracle test needs vectorsByRule{} (per-rule actually executed vector counts)');
+        } else {
+          let vbrSum = 0;
+          for (const [r, n] of Object.entries(t.vectorsByRule)) {
+            if (!rules.includes(r)) errors.push(t.test + ': vectorsByRule unknown rule ' + r);
+            if (!Number.isInteger(n) || n < 0) errors.push(t.test + ': vectorsByRule[' + r + '] must be a non-negative integer');
+            else vbrSum += n;
+          }
+          if (vbrSum !== t.vectors) errors.push(t.test + ': vectorsByRule sum ' + vbrSum + ' != vectors ' + t.vectors);
+          entry.vectorsByRule = {};
+          for (const r of [...rules].sort(compareStr)) {
+            if (Object.prototype.hasOwnProperty.call(t.vectorsByRule, r)) entry.vectorsByRule[r] = t.vectorsByRule[r];
+          }
+        }
       }
     }
     tests.push(entry);
@@ -629,11 +644,11 @@ function adapterReasonNote(adapterInfo) {
 }
 
 function makeReason(rule, info, existingTests, oracleRun, fixtureRun, adapterInfo) {
-  const { clazz, inputs, oracleVectors, oracleVectorsExecutable } = info;
+  const { clazz, inputs, oracleVectors, oracleVectorsExecutable, oracleVectorsFileLevel } = info;
   const parts = [];
   const adapterNote = adapterReasonNote(adapterInfo);
   if (clazz === 'vector-executable') {
-    if (oracleRun.length > 0) parts.push('existing oracle-corpus test(s) ' + oracleRun.join(', ') + ' execute ' + oracleVectorsExecutable + '/' + oracleVectors + ' oracle vectors');
+    if (oracleRun.length > 0) parts.push('existing oracle-corpus test(s) ' + oracleRun.join(', ') + ' execute ' + oracleVectorsExecutable + '/' + oracleVectors + ' oracle vectors' + (oracleVectorsFileLevel !== oracleVectorsExecutable ? ' (' + oracleVectorsFileLevel + ' vectors are in linked oracle files; the test filters or audits a subset)' : ''));
     if (fixtureRun.length > 0) parts.push('existing fixture-corpus test(s) ' + fixtureRun.join(', ') + ' exercise this rule; fixture coverage does not execute oracle vectors at vector level' + (oracleRun.length === 0 ? ' (0/' + oracleVectors + ' oracle vectors executed)' : ''));
     if (adapterNote) {
       if (adapterInfo.supported > 0) parts.push(adapterNote);
@@ -680,23 +695,32 @@ function buildMapping(registry, oracleIndex, coverage, adapter, modelCorrections
         adapterInfo.unsupported = row.unsupported;
       }
     }
-    // Oracle vectors executable by existing oracle-corpus tests: union of oracle files read by
-    // oracle tests linked to this rule; count = this rule's vectors in those files.
+    // Oracle vectors executed by existing oracle-corpus tests:
+    // - oracleVectorsFileLevel = rule vectors in the linked oracle files (what the tests read)
+    // - oracleVectorsExecutable = actually executed per-rule vectors from coverage vectorsByRule
+    //   (a test may filter a file, e.g. karma-exp-wash.json 16 file vectors -> 2 executed).
     const testedFiles = new Set();
     for (const testName of existingTests) {
       const t = testByName.get(testName);
       if (!t || t.corpus !== 'oracle') continue;
       for (const f of t.oracleFiles || []) testedFiles.add(path.basename(f));
     }
-    let oracleVectorsExecutable = 0;
-    for (const base of testedFiles) oracleVectorsExecutable += ((oracleIndex.fileRuleCounts.get(base) || {})[ruleId] || 0);
     const oracleVectors = oracleInfo.vectors;
+    let oracleVectorsFileLevel = 0;
+    for (const base of testedFiles) oracleVectorsFileLevel += ((oracleIndex.fileRuleCounts.get(base) || {})[ruleId] || 0);
+    if (oracleVectorsFileLevel > oracleVectors) oracleVectorsFileLevel = oracleVectors;
+    let oracleVectorsExecutable = 0;
+    for (const testName of existingTests) {
+      const t = testByName.get(testName);
+      if (!t || t.corpus !== 'oracle') continue;
+      if (t.vectorsByRule && Object.prototype.hasOwnProperty.call(t.vectorsByRule, ruleId)) oracleVectorsExecutable += t.vectorsByRule[ruleId];
+    }
     if (oracleVectorsExecutable > oracleVectors) oracleVectorsExecutable = oracleVectors;
     const inputs = classificationInputs(raw, existingTests, adapterInfo, oracleInfo);
     const clazz = classifyRule(raw, inputs);
     const oracleRun = existingTests.filter((n) => (testByName.get(n) || {}).corpus === 'oracle');
     const fixtureRun = existingTests.filter((n) => (testByName.get(n) || {}).corpus === 'fixture');
-    const info = { clazz, inputs, oracleVectors, oracleVectorsExecutable };
+    const info = { clazz, inputs, oracleVectors, oracleVectorsExecutable, oracleVectorsFileLevel };
     const reason = makeReason(raw, info, existingTests, oracleRun, fixtureRun, adapterInfo);
     const handoffPriority = handoffPriorityFor(clazz, raw.gapStatus);
     const runtimeImpl = raw.rustImpl || {};
@@ -720,6 +744,7 @@ function buildMapping(registry, oracleIndex, coverage, adapter, modelCorrections
       oracleFiles: [...oracleInfo.files],
       oracleVectors,
       oracleVectorsExecutable,
+      oracleVectorsFileLevel,
       executor: {
         existingTests,
         adapter: adapterInfo.registered,
@@ -732,6 +757,7 @@ function buildMapping(registry, oracleIndex, coverage, adapter, modelCorrections
         adapterUnsupported: adapterInfo.unsupported,
         oracleVectors,
         oracleVectorsExecutable,
+        oracleVectorsFileLevel,
         oracleFiles: [...oracleInfo.files],
       },
     });
@@ -750,7 +776,10 @@ function buildMapping(registry, oracleIndex, coverage, adapter, modelCorrections
   const tests = coverage.tests.map((t) => {
     const entry = { binary: t.binary, test: t.test, corpus: t.corpus, vectors: t.vectors, rules: [...t.rules] };
     if (t.corpus === 'fixture') entry.fixtures = [...(t.fixtures || [])];
-    else entry.oracleFiles = [...(t.oracleFiles || [])];
+    else {
+      entry.oracleFiles = [...(t.oracleFiles || [])];
+      if (t.vectorsByRule) entry.vectorsByRule = { ...t.vectorsByRule };
+    }
     return entry;
   });
   const adapterRegisteredRules = rules.filter((r) => r.executor.adapterRegistered);
@@ -775,6 +804,8 @@ function buildMapping(registry, oracleIndex, coverage, adapter, modelCorrections
     handoffP0: rules.filter((r) => r.handoffPriority === 'P0').length,
     handoffP1: rules.filter((r) => r.handoffPriority === 'P1').length,
     handoffP2: rules.filter((r) => r.handoffPriority === 'P2').length,
+    existingOracleExecutedVectors: rules.reduce((s, r) => s + r.oracleVectorsExecutable, 0),
+    existingOracleFileLevelVectors: rules.reduce((s, r) => s + r.oracleVectorsFileLevel, 0),
     modelCorrections: modelCorrections.totals,
   };
   return {
@@ -815,7 +846,7 @@ function renderMarkdown(mapping, modelCorrections) {
   out.push('');
   out.push('## Totals by domain and conformance class');
   out.push('');
-  out.push('| Domain | Rules | ' + CLASSES.join(' | ') + ' | Existing-test rules | Adapter reg. | Adapter exec. | Oracle vectors | Existing oracle executable |');
+  out.push('| Domain | Rules | ' + CLASSES.join(' | ') + ' | Existing-test rules | Adapter reg. | Adapter exec. | Oracle vectors | Existing oracle executed |');
   out.push('| --- | ---: | ' + CLASSES.map(() => '---:').join(' | ') + ' | ---: | ---: | ---: | ---: | ---: |');
   for (const d of domains) {
     const dd = totals.byDomain[d];
@@ -826,6 +857,8 @@ function renderMarkdown(mapping, modelCorrections) {
   out.push('| **Total** | ' + totals.rules + ' | ' + CLASSES.map((c) => totals.byClass[c]).join(' | ') + ' | ' + totals.existingTestRules + ' | ' + totals.adapterRules + ' | ' + totals.adapterRulesWithExecution + ' | ' + totals.oracleVectors + ' | ' + rules.filter((r) => r.oracleVectorsExecutable > 0).length + ' rules / ' + rules.reduce((s, r) => s + r.oracleVectorsExecutable, 0) + ' vectors |');
   out.push('');
   out.push('`Adapter reg.` = registered adapters (`--list-supported` / `adapter-results.json` `hasAdapter=true`); `Adapter exec.` = registered adapters with supported (pass+fail) > 0. Registration alone with all vectors Unsupported is NOT executable coverage (see below).');
+  out.push('');
+  out.push('`Existing oracle executed` counts oracle vectors actually executed by existing oracle-corpus tests (`existing-test-coverage.json` `vectorsByRule`); file-level vectors in linked oracle files: **' + totals.existingOracleFileLevelVectors + '** (difference from executed: tests that filter or audit a subset, e.g. `karma-exp-wash.json` 16 file vectors -> 2 executed by `karma_death_wash_vectors_match_rust`).');
   out.push('');
   out.push('## Oracle vector execution coverage');
   out.push('');
@@ -838,7 +871,7 @@ function renderMarkdown(mapping, modelCorrections) {
   const countsAvailable = mapping.source && mapping.source.adapterList && mapping.source.adapterList.countsAvailable === true;
   const pct = totals.oracleVectors > 0 ? ((oracleExec / totals.oracleVectors) * 100).toFixed(1) : '0.0';
   out.push('- Oracle corpus: **' + totals.oracleFiles + '** files, **' + totals.oracleVectors + '** vectors across **' + totals.rules + '** rules.');
-  out.push('- Executed by existing oracle-corpus Rust tests: **' + oracleExec + '** vectors (' + pct + '%) across **' + oracleRules.length + '** rules.');
+  out.push('- Executed by existing oracle-corpus Rust tests: **' + oracleExec + '** vectors (' + pct + '%) across **' + oracleRules.length + '** rules (file-level vectors in linked oracle files: **' + totals.existingOracleFileLevelVectors + '**).');
   out.push('- Existing-test rules covered only at fixture level (oracle vectors not executed at vector level): **' + fixtureOnly + '** rules.');
   out.push('- Adapter registration vs execution: **' + totals.adapterRules + '** registered adapters; **' + totals.adapterRulesWithExecution + '** have adapter execution (at least one supported pass+fail vector); **' + totals.adapterRulesAllUnsupported + '** registered adapters return Unsupported for all their vectors (shape/runtime limitation; NOT executable adapter coverage).');
   if (countsAvailable) {
@@ -851,7 +884,7 @@ function renderMarkdown(mapping, modelCorrections) {
   out.push('');
   out.push('### Oracle execution by domain');
   out.push('');
-  out.push('| Domain | Oracle vectors | Existing oracle executable | Existing oracle rules | Adapter reg. | Adapter exec. |');
+  out.push('| Domain | Oracle vectors | Existing oracle executed | Existing oracle rules | Adapter reg. | Adapter exec. |');
   out.push('| --- | ---: | ---: | ---: | ---: | ---: |');
   for (const d of domains) {
     const rs = rules.filter((r) => r.domain === d);
@@ -954,12 +987,13 @@ function renderMarkdown(mapping, modelCorrections) {
   out.push('');
   out.push('- **conformanceClass** (exactly one per rule): `vector-executable` (an existing Rust test covers the rule and/or an adapter produced at least one supported pass+fail vector), `known-divergence` (no pure-core path; documented reference_divergence/implementation_gap), `uncovered` (pureCore exists + oracle vectors exist; supported adapter execution pending), `runtime-path` (no pure-core executor; runtime impl needs a headless/TCP/temp-DB harness), `data-only` (data-audit snapshot rule, no executable formula), `model-only` (no Rust implementation and not data-audit).');
   out.push('- **Precedence**: executable > known-divergence > uncovered > runtime-path > data-only > model-only. `vector-executable` is true iff `existingTests` is non-empty or `adapterSupported > 0`; a registered adapter whose vectors are all Unsupported is NOT executable coverage and the rule falls through (reason records the fallback class). `known-divergence` requires an empty `rustImpl.pureCore`; a pure-core rule with no executor is `uncovered`. `data-only` applies before `runtime-path` for data-verified/data-invariant rules whose runtime references are data-loader/wiring and whose vectors are data-audit snapshots (they do not need a server/TCP/DB harness).');
-  out.push('- **executor**: `existingTests` are test names from `tests[]` / `existing-test-coverage.json`; `adapterRegistered` = registered adapter membership (`--list-supported` / `adapter-results.json` `hasAdapter=true`); `adapter` is a legacy alias of `adapterRegistered`; `adapterVectors` = registered adapter vector count (0 when no adapter); `adapterHandled` = runner `executed` (all vectors handed to the adapter, including Unsupported); `adapterSupported` = pass+fail; `adapterPass`/`adapterFail`/`adapterUnsupported`; when only list-supported input is available, all adapter counts are 0 and `source.adapterList.countsAvailable=false` (adapters are not executable until adapter-results are supplied); `oracleVectors` is the rule vector count on disk; `oracleVectorsExecutable` is the subset executed by existing oracle-corpus tests (full rule vector count from tested oracle files; 0 for fixture-only coverage); `oracleFiles` lists the rule vector files.');
+  out.push('- **executor**: `existingTests` are test names from `tests[]` / `existing-test-coverage.json`; `adapterRegistered` = registered adapter membership (`--list-supported` / `adapter-results.json` `hasAdapter=true`); `adapter` is a legacy alias of `adapterRegistered`; `adapterVectors` = registered adapter vector count (0 when no adapter); `adapterHandled` = runner `executed` (all vectors handed to the adapter, including Unsupported); `adapterSupported` = pass+fail; `adapterPass`/`adapterFail`/`adapterUnsupported`; when only list-supported input is available, all adapter counts are 0 and `source.adapterList.countsAvailable=false` (adapters are not executable until adapter-results are supplied); `oracleVectors` is the rule vector count on disk; `oracleVectorsExecutable` is the subset actually executed by existing oracle-corpus tests per `existing-test-coverage.json` `vectorsByRule` (0 for fixture-only coverage); `oracleVectorsFileLevel` is the file-level rule vector count in the linked oracle files (before filtering/audit subsets); `oracleFiles` lists the rule vector files.');
   out.push('- **adapter totals**: `totals.adapterRules` = registered adapters; `adapterRulesWithExecution` = registered with supported > 0; `adapterRulesAllUnsupported` = registered with supported == 0 (all Unsupported); `adapterSupportedVectors` = pass+fail; `adapterUnsupportedVectors`; `adapterPass`; `adapterFail`; `adapterHandledVectors` = runner executed. Registered adapters with all vectors Unsupported are listed explicitly in the all-unsupported adapter table and are not counted as executable coverage.');
   out.push('- **flags**: `knownDivergences` is the count of registry divergence entries; `gapStatus` is `open`/`partial`/`closed`; `issue` is the registry issue URL or null; `handoffPriority` is `P0`/`P1`/`P2`/`none`; `rustImpl` lists repo-relative `path::symbol` entries.');
   out.push('- **modelCorrection**: per-rule lead-decision status from `' + REL.modelCorrections + '` (`{decisionIds, statuses, doNotTreatAsFinal, summary}`; empty arrays and summary `no lead decision recorded` when no decision applies). `totals.modelCorrections` lists `pendingModelCorrection` (D-01/D-08 - provisional; do not treat current model as final), `open`, `followUp`, `noChange`, counts and `byStatus`/`byDecision`. Pending rules are marked in the handoff tables.');
   out.push('- **tests[]** is the curated existing-test mapping copied from `' + REL.coverage + '` (fixture tests read `crates/l2-server/tests/fixtures/*.json`; oracle tests read `verification/c4/oracle-vectors/*.json` and are mapped by `vector.ruleId`).');
   out.push('- **Oracle vs fixture coverage**: fixture-corpus coverage means a rule is exercised by existing Rust tests but its oracle vectors are NOT executed at vector level; only oracle-corpus tests contribute to `oracleVectorsExecutable`. Fixture coverage still satisfies `existing-test-covers` for `vector-executable` classification.');
+  out.push('- **Existing oracle coverage derivation**: each oracle test records `vectors` and `vectorsByRule` (actually executed vectors per rule; sums to `vectors`). `oracleVectorsExecutable` sums `vectorsByRule`; `oracleVectorsFileLevel` sums rule vectors in the linked oracle files. Baseline: executed **' + totals.existingOracleExecutedVectors + '**, file-level **' + totals.existingOracleFileLevelVectors + '**.');
   out.push('- **Regenerate/verify**: `node ' + REL.generator + ' --write` then `--check`. `--check` validates rule coverage/schema, class vocabulary, non-empty reasons, oracle counts vs disk, existing test names in sources, adapter set/counts vs the resolved adapter source (vector-executable iff existing test or adapterSupported > 0; all-unsupported adapters must not be vector-executable without existing-test coverage), model-corrections coverage (missing file or unknown/mismatched rules fail), and byte-exact `mapping.json`/`mapping.md` sync. Adapter source resolution: `--adapters-file`, else `conformance/adapter-results.json` if present, else `cargo run -q -p l2-c4-conformance -- --list-supported`.');
   out.push('');
   return out.join('\n');
@@ -1024,6 +1058,9 @@ function validateMapping(mapping, registry, oracleIndex, coverage, adapter, mode
     if (r.executor.oracleVectors !== r.oracleVectors) errors.push(r.ruleId + ': executor.oracleVectors mismatch');
     if (r.executor.oracleVectorsExecutable !== r.oracleVectorsExecutable) errors.push(r.ruleId + ': executor.oracleVectorsExecutable mismatch');
     if (r.oracleVectorsExecutable < 0 || r.oracleVectorsExecutable > r.oracleVectors) errors.push(r.ruleId + ': oracleVectorsExecutable out of range');
+    if (r.executor.oracleVectorsFileLevel !== r.oracleVectorsFileLevel) errors.push(r.ruleId + ': executor.oracleVectorsFileLevel mismatch');
+    if (r.oracleVectorsFileLevel < 0 || r.oracleVectorsFileLevel > r.oracleVectors) errors.push(r.ruleId + ': oracleVectorsFileLevel out of range');
+    if (r.oracleVectorsExecutable > r.oracleVectorsFileLevel) errors.push(r.ruleId + ': oracleVectorsExecutable exceeds oracleVectorsFileLevel');
     if (JSON.stringify(r.oracleFiles) !== JSON.stringify(oracleInfo.files)) errors.push(r.ruleId + ': oracleFiles mismatch');
     if (JSON.stringify(r.executor.oracleFiles) !== JSON.stringify(oracleInfo.files)) errors.push(r.ruleId + ': executor.oracleFiles mismatch');
     if (r.domain !== registry.byId.get(r.ruleId).domain) errors.push(r.ruleId + ': domain mismatch');
@@ -1075,6 +1112,9 @@ function validateMapping(mapping, registry, oracleIndex, coverage, adapter, mode
   if (totals.adapterFail !== sumExec('adapterFail')) errors.push('totals.adapterFail mismatch');
   if (totals.adapterHandledVectors !== sumExec('adapterHandled')) errors.push('totals.adapterHandledVectors mismatch');
   if (totals.adapterSupportedVectors !== totals.adapterPass + totals.adapterFail) errors.push('adapterSupportedVectors != adapterPass + adapterFail');
+  if (totals.existingOracleExecutedVectors !== mapping.rules.reduce((s, r) => s + r.oracleVectorsExecutable, 0)) errors.push('totals.existingOracleExecutedVectors mismatch');
+  if (totals.existingOracleFileLevelVectors !== mapping.rules.reduce((s, r) => s + r.oracleVectorsFileLevel, 0)) errors.push('totals.existingOracleFileLevelVectors mismatch');
+  if (totals.existingOracleExecutedVectors !== mapping.tests.filter((t) => t.corpus === 'oracle').reduce((s, t) => s + t.vectors, 0)) errors.push('totals.existingOracleExecutedVectors != sum of oracle test vectors');
   if (totals.adapterHandledVectors !== totals.adapterSupportedVectors + totals.adapterUnsupportedVectors) errors.push('adapterHandledVectors != adapterSupportedVectors + adapterUnsupportedVectors');
   if (!adapter.countsAvailable) {
     if (totals.adapterRulesWithExecution !== 0) errors.push('adapterRulesWithExecution must be 0 when adapter counts are unavailable');

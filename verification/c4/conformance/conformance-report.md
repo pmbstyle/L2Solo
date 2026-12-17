@@ -1,16 +1,16 @@
 # C4 Conformance Report
 
-> Generated deterministically by `verification/c4/conformance/gen-conformance-report.mjs --write` from `mapping.json`, `adapter-results.json`, `existing-test-results.json`, `blocking-rules.json` and optional `handoff-notes.md`. Do not hand-edit; `--check` fails when this file, `conformance-report.json` or `handoff.md` is out of sync. No timestamps or commit SHAs are recorded: provenance is input content hashes only.
+> Generated deterministically by `verification/c4/conformance/gen-conformance-report.mjs --write` from `mapping.json`, `adapter-results.json`, `existing-test-results.json`, `blocking-rules.json` and optional `handoff-notes.md`. Do not hand-edit; `--check` fails when this file, `conformance-report.json` or `handoff.md` is out of sync. No timestamps or machine paths; provenance is input content hashes only. Explicit baseline labels (e.g. develop baseline commit) appear only as prose in notes/model-corrections, never as provenance.
 
 ## Provenance
 
 | Input | SHA-256 | Bytes |
 | --- | --- | --- |
-| mapping.json | `2c1b5f3aaff911a20498e8157de762bea19fc27696af7af0456cebe2a895fee9` | 603,994 |
+| mapping.json | `65edb53cb4376be1d2b0cb92ba5e3db7765726394c8e513ca334525c60d9ad82` | 628,072 |
 | adapter-results.json | `7662fb5b752548819a4199e74d39c8d51d4e198145c5c280f5d53a5f527ba253` | 246,871 |
 | existing-test-results.json | `4ddca6eb170b10460dfcaf8834abf76e410b0fb48b1afb34737c2b7a084c276b` | 5,827 |
 | blocking-rules.json | `d7fb9ce3c8f793a4e8a4ea5f443a90d17765471caa02c6faa30b752bca6e4fea` | 3,365 |
-| handoff-notes.md | `525be75b220aefe23891df3b03a6f22a9bb5c9164ae3dc2224d03a8566630b39` | 7,131 |
+| handoff-notes.md | `c7455d5c59103206c65882fd54095b365d3a337fd11cc9c2b3d3724dc0f1a1ff` | 7,810 |
 | verification/c4/reference-divergences.json | `764ecf52886b7433d33686ef95f016253b9ec0bd7827f936ed6a897ea13ec32e` | 328,550 |
 | divergence-crosswalk.json | `8c8e0a603f27a30b3adcba82044b9e6f28e7c9b9d0f09f25c1f20de209649852` | 6,049 |
 | model-corrections.json | `0abf6a6f13268cce3801f6f82ad27651652a51c6fbb48167ed304db5df52b933` | 11,014 |
@@ -25,8 +25,8 @@
 | Rule execution status | pass 126 / fail 11 / unsupported 49 / not-executed 130 |
 | Oracle vectors: adapter-handled (incl. unsupported) | 3,946 / 7,207 (54.75%) |
 | Oracle vectors: adapter supported (pass+fail) | 3,423 / 7,207 (47.5%) |
-| Oracle vectors: existing oracle tests executed | 508 / 7,207 (7.05%); executable: 508 |
-| Oracle vectors: combined union lower..upper bound | 3,797..3,797 / 7,207 (52.68%..52.68%) - exact at rule level; overlap 5 rule(s) / 134..134 vector(s) |
+| Oracle vectors: existing oracle tests executed | 494 / 7,207 (6.85%); file-level vectors in linked oracle files: 508 |
+| Oracle vectors: combined union lower..upper bound | 3,797..3,797 / 7,207 (52.68%..52.68%) - exact at rule level; overlap 5 rule(s) / 120..120 vector(s) |
 | Oracle files / vectors | 102 files / 7,207 vectors |
 | Existing C4 Rust tests | 5 binaries, 38 tests: 38 pass, 0 fail, 0 ignored |
 | Adapter execution (handled vs supported) | 156 rules with adapter; 144 rules with supported verdict; 12 all-unsupported; 7,207 vectors, 3,946 adapter-handled (incl. unsupported), 3,423 adapter supported (pass+fail); 3,380 pass; 43 fail; 523 unsupported |
@@ -160,7 +160,7 @@ Baseline conformance snapshot at develop d4990d031 (+ this conformance branch). 
 
 | Class | Rules | % rules | Executed | Passing | Failing | Unsupported | Not executed | Oracle vectors | Adapter handled (incl. unsupported) | Adapter supported (pass+fail) | Existing oracle executed | Union lower bound |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| vector-executable | 175 | 55.38% | 175 | 126 | 11 | 38 | 0 | 5,403 | 3,704 | 3,423 | 508 | 3,797 |
+| vector-executable | 175 | 55.38% | 175 | 126 | 11 | 38 | 0 | 5,403 | 3,704 | 3,423 | 494 | 3,797 |
 | known-divergence | 39 | 12.34% | 7 | 0 | 0 | 7 | 32 | 624 | 183 | 0 | 0 | 0 |
 | uncovered | 38 | 12.03% | 3 | 0 | 0 | 3 | 35 | 693 | 37 | 0 | 0 | 0 |
 | runtime-path | 31 | 9.81% | 1 | 0 | 0 | 1 | 30 | 287 | 22 | 0 | 0 | 0 |
@@ -171,7 +171,7 @@ Baseline conformance snapshot at develop d4990d031 (+ this conformance branch). 
 
 | Domain | Rules | Executed | Passing | Failing | Unsupported | Not executed | Oracle vectors | Adapter handled (incl. unsupported) | Adapter supported (pass+fail) | Existing oracle executed | Union lower bound |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D1 | 51 | 51 | 33 | 3 | 15 | 0 | 1,948 | 1,948 | 1,622 | 134 | 1,622 |
+| D1 | 51 | 51 | 33 | 3 | 15 | 0 | 1,948 | 1,948 | 1,622 | 120 | 1,622 |
 | D2 | 40 | 24 | 21 | 0 | 3 | 16 | 1,044 | 619 | 588 | 0 | 588 |
 | D3 | 71 | 55 | 40 | 2 | 13 | 16 | 2,221 | 618 | 558 | 78 | 636 |
 | D4 | 43 | 19 | 11 | 2 | 6 | 24 | 864 | 266 | 231 | 296 | 527 |
@@ -185,19 +185,19 @@ Baseline conformance snapshot at develop d4990d031 (+ this conformance branch). 
 - Total: **7,207** oracle vectors in **102** files.
 - Adapter-handled (incl. unsupported; runner `executed`): **3,946** (54.75%).
 - Adapter supported (pass+fail, i.e. vectors with an adapter verdict): **3,423** (47.5%): 3,380 pass / 43 fail / 523 unsupported.
-- Existing oracle-corpus tests execute **508** oracle vectors at vector level (7.05%); executable under existing oracle tests: 508. Reported separately from adapters.
-- Overlap: **5** rule(s) have both adapter-supported and existing-oracle-covered vectors (134..134 vector(s) overlap). Adapter supported + existing executed is therefore not additive.
+- Existing oracle-corpus tests execute **494** oracle vectors at vector level (6.85%); file-level vectors in linked oracle files: 508 (filtered/audit subsets execute fewer). Reported separately from adapters.
+- Overlap: **5** rule(s) have both adapter-supported and existing-oracle-covered vectors (120..120 vector(s) overlap). Adapter supported + existing executed is therefore not additive.
 - Combined per-rule union: **3,797..3,797** / 7,207 (52.68%..52.68%) - exact at rule level for this snapshot.
 
-**Coverage statement:** at least 47.5% of oracle vectors have an adapter verdict (pass+fail); existing oracle-corpus tests additionally execute 508 oracle vectors at vector level (7.05%). See the union bounds and overlap above before combining them.
+**Coverage statement:** at least 47.5% of oracle vectors have an adapter verdict (pass+fail); existing oracle-corpus tests additionally execute 494 oracle vectors at vector level (6.85%). See the union bounds and overlap above before combining them.
 
-Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7207 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors covered by existing oracle-corpus tests that actually ran in existing-test-results.json (mapping executor.oracleVectorsExecutable), reported separately. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist.
+Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7207 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist.
 
 ## Existing C4 Rust test results
 
 - Binaries: **5**; tests: **38**; pass: **38**; fail: **0**; ignored: **0**.
 - Expected test binaries complete: **yes**.
-- Mapping coverage: **38** mapped tests; oracle vectors executable / executed by existing oracle-corpus tests: **508 / 508**.
+- Mapping coverage: **38** mapped tests; oracle vectors file-level / executed by existing oracle-corpus tests: **508 / 494**.
 
 | Binary | Target | Tests | Pass | Fail | Ignored |
 | --- | --- | --- | --- | --- | --- |
