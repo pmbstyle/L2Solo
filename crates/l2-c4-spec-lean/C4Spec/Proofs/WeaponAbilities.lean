@@ -277,4 +277,26 @@ theorem fanoutEligible_polearm (hitMainTarget : Bool) :
     fanoutEligible true hitMainTarget = !hitMainTarget := by
   unfold fanoutEligible; simp
 
-end C4Spec.Proofs.WeaponAbilities
+theorem inCone_true_implies_half (angle : Nat) (heading targetDeg : Int)
+    (h : inCone angle heading targetDeg = true) :
+    2 * circDiff heading targetDeg ≤ angle := by
+  by_cases h360 : 360 ≤ angle
+  · have hb := circDiff_le_180 heading targetDeg
+    omega
+  · exact (inCone_iff angle heading targetDeg (by omega)).mp h
+
+theorem inCone_false_iff (angle : Nat) (heading targetDeg : Int) (h360 : angle < 360) :
+    inCone angle heading targetDeg = false ↔ angle < 2 * circDiff heading targetDeg := by
+  constructor
+  · intro hf
+    by_cases hle : 2 * circDiff heading targetDeg ≤ angle
+    · have ht := (inCone_iff angle heading targetDeg h360).mpr hle
+      rw [hf] at ht
+      simp at ht
+    · omega
+  · intro hlt
+    cases ht : inCone angle heading targetDeg with
+    | false => rfl
+    | true =>
+        have := (inCone_iff angle heading targetDeg h360).mp ht
+        omega
