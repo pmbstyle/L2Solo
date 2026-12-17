@@ -26,8 +26,8 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Exact rational multipliers; f64/sqrt/floor/effect-land/cooldown and hot heal gap pinned.",
-      "limit": "C"
+      "justification": "Exact rational multipliers with general bounds/ordering and known values; f64/sqrt/floor/effect-land/cooldown pinned by vectors and hot heal gap (#293 item 1).",
+      "limit": "Math-model scope: general bounds/ordering and exact rational multipliers; f64 evaluation order, sqrt/floor, effect-land roll and cooldown runtime remain oracle-vector/runtime-pinned, and hot heal execution is absent (#293 item 1)."
     },
     "skill.cast_timeline": {
       "formalizability": "f64-rational-rounding",
@@ -42,8 +42,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Target resolution geometry (party/ally/clan membership, area/front_area/aura distance and 120-degree cone, enemy-only, dedupe) not yet modelled; target a rational geometry model; runtime fanout absent (issue 331).",
-      "limit": "C"
+      "justification": "Exact integer geometry model for target classification, radius and 120-degree cone membership with monotone/subset/filter invariants and vector cases; f64 angle/trig pinned by vectors.",
+      "limit": "Math-model scope: integer geometry/cone/membership; f64 trig/heading and corpse/party-list runtime state are oracle-pinned; hot area/party fanout is absent (#331)."
     },
     "skill.heal": {
       "formalizability": "f64-rational-rounding",
@@ -82,8 +82,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Item-skill catalog resolution and execute/consume/failure state machine not yet modelled; target catalog mapping + consume-on-success invariant; runtime dispatch absent (issue 331).",
-      "limit": "B"
+      "justification": "Catalog resolution/consume state invariants and potion hot total; limit covers unpinned catalog and runtime dispatch.",
+      "limit": "Component scope: catalog sampled rows/lookup/consume conservation and potion hot total; full 431-row catalog, handler dispatch/packets and the missing runtime caller are vector/runtime-pinned (#331)."
     },
     "skill.cleanse_cancel_bane": {
       "formalizability": "state-pipeline",
@@ -98,24 +98,24 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Aggro skill classification and hate formula not yet modelled; target formula/transitions; full hate table D4-owned; runtime branches absent (issue 331).",
-      "limit": "B"
+      "justification": "Hate formula and classification with monotonicity/saturation; D4 table and runtime branches remain open.",
+      "limit": "Component scope: D3b hate formula, aggroReduce/damage and provokesNpc classification; D4 owns hate-target selection and all hot aggro branches/runtime land/reflect/turnBack are absent (#331/#296)."
     },
     "skill.recall_escape": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Recall/escape gates and destination selection not yet modelled; teleport coordinate tables D4-owned; runtime branch absent (issue 331).",
-      "limit": "B"
+      "justification": "Gate/destination state machine with order/fallback/karma invariants; D4 tables and runtime teleport pinned.",
+      "limit": "Component scope: ordered recall gates and destination selection; teleport coordinates/D4 tables, followCompanions, shot clear, scroll consume and hot recall branch are vector/runtime-pinned (#331)."
     },
     "skill.lethal_strike": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Lethal application branches and guards not yet modelled; hot consumer absent (issue 293 item 5).",
-      "limit": "B"
+      "justification": "Application state machine and outcome semantics; chance formula shared with D3a and runtime/hot wiring pinned.",
+      "limit": "Component scope: hot application branches for sampled chance inputs; D3a owns the full lethal chance/guards formula, damage adjustment and hot consumer are absent (#293 item 5)."
     },
     "skill.toggle_lifecycle": {
       "formalizability": "state-pipeline",
@@ -130,24 +130,24 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "NPC cast pipeline composition not yet modelled; no hot NPC active-skill runner (issue 343).",
-      "limit": "B"
+      "justification": "Pipeline contract with ordered/final/abort invariants; data and land formula pinned by vectors, runtime absent (#343).",
+      "limit": "Component scope: cast pipeline stage ordering and kind classification; data counts and shared f64 effect-land formula are vector-pinned; target selection/timing D4-owned and hot NPC active skill casting absent (#343)."
     },
     "summon.servitor_lifecycle": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Servitor validation/placement/control/lifetime state machine not yet modelled; runtime wiring open (issue 344).",
-      "limit": "B"
+      "justification": "Lifecycle validate/control transition invariants; full catalog/timers/packets pinned to issues 344/331.",
+      "limit": "Component scope: sampled costs/validation/control opcode map/phase transitions; full 35-id catalog, placement/timers/packets/summon-skill actions/attack mode are vector/runtime-pinned (#344/#331)."
     },
     "summon.pet_cubic": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Cubic slot count and pet/cubic lifecycle not yet modelled; no native pet/cubic implementation (issue 344).",
-      "limit": "B"
+      "justification": "Slots/skills/durations/mapping invariants; full data tables and runtime lifecycle pinned to issue 344.",
+      "limit": "Component scope: cubic slot formula/skill id/duration tables and pet item mapping; pet stats table (972 rows), cubic powers/timers/lifecycle and packets are vector/runtime-pinned; no native implementation (#344)."
     },
     "effect.stack_displacement": {
       "formalizability": "state-pipeline",
@@ -228,32 +228,32 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "SA passive stat merge/conditional gating/HP_DRAIN not yet modelled; catalog vector-pinned and hot collector gaps (issue 329).",
-      "limit": "B"
+      "justification": "Merge precedence/gating/HP_DRAIN correction invariants; full catalog and runtime collector gaps pinned to issue 329.",
+      "limit": "Component scope: sampled SA catalog/corrections/passive/conditional/merge precedence; 443-row catalog, 77 conditionals, dropped stat keys (#330) and runtime collector/correction gaps are vector-pinned (#329)."
     },
     "sa.weapon_procs": {
       "formalizability": "rng-roll",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Active SA procs/drains/Critical Anger/Critical Drain/oncast and RNG thresholds not yet modelled; no native proc runner (issue 329).",
-      "limit": "C"
+      "justification": "RNG-roll model with threshold/caps/guards and known values; runtime stream/catalog pinned by vectors, absent native procs (#329).",
+      "limit": "Math-model scope: strict RNG threshold, capped heals/drains and anger arithmetic with abstract sqrt root; RNG stream, sqrt f64 and the 36-proc catalog are oracle-pinned; native proc runners are absent (#329)."
     },
     "sa.attack_angle": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Integer-degree cone/cap model; f64 trig/heading, loader/fanout unwired and stale expectedFacing label pinned.",
-      "limit": "C"
+      "justification": "Integer-degree cone/cap model with general half-angle bound and false-iff; f64 trig/heading, loader/fanout unwired and stale expectedFacing label pinned (#329).",
+      "limit": "Math-model scope: integer-degree cone geometry, general half-angle bound and target cap; f64 atan2/heading quantization is oracle-pinned and the weapon attackAngle loader/melee fanout remain unwired (#329)."
     },
     "sets.armor_set_bonus": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Armor-set activation/shield/wornSetKind not yet modelled; catalog vector-pinned and hardcoded (issue 329).",
-      "limit": "B"
+      "justification": "Activation predicate, selection and shield-piece semantics proven; full catalog/conditional runtime pinned to issue 329.",
+      "limit": "Component scope: sampled 8 sets activation/selection/shield/stats; full 45-set catalog and hardcoded data are vector-pinned, dropped set stat keys (#330), weapon-kind matching and HP-threshold conditionals are runtime gaps (#329)."
     },
     "enchant.stat_scaling": {
       "formalizability": "exact",
