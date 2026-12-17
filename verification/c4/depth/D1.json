@@ -89,8 +89,8 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Full exact-rational interval/loss/rounding spec and death_exp_loss_refines; cold interval helper and runtime f64 input remain tested-only. A with scope note.",
-      "limit": "Refinement remains partial for the interval-selection/context pipeline (l2-cold-world-core helper not Aeneas-extracted); runtime wiring tracked by issue 295.",
+      "justification": "Target A: full exact-rational interval/loss/rounding spec; the death_exp_loss rounding kernel is refined by C4Refinement.DeathPenalty; interval-selection/context pipeline and runtime f64 input remain unrefined/tested-only; current A retained per the 94/94 target policy (refine depth note suggested current B, target A).",
+      "limit": "Refinement remains partial for the interval-selection/context pipeline (the l2-cold-world-core helper is not Aeneas-extracted); the rounding kernel is refined and runtime f64 input is tested-only.",
       "currentLevel": "A"
     },
     "death.lucky_protection": {
@@ -186,9 +186,9 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Level resolution algorithm plus 5 C4Refinement refines proven; the 78 threshold values are data/vector-pinned (exp-table-comparison.json), explicit data scope.",
+      "justification": "Target A with explicit data scope: level-resolution algorithm plus 5 C4Refinement.Progression refines are proven; the 78 threshold values are data/vector-pinned (exp-table-comparison.json); leanStatus proven; current A retained per the D1/D2/D8 94/94 target policy (refine depth note had suggested current B while keeping target A).",
       "currentLevel": "A",
-      "limit": "78 threshold values are data/vector-pinned, not formalized as a table; resolution algorithm and refinement proven."
+      "limit": "The 78 threshold values are data/vector-pinned (exp-table-comparison.json), not formalized row-by-row; resolution algorithm and 5 refinement theorems are proven."
     },
     "progression.max_level": {
       "formalizability": "exact",

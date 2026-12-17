@@ -53,35 +53,39 @@
     },
     "adena.wire_cap": {
       "formalizability": "exact",
-      "targetLevel": "B",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Honest B ceiling (audit A upgrade not completed): Aeneas transfer_adena_spec proves conservation/progress/caps; exact valid/refusal iff and a C4Spec transfer state model + bridge are not yet added.",
-      "limit": "Aeneas transfer_adena_spec proves conservation/progress/caps; exact valid/refusal iff and a C4Spec transfer state model + bridge are not yet added."
+      "justification": "Target A reached with refinement: transfer_adena is refined exactly to C4Spec.BridgeKernels.transferAdena (exact Option result; conservation/progress/caps), classification refined + provenScope full; runtime scope in limit.",
+      "limit": "Aggregate multi-row cap, SQL settlement and pickup claim-before-award remain runtime/tested-only; the transfer kernel and transfer_adena refinement cover the pure transfer rule.",
+      "currentLevel": "A"
     },
     "stack.split_merge_cap": {
       "formalizability": "exact",
-      "targetLevel": "B",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Honest B ceiling (audit A upgrade not completed): Aeneas split/merge specs prove conservation/progress/stack caps; exact output values/iff and a C4Spec split/merge model + bridge are not yet added.",
-      "limit": "Aeneas split/merge specs prove conservation/progress/stack caps; exact output values/iff and a C4Spec split/merge model + bridge are not yet added."
+      "justification": "Target A reached with refinement: split_stack/merge_stacks are refined exactly to C4Spec.BridgeKernels splitStack/mergeStacks (exact Option results; conservation/progress/caps; zero-take/overflow branches), classification refined + provenScope full; runtime caller edges in limit.",
+      "limit": "Caller row-selection/merge-key edges and SQL persistence remain runtime/tested-only; the split/merge kernels are refined exactly.",
+      "currentLevel": "A"
     },
     "warehouse.deposit_fee": {
       "formalizability": "exact",
-      "targetLevel": "B",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Honest B ceiling (audit A upgrade not completed): Aeneas fee spec proves fee = slot_count*30 and MAX_ADENA bounds on success; overflow-refusal iff, batch preconditions and C4Spec deposit state model/bridge are unproven.",
-      "limit": "Aeneas fee spec proves fee = slot_count*30 and MAX_ADENA bounds on success; overflow-refusal iff, batch preconditions and C4Spec deposit state model/bridge are unproven."
+      "justification": "Target A reached with refinement: fee and overflow-refusal iff plus the deposit transition are refined exactly to C4Spec.BridgeKernels warehouseDepositFee/warehouseDeposit, classification refined + provenScope component; runtime batch/SQL scope in limit.",
+      "limit": "Batch Adena preconditions, SQL persistence and legacy slot counting remain tested-only (issue 340); the fee/overflow iff and deposit transition are refined exactly.",
+      "currentLevel": "A"
     },
     "warehouse.deposit_withdraw_conservation": {
       "formalizability": "exact",
-      "targetLevel": "B",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Honest B ceiling (audit A upgrade not completed): Aeneas deposit/withdraw/round-trip conservation proven; exact state transitions, validity iff and C4Spec state model/bridge are unproven.",
-      "limit": "Aeneas deposit/withdraw/round-trip conservation proven; exact state transitions, validity iff and C4Spec state model/bridge are unproven."
+      "justification": "Target A reached with refinement: deposit/withdraw transitions are refined exactly to C4Spec.BridgeKernels warehouseDeposit/warehouseWithdraw (conservation/fee/caps/round-trip), classification refined + provenScope full; SQL persistence boundary in limit.",
+      "limit": "SQL persistence reimplementation and legacy slot counting remain tested-only (issue 340); the deposit/withdraw transitions are refined exactly.",
+      "currentLevel": "A"
     },
     "warehouse.capacity": {
       "formalizability": "exact",
@@ -101,11 +105,12 @@
     },
     "shop.sell_price_and_guards": {
       "formalizability": "exact",
-      "targetLevel": "B",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Honest B ceiling (audit A upgrade not completed): C4Lean npc_buy_price_spec proves bounds only (base<=0 -> 0; base>0 -> 1<=price<=base); no C4Spec model and full sell-price/guard functional spec are absent.",
-      "limit": "C4Lean npc_buy_price_spec proves bounds only (base<=0 -> 0; base>0 -> 1<=price<=base); no C4Spec model and full sell-price/guard functional spec are absent."
+      "justification": "Target A reached with refinement: the sell-price quotient is refined exactly to C4Spec.BridgeKernels (price quotient + clamp), classification refined + provenScope component; runtime guard scope in limit.",
+      "limit": "canSell guards, sell-line cap and SQL guards remain tested-only; the price quotient is refined exactly.",
+      "currentLevel": "A"
     },
     "trade.capacity_guards": {
       "formalizability": "f64-rational-rounding",
@@ -176,8 +181,9 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Grade 0..4 threshold spec with known/bound lemmas matches the verified C4Lean weight_penalty_grade_thresholds full iff; regen/wire run-speed/combat/move effects proven; runtime f64 duplicate load gap tested-only. Tracked runtime gap: issue 340.",
-      "currentLevel": "A"
+      "justification": "Target A reached with refinement: verified weight-penalty kernels are refined exactly (C4Refinement.WeightPenalty; grade/regen/run-speed/combat/move predicates); limit: runtime f64 load/max-load derivation, bot Lv4 exception and unproven f64 duplicate remain tested-only (issue 340); classification kept tested-only.",
+      "currentLevel": "A",
+      "limit": "Runtime f64 load/max-load derivation, bot Lv4 exception and unproven f64 duplicate remain tested-only (issue 340); refined kernels cover grade/regen/run-speed/combat/move predicates exactly."
     },
     "inventory.pickup_capacity": {
       "formalizability": "exact",

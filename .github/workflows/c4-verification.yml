@@ -18,6 +18,8 @@ on:
       - 'crates/l2-progression-lean/**'
       - 'crates/l2-c4-rules-lean/**'
       - 'crates/l2-economy-lean/**'
+      - 'crates/l2-geodata-lean/**'
+      - 'crates/l2-geodata-verified/**'
       - 'verification/**'
       - 'data/KnowledgeBase/skills.json'
       - 'data/Npcs/c4_legacy_monsters.json'
@@ -87,6 +89,9 @@ jobs:
 
       - name: Lean formalization depth taxonomy and closure check
         run: python3 verification/c4/check-depth.py --check
+
+      - name: Cross-crate theorem-audit closure check
+        run: python3 verification/c4/check-theorem-audits.py --check
 
       - name: D2 item/recipe/reward/shop data-invariant baseline check
         run: node verification/c4/data-audit/check_item_inventory_integrity.mjs --check

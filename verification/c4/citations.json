@@ -6307,7 +6307,7 @@
       ]
     },
     "oracle-vectors/clan-lifecycle.json": {
-      "sha256": "f269df3403cc69c22a4e03c7ef8a0a2621d8b92f104e7e8069845e0e31dbd70c",
+      "sha256": "06fa57d30894a3abd6412a3bdc83ba1ef6be0b66e2d93bb554b782b5acf880a3",
       "rules": [
         "clan.creation_requirements",
         "clan.name_validation",
@@ -7574,7 +7574,7 @@
       ]
     },
     "oracle-vectors/restart-destination.json": {
-      "sha256": "4e8ae5945090fd033b78df15ffe5889cc7c8e81b419ded8be8838beba61c6a4c",
+      "sha256": "10776573f7809c4f383c59e4e0bb269deee786be589662281e6a5822d9682086",
       "rules": [
         "restart.town_destination",
         "restart.chaotic_point",
@@ -7719,7 +7719,7 @@
       ]
     },
     "oracle-vectors/seven-signs.json": {
-      "sha256": "1b4eb19d744544bd4e9d0f3db54c3841a82a31f3194cc2d5899741d024664ab8",
+      "sha256": "c037f4672698597ffdbffc452e5c92321dd63a19bcf3e9b791602d5d44380ed9",
       "rules": [
         "seven_signs.cycle_periods",
         "seven_signs.standings_and_seals",

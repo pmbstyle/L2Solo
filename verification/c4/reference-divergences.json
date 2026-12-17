@@ -174,7 +174,7 @@
   "counts": {
     "rules": 316,
     "rulesWithDivergences": 218,
-    "divergences": 397,
+    "divergences": 398,
     "byClassification": {
       "f64_tested_only": 26,
       "reference_divergence": 83,
@@ -193,7 +193,7 @@
       "testing_note": 5,
       "reference_data": 3,
       "data_gap": 4,
-      "documented_behavior": 3,
+      "documented_behavior": 4,
       "conservation_edge": 1,
       "memory_policy": 1,
       "data_audit_pending": 1,
@@ -7657,6 +7657,26 @@
       "classification": "reference_divergence",
       "severity": "low",
       "summary": "R-D3b-2: JS C4WeightPenalty keeps runSpdMul 0.5 for Lv2-4; the proven run_spd_pct(4)=0 encodes the Lv4 immobility block (not the wire stat). Both must be pinned separately.",
+      "citations": [
+        "l2solo-js-weight-penalty",
+        "l2solo-js-inventory-limits",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-rust-c4-rules-verified",
+        "l2solo-js-formulas"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/weight-penalty.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "weight.penalty_grade_and_effects#3",
+      "ruleId": "weight.penalty_grade_and_effects",
+      "domain": "D3",
+      "classification": "documented_behavior",
+      "severity": "low",
+      "summary": "Weight-penalty regen for grades above 4: the extracted weight_penalty_regen_pct returns 10 while C4Spec.Inventory.weightPenaltyRegenPct returns 100; grades above 4 are unreachable from weight_penalty_grade (which returns 0..4), so the refinement holds on the reachable domain.",
       "citations": [
         "l2solo-js-weight-penalty",
         "l2solo-js-inventory-limits",
