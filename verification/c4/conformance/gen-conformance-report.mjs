@@ -42,7 +42,7 @@ const CLASS_ORDER = ['vector-executable', 'known-divergence', 'uncovered', 'runt
 const DOMAIN_ORDER = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8'];
 const PRIORITY_ORDER = ['P0', 'P1', 'P2', 'none'];
 const STATUS_ORDER = ['pass', 'fail', 'unsupported', 'not-executed'];
-const EXISTING_TEST_TARGETS = ['tests/c4_parity_vectors.rs', 'tests/c4_reference_vectors.rs', 'tests/c4_death_oracle_vectors.rs', 'tests/c4_damage_modifier_oracle_vectors.rs', 'tests/c4_world_oracle_vectors.rs'];
+const EXISTING_TEST_TARGETS = ['tests/c4_parity_vectors.rs', 'tests/c4_reference_vectors.rs', 'tests/c4_death_oracle_vectors.rs', 'tests/c4_damage_modifier_oracle_vectors.rs', 'tests/c4_world_oracle_vectors.rs', 'tests/c4_conformance_server_pure.rs'];
 
 function die(message, code = 2) {
   console.error('ERROR: ' + message);
@@ -1234,7 +1234,7 @@ function buildReport() {
       ruleCount: rules.length - knownBlocking,
     },
     blocking: {
-      description: 'Blocking gate: the five existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.',
+      description: 'Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.',
       ruleCount: blockingInput.ruleIds.length,
       rules: blockingInput.ruleIds,
       existingTestBinaries: expectedTargets,

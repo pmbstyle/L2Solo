@@ -6,11 +6,11 @@
 
 | Input | SHA-256 | Bytes |
 | --- | --- | --- |
-| mapping.json | `9824c5cffc521f835897820059dca9ff7a3ee2f40a97ba6ead12e5d6f4035886` | 630,039 |
+| mapping.json | `d16b55a46b55e570645c5eb12363c4bf1a4e2b291136d82cde5a42c25a20151f` | 630,879 |
 | adapter-results.json | `df34ea759daa7ffff439d333db4fef6e66ccef0150ced17446829010262ab87f` | 370,776 |
-| existing-test-results.json | `4ddca6eb170b10460dfcaf8834abf76e410b0fb48b1afb34737c2b7a084c276b` | 5,827 |
+| existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `d7fb9ce3c8f793a4e8a4ea5f443a90d17765471caa02c6faa30b752bca6e4fea` | 3,365 |
-| handoff-notes.md | `7413db84c8b926924a269f3d558ce70ef63018d2970c6b17e989d830bb0c4b8f` | 11,689 |
+| handoff-notes.md | `8488a8ede1b8a29e8225af59bda3362e780c7cfd8e566dccb20aebab64a9ed79` | 13,594 |
 | verification/c4/reference-divergences.json | `252a88f4677834a11c0b3b7de162701f9cb2a4660084e10703ba69b977fcef7c` | 342,247 |
 | divergence-crosswalk.json | `c15c11e54a76d15fee8dc503de90cc46f52d22606fa79b550e443811af39515e` | 6,581 |
 | model-corrections.json | `bd40aff3e29137c2aa983c43970d8836ec1eb0ebe5095e0b982645911d825cba` | 11,194 |
@@ -20,22 +20,22 @@
 | Metric | Value |
 | --- | --- |
 | Rules mapped (`rule-registry.json`) | 316 |
-| Rules with any mapped result (existing test and/or adapter-handled, incl. unsupported-only) | 208 |
-| Rules with no mapped executor result (not executed) | 108 |
-| Rule execution status | pass 128 / fail 12 / unsupported 68 / not-executed 108 |
+| Rules with any mapped result (existing test and/or adapter-handled, incl. unsupported-only) | 210 |
+| Rules with no mapped executor result (not executed) | 106 |
+| Rule execution status | pass 130 / fail 12 / unsupported 68 / not-executed 106 |
 | Oracle vectors: adapter-handled (incl. unsupported) | 4,219 / 7,207 (58.54%) |
 | Oracle vectors: adapter supported (pass+fail) | 3,474 / 7,207 (48.2%) |
-| Oracle vectors: existing oracle tests executed | 494 / 7,207 (6.85%); file-level vectors in linked oracle files: 508 |
-| Oracle vectors: combined union lower..upper bound | 3,848..3,848 / 7,207 (53.39%..53.39%) - exact at rule level; overlap 5 rule(s) / 120..120 vector(s) |
+| Oracle vectors: existing oracle tests executed | 615 / 7,207 (8.53%); file-level vectors in linked oracle files: 692 |
+| Oracle vectors: combined union lower..upper bound | 3,969..3,969 / 7,207 (55.07%..55.07%) - exact at rule level; overlap 5 rule(s) / 120..120 vector(s) |
 | Oracle files / vectors | 102 files / 7,207 vectors |
-| Existing C4 Rust tests | 5 binaries, 38 tests: 38 pass, 0 fail, 0 ignored |
+| Existing C4 Rust tests | 6 binaries, 40 tests: 40 pass, 0 fail, 0 ignored |
 | Adapter execution (handled vs supported) | 178 rules with adapter; 152 rules with supported verdict; 26 all-unsupported; 7,207 vectors, 4,219 adapter-handled (incl. unsupported), 3,474 adapter supported (pass+fail); 3,430 pass; 44 fail; 745 unsupported |
 | Failures | 44 adapter vector failure(s); 0 existing test failure(s) |
 | Mismatch candidates vs documented divergences | 44 vector(s) across 12 rule(s): 5 documented-divergence rule(s), 7 new finding rule(s) |
 | New conformance findings | 33 vector(s) across 7 rule(s) -> new handoff/issue candidate |
 | Unsupported vectors | 745 vector(s) across 73 rule(s); 26 all-unsupported adapter rule(s) (not executable) |
-| Uncovered rules | 30 (class `uncovered`); 108 rule(s) with no mapped executor |
-| Handoff priorities | P0 15, P1 44, P2 2, none 255 |
+| Uncovered rules | 28 (class `uncovered`); 106 rule(s) with no mapped executor |
+| Handoff priorities | P0 15, P1 42, P2 2, none 257 |
 | Model correction status | 11 decision(s); pending model correction: 12 rule(s) (D-01, D-08); follow-up: 2; open: 11 |
 | Pending model correction rules | `death.exp_loss_brackets`, `death.karma_item_drop`, `death.level_interval_rounding`, `death.lucky_protection`, `death.no_penalty_contexts`, `death.penalty_context_derivation`, `death.quarter_penalty`, `exp.party_bonus_table`, `exp.party_shares`, `exp.party_valid_cutoff`, `party.group_scope`, `party.reward_scope` |
 | Blocking gate | PASS - 79 blocking rule(s) configured; existing tests pass |
@@ -44,7 +44,7 @@
 
 **Advisory group (never fails CI).** All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow. Rules: 237 of 316.
 
-**Blocking group (fails CI).** Blocking gate: the five existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result. Rules: 79; existing test binaries: 5.
+**Blocking group (fails CI).** Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result. Rules: 79; existing test binaries: 6.
 
 Every rule starts advisory. A rule or cohesive group is promoted to `blocking-rules.json` only after its adapter and/or linked existing tests pass consistently; see `verification/c4/conformance/README.md` for the promotion policy.
 
@@ -160,9 +160,9 @@ Baseline conformance snapshot regenerated on post-PR #473 develop e19297e4f (PR 
 
 | Class | Rules | % rules | Executed | Passing | Failing | Unsupported | Not executed | Oracle vectors | Adapter handled (incl. unsupported) | Adapter supported (pass+fail) | Existing oracle executed | Union lower bound |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| vector-executable | 183 | 57.91% | 183 | 128 | 12 | 43 | 0 | 5,475 | 3,776 | 3,474 | 494 | 3,848 |
+| vector-executable | 185 | 58.54% | 185 | 130 | 12 | 43 | 0 | 5,659 | 3,776 | 3,474 | 615 | 3,969 |
 | known-divergence | 39 | 12.34% | 7 | 0 | 0 | 7 | 32 | 624 | 183 | 0 | 0 | 0 |
-| uncovered | 30 | 9.49% | 17 | 0 | 0 | 17 | 13 | 621 | 238 | 0 | 0 | 0 |
+| uncovered | 28 | 8.86% | 17 | 0 | 0 | 17 | 11 | 437 | 238 | 0 | 0 | 0 |
 | runtime-path | 31 | 9.81% | 1 | 0 | 0 | 1 | 30 | 287 | 22 | 0 | 0 | 0 |
 | data-only | 17 | 5.38% | 0 | 0 | 0 | 0 | 17 | 64 | 0 | 0 | 0 | 0 |
 | model-only | 16 | 5.06% | 0 | 0 | 0 | 0 | 16 | 136 | 0 | 0 | 0 | 0 |
@@ -172,7 +172,7 @@ Baseline conformance snapshot regenerated on post-PR #473 develop e19297e4f (PR 
 | Domain | Rules | Executed | Passing | Failing | Unsupported | Not executed | Oracle vectors | Adapter handled (incl. unsupported) | Adapter supported (pass+fail) | Existing oracle executed | Union lower bound |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | 51 | 51 | 33 | 3 | 15 | 0 | 1,948 | 1,948 | 1,635 | 120 | 1,635 |
-| D2 | 40 | 28 | 22 | 0 | 6 | 12 | 1,044 | 663 | 596 | 0 | 596 |
+| D2 | 40 | 30 | 24 | 0 | 6 | 10 | 1,044 | 663 | 596 | 121 | 717 |
 | D3 | 71 | 59 | 40 | 3 | 16 | 12 | 2,221 | 699 | 575 | 78 | 653 |
 | D4 | 43 | 24 | 12 | 2 | 10 | 19 | 864 | 317 | 243 | 296 | 539 |
 | D5 | 20 | 10 | 4 | 0 | 6 | 10 | 288 | 131 | 92 | 0 | 92 |
@@ -185,22 +185,23 @@ Baseline conformance snapshot regenerated on post-PR #473 develop e19297e4f (PR 
 - Total: **7,207** oracle vectors in **102** files.
 - Adapter-handled (incl. unsupported; runner `executed`): **4,219** (58.54%).
 - Adapter supported (pass+fail, i.e. vectors with an adapter verdict): **3,474** (48.2%): 3,430 pass / 44 fail / 745 unsupported.
-- Existing oracle-corpus tests execute **494** oracle vectors at vector level (6.85%); file-level vectors in linked oracle files: 508 (filtered/audit subsets execute fewer). Reported separately from adapters.
+- Existing oracle-corpus tests execute **615** oracle vectors at vector level (8.53%); file-level vectors in linked oracle files: 692 (filtered/audit subsets execute fewer). Reported separately from adapters.
 - Overlap: **5** rule(s) have both adapter-supported and existing-oracle-covered vectors (120..120 vector(s) overlap). Adapter supported + existing executed is therefore not additive.
-- Combined per-rule union: **3,848..3,848** / 7,207 (53.39%..53.39%) - exact at rule level for this snapshot.
+- Combined per-rule union: **3,969..3,969** / 7,207 (55.07%..55.07%) - exact at rule level for this snapshot.
 
-**Coverage statement:** at least 48.2% of oracle vectors have an adapter verdict (pass+fail); existing oracle-corpus tests additionally execute 494 oracle vectors at vector level (6.85%). See the union bounds and overlap above before combining them.
+**Coverage statement:** at least 48.2% of oracle vectors have an adapter verdict (pass+fail); existing oracle-corpus tests additionally execute 615 oracle vectors at vector level (8.53%). See the union bounds and overlap above before combining them.
 
 Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7207 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist.
 
 ## Existing C4 Rust test results
 
-- Binaries: **5**; tests: **38**; pass: **38**; fail: **0**; ignored: **0**.
+- Binaries: **6**; tests: **40**; pass: **40**; fail: **0**; ignored: **0**.
 - Expected test binaries complete: **yes**.
-- Mapping coverage: **38** mapped tests; oracle vectors file-level / executed by existing oracle-corpus tests: **508 / 494**.
+- Mapping coverage: **40** mapped tests; oracle vectors file-level / executed by existing oracle-corpus tests: **692 / 615**.
 
 | Binary | Target | Tests | Pass | Fail | Ignored |
 | --- | --- | --- | --- | --- | --- |
+| c4_conformance_server_pure | tests/c4_conformance_server_pure.rs | 2 | 2 | 0 | 0 |
 | c4_damage_modifier_oracle_vectors | tests/c4_damage_modifier_oracle_vectors.rs | 4 | 4 | 0 | 0 |
 | c4_death_oracle_vectors | tests/c4_death_oracle_vectors.rs | 4 | 4 | 0 | 0 |
 | c4_parity_vectors | tests/c4_parity_vectors.rs | 19 | 19 | 0 | 0 |
@@ -212,7 +213,7 @@ Corpus mapping (`mapping.tests`, test assertions, not oracle-vector coverage):
 | Corpus | Tests | Test assertions | Files |
 | --- | --- | --- | --- |
 | fixture | 24 | 1,892 | 2 |
-| oracle | 14 | 494 | 7 |
+| oracle | 16 | 615 | 9 |
 
 Failed existing tests: none.
 
@@ -402,12 +403,12 @@ Vectors: **745** across **73** rule(s); **55** rule(s) have matching documented 
 
 ## Uncovered and clean-core handoff
 
-- Rules classified `uncovered`: **30** (mapping total: 30).
-- Rules with no mapped executor (no existing test, no adapter): **108**.
-- Handoff priorities: P0 **15**, P1 **44**, P2 **2**, none **255**.
+- Rules classified `uncovered`: **28** (mapping total: 28).
+- Rules with no mapped executor (no existing test, no adapter): **106**.
+- Handoff priorities: P0 **15**, P1 **42**, P2 **2**, none **257**.
 - Full prioritized lists and the clean-core handoff draft are in `handoff.md`; the complete machine-readable handoff data is in `conformance-report.json`.
 
-### Uncovered rules (30)
+### Uncovered rules (28)
 
 | Rule | Domain | Priority | Reason | Model correction |
 | --- | --- | --- | --- | --- |
@@ -418,10 +419,8 @@ Vectors: **745** across **73** rule(s); **55** rule(s) have matching documented 
 | `inventory.slot_accounting` | D2 | P1 | uncovered: pure-core implementation exists (1 symbol(s)) and 6 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution... | - |
 | `item.pet_locked_guards` | D2 | P0 | uncovered: pure-core implementation exists (1 symbol(s)) and 19 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter executio... | - |
 | `shop.price_resolution` | D2 | P1 | uncovered: pure-core implementation exists (1 symbol(s)) and 18 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter executio... | - |
-| `store.limits_and_restrictions` | D2 | P1 | uncovered: pure-core implementation exists (2 symbol(s)) and 136 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter executi... | - |
 | `store.settlement_conservation` | D2 | P1 | uncovered: pure-core implementation exists (3 symbol(s)) and 9 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution... | - |
 | `trade.settlement_conservation` | D2 | P1 | uncovered: pure-core implementation exists (3 symbol(s)) and 8 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution... | - |
-| `warehouse.capacity` | D2 | P1 | uncovered: pure-core implementation exists (11 symbol(s)) and 48 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter executi... | - |
 | `skill.cleanse_cancel_bane` | D3 | P1 | uncovered: pure-core implementation exists (1 symbol(s)) and 27 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter executio... | - |
 | `skillreq.conditions_and_reagents` | D3 | P1 | uncovered: pure-core implementation exists (1 symbol(s)) and 36 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter executio... | - |
 | `aggro.hate_table` | D4 | P0 | uncovered: pure-core implementation exists (1 symbol(s)) and 22 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter executio... | - |
@@ -462,7 +461,7 @@ Vectors: **745** across **73** rule(s); **55** rule(s) have matching documented 
 | `quest.first_profession_transfer` | D7 | runtime-path | First-profession quest transfer atomicity and eligibility | runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) ... | - |
 | `quest.quest_spawn_ownership` | D7 | runtime-path | Dynamic quest-spawn ownership and radar lifetime | runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) ... | - |
 
-### Handoff P1 (44 rules)
+### Handoff P1 (42 rules)
 
 | Rule | Domain | Class | Title | Reason | Model correction |
 | --- | --- | --- | --- | --- | --- |
@@ -472,11 +471,9 @@ Vectors: **745** across **73** rule(s); **55** rule(s) have matching documented 
 | `inventory.slot_accounting` | D2 | uncovered | Inventory slot accounting conventions across pickup, warehouse, shop, craft and... | uncovered: pure-core implementation exists (1 symbol(s)) and 6 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution... | - |
 | `shop.buy_guards` | D2 | runtime-path | NPC purchase admission guards (list, amounts, price, overflow, stack, slots/wei... | runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (4 symbol(s)) ... | - |
 | `shop.price_resolution` | D2 | uncovered | NPC shop buy-list price resolution (rate=1, rounding, fallback and clamp) | uncovered: pure-core implementation exists (1 symbol(s)) and 18 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter executio... | - |
-| `store.limits_and_restrictions` | D2 | uncovered | Private store limits, title/row guards, listing restrictions and buy-store gap | uncovered: pure-core implementation exists (2 symbol(s)) and 136 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter executi... | - |
 | `store.settlement_conservation` | D2 | uncovered | Buy-from-sell-store settlement conservation and atomicity | uncovered: pure-core implementation exists (3 symbol(s)) and 9 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution... | - |
 | `trade.escrow_lifecycle` | D2 | runtime-path | Player trade escrow lifecycle and confirmation state machine | runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (5 symbol(s)) ... | - |
 | `trade.settlement_conservation` | D2 | uncovered | Player trade settlement conservation and atomicity | uncovered: pure-core implementation exists (3 symbol(s)) and 8 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution... | - |
-| `warehouse.capacity` | D2 | uncovered | Personal warehouse capacity and ExStorageMaxCount (C4 race base + Expand Storag... | uncovered: pure-core implementation exists (11 symbol(s)) and 48 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter executi... | - |
 | `req.condition_flags` | D3 | runtime-path | Situation and condition flags for HP%, night, seated, moving/walking gating | runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (5 symbol(s)) ... | - |
 | `skill.cleanse_cancel_bane` | D3 | uncovered | Cleanse, Cancel, Negate and Bane effect-removal rules | uncovered: pure-core implementation exists (1 symbol(s)) and 27 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter executio... | - |
 | `skill.toggle_lifecycle` | D3 | runtime-path | Toggle skill activation, upkeep drains, stop conditions and Fake Death/Relax st... | runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (8 symbol(s)) ... | - |
@@ -486,8 +483,10 @@ Vectors: **745** across **73** rule(s); **55** rule(s) have matching documented 
 | `prototype.geodata_model` | D4 | uncovered | Promoted geodata Lean pair: C4-derived components vs unproven algorithms | uncovered: pure-core implementation exists (5 symbol(s)) and 1 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution... | - |
 | `spawn.corpse_decay` | D4 | runtime-path | NPC corpse decay time, retries and discard | runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (3 symbol(s)) ... | - |
 | `karma.access_restrictions` | D5 | runtime-path | Karma access restrictions: gatekeeper refusal and C4 AltKarma defaults | runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) ... | - |
+| `pvp.config_defaults` | D5 | uncovered | C4/Lisvus PvP, karma, party and request config defaults audit | uncovered: pure-core implementation exists (2 symbol(s)) and 1 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution... | - |
+| `pvp.flag_state` | D5 | uncovered | PvP flag state machine: 15 s L2Solo parity and C4 40/20 s blink reference | uncovered: pure-core implementation exists (1 symbol(s)) and 15 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter executio... | - |
 
-_Showing first 20 of 44; full list in `handoff.md` / `conformance-report.json`._
+_Showing first 20 of 42; full list in `handoff.md` / `conformance-report.json`._
 
 ### Handoff P2 (2 rules)
 

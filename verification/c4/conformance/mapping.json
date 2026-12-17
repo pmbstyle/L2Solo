@@ -196,9 +196,9 @@
   "totals": {
     "rules": 316,
     "byClass": {
-      "vector-executable": 183,
+      "vector-executable": 185,
       "known-divergence": 39,
-      "uncovered": 30,
+      "uncovered": 28,
       "runtime-path": 31,
       "data-only": 17,
       "model-only": 16
@@ -218,9 +218,9 @@
       "D2": {
         "rules": 40,
         "byClass": {
-          "vector-executable": 25,
+          "vector-executable": 27,
           "known-divergence": 3,
-          "uncovered": 10,
+          "uncovered": 8,
           "runtime-path": 2,
           "data-only": 0,
           "model-only": 0
@@ -295,7 +295,7 @@
     },
     "oracleFiles": 102,
     "oracleVectors": 7207,
-    "existingTestRules": 66,
+    "existingTestRules": 68,
     "adapterRules": 178,
     "adapterRulesWithExecution": 152,
     "adapterRulesAllUnsupported": 26,
@@ -304,12 +304,12 @@
     "adapterPass": 3430,
     "adapterFail": 44,
     "adapterHandledVectors": 4219,
-    "uncovered": 30,
+    "uncovered": 28,
     "handoffP0": 15,
-    "handoffP1": 44,
+    "handoffP1": 42,
     "handoffP2": 2,
-    "existingOracleExecutedVectors": 494,
-    "existingOracleFileLevelVectors": 508,
+    "existingOracleExecutedVectors": 615,
+    "existingOracleFileLevelVectors": 692,
     "modelCorrections": {
       "decisions": 11,
       "rulesWithDecision": 27,
@@ -4841,10 +4841,10 @@
       "leanStatus": "proven",
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/339",
-      "conformanceClass": "uncovered",
-      "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 136 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
+      "conformanceClass": "vector-executable",
+      "reason": "vector-executable: existing oracle-corpus test(s) store_limit_vectors_match_server_pure_limits execute 73/136 oracle vectors (136 vectors are in linked oracle files; the test filters or audits a subset).",
       "knownDivergences": 3,
-      "handoffPriority": "P1",
+      "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [],
         "statuses": [],
@@ -4868,10 +4868,12 @@
         "oracle-vectors/store.json"
       ],
       "oracleVectors": 136,
-      "oracleVectorsExecutable": 0,
-      "oracleVectorsFileLevel": 0,
+      "oracleVectorsExecutable": 73,
+      "oracleVectorsFileLevel": 136,
       "executor": {
-        "existingTests": [],
+        "existingTests": [
+          "store_limit_vectors_match_server_pure_limits"
+        ],
         "adapter": false,
         "adapterRegistered": false,
         "adapterVectors": 0,
@@ -4881,8 +4883,8 @@
         "adapterFail": 0,
         "adapterUnsupported": 0,
         "oracleVectors": 136,
-        "oracleVectorsExecutable": 0,
-        "oracleVectorsFileLevel": 0,
+        "oracleVectorsExecutable": 73,
+        "oracleVectorsFileLevel": 136,
         "oracleFiles": [
           "oracle-vectors/store.json"
         ]
@@ -5159,10 +5161,10 @@
       "leanStatus": "proven",
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/319",
-      "conformanceClass": "uncovered",
-      "reason": "uncovered: pure-core implementation exists (11 symbol(s)) and 48 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
+      "conformanceClass": "vector-executable",
+      "reason": "vector-executable: existing oracle-corpus test(s) warehouse_capacity_vectors_match_server_pure_limits execute 48/48 oracle vectors.",
       "knownDivergences": 4,
-      "handoffPriority": "P1",
+      "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [],
         "statuses": [],
@@ -5197,10 +5199,12 @@
         "oracle-vectors/warehouse-capacity.json"
       ],
       "oracleVectors": 48,
-      "oracleVectorsExecutable": 0,
-      "oracleVectorsFileLevel": 0,
+      "oracleVectorsExecutable": 48,
+      "oracleVectorsFileLevel": 48,
       "executor": {
-        "existingTests": [],
+        "existingTests": [
+          "warehouse_capacity_vectors_match_server_pure_limits"
+        ],
         "adapter": false,
         "adapterRegistered": false,
         "adapterVectors": 0,
@@ -5210,8 +5214,8 @@
         "adapterFail": 0,
         "adapterUnsupported": 0,
         "oracleVectors": 48,
-        "oracleVectorsExecutable": 0,
-        "oracleVectorsFileLevel": 0,
+        "oracleVectorsExecutable": 48,
+        "oracleVectorsFileLevel": 48,
         "oracleFiles": [
           "oracle-vectors/warehouse-capacity.json"
         ]
@@ -17011,6 +17015,36 @@
     }
   ],
   "tests": [
+    {
+      "binary": "c4_conformance_server_pure",
+      "test": "store_limit_vectors_match_server_pure_limits",
+      "corpus": "oracle",
+      "vectors": 73,
+      "rules": [
+        "store.limits_and_restrictions"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/store.json"
+      ],
+      "vectorsByRule": {
+        "store.limits_and_restrictions": 73
+      }
+    },
+    {
+      "binary": "c4_conformance_server_pure",
+      "test": "warehouse_capacity_vectors_match_server_pure_limits",
+      "corpus": "oracle",
+      "vectors": 48,
+      "rules": [
+        "warehouse.capacity"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/warehouse-capacity.json"
+      ],
+      "vectorsByRule": {
+        "warehouse.capacity": 48
+      }
+    },
     {
       "binary": "c4_damage_modifier_oracle_vectors",
       "test": "data_audit_vectors_are_consistent_with_loaded_data",
