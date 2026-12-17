@@ -8,6 +8,7 @@ members = [
     "crates/l2-bot-population-core",
     "crates/l2-c4-rules-verified",
     "crates/l2-c4-rules-core",
+    "crates/l2-c4-conformance",
     "crates/l2-clan-core",
     "crates/l2-population-state-core",
     "crates/l2-wish-verified",
