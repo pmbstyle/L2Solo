@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "source": "Lead decisions 2026-12-17 (public summary; authoritative wording lives in PR #473/reference-arbitration.md and the DEC register on the reference branch).",
-  "baselineNote": "Baseline conformance snapshot at develop d4990d031 (+ this conformance branch). PR #473 updates reference-arbitration/registry/divergences; a separate model-correction PR (v2.1) will update C4Spec/vectors/depth for D-01 and D-08. After each lands, rebase and regenerate mapping/report and reclassify affected rules.",
+  "source": "Lead decisions 2026-12-17 (public summary; authoritative wording lives in verification/c4/reference-arbitration.md, rule-registry/divergences and the DEC register).",
+  "baselineNote": "Baseline conformance snapshot regenerated on post-PR #473 develop e19297e4f (PR #474 conformance bridge merged as e1864eb95; PR #473 reference arbitration merged as e19297e4f). A separate model-correction PR (v2.1) will update C4Spec/vectors/depth for D-01 and D-08; after it lands, rebase and regenerate mapping/report and reclassify affected rules.",
   "doNotTreatAsFinalNote": "Rules marked pending model correction MUST NOT be treated as final canonical models in conformance/clean-core decisions until the model-correction PR lands.",
   "decisions": [
     {
@@ -18,7 +18,7 @@
         "death.no_penalty_contexts",
         "death.karma_item_drop"
       ],
-      "summary": "Death penalty loss model is under correction: current 10/7/4 basis-point model and related death oracle vectors are provisional (replacement linear-taper family; same-clan/alliance 25% non-peace, peace cell 0, special-zone multiplier, event no-death-exp flag, Lucky<=4). pending model correction - do not treat current model as final. D-06 keeps Lucky protection at level<=4 unchanged."
+      "summary": "Death penalty loss model is under correction: current 10/7/4 basis-point model and related death oracle vectors are provisional (replacement linear-taper family; same-clan/alliance 25% non-peace, peace cell 0, special-zone multiplier, event no-death-exp flag, Lucky<=4). PR #473 marks death.exp_loss_brackets and death.quarter_penalty pending model correction; the whole death-exp family is flagged here. pending model correction - do not treat current model as final. D-06 keeps Lucky protection at level<=4 unchanged."
     },
     {
       "id": "D-02",

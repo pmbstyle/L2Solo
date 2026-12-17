@@ -363,7 +363,7 @@
       "title": "Death EXP loss brackets 10% / 7% / 4%",
       "classification": "refined",
       "leanStatus": "proven",
-      "gapStatus": "closed",
+      "gapStatus": "partial",
       "issue": null,
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, death_exp_loss_vectors_match_c4_reference, exp_death_loss_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/10 oracle vectors executed); l2-c4-conformance adapter supported 10/10 vectors (pass 10, fail 0, unsupported 0).",
@@ -668,7 +668,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/342",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 19 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 19 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -837,7 +837,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_exception, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -1222,7 +1222,7 @@
       "issue": "https://github.com/TON14/L2Solo/issues/361",
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/10 oracle vectors executed); l2-c4-conformance adapter supported 10/10 vectors (pass 10, fail 0, unsupported 0).",
-      "knownDivergences": 1,
+      "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [
@@ -1276,7 +1276,7 @@
       "title": "Party EXP/SP bonus table for 1..9 members",
       "classification": "tested-only",
       "leanStatus": "proven",
-      "gapStatus": "closed",
+      "gapStatus": "partial",
       "issue": null,
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/13 oracle vectors executed); l2-c4-conformance adapter supported 13/13 vectors (pass 13, fail 0, unsupported 0).",
@@ -1333,11 +1333,11 @@
       "title": "Party shares by squared level with Math.round",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "gapStatus": "closed",
+      "gapStatus": "partial",
       "issue": null,
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/13 oracle vectors executed); l2-c4-conformance adapter supported 13/13 vectors (pass 13, fail 0, unsupported 0).",
-      "knownDivergences": 1,
+      "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [
@@ -1390,7 +1390,7 @@
       "title": "Party level-cutoff eligibility via marginal bonus",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "gapStatus": "closed",
+      "gapStatus": "partial",
       "issue": null,
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust, exp_party_cutoff_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/11 oracle vectors executed); l2-c4-conformance adapter supported 11/11 vectors (pass 11, fail 0, unsupported 0).",
@@ -1625,7 +1625,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 8 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 8 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -1673,7 +1673,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 101 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) runtime_gap, unresolved_authority (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 101 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -1725,7 +1725,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 9 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 9 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -1773,7 +1773,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 20 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) runtime_gap, unresolved_authority (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 20 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -1876,7 +1876,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -3609,7 +3609,7 @@
       "gapStatus": "closed",
       "issue": null,
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) memory_policy, reference_divergence, simplification (reference_divergence/implementation_gap present); gapStatus=closed; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) memory_policy, reference_divergence, simplification (reference_divergence/implementation_gap/runtime_gap present); gapStatus=closed; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 3,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -5034,7 +5034,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/337",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, policy_decision (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, policy_decision (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -5320,7 +5320,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/337",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_edge, implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_edge, implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -6174,7 +6174,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -6572,7 +6572,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/345",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, simplification (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, simplification (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -7399,7 +7399,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -7499,7 +7499,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, reference_divergence (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, unresolved_authority (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -7608,7 +7608,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -8058,7 +8058,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -8311,7 +8311,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -8357,7 +8357,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/343",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -8407,7 +8407,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -9132,7 +9132,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/344",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -9350,7 +9350,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -9448,7 +9448,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -9548,7 +9548,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -9597,7 +9597,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -10113,7 +10113,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/357",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -10317,7 +10317,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -10471,7 +10471,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -10571,7 +10571,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -10987,7 +10987,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/354",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -11037,7 +11037,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/355",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -11136,7 +11136,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/197",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_exception, implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_exception, implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -11186,7 +11186,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -11440,7 +11440,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/356",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -11670,7 +11670,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -11765,7 +11765,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -11971,7 +11971,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/298",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -12074,7 +12074,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -15396,7 +15396,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/328",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_exception, implementation_bug, implementation_gap, reference_divergence (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_exception, implementation_bug, implementation_gap, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 6,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -15890,7 +15890,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/218",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {

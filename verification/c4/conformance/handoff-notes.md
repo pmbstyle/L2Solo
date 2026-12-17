@@ -1,6 +1,6 @@
 # Lead notes — C4 conformance baseline snapshot
 
-> Baseline: develop `d4990d031` + PR #473 pending (reference arbitration/registry/divergences) + this conformance branch. Public-safe summary only; authoritative reference decisions live in PR #473 `reference-arbitration.md` and the DEC register.
+> Baseline: post-PR #473 develop `e19297e4f` (PR #473 reference arbitration merged; PR #474 conformance bridge merged as `e1864eb95`). Mapping/report/handoff regenerated on this baseline. Public-safe summary only; authoritative reference decisions live in `verification/c4/reference-arbitration.md`, rule-registry/divergences and the DEC register.
 
 ## Model correction status (lead decisions 2026-12-17) — pending model correction must not be treated as final
 
@@ -24,7 +24,8 @@
 
 - Terminology: mapping `handoffPriority` (P0/P1/P2/none) applies only to unexecuted rules (uncovered/runtime-path); mismatch findings are triaged in handoff section 1.1 and the triage priority labels above are separate from the P0/P1/P2 counts in the report snapshot.
 
-- Baseline snapshot is recorded before PR #473 merges; after PR #473 merges, rebase onto develop and re-run `node verification/c4/conformance/run-conformance.mjs --write`. After the model-correction PR (v2.1), regenerate and reclassify D-01/D-08 rules (death/party) and any vector changes.
+- Baseline snapshot regenerated after PR #473 merged (post-#473 develop `e19297e4f`). After the model-correction PR (v2.1), rebase, re-run `node verification/c4/conformance/run-conformance.mjs --write`, and reclassify D-01/D-08 rules (death/party) and any vector changes.
+- **Post-#473 refresh (round 2):** reference arbitration changed divergence entries/classification vocabulary (e.g. `rates.progression_profile#3` now `documented_exception`; `pet.death_loss`/`pet.owner_share`/`event.seven_signs_festival_kill` now carry `runtime_gap`/`unresolved_authority`; death/party gaps now `partial` pending model correction). The classifier treats `reference_divergence`/`implementation_gap`/`runtime_gap` as documented gaps, so the class split stays vector-executable 175 / known-divergence 39 / uncovered 38 / runtime-path 31 / data-only 17 / model-only 16; handoff P0/P1/P2 = 18/48/3. Adapter results and the 43 mismatch vectors / 11 rules (4 documented + 7 new findings) are unchanged because PR #473 did not change oracle vectors. PR #473 marks `death.exp_loss_brackets`, `death.quarter_penalty`, `exp.party_bonus_table`, `exp.party_valid_cutoff`, `exp.party_shares`, `party.reward_scope` pending in gapNotes; the family-level pending list remains the 12 rules in `model-corrections.json`.
 - Existing Rust coverage: 38 `c4_*` tests cover 66 rules (fixture corpora for most; only 7 oracle files / 494 oracle vectors (508 file-level) across 14 rules execute oracle vectors at vector level). The new adapter harness adds rule-level execution over committed oracle vectors; unsupported vectors are explicit per-rule limitations, not silent skips.
 - Harness precision note: `serde_json` `float_roundtrip` is required for exact high-precision vector parsing (e.g. `4503599627370495.5`, `0.9999999999999999`); without it 3 D8 vectors would falsely fail (harness artifact, not a Rust mismatch).
 - Mismatch triage: documented divergences (confirm, not new) — `karma.exp_wash#2`, `rates.progression_profile#3`, `rates.preset_normalization#1`, `aggro.detection#1`; new conformance findings and issue references are listed in `divergence-crosswalk.json` + conformance report/handoff.

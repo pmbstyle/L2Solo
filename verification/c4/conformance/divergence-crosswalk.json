@@ -15,7 +15,7 @@
       "divergenceIds": [
         "rates.progression_profile#3"
       ],
-      "note": "rates.progression_profile#3 (reference_divergence: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new).",
+      "note": "rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new).",
       "issue": null
     },
     "rates.preset_normalization": {
@@ -23,7 +23,7 @@
       "divergenceIds": [
         "rates.preset_normalization#1"
       ],
-      "note": "rates.preset_normalization#1 (G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new).",
+      "note": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new).",
       "issue": null
     },
     "aggro.detection": {
@@ -47,7 +47,7 @@
       "divergenceIds": [
         "zone.town_peace_containment#1"
       ],
-      "note": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding).",
+      "note": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding.",
       "issue": "https://github.com/TON14/L2Solo/issues/365"
     },
     "skill.lethal_strike": {

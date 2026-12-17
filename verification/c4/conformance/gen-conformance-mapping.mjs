@@ -601,7 +601,9 @@ function classificationInputs(rule, existingTests, adapterInfo, oracleInfo) {
   const pureCore = Array.isArray(rule.rustImpl && rule.rustImpl.pureCore) ? rule.rustImpl.pureCore : [];
   const runtime = Array.isArray(rule.rustImpl && rule.rustImpl.runtime) ? rule.rustImpl.runtime : [];
   const divClasses = [...new Set((rule.knownDivergences || []).map((d) => d && d.classification).filter(isNonEmptyString))].sort(compareStr);
-  const hasRefImplGap = divClasses.includes('reference_divergence') || divClasses.includes('implementation_gap');
+  // Documented gap classes: after PR #473 arbitration some entries moved from implementation_gap to
+  // runtime_gap; both record a documented runtime gap with no executable pure-core path.
+  const hasRefImplGap = divClasses.includes('reference_divergence') || divClasses.includes('implementation_gap') || divClasses.includes('runtime_gap');
   const isDataAudit = rule.classification === 'data-verified' || rule.leanStatus === 'data-invariant';
   const hasExisting = existingTests.length > 0;
   const adapterRegistered = adapterInfo.registered === true;
@@ -658,7 +660,7 @@ function makeReason(rule, info, existingTests, oracleRun, fixtureRun, adapterInf
   }
   let reason;
   if (clazz === 'known-divergence') {
-    reason = 'known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) ' + (inputs.divClasses.join(', ') || 'none') + ' (reference_divergence/implementation_gap present); gapStatus=' + rule.gapStatus + '; conformance is intentionally divergence-recorded rather than executable.';
+    reason = 'known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) ' + (inputs.divClasses.join(', ') || 'none') + ' (reference_divergence/implementation_gap/runtime_gap present); gapStatus=' + rule.gapStatus + '; conformance is intentionally divergence-recorded rather than executable.';
   } else if (clazz === 'uncovered') {
     reason = 'uncovered: pure-core implementation exists (' + inputs.pureCore.length + ' symbol(s)) and ' + oracleVectors + ' oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=' + rule.gapStatus + '.';
   } else if (clazz === 'runtime-path') {
@@ -967,7 +969,7 @@ function renderMarkdown(mapping, modelCorrections) {
   const kd = rules.filter((r) => r.conformanceClass === 'known-divergence');
   out.push('### known-divergence (' + kd.length + ')');
   out.push('');
-  out.push('No executable pure-core path; documented reference_divergence/implementation_gap; intentionally divergence-recorded.');
+  out.push('No executable pure-core path; documented reference_divergence/implementation_gap/runtime_gap; intentionally divergence-recorded.');
   out.push('');
   out.push('| Rule | Domain | gapStatus | Known divergences | issue |');
   out.push('| --- | --- | --- | ---: | --- |');
@@ -985,7 +987,7 @@ function renderMarkdown(mapping, modelCorrections) {
   out.push('');
   out.push('## How to read');
   out.push('');
-  out.push('- **conformanceClass** (exactly one per rule): `vector-executable` (an existing Rust test covers the rule and/or an adapter produced at least one supported pass+fail vector), `known-divergence` (no pure-core path; documented reference_divergence/implementation_gap), `uncovered` (pureCore exists + oracle vectors exist; supported adapter execution pending), `runtime-path` (no pure-core executor; runtime impl needs a headless/TCP/temp-DB harness), `data-only` (data-audit snapshot rule, no executable formula), `model-only` (no Rust implementation and not data-audit).');
+  out.push('- **conformanceClass** (exactly one per rule): `vector-executable` (an existing Rust test covers the rule and/or an adapter produced at least one supported pass+fail vector), `known-divergence` (no pure-core path; documented reference_divergence/implementation_gap/runtime_gap), `uncovered` (pureCore exists + oracle vectors exist; supported adapter execution pending), `runtime-path` (no pure-core executor; runtime impl needs a headless/TCP/temp-DB harness), `data-only` (data-audit snapshot rule, no executable formula), `model-only` (no Rust implementation and not data-audit).');
   out.push('- **Precedence**: executable > known-divergence > uncovered > runtime-path > data-only > model-only. `vector-executable` is true iff `existingTests` is non-empty or `adapterSupported > 0`; a registered adapter whose vectors are all Unsupported is NOT executable coverage and the rule falls through (reason records the fallback class). `known-divergence` requires an empty `rustImpl.pureCore`; a pure-core rule with no executor is `uncovered`. `data-only` applies before `runtime-path` for data-verified/data-invariant rules whose runtime references are data-loader/wiring and whose vectors are data-audit snapshots (they do not need a server/TCP/DB harness).');
   out.push('- **executor**: `existingTests` are test names from `tests[]` / `existing-test-coverage.json`; `adapterRegistered` = registered adapter membership (`--list-supported` / `adapter-results.json` `hasAdapter=true`); `adapter` is a legacy alias of `adapterRegistered`; `adapterVectors` = registered adapter vector count (0 when no adapter); `adapterHandled` = runner `executed` (all vectors handed to the adapter, including Unsupported); `adapterSupported` = pass+fail; `adapterPass`/`adapterFail`/`adapterUnsupported`; when only list-supported input is available, all adapter counts are 0 and `source.adapterList.countsAvailable=false` (adapters are not executable until adapter-results are supplied); `oracleVectors` is the rule vector count on disk; `oracleVectorsExecutable` is the subset actually executed by existing oracle-corpus tests per `existing-test-coverage.json` `vectorsByRule` (0 for fixture-only coverage); `oracleVectorsFileLevel` is the file-level rule vector count in the linked oracle files (before filtering/audit subsets); `oracleFiles` lists the rule vector files.');
   out.push('- **adapter totals**: `totals.adapterRules` = registered adapters; `adapterRulesWithExecution` = registered with supported > 0; `adapterRulesAllUnsupported` = registered with supported == 0 (all Unsupported); `adapterSupportedVectors` = pass+fail; `adapterUnsupportedVectors`; `adapterPass`; `adapterFail`; `adapterHandledVectors` = runner executed. Registered adapters with all vectors Unsupported are listed explicitly in the all-unsupported adapter table and are not counted as executable coverage.');
