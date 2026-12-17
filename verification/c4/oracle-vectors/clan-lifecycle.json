@@ -463,6 +463,90 @@
       }
     },
     {
+      "id": "create-ok-padded-name",
+      "ruleId": "clan.creation_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 10,
+        "clanId": 0,
+        "name": "  Alpha01  ",
+        "now": 1000,
+        "joinExpiry": 0,
+        "createExpiry": 0,
+        "nameExists": false
+      },
+      "expected": {
+        "ok": true,
+        "name": "Alpha01",
+        "level": 0,
+        "privileges": 2047,
+        "joinExpiry": 0,
+        "createExpiry": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "create-ok-bom-name",
+      "ruleId": "clan.creation_requirements",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 10,
+        "clanId": 0,
+        "name": "﻿Alpha01",
+        "now": 1000,
+        "joinExpiry": 0,
+        "createExpiry": 0,
+        "nameExists": false
+      },
+      "expected": {
+        "ok": true,
+        "name": "Alpha01",
+        "level": 0,
+        "privileges": 2047,
+        "joinExpiry": 0,
+        "createExpiry": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
       "id": "create-level-9",
       "ruleId": "clan.creation_requirements",
       "arithmetic": "boolean+state",

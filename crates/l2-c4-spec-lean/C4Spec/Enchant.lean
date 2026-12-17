@@ -106,7 +106,11 @@ def safeMaxFullDefault : Nat := 4
 def maxEnchantHardLimit : Nat := 32767
 
 /-- Effective max enchant level: unset/non-positive config means the hard
-limit; otherwise the configured value clamped to the hard limit. -/
+limit; otherwise the configured value clamped to the hard limit. This is the
+bound the hot caller (`max_enchant_for` in `l2-items-core`) applies before the
+enchant kernel: the kernel's raw guard for `max_level > 32767`
+(`C4Spec.BridgeKernels.enchantOutcome`, `C4Refinement.Enchant.apply_enchant_refines`)
+is defensive and unreachable from the hot path. -/
 def maxEnchantFor (configured : Nat) : Nat :=
   if configured = 0 then maxEnchantHardLimit else min configured maxEnchantHardLimit
 
