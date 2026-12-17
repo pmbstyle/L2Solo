@@ -1067,7 +1067,7 @@ function buildReport() {
       assessment: { verdict: assessment.verdict, label: assessment.label, crosswalkApplied: assessment.crosswalkApplied, note: assessment.note },
       trackingIssue: assessment.issue !== undefined && assessment.issue !== null ? assessment.issue : null,
       rustImpl: rule.rustImpl,
-      issue: rule.issue,
+      issue: rule.issue !== undefined && rule.issue !== null ? rule.issue : (assessment.issue !== undefined && assessment.issue !== null ? assessment.issue : null),
       knownDivergences: rule.knownDivergences,
       modelCorrection: rule.modelCorrection,
     };
