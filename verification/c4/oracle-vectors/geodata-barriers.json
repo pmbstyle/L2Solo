@@ -1,0 +1,614 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "geodata.barrier_garden_of_eva",
+    "geodata.barrier_siege"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-data-castle-services",
+      "l2solo-data-garden-doors",
+      "l2solo-js-garden-barriers",
+      "l2solo-js-siege-barriers",
+      "l2solo-js-siege-rules",
+      "l2solo-js-siege-runtime",
+      "l2solo-rust-siege-catalog"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "closed-cross-door",
+      "ruleId": "geodata.barrier_garden_of_eva",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": 1,
+        "from": {
+          "x": 86024.5,
+          "y": 247061.5,
+          "z": -8589
+        },
+        "to": {
+          "x": 86424.5,
+          "y": 247061.5,
+          "z": -8589
+        }
+      },
+      "expected": {
+        "blocked": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "open-cross-door",
+      "ruleId": "geodata.barrier_garden_of_eva",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": 2,
+        "from": {
+          "x": 86024.5,
+          "y": 247061.5,
+          "z": -8589
+        },
+        "to": {
+          "x": 86424.5,
+          "y": 247061.5,
+          "z": -8589
+        }
+      },
+      "expected": {
+        "blocked": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "inactive-cross-door",
+      "ruleId": "geodata.barrier_garden_of_eva",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": 0,
+        "from": {
+          "x": 86024.5,
+          "y": 247061.5,
+          "z": -8589
+        },
+        "to": {
+          "x": 86424.5,
+          "y": 247061.5,
+          "z": -8589
+        }
+      },
+      "expected": {
+        "blocked": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "closed-miss-far",
+      "ruleId": "geodata.barrier_garden_of_eva",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": 1,
+        "from": {
+          "x": 86224.5,
+          "y": 247561.5,
+          "z": -8589
+        },
+        "to": {
+          "x": 86424.5,
+          "y": 247561.5,
+          "z": -8589
+        }
+      },
+      "expected": {
+        "blocked": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "closed-above-box",
+      "ruleId": "geodata.barrier_garden_of_eva",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": 1,
+        "from": {
+          "x": 86024.5,
+          "y": 247061.5,
+          "z": -7833
+        },
+        "to": {
+          "x": 86424.5,
+          "y": 247061.5,
+          "z": -7833
+        }
+      },
+      "expected": {
+        "blocked": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "closed-endpoint-on-plane",
+      "ruleId": "geodata.barrier_garden_of_eva",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": 1,
+        "from": {
+          "x": 86224.5,
+          "y": 247061.5,
+          "z": -8589
+        },
+        "to": {
+          "x": 86424.5,
+          "y": 247161.5,
+          "z": -8589
+        }
+      },
+      "expected": {
+        "blocked": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "closed-zero-width-water-wall",
+      "ruleId": "geodata.barrier_garden_of_eva",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": 1,
+        "from": {
+          "x": 82737.5,
+          "y": 246503,
+          "z": -9103
+        },
+        "to": {
+          "x": 82737.5,
+          "y": 246703,
+          "z": -9103
+        }
+      },
+      "expected": {
+        "blocked": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "garden-door-table-audit",
+      "ruleId": "geodata.barrier_garden_of_eva",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "data/World/garden_of_eva_doors.json"
+      },
+      "expected": {
+        "doors": 24,
+        "zeroWidthWalls": 1,
+        "stateValues": [
+          "inactive",
+          "closed",
+          "open"
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "closed-wall-blocks",
+      "ruleId": "geodata.barrier_siege",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "mask": {
+          "1": 1
+        },
+        "from": {
+          "x": 50,
+          "y": 100,
+          "z": 0
+        },
+        "to": {
+          "x": 150,
+          "y": 100,
+          "z": 0
+        },
+        "allowDoorTarget": false
+      },
+      "expected": {
+        "blocked": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "open-wall-passes",
+      "ruleId": "geodata.barrier_siege",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "mask": {
+          "1": 0
+        },
+        "from": {
+          "x": 50,
+          "y": 100,
+          "z": 0
+        },
+        "to": {
+          "x": 150,
+          "y": 100,
+          "z": 0
+        },
+        "allowDoorTarget": false
+      },
+      "expected": {
+        "blocked": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "closed-outer-blocks",
+      "ruleId": "geodata.barrier_siege",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "mask": {
+          "2": 1
+        },
+        "from": {
+          "x": 950,
+          "y": 100,
+          "z": 0
+        },
+        "to": {
+          "x": 1150,
+          "y": 100,
+          "z": 0
+        },
+        "allowDoorTarget": false
+      },
+      "expected": {
+        "blocked": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "open-outer-passes",
+      "ruleId": "geodata.barrier_siege",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "mask": {
+          "2": 0
+        },
+        "from": {
+          "x": 950,
+          "y": 100,
+          "z": 0
+        },
+        "to": {
+          "x": 1150,
+          "y": 100,
+          "z": 0
+        },
+        "allowDoorTarget": false
+      },
+      "expected": {
+        "blocked": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "closed-door-target-allowed",
+      "ruleId": "geodata.barrier_siege",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "mask": {
+          "1": 1
+        },
+        "from": {
+          "x": 50,
+          "y": 100,
+          "z": 0
+        },
+        "to": {
+          "x": 100,
+          "y": 100,
+          "z": 100
+        },
+        "allowDoorTarget": true
+      },
+      "expected": {
+        "blocked": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "closed-door-target-not-allowed",
+      "ruleId": "geodata.barrier_siege",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "mask": {
+          "1": 1
+        },
+        "from": {
+          "x": 50,
+          "y": 100,
+          "z": 0
+        },
+        "to": {
+          "x": 100,
+          "y": 100,
+          "z": 100
+        },
+        "allowDoorTarget": false
+      },
+      "expected": {
+        "blocked": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "closed-outside-bounds",
+      "ruleId": "geodata.barrier_siege",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "mask": {
+          "1": 1
+        },
+        "from": {
+          "x": 300,
+          "y": 100,
+          "z": 0
+        },
+        "to": {
+          "x": 400,
+          "y": 100,
+          "z": 0
+        },
+        "allowDoorTarget": false
+      },
+      "expected": {
+        "blocked": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "closed-above-door",
+      "ruleId": "geodata.barrier_siege",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "mask": {
+          "1": 1
+        },
+        "from": {
+          "x": 50,
+          "y": 100,
+          "z": 200
+        },
+        "to": {
+          "x": 150,
+          "y": 100,
+          "z": 200
+        },
+        "allowDoorTarget": false
+      },
+      "expected": {
+        "blocked": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      }
+    },
+    {
+      "id": "castle-catalog-audit",
+      "ruleId": "geodata.barrier_siege",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "data/World/c4_castle_services.json + l2-siege-core catalog"
+      },
+      "expected": {
+        "castles": 7,
+        "castleIds": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "managedGroups": [
+          "herald",
+          "artifact",
+          "doorman",
+          "residence"
+        ],
+        "doorMasks": "per-castle closed door mask; garden_closed false and empty siege masks in current hot server"
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-garden-barriers",
+          "l2solo-js-siege-barriers",
+          "l2solo-data-garden-doors",
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-runtime",
+          "l2solo-rust-siege-catalog"
+        ]
+      },
+      "currentL2SoloBehavior": "l2-server geodata passes garden_closed=false and siege_masks=&[]; no hot caller sets garden/siege barrier state."
+    }
+  ]
+}

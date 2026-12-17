@@ -1,0 +1,2562 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "spawn.territory_point",
+    "spawn.respawn_delay",
+    "spawn.grand_boss_respawn",
+    "spawn.day_night_period",
+    "spawn.corpse_decay",
+    "spawn.managed_spawns"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-data-grand-bosses",
+      "l2solo-data-group-leader-minions",
+      "l2solo-data-raid-boss-minions",
+      "l2solo-data-spawns",
+      "l2solo-js-day-night-spawn",
+      "l2solo-js-game-time",
+      "l2solo-js-grand-boss-rules",
+      "l2solo-js-npc-decay",
+      "l2solo-js-raid-boss-minion-manager",
+      "l2solo-js-raid-boss-state",
+      "l2solo-js-spawn-npcs",
+      "l2solo-rust-server-combat",
+      "l2solo-rust-server-npc-world",
+      "l2solo-rust-world-time"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "respawn-60-bias-0",
+      "ruleId": "spawn.respawn_delay",
+      "arithmetic": "integer",
+      "inputs": {
+        "respawnSec": 60,
+        "biasSec": 0,
+        "random": 0
+      },
+      "expected": {
+        "delayMs": 60000,
+        "shouldRespawn": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "respawn-60-bias-10-r0",
+      "ruleId": "spawn.respawn_delay",
+      "arithmetic": "integer",
+      "inputs": {
+        "respawnSec": 60,
+        "biasSec": 10,
+        "random": 0
+      },
+      "expected": {
+        "delayMs": 50000,
+        "shouldRespawn": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "respawn-60-bias-10-r0-25",
+      "ruleId": "spawn.respawn_delay",
+      "arithmetic": "integer",
+      "inputs": {
+        "respawnSec": 60,
+        "biasSec": 10,
+        "random": 0.25
+      },
+      "expected": {
+        "delayMs": 55000,
+        "shouldRespawn": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "respawn-60-bias-10-r0-5",
+      "ruleId": "spawn.respawn_delay",
+      "arithmetic": "integer",
+      "inputs": {
+        "respawnSec": 60,
+        "biasSec": 10,
+        "random": 0.5
+      },
+      "expected": {
+        "delayMs": 60000,
+        "shouldRespawn": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "respawn-60-bias-10-r0-75",
+      "ruleId": "spawn.respawn_delay",
+      "arithmetic": "integer",
+      "inputs": {
+        "respawnSec": 60,
+        "biasSec": 10,
+        "random": 0.75
+      },
+      "expected": {
+        "delayMs": 65000,
+        "shouldRespawn": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "respawn-60-bias-10-r0999999",
+      "ruleId": "spawn.respawn_delay",
+      "arithmetic": "integer",
+      "inputs": {
+        "respawnSec": 60,
+        "biasSec": 10,
+        "random": 0.999999
+      },
+      "expected": {
+        "delayMs": 70000,
+        "shouldRespawn": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "respawn-129600-bias-61200-r0",
+      "ruleId": "spawn.respawn_delay",
+      "arithmetic": "integer",
+      "inputs": {
+        "respawnSec": 129600,
+        "biasSec": 61200,
+        "random": 0
+      },
+      "expected": {
+        "delayMs": 68400000,
+        "shouldRespawn": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "respawn-129600-bias-61200-r05",
+      "ruleId": "spawn.respawn_delay",
+      "arithmetic": "integer",
+      "inputs": {
+        "respawnSec": 129600,
+        "biasSec": 61200,
+        "random": 0.5
+      },
+      "expected": {
+        "delayMs": 129600000,
+        "shouldRespawn": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "respawn-zero",
+      "ruleId": "spawn.respawn_delay",
+      "arithmetic": "integer",
+      "inputs": {
+        "respawnSec": 0,
+        "biasSec": 0,
+        "random": 0.5
+      },
+      "expected": {
+        "delayMs": 0,
+        "shouldRespawn": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "respawn-negative-clamped",
+      "ruleId": "spawn.respawn_delay",
+      "arithmetic": "integer",
+      "inputs": {
+        "respawnSec": -10,
+        "biasSec": 5,
+        "random": 0.5
+      },
+      "expected": {
+        "delayMs": 0,
+        "shouldRespawn": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "orfen-roll-0",
+      "ruleId": "spawn.territory_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 12169,
+        "roll": 0,
+        "coords": [
+          {
+            "locX": 100,
+            "locY": 200,
+            "locZ": 300
+          },
+          {
+            "locX": 1100,
+            "locY": 1200,
+            "locZ": 1300
+          },
+          {
+            "locX": 2100,
+            "locY": 2200,
+            "locZ": 2300
+          }
+        ],
+        "head": 0
+      },
+      "expected": {
+        "coordIndex": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "orfen-roll-0-39",
+      "ruleId": "spawn.territory_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 12169,
+        "roll": 0.39,
+        "coords": [
+          {
+            "locX": 100,
+            "locY": 200,
+            "locZ": 300
+          },
+          {
+            "locX": 1100,
+            "locY": 1200,
+            "locZ": 1300
+          },
+          {
+            "locX": 2100,
+            "locY": 2200,
+            "locZ": 2300
+          }
+        ],
+        "head": 0
+      },
+      "expected": {
+        "coordIndex": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "orfen-roll-0-4",
+      "ruleId": "spawn.territory_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 12169,
+        "roll": 0.4,
+        "coords": [
+          {
+            "locX": 100,
+            "locY": 200,
+            "locZ": 300
+          },
+          {
+            "locX": 1100,
+            "locY": 1200,
+            "locZ": 1300
+          },
+          {
+            "locX": 2100,
+            "locY": 2200,
+            "locZ": 2300
+          }
+        ],
+        "head": 0
+      },
+      "expected": {
+        "coordIndex": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "orfen-roll-0-69",
+      "ruleId": "spawn.territory_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 12169,
+        "roll": 0.69,
+        "coords": [
+          {
+            "locX": 100,
+            "locY": 200,
+            "locZ": 300
+          },
+          {
+            "locX": 1100,
+            "locY": 1200,
+            "locZ": 1300
+          },
+          {
+            "locX": 2100,
+            "locY": 2200,
+            "locZ": 2300
+          }
+        ],
+        "head": 0
+      },
+      "expected": {
+        "coordIndex": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "orfen-roll-0-7",
+      "ruleId": "spawn.territory_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 12169,
+        "roll": 0.7,
+        "coords": [
+          {
+            "locX": 100,
+            "locY": 200,
+            "locZ": 300
+          },
+          {
+            "locX": 1100,
+            "locY": 1200,
+            "locZ": 1300
+          },
+          {
+            "locX": 2100,
+            "locY": 2200,
+            "locZ": 2300
+          }
+        ],
+        "head": 0
+      },
+      "expected": {
+        "coordIndex": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "orfen-roll-0-99",
+      "ruleId": "spawn.territory_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 12169,
+        "roll": 0.99,
+        "coords": [
+          {
+            "locX": 100,
+            "locY": 200,
+            "locZ": 300
+          },
+          {
+            "locX": 1100,
+            "locY": 1200,
+            "locZ": 1300
+          },
+          {
+            "locX": 2100,
+            "locY": 2200,
+            "locZ": 2300
+          }
+        ],
+        "head": 0
+      },
+      "expected": {
+        "coordIndex": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "fixed-coord-head-set",
+      "ruleId": "spawn.territory_point",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "selfId": 20001,
+        "coords": [
+          {
+            "locX": 10,
+            "locY": 20,
+            "locZ": 30,
+            "head": 1234
+          }
+        ],
+        "kind": "Monster",
+        "randomA": 0.5,
+        "randomB": 0.5,
+        "mode": "explicit"
+      },
+      "expected": {
+        "coord": {
+          "locX": 10,
+          "locY": 20,
+          "locZ": 30,
+          "head": 1234
+        },
+        "head": 1234,
+        "totalCount": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "fixed-coord-monster-head0-random",
+      "ruleId": "spawn.territory_point",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "selfId": 20001,
+        "coords": [
+          {
+            "locX": 10,
+            "locY": 20,
+            "locZ": 30,
+            "head": 0
+          }
+        ],
+        "kind": "Monster",
+        "randomA": 0,
+        "randomB": 0.5,
+        "mode": "explicit"
+      },
+      "expected": {
+        "coord": {
+          "locX": 10,
+          "locY": 20,
+          "locZ": 30,
+          "head": 0
+        },
+        "head": 32768,
+        "totalCount": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "fixed-coord-npc-head0-keeps-zero",
+      "ruleId": "spawn.territory_point",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "selfId": 20001,
+        "coords": [
+          {
+            "locX": 10,
+            "locY": 20,
+            "locZ": 30,
+            "head": 0
+          }
+        ],
+        "kind": "Citizen",
+        "randomA": 0,
+        "randomB": 0.5,
+        "mode": "explicit"
+      },
+      "expected": {
+        "coord": {
+          "locX": 10,
+          "locY": 20,
+          "locZ": 30,
+          "head": 0
+        },
+        "head": 0,
+        "totalCount": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "random-coord-random-head",
+      "ruleId": "spawn.territory_point",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "selfId": 20001,
+        "coords": [
+          {
+            "locX": 10,
+            "locY": 20,
+            "locZ": 30,
+            "head": 1234
+          },
+          {
+            "locX": 40,
+            "locY": 50,
+            "locZ": 60,
+            "head": 5678
+          }
+        ],
+        "kind": "Monster",
+        "randomA": 0.5,
+        "randomB": 0.5,
+        "mode": "explicit"
+      },
+      "expected": {
+        "coord": {
+          "locX": 40,
+          "locY": 50,
+          "locZ": 60,
+          "head": 5678
+        },
+        "head": 5678,
+        "totalCount": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "territory-z-no-geodata",
+      "ruleId": "spawn.territory_point",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "bounds": [
+          {
+            "locX": 0,
+            "locY": 0,
+            "minZ": -3300,
+            "maxZ": -3200
+          },
+          {
+            "locX": 100,
+            "locY": 0,
+            "minZ": -3300,
+            "maxZ": -3200
+          },
+          {
+            "locX": 100,
+            "locY": 100,
+            "minZ": -3300,
+            "maxZ": -3200
+          }
+        ],
+        "geodataZ": null,
+        "x": 40,
+        "y": 40
+      },
+      "expected": {
+        "z": -3200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      },
+      "note": "JS territoryPoint uses GeodataEngine.getHeight(x, y, bounds[0].maxZ) and falls back to maxZ without geodata; native sample_territory_point always uses bounds[0].max_z (#197).",
+      "currentL2SoloBehavior": "native always returns bounds[0].max_z; bbox rejection with 64 tries + centroid fallback (JS random-point-in-shape)."
+    },
+    {
+      "id": "territory-z-with-geodata",
+      "ruleId": "spawn.territory_point",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "bounds": [
+          {
+            "locX": 0,
+            "locY": 0,
+            "minZ": -3300,
+            "maxZ": -3200
+          },
+          {
+            "locX": 100,
+            "locY": 0,
+            "minZ": -3300,
+            "maxZ": -3200
+          },
+          {
+            "locX": 100,
+            "locY": 100,
+            "minZ": -3300,
+            "maxZ": -3200
+          }
+        ],
+        "geodataZ": -3250,
+        "x": 40,
+        "y": 40
+      },
+      "expected": {
+        "z": -3250
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      },
+      "note": "JS territoryPoint uses GeodataEngine.getHeight(x, y, bounds[0].maxZ) and falls back to maxZ without geodata; native sample_territory_point always uses bounds[0].max_z (#197).",
+      "currentL2SoloBehavior": "native always returns bounds[0].max_z; bbox rejection with 64 tries + centroid fallback (JS random-point-in-shape)."
+    },
+    {
+      "id": "spawn-catalogue-audit",
+      "ruleId": "spawn.territory_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "data/Npcs/Spawns/*.json"
+      },
+      "expected": {
+        "files": 9,
+        "areas": 3337,
+        "definitions": 10320,
+        "instances": 22348,
+        "nightDefinitions": 35,
+        "dayDefinitions": 21,
+        "alwaysDefinitions": 10264,
+        "nightInstances": 35,
+        "dayInstances": 21
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "boss-12001-roll-0",
+      "ruleId": "spawn.grand_boss_respawn",
+      "arithmetic": "integer",
+      "inputs": {
+        "npcId": 12001,
+        "roll": 0
+      },
+      "expected": {
+        "hours": [
+          36,
+          17
+        ],
+        "delayMs": 68400000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "boss-12001-roll-0.5",
+      "ruleId": "spawn.grand_boss_respawn",
+      "arithmetic": "integer",
+      "inputs": {
+        "npcId": 12001,
+        "roll": 0.5
+      },
+      "expected": {
+        "hours": [
+          36,
+          17
+        ],
+        "delayMs": 129600000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "boss-12001-roll-0.999999",
+      "ruleId": "spawn.grand_boss_respawn",
+      "arithmetic": "integer",
+      "inputs": {
+        "npcId": 12001,
+        "roll": 0.999999
+      },
+      "expected": {
+        "hours": [
+          36,
+          17
+        ],
+        "delayMs": 190800000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "boss-12052-roll-0",
+      "ruleId": "spawn.grand_boss_respawn",
+      "arithmetic": "integer",
+      "inputs": {
+        "npcId": 12052,
+        "roll": 0
+      },
+      "expected": {
+        "hours": [
+          60,
+          23
+        ],
+        "delayMs": 133200000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "boss-12052-roll-0.5",
+      "ruleId": "spawn.grand_boss_respawn",
+      "arithmetic": "integer",
+      "inputs": {
+        "npcId": 12052,
+        "roll": 0.5
+      },
+      "expected": {
+        "hours": [
+          60,
+          23
+        ],
+        "delayMs": 216000000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "boss-12052-roll-0.999999",
+      "ruleId": "spawn.grand_boss_respawn",
+      "arithmetic": "integer",
+      "inputs": {
+        "npcId": 12052,
+        "roll": 0.999999
+      },
+      "expected": {
+        "hours": [
+          60,
+          23
+        ],
+        "delayMs": 298800000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "boss-12169-roll-0",
+      "ruleId": "spawn.grand_boss_respawn",
+      "arithmetic": "integer",
+      "inputs": {
+        "npcId": 12169,
+        "roll": 0
+      },
+      "expected": {
+        "hours": [
+          48,
+          20
+        ],
+        "delayMs": 100800000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "boss-12169-roll-0.5",
+      "ruleId": "spawn.grand_boss_respawn",
+      "arithmetic": "integer",
+      "inputs": {
+        "npcId": 12169,
+        "roll": 0.5
+      },
+      "expected": {
+        "hours": [
+          48,
+          20
+        ],
+        "delayMs": 172800000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "boss-12169-roll-0.999999",
+      "ruleId": "spawn.grand_boss_respawn",
+      "arithmetic": "integer",
+      "inputs": {
+        "npcId": 12169,
+        "roll": 0.999999
+      },
+      "expected": {
+        "hours": [
+          48,
+          20
+        ],
+        "delayMs": 244800000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "non-grand-boss-12002",
+      "ruleId": "spawn.grand_boss_respawn",
+      "arithmetic": "integer",
+      "inputs": {
+        "npcId": 12002,
+        "roll": 0.5
+      },
+      "expected": {
+        "delayMs": null,
+        "fallback": "ordinary respawn formula"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "ordinary-npc-20001",
+      "ruleId": "spawn.grand_boss_respawn",
+      "arithmetic": "integer",
+      "inputs": {
+        "npcId": 20001,
+        "roll": 0.5
+      },
+      "expected": {
+        "delayMs": null,
+        "fallback": "ordinary respawn formula"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "grand-boss-respawn-audit",
+      "ruleId": "spawn.grand_boss_respawn",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "data/RaidBoss/c4_grand_bosses.json"
+      },
+      "expected": {
+        "respawnHours": {
+          "12001": [
+            36,
+            17
+          ],
+          "12052": [
+            60,
+            23
+          ],
+          "12169": [
+            48,
+            20
+          ]
+        },
+        "minions": 9,
+        "ambientSpawns": 27,
+        "locations": 3,
+        "orfenLair": true,
+        "orfenZonePoints": 14,
+        "nativeBehavior": "ignores respawnHours and uses spawns.json respawn/bias continuous formula; no RaidBossState table/persistence."
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      },
+      "currentL2SoloBehavior": "defeated Grand Boss respawns immediately at server restart and uses the ordinary continuous-second distribution."
+    },
+    {
+      "id": "raid-boss-state-schema",
+      "ruleId": "spawn.grand_boss_respawn",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "src/GameServer/World/RaidBossState.js"
+      },
+      "expected": {
+        "fields": [
+          "npcId",
+          "respawnTime",
+          "hp",
+          "mp",
+          "updatedAt"
+        ],
+        "transitions": [
+          "markDefeated -> persisted respawnTime",
+          "markSpawned -> cleared",
+          "boot -> reschedule timer from respawnTime"
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "always-day",
+      "ruleId": "spawn.day_night_period",
+      "arithmetic": "boolean",
+      "inputs": {
+        "period": "always",
+        "mode": "day"
+      },
+      "expected": {
+        "active": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "always-night",
+      "ruleId": "spawn.day_night_period",
+      "arithmetic": "boolean",
+      "inputs": {
+        "period": "always",
+        "mode": "night"
+      },
+      "expected": {
+        "active": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "day-day",
+      "ruleId": "spawn.day_night_period",
+      "arithmetic": "boolean",
+      "inputs": {
+        "period": "day",
+        "mode": "day"
+      },
+      "expected": {
+        "active": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "day-night",
+      "ruleId": "spawn.day_night_period",
+      "arithmetic": "boolean",
+      "inputs": {
+        "period": "day",
+        "mode": "night"
+      },
+      "expected": {
+        "active": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "night-day",
+      "ruleId": "spawn.day_night_period",
+      "arithmetic": "boolean",
+      "inputs": {
+        "period": "night",
+        "mode": "day"
+      },
+      "expected": {
+        "active": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "night-night",
+      "ruleId": "spawn.day_night_period",
+      "arithmetic": "boolean",
+      "inputs": {
+        "period": "night",
+        "mode": "night"
+      },
+      "expected": {
+        "active": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "night-first-minute",
+      "ruleId": "spawn.day_night_period",
+      "arithmetic": "boolean",
+      "inputs": {
+        "gameMinute": 0
+      },
+      "expected": {
+        "isNight": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      },
+      "note": "4-hour real day, 10 s per game minute, night = first 60 game minutes; native is_game_night matches this formula."
+    },
+    {
+      "id": "night-minute-359",
+      "ruleId": "spawn.day_night_period",
+      "arithmetic": "boolean",
+      "inputs": {
+        "gameMinute": 359
+      },
+      "expected": {
+        "isNight": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      },
+      "note": "4-hour real day, 10 s per game minute, night = first 60 game minutes; native is_game_night matches this formula."
+    },
+    {
+      "id": "day-minute-360",
+      "ruleId": "spawn.day_night_period",
+      "arithmetic": "boolean",
+      "inputs": {
+        "gameMinute": 360
+      },
+      "expected": {
+        "isNight": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      },
+      "note": "4-hour real day, 10 s per game minute, night = first 60 game minutes; native is_game_night matches this formula."
+    },
+    {
+      "id": "day-minute-1439",
+      "ruleId": "spawn.day_night_period",
+      "arithmetic": "boolean",
+      "inputs": {
+        "gameMinute": 1439
+      },
+      "expected": {
+        "isNight": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      },
+      "note": "4-hour real day, 10 s per game minute, night = first 60 game minutes; native is_game_night matches this formula."
+    },
+    {
+      "id": "period-revision",
+      "ruleId": "spawn.day_night_period",
+      "arithmetic": "integer",
+      "inputs": {
+        "oldRevision": 3,
+        "changed": true
+      },
+      "expected": {
+        "newRevision": 4,
+        "staleRespawnSkipped": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      },
+      "note": "RemoveNpc.canRespawnDefinition requires unchanged periodRevision; native has no periodRevision and spawn_period_active is true only for Always|Day.",
+      "currentL2SoloBehavior": "35 night definitions / 35 instances are never spawned; no sunrise/sunset swap; booting at night still spawns day-only NPCs."
+    },
+    {
+      "id": "period-data-audit",
+      "ruleId": "spawn.day_night_period",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "data/Npcs/Spawns/*.json"
+      },
+      "expected": {
+        "nightDefinitions": 35,
+        "dayDefinitions": 21,
+        "alwaysDefinitions": 10264,
+        "nightInstances": 35,
+        "dayInstances": 21
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "sweepable-0",
+      "ruleId": "spawn.corpse_decay",
+      "arithmetic": "integer",
+      "inputs": {
+        "templateMs": 0,
+        "sweepable": true
+      },
+      "expected": {
+        "corpseTimeMs": 30000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "sweepable-500",
+      "ruleId": "spawn.corpse_decay",
+      "arithmetic": "integer",
+      "inputs": {
+        "templateMs": 500,
+        "sweepable": true
+      },
+      "expected": {
+        "corpseTimeMs": 30000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "sweepable-30000",
+      "ruleId": "spawn.corpse_decay",
+      "arithmetic": "integer",
+      "inputs": {
+        "templateMs": 30000,
+        "sweepable": true
+      },
+      "expected": {
+        "corpseTimeMs": 30000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "sweepable-60000",
+      "ruleId": "spawn.corpse_decay",
+      "arithmetic": "integer",
+      "inputs": {
+        "templateMs": 60000,
+        "sweepable": true
+      },
+      "expected": {
+        "corpseTimeMs": 60000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "non-sweepable-0",
+      "ruleId": "spawn.corpse_decay",
+      "arithmetic": "integer",
+      "inputs": {
+        "templateMs": 0,
+        "sweepable": false
+      },
+      "expected": {
+        "corpseTimeMs": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "non-sweepable-7000",
+      "ruleId": "spawn.corpse_decay",
+      "arithmetic": "integer",
+      "inputs": {
+        "templateMs": 7000,
+        "sweepable": false
+      },
+      "expected": {
+        "corpseTimeMs": 7000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "non-sweepable-30000",
+      "ruleId": "spawn.corpse_decay",
+      "arithmetic": "integer",
+      "inputs": {
+        "templateMs": 30000,
+        "sweepable": false
+      },
+      "expected": {
+        "corpseTimeMs": 30000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "decay-failure-1-retry",
+      "ruleId": "spawn.corpse_decay",
+      "arithmetic": "integer",
+      "inputs": {
+        "failures": 1
+      },
+      "expected": {
+        "action": "retry",
+        "retryDelayMs": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      },
+      "note": "NpcDecay retries every 1 s and discards after MAX_DECAY_FAILURES=3; native removes corpses with a single scheduled decay and no retry/discard path."
+    },
+    {
+      "id": "decay-failure-2-retry",
+      "ruleId": "spawn.corpse_decay",
+      "arithmetic": "integer",
+      "inputs": {
+        "failures": 2
+      },
+      "expected": {
+        "action": "retry",
+        "retryDelayMs": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      },
+      "note": "NpcDecay retries every 1 s and discards after MAX_DECAY_FAILURES=3; native removes corpses with a single scheduled decay and no retry/discard path."
+    },
+    {
+      "id": "decay-failure-3-discard",
+      "ruleId": "spawn.corpse_decay",
+      "arithmetic": "integer",
+      "inputs": {
+        "failures": 3
+      },
+      "expected": {
+        "action": "discard",
+        "retryDelayMs": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      },
+      "note": "NpcDecay retries every 1 s and discards after MAX_DECAY_FAILURES=3; native removes corpses with a single scheduled decay and no retry/discard path."
+    },
+    {
+      "id": "decay-schedule-audit",
+      "ruleId": "spawn.corpse_decay",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "src/GameServer/World/Generics/NpcDecay.js"
+      },
+      "expected": {
+        "retryDelayMs": 1000,
+        "maxDecayFailures": 3,
+        "respawnIndependentOfDecay": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "special-groups-audit",
+      "ruleId": "spawn.managed_spawns",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "data/RaidBoss/c4_grand_bosses.json + data/Npcs/Spawns/*.json"
+      },
+      "expected": {
+        "grandBossMinions": 9,
+        "ambientSpawns": 27,
+        "groupLeaderMinionTemplates": 76,
+        "raidBossMinionTemplates": 284,
+        "sealManagedSpawnIds": [
+          10283,
+          10286,
+          8092,
+          8126
+        ],
+        "questExclusiveHandling": "JS skips quest-exclusive and siege-managed NPCs; native spawn_initial_npcs skips only selfId 12053."
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      },
+      "currentL2SoloBehavior": "native loads the nine spawn files + quest NPCs + synthetic gatekeepers; no minion/ambient/quest-exclusive/siege-managed/seal live gating."
+    },
+    {
+      "id": "seal-10283",
+      "ruleId": "spawn.managed_spawns",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 10283
+      },
+      "expected": {
+        "sealManaged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "seal-10286",
+      "ruleId": "spawn.managed_spawns",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 10286
+      },
+      "expected": {
+        "sealManaged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "seal-8092",
+      "ruleId": "spawn.managed_spawns",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 8092
+      },
+      "expected": {
+        "sealManaged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "seal-8126",
+      "ruleId": "spawn.managed_spawns",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 8126
+      },
+      "expected": {
+        "sealManaged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "normal-12001",
+      "ruleId": "spawn.managed_spawns",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 12001
+      },
+      "expected": {
+        "sealManaged": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "minion-queen-ant-12002",
+      "ruleId": "spawn.managed_spawns",
+      "arithmetic": "integer",
+      "inputs": {
+        "bossId": 12001,
+        "minionId": 12002
+      },
+      "expected": {
+        "min": 1,
+        "max": 1,
+        "respawnMs": 0,
+        "passive": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "minion-orfen-12169",
+      "ruleId": "spawn.managed_spawns",
+      "arithmetic": "integer",
+      "inputs": {
+        "bossId": 12169,
+        "minionId": 12171
+      },
+      "expected": {
+        "min": 4,
+        "max": 4,
+        "respawnMs": 360000
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "ambient-0-12173",
+      "ruleId": "spawn.managed_spawns",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 12173
+      },
+      "expected": {
+        "name": "Riba Iren",
+        "total": 1,
+        "respawn": 360,
+        "bias": 20,
+        "coords": 1
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "ambient-1-12173",
+      "ruleId": "spawn.managed_spawns",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 12173
+      },
+      "expected": {
+        "name": "Riba Iren",
+        "total": 1,
+        "respawn": 360,
+        "bias": 20,
+        "coords": 1
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    },
+    {
+      "id": "ambient-2-12004",
+      "ruleId": "spawn.managed_spawns",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 12004
+      },
+      "expected": {
+        "name": "Guard Ant",
+        "total": 1,
+        "respawn": 360,
+        "bias": 20,
+        "coords": 1
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-spawn-npcs",
+          "l2solo-js-grand-boss-rules",
+          "l2solo-js-raid-boss-state",
+          "l2solo-js-raid-boss-minion-manager",
+          "l2solo-js-day-night-spawn",
+          "l2solo-js-npc-decay",
+          "l2solo-js-game-time",
+          "l2solo-data-spawns",
+          "l2solo-data-grand-bosses",
+          "l2solo-data-group-leader-minions",
+          "l2solo-data-raid-boss-minions",
+          "l2solo-rust-server-npc-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-world-time"
+        ]
+      }
+    }
+  ]
+}

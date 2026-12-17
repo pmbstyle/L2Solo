@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "prototype.geodata_model"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-data-aggro-ranges",
+      "l2solo-data-geodata-release",
+      "l2solo-data-wander-exclusions",
+      "l2solo-rust-combat-lean",
+      "l2solo-rust-geodata-lean",
+      "l2solo-rust-geodata-verified",
+      "l2solo-rust-planner-lean",
+      "l2solo-rust-wish-lean"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "geodata-proof-inventory",
+      "ruleId": "prototype.geodata_model",
+      "arithmetic": "integer",
+      "inputs": {
+        "module": "crates/l2-geodata-lean/GeodataLean/Proofs.lean"
+      },
+      "expected": {
+        "theorems": [
+          "decode_cell_z_spec",
+          "decode_cell_nswe_spec",
+          "cell_step_allowed_spec",
+          "cell_step_closed_or_steep_rejected",
+          "block_index_in_region_spec",
+          "cell_in_block_spec",
+          "vertical_heuristic_units_spec",
+          "vertical_heuristic_symmetric",
+          "see_over_clear_spec"
+        ],
+        "count": 9,
+        "rules": [
+          "geodata.cell_decode",
+          "geodata.cell_step_rule",
+          "geodata.region_cell_index",
+          "geodata.los",
+          "geodata.astar_heuristic"
+        ],
+        "unproven": [
+          "block-type dispatch/nearest-layer fallback",
+          "full LOS sampling",
+          "straight-walk/A* chains",
+          "barriers/obstacles/data loading"
+        ],
+        "verifiedFunctions": [
+          "decode_cell_z",
+          "decode_cell_nswe",
+          "cell_step_allowed",
+          "block_index_in_region",
+          "cell_in_block",
+          "vertical_heuristic_units",
+          "see_over_clear"
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-rust-geodata-lean",
+          "l2solo-rust-geodata-verified",
+          "l2solo-rust-planner-lean",
+          "l2solo-rust-wish-lean",
+          "l2solo-rust-combat-lean",
+          "l2solo-data-geodata-release",
+          "l2solo-data-aggro-ranges",
+          "l2solo-data-wander-exclusions"
+        ]
+      },
+      "note": "Promoted Aeneas-verified pair l2-geodata-verified -> l2-geodata-lean; geodata-manifest audit records 141 regions + excluded 15_21.",
+      "geodataManifest": {
+        "regions": 141,
+        "excludedRegions": [
+          "15_21"
+        ],
+        "bytes": 714003094,
+        "releaseSha256": "71f57ccd228a92e56ef5529f318dc92089aae0819cd39002b34e540e7bfbd6bd"
+      }
+    }
+  ]
+}

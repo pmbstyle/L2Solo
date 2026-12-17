@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { collectD2Audit, parseRecipeCsv } from "./data-audit/check_item_inventory_integrity.mjs";
 import { buildD67Vectors, crossCheckD67 } from "./gen-d67-vectors.mjs";
+import { buildD45, crossCheckD45 } from "./gen-oracle-vectors-d45.mjs";
 
 // Expected vector values come from independent reference formulas and public C4/L2Solo
 // references, never from calling Rust. crossCheck() replays the real pre-cutover JS
@@ -10059,11 +10060,13 @@ buildEventFestival();
 buildF64Rounding();
 buildRngRollSemantics();
 buildC4TableSchema();
+buildD45({ vec, makeFile, addFile, readRepoJson, JS_REF_COMMIT, REPO_ROOT });
 
 validateGeneratedFiles();
 crossCheck();
 crossCheckD2DataBaseline();
 crossCheckD67(D67_CTX);
+crossCheckD45({ loadPreCutover, readRepoJson, assertClose, files, REPO_ROOT });
 
 const oracleHashes = new Map();
 for (const [rel, text] of [...files].sort(([a], [b]) => a.localeCompare(b))) {

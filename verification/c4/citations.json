@@ -488,10 +488,14 @@
         "actorSiege",
         "participant",
         "inActiveBattlefield",
-        "enemies"
+        "enemies",
+        "canGuardAttack",
+        "recordFieldDefeat",
+        "relation",
+        "syncDoors"
       ],
       "contentSha256": "c4fafe9c0b57eefcf358bf5add9fbe5a9cce831fe8eedbf7baeffb01d74c497d",
-      "notes": "Pre-cutover JS siege runtime: restartOptions(actor) is non-null only for an active siege participant and drives the Die.js siegeZone/siegeParticipant flags and PK-drop skip."
+      "notes": "Pre-cutover siege runtime: active battlefield/participant/enemy/guard/field-defeat helpers, relation bits, restart options and door sync."
     },
     "l2solo-js-castle-siege": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/CastleSiege.js",
@@ -676,12 +680,10 @@
         "fetchRewardMaxHpMultiplier",
         "fetchAcquiredExp",
         "fetchRewardSp",
-        "fetchPassiveSkills",
-        "fetchRace",
-        "fetchUndead"
+        "fetchPassiveSkills"
       ],
       "contentSha256": "dba04e2569b62cd1b8e2cda17826b169c979c86f123c9046e43588c2bd8793ce",
-      "notes": "Pre-cutover JS NPC actor: fetchMaxHp applies effectAdjusted(maxHp) = max(1, Math.round(base*maxHpMul+maxHpAdd)); reward getters multiply by the permanent Strong Type maxHpMul. Target traits are read via fetchRace/fetchUndead (NpcTraits.isUndead); fetchPassiveSkills feeds target weakness/resist stats into EffectStats."
+      "notes": "Pre-cutover JS NPC actor: fetchMaxHp applies effectAdjusted(maxHp) = max(1, Math.round(base*maxHpMul+maxHpAdd)); reward getters multiply by the permanent Strong Type maxHpMul; fetchPassiveSkills feeds passive skill data into EffectStats. Target traits (fetchRace/fetchUndead) live in src/GameServer/Model/Npc.js (cited separately as l2solo-js-model-npc), not in this actor module."
     },
     "l2solo-js-npc-skills": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcSkills.js",
@@ -3211,10 +3213,14 @@
         "SEAL",
         "HEADQUARTERS",
         "SIEGE_SUMMONS",
-        "SIEGE_WEAPON_SKILLS"
+        "SIEGE_WEAPON_SKILLS",
+        "CASTLES",
+        "GLUDIO",
+        "MANAGED_NPCS",
+        "NPC_TEMPLATES"
       ],
       "contentSha256": "f5f223e0e26f640e9866aefcd3eb4cf1b9cb872c3cb756e6caebfa647c4f95fe",
-      "notes": "Pre-cutover siege rules: side truth table, zone containment, tax territory lookup, battle shape, window math and skill constants."
+      "notes": "Pre-cutover siege rules: side truth table, zone containment, tax territory lookup, battle shape, window math and skill constants. Siege rules/catalogue: castle definitions and derived managed NPC set, side/contains/territory mapping. Runtime enemy/guard/field-defeat helpers (enemies, canGuardAttack, inActiveBattlefield, recordFieldDefeat) live in Siege/Runtime.js (l2solo-js-siege-runtime)."
     },
     "l2solo-js-siege-herald": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/Herald.js",
@@ -3416,7 +3422,7 @@
         "sync"
       ],
       "contentSha256": "0402b05adbb03948c9fb8bab1237be6c687b04029982ad68ce3a7ddcee3d6387",
-      "notes": "Pre-cutover Seven Signs festival round window, admission, scoring and prize rules."
+      "notes": "Pre-cutover Seven Signs festival round window, admission, scoring and prize rules. Seven Signs festival run membership/swarm state consumed by festival aggro."
     },
     "l2solo-js-seven-signs-mammon": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/Mammon.js",
@@ -3682,10 +3688,18 @@
         "despawnQuestNpc",
         "clearQuestSpawn",
         "notifyNearby",
-        "catalogueSpawns"
+        "catalogueSpawns",
+        "normalizePeriod",
+        "isPeriodic",
+        "isPeriodActive",
+        "randomCoords",
+        "territoryPoint",
+        "shouldRespawn",
+        "respawnDelayMs",
+        "respawnDelayForDefinitionMs"
       ],
       "contentSha256": "1483e94ebdceb777ffc0084f5333f8ff7184ce2947d4e1e8e9cb652d02fcc9c5",
-      "notes": "Pre-cutover spawn catalogue and dynamic quest-spawn ownership lifetime."
+      "notes": "Pre-cutover spawn catalogue and dynamic quest-spawn ownership lifetime. Spawn catalogue and respawn timing: period normalization, territory/coordinate sampling, Orfen 0.4/0.3/0.3 split and the ordinary respawn delay formula."
     },
     "l2solo-js-day-night": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/DayNightSpawnManager.js",
@@ -3818,10 +3832,13 @@
         "seeds",
         "manorNpcs",
         "mercenaries",
-        "gates"
+        "gates",
+        "mercenaryZone",
+        "throne",
+        "npcs"
       ],
       "contentSha256": "bb49699f65b8ec3c5c83cb32cb7590f6d1c59c9cf2f04a829fa1ce2d87e501ce",
-      "notes": "Castle services/manor data snapshot: support tiers, 87 tax-region cells, 7 castles with seeds/manor NPCs/mercenaries/gates."
+      "notes": "Castle services/manor data snapshot: support tiers, 87 tax-region cells, 7 castles with seeds/manor NPCs/mercenaries/gates. 7 castle service catalogues (source Lisvus datapack fdc7e33a); same bytes at the pinned pre-cutover commit."
     },
     "l2solo-data-seven-signs": {
       "url": "https://github.com/TON14/L2Solo/blob/669313fbd366a414fcf8b9cff51e94639d66c9f0/data/World/c4_seven_signs.json",
@@ -4416,9 +4433,1453 @@
         "Math.ceil"
       ],
       "notes": "ECMAScript Math.round returns floor(x + 0.5) for finite numbers (half-way ties toward +infinity); Math.floor and Math.ceil are the floor and ceiling integer functions."
+    },
+    "l2solo-js-geodata-engine": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Geodata/GeodataEngine.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Geodata/GeodataEngine.js",
+      "symbols": [
+        "decodeCell",
+        "nearestLayer",
+        "readHeight",
+        "getHeight",
+        "getCellData",
+        "buildOffsetIndex",
+        "getRegionX",
+        "getRegionY",
+        "getLocalX",
+        "getLocalY",
+        "canWalkStraight",
+        "hasLineOfSight"
+      ],
+      "contentSha256": "28441f8ae55279efb7f1deda03f0ce14c9fef996a237137ace02eaa06ad8f69b",
+      "notes": "Pre-cutover geodata engine: L2J block/cell decode, nearest-layer lookup, region offsets and cell data; walk/LOS/path delegate to GeodataEngineNative (native bridge, so JS is not an independent oracle for those three operations)."
+    },
+    "l2solo-js-geodata-native": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Geodata/GeodataEngineNative.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Geodata/GeodataEngineNative.js",
+      "symbols": [
+        "walkStraight",
+        "hasLineOfSight",
+        "findPath",
+        "buildStaticBarrierBuffers"
+      ],
+      "contentSha256": "03a52319120222de8c826e151e2504608e09869948ea5e219dc1a2eb15fd95e6",
+      "notes": "Pre-cutover JS bridge delegating walkStraight/hasLineOfSight/findPath to the native geodata core; recorded as a bridge, not an independent oracle."
+    },
+    "l2solo-js-player-move-destination": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Geodata/PlayerMoveDestination.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Geodata/PlayerMoveDestination.js",
+      "symbols": [
+        "MAX_HEIGHT_CORRECTION",
+        "MAX_DIRECT_DISTANCE",
+        "playerMoveDestination"
+      ],
+      "contentSha256": "315ddc9a321d4d2e0f89a91682995be4e44e0ad7980132529bd5d429eef36ca6",
+      "notes": "Pre-cutover MoveToLocation destination normalization (flying/water/boat bypass, 9900 2-D limit, geodata presence, 64 height correction, end-cell Z snap when straight walkable)."
+    },
+    "l2solo-js-garden-barriers": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Geodata/GardenOfEvaBarriers.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Geodata/GardenOfEvaBarriers.js",
+      "symbols": [
+        "intersection",
+        "blocks",
+        "clip"
+      ],
+      "contentSha256": "c32f3f114af698f20bd75ad1c20553148d78eb60d78abbed60fc9461bff04062",
+      "notes": "Garden of Eva 24-door empty/closed/open state and door plane geometry."
+    },
+    "l2solo-js-pathfinding-worker": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Geodata/PathfindingWorker.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Geodata/PathfindingWorker.js",
+      "symbols": [
+        "start",
+        "runSlice",
+        "stale",
+        "closeJobSteps"
+      ],
+      "contentSha256": "d17ca94fa7fe5691fbddd08f281b1dc3a6e1afd6abc8b2fd502dabbd70514f33",
+      "notes": "Pre-cutover geodata pathfinding worker: slices search jobs over the native geodata engine; implementation model only, not C4 authority."
+    },
+    "l2solo-js-virtual-obstacles": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Geodata/VirtualObstacles/index.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Geodata/VirtualObstacles/index.js",
+      "symbols": [
+        "checkObstacle",
+        "pointInPolygon"
+      ],
+      "contentSha256": "01bcf8bc9b915f05158637d4fc198ff89745554401313785c60e9568f718ab4c",
+      "notes": "L2Solo developer-authored virtual obstacle shapes (circles, polygons, box doors, walls with gates); not C4 authority."
+    },
+    "l2solo-js-move-to-location": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/MoveToLocation.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/MoveToLocation.js",
+      "symbols": [
+        "moveToLocation",
+        "consume"
+      ],
+      "contentSha256": "151c703a0317f9215ece5bc0273989c37c86147b09012c50e84a7e35c434a87d",
+      "notes": "MoveToLocation handler: trunc(dstZ + actor.size), PlayerTransitionRecovery and PlayerMoveDestination."
+    },
+    "l2solo-js-stop-move": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/StopMove.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/StopMove.js",
+      "symbols": [
+        "stopMove",
+        "consume"
+      ],
+      "contentSha256": "d5e6a1c962c45214a763190b28cf95f268b8d8818c6a5485e10ed9bf06d21afa",
+      "notes": "StopMove handler: transition-recovery cancel, relay-only StopMove broadcast (client later commits position via ValidatePosition)."
+    },
+    "l2solo-js-player-transition-recovery": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Geodata/PlayerTransitionRecovery.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Geodata/PlayerTransitionRecovery.js",
+      "symbols": [
+        "command",
+        "observe",
+        "source",
+        "cancel",
+        "transitions"
+      ],
+      "contentSha256": "0918b93a2d19cfda0042384b2386cd01755909575f1a0aec977057dc805de14f",
+      "notes": "PlayerTransitionRecovery transition/gap recovery contract used by MoveToLocation, StopMove and ValidatePosition."
+    },
+    "l2solo-js-underwater-check": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/UnderwaterCheck.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Generics/UnderwaterCheck.js",
+      "symbols": [
+        "BASE_BREATH_MS",
+        "DROWN_TICK_MS",
+        "inWaterZone",
+        "updateWaterState",
+        "underwaterCheck",
+        "stop"
+      ],
+      "contentSha256": "3a6303a38959f424a2e168047aef22e751b1a9838ccf0c11f15beee3a544a8b3",
+      "notes": "Water zone containment (NPoly upper edges excluded, Cuboid included), 60 s breath duration and 1 Hz drown damage."
+    },
+    "l2solo-js-npc-aggro": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcAggro.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Npc/NpcAggro.js",
+      "symbols": [
+        "SPAWN_AGGRO_DELAY_MS",
+        "MAX_AGGRO_Z_DIFFERENCE",
+        "SCAN_RADIUS",
+        "aggroRadius",
+        "engages",
+        "engageNearby",
+        "armSpawnGrace",
+        "tickLiveActors",
+        "engageGuards"
+      ],
+      "contentSha256": "cab217cffd74bb002a506244389109a60f9b1dcb8648cec3b22cea8ca3bbf4db",
+      "notes": "1 Hz C4 auto-aggro sweep: range/Z/silent/raid/siege-guard/festival/grace rules and town-guard red-name engagement."
+    },
+    "l2solo-js-npc-aggro-range": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcAggroRange.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Npc/NpcAggroRange.js",
+      "symbols": [
+        "of",
+        "DEFAULT_RANGE",
+        "MAX_RANGE"
+      ],
+      "contentSha256": "b0e486b839f2e323068fab4f9bf7855450efe4587d2fc3083346dcb2ebfef7d5",
+      "notes": "C4 per-NPC aggro range table with 500 fallback."
+    },
+    "l2solo-js-npc-hate": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcHate.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Npc/NpcHate.js",
+      "symbols": [
+        "ENGAGE_HATE",
+        "fromDamage",
+        "add",
+        "mostHated"
+      ],
+      "contentSha256": "1f6e9301fd5f58e9a9f309eadaa10ae7eb4224a08add1c46c59e3b4fb17fb114",
+      "notes": "Hate table semantics: damage -> hate, engage adds 1, mostHated strictly-greater earliest-tie."
+    },
+    "l2solo-js-social-aggro": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/SocialAggro.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Npc/SocialAggro.js",
+      "symbols": [
+        "MAX_ASSIST_Z_DIFFERENCE",
+        "canAssist",
+        "notifyClan"
+      ],
+      "contentSha256": "6c97dd9a172edc27dc7a1b24af2a82a17fd3088e51969f991fe70508c0c21261",
+      "notes": "Social aggro: same-clan helpers inside helpRadius, Z <= 600, combat/script/attacker-target exclusions and geodata LOS."
+    },
+    "l2solo-js-town-guard": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/TownGuard.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Npc/TownGuard.js",
+      "symbols": [
+        "AGGRO_RADIUS",
+        "isTownGuard",
+        "canEngage",
+        "engageNearby"
+      ],
+      "contentSha256": "5eb794498381d2a3a651773b95d311d399817defe36be11c4f8eff50f899680f",
+      "notes": "Town guard classification (name regex, siegeType guard excluded), 1000-unit red-name engagement and LOS."
+    },
+    "l2solo-js-npc-combat-choice": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcCombatChoice.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Npc/NpcCombatChoice.js",
+      "symbols": [
+        "AI_TYPES",
+        "DEBUFF_GAP_MS",
+        "category",
+        "chance",
+        "aiTypeFor",
+        "reuseMs",
+        "select"
+      ],
+      "contentSha256": "13045412424cf8325efb3a0e3608447095e77f7418995ece5d8b81423e9bd212",
+      "notes": "C4 monster combat skill selection: chance table, AI type inference, 1 s reuse floor, 6 s debuff gap and special-before-damage order."
+    },
+    "l2solo-js-npc-wander": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcWander.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Npc/NpcWander.js",
+      "symbols": [
+        "WALK_RATE",
+        "DRIFT_RANGE",
+        "TERRITORY_RADIUS",
+        "eligible",
+        "awayFromHome",
+        "destination",
+        "leaveFight",
+        "tick"
+      ],
+      "contentSha256": "32cc7b9c08b1b0cb985a6e02cb2e3ed77fb5645ae7b47406513eabe9da395435",
+      "notes": "C4 random walk / return-home: walk rate 30, drift 200, territory 300, away 400, L2Solo caps and exclusions."
+    },
+    "l2solo-js-select": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/Select.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Generics/Select.js",
+      "symbols": [
+        "select",
+        "changeSelection",
+        "PRIVATE_STORE_INTERACT_RANGE"
+      ],
+      "contentSha256": "19081fffcf4211008b5cda389df1195b90c817f1ccc40d17257fb56cb3d82edf",
+      "notes": "Client action/select: first click selects, second click attacks/uses/picks/stores; selection and move generation guards."
+    },
+    "l2solo-js-attack-request": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/AttackRequest.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Generics/AttackRequest.js",
+      "symbols": [
+        "attackRequest",
+        "withNormalAttackRange",
+        "fetchNormalAttackRange"
+      ],
+      "contentSha256": "f071f31d5c2bdf3aef727e6d2b04040e34a53f6c85770fa32ace6e8cd9091df5",
+      "notes": "AttackRequest handler: dead/canAttack gates, blocked-action queuing, rooted authoritative-position attack and same-target ActionFailed."
+    },
+    "l2solo-js-attack-exec": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/AttackExec.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Generics/AttackExec.js",
+      "symbols": [
+        "attackExec",
+        "handleUser"
+      ],
+      "contentSha256": "7336ca2196ed7ad3af79fa53ec564d274408e888d5c7891d74c48507a39ae964",
+      "notes": "Attack permission gates and peace-zone refusal ordering used by player attacks."
+    },
+    "l2solo-js-remove-npc": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/RemoveNpc.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/Generics/RemoveNpc.js",
+      "symbols": [
+        "removeNpc",
+        "canRespawnDefinition"
+      ],
+      "contentSha256": "94089daa944ac9812670e05217e95237d1dac38f275d5d4e85430f5e297d285c",
+      "notes": "NPC removal and respawn period-revision gating."
+    },
+    "l2solo-js-npc-decay": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/NpcDecay.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/Generics/NpcDecay.js",
+      "symbols": [
+        "RETRY_DELAY_MS",
+        "MAX_DECAY_FAILURES",
+        "schedule",
+        "expire",
+        "decayMany"
+      ],
+      "contentSha256": "35a3accd97c743709a547b6187358bb885dd048aa1b7bbed848cb2e4af9df7e9",
+      "notes": "Corpse decay timer: 1 s retries, discard after 3 failures, batch decay at day/night change."
+    },
+    "l2solo-js-day-night-spawn": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/DayNightSpawnManager.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/DayNightSpawnManager.js",
+      "symbols": [
+        "changeMode",
+        "start",
+        "schedule",
+        "broadcast"
+      ],
+      "contentSha256": "b77d2fefd1a33ce640fb5c0006291ae2c0be5ee409061e2efd515841876720ca",
+      "notes": "Day/night mode swap: periodRevision increment, remove inactive periodic NPCs, spawn newly active definitions, sunrise/sunset broadcast."
+    },
+    "l2solo-js-raid-boss-state": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/RaidBossState.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/RaidBossState.js",
+      "symbols": [
+        "get",
+        "isDelayed",
+        "markDefeated",
+        "markSpawned",
+        "snapshot"
+      ],
+      "contentSha256": "e71d9d4b923ecfcd556670456fa3c6678933ff0f4b00ca51fb778fab386bd7d8",
+      "notes": "Persisted RaidBossState respawnTime/hp/mp and spawned/defeated transitions."
+    },
+    "l2solo-js-raid-boss-minion-manager": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/RaidBossMinionManager.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/RaidBossMinionManager.js",
+      "symbols": [
+        "attachBoss",
+        "spawnMinion",
+        "catalogueMinions",
+        "maintain",
+        "removeMinions"
+      ],
+      "contentSha256": "c42d61f06d096de85839c2ec7a0095bcf4652a13e94969ff39eb60b970eb476c",
+      "notes": "Grand Boss / raid minion groups and ambient minion lifecycle."
+    },
+    "l2solo-js-giran-arena": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/GiranArena.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/GiranArena.js",
+      "symbols": [
+        "BOUNDS",
+        "RESTART",
+        "NPC",
+        "isInside",
+        "distanceSquared"
+      ],
+      "contentSha256": "629cb3faf9b7251b300eba9e08bfa0d3036a1c1f41f9d1be2c59178ad0dbcc47",
+      "notes": "Giran Arena cuboid (72496..73472, 142272..143248, -3800..-3600), restart (73890,142656,-3778) and manager (73579,142709,-3768)."
+    },
+    "l2solo-js-pvp-flag": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/PvpFlag.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/PvpFlag.js",
+      "symbols": [
+        "mark",
+        "attack",
+        "restore"
+      ],
+      "contentSha256": "a667d3a02b48f3bc3b4de16d741f3f37e04e8eb3bf29581d97dfcb5add1d0a07",
+      "notes": "PvP flag mark/attack/restore: 15 s L2Solo timer, playable owner resolution, siege/arena/peace gates and packets."
+    },
+    "l2solo-js-arena-combat-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/ArenaCombatRules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/ArenaCombatRules.js",
+      "symbols": [
+        "isEphemeral",
+        "isArenaParticipant",
+        "participantFor",
+        "canInteract",
+        "suppressConsequences"
+      ],
+      "contentSha256": "e5225be526c8eadd271da6bb769f43afcb1c48472ecae249fb18b448726fb22e",
+      "notes": "Giran Arena interaction/isolation predicates for attacks, skills and consequence suppression."
+    },
+    "l2solo-js-arena-buff-eligibility": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/ArenaBuffEligibility.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/ArenaBuffEligibility.js",
+      "symbols": [
+        "isAutomaticArenaBuff"
+      ],
+      "contentSha256": "1910425777a23ddc0716a1ad4508e32fb594119f30259759f9c9c7833047d102",
+      "notes": "Automatic arena self-buff eligibility predicate."
+    },
+    "l2solo-js-summon-pvp": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/SummonPvp.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/SummonPvp.js",
+      "symbols": [
+        "isSummon",
+        "blockReason",
+        "allowRequest"
+      ],
+      "contentSha256": "d5c825c96898c6a4d05248db70296afdc02ab4bbae100401536e3c0610a1e2e3",
+      "notes": "Summon/pet PvP target gate: peace, owner resolution, same-party, flag/karma and arena FIGHTING."
+    },
+    "l2solo-js-teleporter-karma-refusal": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/TeleporterKarmaRefusal.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/Generics/TeleporterKarmaRefusal.js",
+      "symbols": [
+        "refuseKarmaTeleport"
+      ],
+      "contentSha256": "f568c883a43dc660fe15dcdfe54af3e21234c76b995887f0d0179b348c9e72a0",
+      "notes": "Gatekeeper karma refusal text and ActionFailed before taking Adena."
+    },
+    "l2solo-js-enter-world": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/EnterWorld.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Generics/EnterWorld.js",
+      "symbols": [
+        "enterWorld",
+        "refreshLoadedSkillState"
+      ],
+      "contentSha256": "0b80107d43cedb2323ddaa26e5823fc8ad455ec5f1f9e771e76756b430f5b23f",
+      "notes": "Pre-cutover EnterWorld: restores a cold bot PvP flag from coldLifeState.stats.coldPvp.flagUntil via PvpFlag.restore when the remaining time is positive."
+    },
+    "l2solo-js-bot-life-state": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Bot/Population/BotLifeState.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Bot/Population/BotLifeState.js",
+      "symbols": [
+        "coldPvp",
+        "flagUntil"
+      ],
+      "contentSha256": "90b69ea3997d459711c5f819f4bc4fc6874e0e7b9ca2a2fcfe3a34690e73d6ec",
+      "notes": "Cold bot PvP flag persistence between sessions."
+    },
+    "l2solo-js-siege-barriers": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/Barriers.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Siege/Barriers.js",
+      "symbols": [
+        "blocks",
+        "setClosed",
+        "closedMask",
+        "footprintFor"
+      ],
+      "contentSha256": "fc0cc979a1a8f5c3bb5d2f1f8cf9430511a7fa5eccdd01ed90cfbf5479566510",
+      "notes": "Castle door/barrier masks and plane blocking for straight walk/LOS/path."
+    },
+    "l2solo-js-clanhall-runtime": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ClanHall/Runtime.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/ClanHall/Runtime.js",
+      "symbols": [
+        "forActor",
+        "owned",
+        "refresh",
+        "settleDue"
+      ],
+      "contentSha256": "2a1ea523cc89f245590f29112c28a8f5e9e18ae9e1cf6762182fdd74a8fa541a",
+      "notes": "Clan-hall destination and recovery/expRestore runtime used by restart selection."
+    },
+    "l2solo-data-town-zones": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/World/c4_town_zones.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/World/c4_town_zones.json",
+      "symbols": [
+        "towns",
+        "peaceZones"
+      ],
+      "contentSha256": "4567b0077ca6067e52287bc69769873874ab2ecc6b73d0a4781ff565544511cc",
+      "notes": "C4 town/peace-zone polygons (16 towns, 61 peace zones; source Lisvus townZones.xml at 9b63d6857fedc769373fdd397d939601206852a7); same bytes at the pinned pre-cutover commit and current develop."
+    },
+    "l2solo-data-water-zones": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/World/c4_water_zones.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/World/c4_water_zones.json",
+      "symbols": [
+        "zones"
+      ],
+      "contentSha256": "348aa2e29c0a64e4a0f64fa6f0b92190cabb84ecc167bfde57489038620e3ae3",
+      "notes": "189 C4/Lisvus water zones (NPoly/Cuboid) from waterZones.xml at fdc7e33a; same bytes at the pinned pre-cutover commit."
+    },
+    "l2solo-data-garden-doors": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/World/garden_of_eva_doors.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/World/garden_of_eva_doors.json",
+      "symbols": [
+        "doors"
+      ],
+      "contentSha256": "2ef18077c2304086b31156e0837fbf1ce7f243e0f61597dc5d59ea23591cc997",
+      "notes": "24 Garden of Eva doors from Lisvus doors.xml at fdc7e33a; same bytes at the pinned pre-cutover commit."
+    },
+    "l2solo-data-aggro-ranges": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/aggro-ranges.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/aggro-ranges.json",
+      "symbols": [
+        "ranges"
+      ],
+      "contentSha256": "f6672a3b9f97c97c91b8a445c933848c353faaaf5f2a97e0636f3d6b776422f0",
+      "notes": "1,140 C4 per-NPC aggro ranges (Lisvus npc.sql aggro column); same bytes at the pinned pre-cutover commit."
+    },
+    "l2solo-data-wander-exclusions": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/wander-exclusions.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/wander-exclusions.json",
+      "symbols": [
+        "groups"
+      ],
+      "contentSha256": "6d28d59e4f1c2d2a5ccdb11975afb4d12925f764d12c89c248e722d4a5bec826",
+      "notes": "1,301 NPC ids excluded from random walk across 8 groups; same bytes at the pinned pre-cutover commit."
+    },
+    "l2solo-data-spawns": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/Spawns/spawns.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/Spawns/spawns.json",
+      "symbols": [
+        "selfId",
+        "bounds",
+        "spawns",
+        "coords",
+        "total",
+        "respawn",
+        "bias"
+      ],
+      "contentSha256": "bdd38035e068433aca61957137e6feafa5f2dcf004183d32e135cae1420af89d",
+      "notes": "NPC spawn catalogue (part of the 9-file spawn set; 10,320 definitions / 22,348 instances / 35 night / 21 day definitions); area entries carry selfId/bounds/spawns and spawn entries selfId/coords/total/respawn/bias; same bytes at the pinned pre-cutover commit."
+    },
+    "l2solo-data-geodata-release": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/scripts/geodata-release.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "scripts/geodata-release.json",
+      "symbols": [
+        "url",
+        "sha256",
+        "regions",
+        "excludedRegions",
+        "profile"
+      ],
+      "contentSha256": "8a27604b1242e27f6fd765157fd50129cdba6fd1ef494083a6d10929a0a09d63",
+      "notes": "Public geodata release manifest: 141 regions plus excluded 15_21, 714,003,094 bytes; region files are gitignored and bootstrapped from this release."
+    },
+    "l2solo-data-group-leader-minions": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_group_leader_minions.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/c4_group_leader_minions.json",
+      "symbols": [
+        "selfId",
+        "template",
+        "base",
+        "traits"
+      ],
+      "contentSha256": "f6c5eb45691347e2879f7f25161d74ace5ca58e9efa6796b427d76c1f8c47b5e",
+      "notes": "76 group-leader minion templates (selfId/template/base/traits); loaders not wired into the native spawn path."
+    },
+    "l2solo-data-raid-boss-minions": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_raid_boss_minions.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/c4_raid_boss_minions.json",
+      "symbols": [
+        "selfId",
+        "template",
+        "base",
+        "traits"
+      ],
+      "contentSha256": "3336e4cb4546b300848e79931a9943a44332924ee245c77f23e3b736dbf4dd58",
+      "notes": "284 raid-boss minion templates (selfId/template/base/traits); loaders not wired into the native spawn path."
+    },
+    "l2solo-rust-world-data-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-world-data/src",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-world-data/src",
+      "symbols": [
+        "ZoneIndex",
+        "TownZone",
+        "is_in_peace_zone",
+        "restart_coords",
+        "respawn_coords",
+        "validate_position_decision",
+        "evaluate_fall",
+        "underground_snap"
+      ],
+      "notes": "Current l2-world-data pure cores: town/peace zone containment, C4 restart tables/destinations and ValidatePosition/fall/underground decisions."
+    },
+    "l2solo-rust-server-combat": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/game_server/combat.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/game_server/combat.rs",
+      "symbols": [
+        "tick_npc_aggro",
+        "enter_npc_combat",
+        "enter_guard_combat",
+        "notify_social_aggro",
+        "tick_single_npc_combat",
+        "on_attack_request"
+      ],
+      "notes": "Current hot combat/aggro/NPC loop: hot-geodata LOS treated clear, player-only aggro targets, melee-only NPC loop with 1500/120 s give-up."
+    },
+    "l2solo-rust-server-npc-world": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/game_server/npc_world.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/game_server/npc_world.rs",
+      "symbols": [
+        "spawn_instance_from_blueprint",
+        "sample_territory_point",
+        "respawn_delay_ms",
+        "schedule_respawn",
+        "spawn_period_active",
+        "is_town_guard",
+        "tick_npc_lifecycle"
+      ],
+      "notes": "Current NPC spawn/respawn/decay lifecycle: day+always periods only, no geodata Z, ordinary respawn formula, no raid state/minions."
+    },
+    "l2solo-rust-server-movement": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/game_server/movement.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/game_server/movement.rs",
+      "symbols": [
+        "start_player_move_to",
+        "on_move_to_location",
+        "on_stop_move"
+      ],
+      "notes": "Current hot movement: raw destination Z, no PlayerMoveDestination normalization; ValidatePosition gates live in movement/world-data."
+    },
+    "l2solo-rust-server-geodata": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/game_server/geodata.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/game_server/geodata.rs",
+      "symbols": [
+        "build_offset_index",
+        "ensure_region",
+        "find_path"
+      ],
+      "notes": "Current server geodata loader: offset index, on-demand regions, siege-attacker pathing only; barriers fixed to garden_closed false and empty siege masks."
+    },
+    "l2solo-rust-server-pvp": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/game_server/pvp.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/game_server/pvp.rs",
+      "symbols": [
+        "mark_attack_on_bot",
+        "tick_pvp_flag_expiries",
+        "clear_pvp_flag_on_death",
+        "on_bot_killed",
+        "refuse_peace_zone_attack"
+      ],
+      "notes": "Current hot PvP runtime: player-vs-bot flag/tally, 15 s flag, any-death flag clear, one-way war check, no arena/siege/PvP-zone suppression."
+    },
+    "l2solo-rust-server-party": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/game_server/party.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/game_server/party.rs",
+      "symbols": [
+        "on_ask_for_team_up",
+        "on_answer_for_team_up",
+        "on_request_dismiss_party",
+        "on_oust_party_member",
+        "on_session_removed",
+        "relay_party_speak"
+      ],
+      "notes": "Current hot party state: invites/answers/leave/oust/dismiss, 15 s invite timeout, HUD/positions/chat; no ChangePartyLeader 0xEE."
+    },
+    "l2solo-rust-server-interaction": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/game_server/interaction.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/game_server/interaction.rs",
+      "symbols": [
+        "on_restart_point"
+      ],
+      "notes": "Current RestartPoint(0) handler; locations 1/2/3 rejected with ActionFailed."
+    },
+    "l2solo-rust-server-siege": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/game_server/siege.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/game_server/siege.rs",
+      "symbols": [
+        "relation_bits",
+        "siege_enemies",
+        "active_siege_participant"
+      ],
+      "notes": "Current siege helpers: relation bits, enemy/participant checks and battlefield containment."
+    },
+    "l2solo-rust-server-teleport": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/game_server/teleport.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/game_server/teleport.rs",
+      "symbols": [
+        "refuse_karma_teleport"
+      ],
+      "notes": "Current gatekeeper karma refusal before Adena and teleport destination handling."
+    },
+    "l2solo-rust-server-clan": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/game_server/clan.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/game_server/clan.rs",
+      "symbols": [
+        "relation_mask_for_target",
+        "broadcast_relation_changed_for"
+      ],
+      "notes": "Current player RelationChanged mask: clan member/leader plus siege; clan-war and party bits absent."
+    },
+    "l2solo-rust-server-bot-visibility": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/game_server/bot_visibility.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/game_server/bot_visibility.rs",
+      "symbols": [
+        "relation_changed_from",
+        "relation_changed_packet",
+        "bot_relation_attackable"
+      ],
+      "notes": "Current bot relation/auto-attackable: declared war sets both war bits and auto=1; one-way treated as attackable."
+    },
+    "l2solo-rust-server-data-loader": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/data_loader.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/data_loader.rs",
+      "symbols": [
+        "load_npc_aggro_ranges",
+        "load_npc_spawns",
+        "load_world_zones",
+        "NpcTemplate"
+      ],
+      "notes": "Current data loader: aggro ranges and town/peace zones loaded; water zones, arena zones, wander exclusions and raid respawnHours not loaded."
+    },
+    "l2solo-rust-server-mod": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/game_server/mod.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/game_server/mod.rs",
+      "symbols": [
+        "compute_l2_heading",
+        "coords_within_world_bounds",
+        "MAX_WORLD_BOUND"
+      ],
+      "notes": "Current heading convention and world-bounds guard."
+    },
+    "l2solo-rust-geodata-core": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-geodata-core/src/lib.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-geodata-core/src/lib.rs",
+      "symbols": [
+        "decode_cell_from_region",
+        "get_cell_data_f64",
+        "step_allowed_f64",
+        "has_line_of_sight",
+        "walk_straight",
+        "find_path",
+        "set_garden_of_eva_doors",
+        "set_siege_castles",
+        "set_region_obstacles"
+      ],
+      "notes": "Current geodata core: L2J decode, walk/LOS/A*, garden/siege/virtual barriers; LOS and barriers have no hot server callers."
+    },
+    "l2solo-rust-geodata-verified": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-geodata-verified/src/lib.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-geodata-verified/src/lib.rs",
+      "symbols": [
+        "decode_cell_z",
+        "decode_cell_nswe",
+        "cell_step_allowed",
+        "block_index_in_region",
+        "cell_in_block",
+        "vertical_heuristic_units",
+        "see_over_clear"
+      ],
+      "notes": "Promoted verified geodata helpers backing the 9 geodata Lean theorems."
+    },
+    "l2solo-rust-geodata-lean": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-geodata-lean/GeodataLean/Proofs.lean",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-geodata-lean/GeodataLean/Proofs.lean",
+      "symbols": [
+        "decode_cell_z_spec",
+        "decode_cell_nswe_spec",
+        "cell_step_allowed_spec",
+        "cell_step_closed_or_steep_rejected",
+        "block_index_in_region_spec",
+        "cell_in_block_spec",
+        "vertical_heuristic_units_spec",
+        "vertical_heuristic_symmetric",
+        "see_over_clear_spec"
+      ],
+      "notes": "Promoted geodata Lean proofs (9 theorems) for the integer rule components."
+    },
+    "l2solo-rust-planner-lean": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-planner-lean/PlannerLean/Proofs.lean",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-planner-lean/PlannerLean/Proofs.lean",
+      "symbols": [
+        "voluntary_hunt_band_ok_spec",
+        "solo_safe_level_ok_spec",
+        "spot_suitable_density_ok_spec"
+      ],
+      "notes": "Promoted planner Lean proofs; implementation invariants, not C4 world/actor authority."
+    },
+    "l2solo-rust-wish-lean": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-wish-lean/WishLean/Proofs.lean",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-wish-lean/WishLean/Proofs.lean",
+      "symbols": [
+        "remaining_quantity_spec",
+        "allocate_item_stock_spec"
+      ],
+      "notes": "Promoted wish Lean proofs; bot implementation model, out of C4 scope."
+    },
+    "l2solo-rust-combat-lean": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-combat-lean/CombatLean/Proofs.lean",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-combat-lean/CombatLean/Proofs.lean",
+      "symbols": [
+        "owner_hate_cap_spec",
+        "pack_factor_2000_spec",
+        "spot_penalty_score_spec"
+      ],
+      "notes": "Promoted combat Lean proofs; owner_hate_cap/pack/spot are bot PetTank/planning estimates, not hot NPC hate/aggro rules."
+    },
+    "l2solo-rust-party-core": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-party-core/src",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-party-core/src",
+      "symbols": [
+        "roster.rs",
+        "shares.rs"
+      ],
+      "notes": "Party roster invariants (max 9, leader-first, leave/oust/dismiss) and D1 party reward math/radius constants."
+    },
+    "l2solo-rust-cold-world": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-cold-world-core/src",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-cold-world-core/src",
+      "symbols": [
+        "ai_type_for",
+        "skill_chance",
+        "select_skill",
+        "cold_mob_action",
+        "pk_kill_karma",
+        "death_karma_wash"
+      ],
+      "notes": "Cold NPC combat skill choice (exact NpcCombatChoice port), cold mob action loop, karma wash, PK drop rules and fight loop."
+    },
+    "l2solo-rust-hot-world": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-hot-world-core/src/aosoa.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-hot-world-core/src/aosoa.rs",
+      "symbols": [
+        "sweep_aggro",
+        "FLAG_SIEGE_GUARD",
+        "FLAG_TOWN_GUARD",
+        "FLAG_SILENT_MOVING"
+      ],
+      "notes": "Hot-world aggro sweep over structured entity spec; siege-guard flag is defined but never set by l2-server."
+    },
+    "l2solo-rust-siege-catalog": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-siege-core/src",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-siege-core/src",
+      "symbols": [
+        "CASTLE_DEFS",
+        "ZoneArea",
+        "contains_area",
+        "contains_zone",
+        "side"
+      ],
+      "notes": "Typed C4 castle catalog: 7 castles with battlefield/grounds/HQ zone areas and doors, plus siege side/participant and containment rules."
+    },
+    "l2solo-rust-c4-rules-pvp": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-c4-rules-core/src/pvp.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-c4-rules-core/src/pvp.rs",
+      "symbols": [
+        "flags_attacker",
+        "kill_outcome",
+        "tally_after_kill",
+        "pk_kill_karma",
+        "PVP_FLAG_MS"
+      ],
+      "notes": "Pure PvP flag/kill-outcome/tally/karma rules shared by D1 and D5."
+    },
+    "l2solo-rust-bot-travel": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-bot-travel-core/src/cold_trip_safety.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-bot-travel-core/src/cold_trip_safety.rs",
+      "symbols": [
+        "trip_town_plan",
+        "spot_plan",
+        "closes_towns"
+      ],
+      "notes": "L2Solo bot travel policy for chaotic characters (extension, not C4 player rule)."
+    },
+    "l2solo-rust-c4-spec-tree": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-c4-spec-lean/C4Spec",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-c4-spec-lean/C4Spec",
+      "symbols": [
+        "pkKillKarma",
+        "killOutcome",
+        "partyBonus",
+        "fallDamage",
+        "gatekeeperDestination"
+      ],
+      "notes": "Clean-room C4Spec Lean modules present at the baseline commit; D4/D5 coverage adds WorldRules and PvpParty modules in this coverage branch."
+    },
+    "l2solo-rust-world-time": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/game_server/world_time.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/game_server/world_time.rs",
+      "symbols": [
+        "is_game_night",
+        "game_is_night"
+      ],
+      "notes": "Local wall-clock day/night helpers mirroring C4 GameTime.isNight (4-hour real day, night = first 60 game minutes)."
+    },
+    "lisvus-character-pvp": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Character.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/L2Character.java",
+      "symbols": [
+        "PvPFlag",
+        "startPvPFlag",
+        "stopPvPFlag",
+        "updatePvPFlag",
+        "doAttack",
+        "ZONE_PVP"
+      ],
+      "notes": "Lisvus PvP flag timer/blink, attack/skill update calls and ZONE_PVP handling."
+    },
+    "lisvus-playable-checkpvp": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2PlayableInstance.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PlayableInstance.java",
+      "symbols": [
+        "checkIfPvP",
+        "doDie"
+      ],
+      "notes": "Lisvus playable acting-player PvP check and kill hook."
+    },
+    "lisvus-attackable-ai": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/ai/L2AttackableAI.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/ai/L2AttackableAI.java",
+      "symbols": [
+        "thinkActive",
+        "thinkAttack",
+        "onEvtAggression",
+        "onEvtThink"
+      ],
+      "notes": "Lisvus C4 monster AI: thinkActive/thinkAttack, aggression and think events; aggro/grace, hate-target switching, random walk/return-home and combat-skill selection are implemented inside this AI class (no separate randomWalk/returnHome/globalAggro symbols)."
+    },
+    "lisvus-guard-instance": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2GuardInstance.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2GuardInstance.java",
+      "symbols": [
+        "L2GuardInstance",
+        "isAutoAttackable"
+      ],
+      "notes": "Lisvus guard actor class and its monster-only auto-attackable override; red-name guard engagement is driven from L2PcInstance karma/guard paths."
+    },
+    "lisvus-relation-changed": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/serverpackets/RelationChanged.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/network/serverpackets/RelationChanged.java",
+      "symbols": [
+        "RELATION_PVP_FLAG",
+        "RELATION_HAS_KARMA",
+        "RELATION_PARTY1",
+        "RELATION_PARTY4",
+        "RELATION_PARTYLEADER",
+        "RELATION_HAS_PARTY",
+        "RELATION_CLAN_MEMBER",
+        "RELATION_LEADER",
+        "RELATION_INSIEGE",
+        "RELATION_ATTACKER",
+        "RELATION_ALLY",
+        "RELATION_ENEMY",
+        "RELATION_MUTUAL_WAR",
+        "RELATION_1SIDED_WAR"
+      ],
+      "notes": "Lisvus relation bit constants."
+    },
+    "lisvus-command-channel": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2CommandChannel.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/L2CommandChannel.java",
+      "symbols": [
+        "addParty",
+        "removeParty",
+        "disbandChannel",
+        "getMemberCount",
+        "setChannelLeader"
+      ],
+      "notes": "Lisvus command channel state: 50-party cap, leader/oust/disband rules."
+    },
+    "lisvus-req-join-party": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/RequestJoinParty.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/network/clientpackets/RequestJoinParty.java",
+      "symbols": [
+        "RequestJoinParty",
+        "addTargetToParty",
+        "createNewParty"
+      ],
+      "notes": "Lisvus party invite: leader/size/online/target guards, negative distribution clamp and existing-party distribution."
+    },
+    "lisvus-req-answer-party": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/RequestAnswerJoinParty.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/network/clientpackets/RequestAnswerJoinParty.java",
+      "symbols": [
+        "RequestAnswerJoinParty"
+      ],
+      "notes": "Lisvus party invite accept/decline (re-validation, JoinParty(0))."
+    },
+    "lisvus-req-withdraw-party": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/RequestWithDrawalParty.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/network/clientpackets/RequestWithDrawalParty.java",
+      "symbols": [
+        "RequestWithDrawalParty"
+      ],
+      "notes": "Lisvus party withdrawal: leader promotion or disband."
+    },
+    "lisvus-req-oust-party": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/RequestOustPartyMember.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/network/clientpackets/RequestOustPartyMember.java",
+      "symbols": [
+        "RequestOustPartyMember"
+      ],
+      "notes": "Lisvus party oust: leader-only, last-other-member disband."
+    },
+    "lisvus-req-change-leader": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/RequestChangePartyLeader.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/network/clientpackets/RequestChangePartyLeader.java",
+      "symbols": [
+        "RequestChangePartyLeader"
+      ],
+      "notes": "Lisvus 0xEE ChangePartyLeader handler (missing in native)."
+    },
+    "lisvus-req-mpcc": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/RequestExAskJoinMPCC.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/network/clientpackets/RequestExAskJoinMPCC.java",
+      "symbols": [
+        "RequestExAskJoinMPCC"
+      ],
+      "notes": "Lisvus MPCC ask handler (0x0D); accept/oust sibling handlers are RequestExAcceptJoinMPCC.java and RequestExOustFromMPCC.java in the same clientpackets directory."
+    },
+    "lisvus-request-timeout": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Request.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/L2Request.java",
+      "symbols": [
+        "REQUEST_TIMEOUT"
+      ],
+      "notes": "Lisvus request timeout constant (15 s)."
+    },
+    "lisvus-relation-party-handler": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/L2GamePacketHandler.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/network/L2GamePacketHandler.java",
+      "symbols": [
+        "RequestJoinParty",
+        "RequestAnswerJoinParty",
+        "RequestWithDrawalParty",
+        "RequestOustPartyMember",
+        "RequestChangePartyLeader",
+        "RequestDismissParty"
+      ],
+      "notes": "Lisvus packet handler opcodes: 0x29/0x2a/0x2b/0x2c/0xEE routed, 0x2d treated as a no-op."
+    },
+    "lisvus-arena-zones": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/zones/arenaZones.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/zones/arenaZones.xml",
+      "symbols": [
+        "11010",
+        "11011",
+        "11012",
+        "11013",
+        "restartPointGroup",
+        "giran_arena"
+      ],
+      "notes": "Lisvus ArenaZone data: zone ids 11010 Giran Arena, 11011 Gludin Arena, 11012 Coliseum, 11013 Monster Derby Track; Giran Arena cuboid bounds and restartPointGroup giran_arena."
+    },
+    "lisvus-alt-settings": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/AltSettings.properties",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/config/AltSettings.properties",
+      "symbols": [
+        "AltPartyRange",
+        "AltPartyRange2",
+        "AltChannelActivationCount",
+        "AltKarmaPlayerCanUseGK",
+        "AltKarmaPlayerCanBeKilledInPeaceZone",
+        "AltKarmaPlayerCanShop",
+        "AltKarmaPlayerCanTeleport",
+        "AltKarmaPlayerCanTrade",
+        "AltKarmaPlayerCanUseWareHouse"
+      ],
+      "notes": "Lisvus default config: AltPartyRange 1600, AltPartyRange2 1400, AltChannelActivationCount 5, AltKarma* defaults."
+    },
+    "lisvus-other-properties": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Other.properties",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/config/Other.properties",
+      "symbols": [
+        "PartyXpCutoffMethod",
+        "PartyXpCutoffPercent",
+        "PartyXpCutoffLevel"
+      ],
+      "notes": "Lisvus default Other.properties: PartyXpCutoffMethod=auto (corrects the percentage-default wording); percent 3.0, level 30."
+    },
+    "lisvus-arena-zone": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/zone/type/L2ArenaZone.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/zone/type/L2ArenaZone.java",
+      "symbols": [
+        "L2ArenaZone"
+      ],
+      "notes": "Lisvus ArenaZone type (ZONE_PVP semantics)."
+    },
+    "lisvus-peace-zone": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/zone/type/L2PeaceZone.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/zone/type/L2PeaceZone.java",
+      "symbols": [
+        "L2PeaceZone"
+      ],
+      "notes": "Lisvus PeaceZone type used by C4 peace-zone attack refusal."
+    },
+    "lisvus-request-move-backward": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/MoveBackwardToLocation.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/network/clientpackets/MoveBackwardToLocation.java",
+      "symbols": [
+        "MoveBackwardToLocation"
+      ],
+      "notes": "Lisvus movement request and collisionHeight correction at the client boundary."
+    },
+    "lisvus-monster-instance": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2MonsterInstance.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2MonsterInstance.java",
+      "symbols": [
+        "L2MonsterInstance"
+      ],
+      "notes": "Lisvus monster instance (hate/aggro entry points)."
+    },
+    "l2solo-rust-server-death": {
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a/crates/l2-server/src/game_server/death.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "ecc75441a",
+      "path": "crates/l2-server/src/game_server/death.rs",
+      "symbols": [
+        "on_player_died",
+        "apply_pk_death_drop"
+      ],
+      "notes": "Current hot player-death path: death context construction (killer_playable/Lucky only), PK drop application and restart entitlement handoff."
+    },
+    "l2solo-js-response-relation": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Response/index.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Response/index.js",
+      "symbols": [
+        "relationFor",
+        "relationChanged",
+        "RELATION_CLAN_MEMBER",
+        "RELATION_LEADER",
+        "RELATION_MUTUAL_WAR",
+        "RELATION_1SIDED_WAR"
+      ],
+      "contentSha256": "c43edc0eeda3acc2da925386b921fc7f74c7cfb798e4a0307891eef08d0edd0b",
+      "notes": "Pre-cutover Response.relationFor/relationChanged: clan member/leader, one-sided/mutual war and siege relation bits plus autoAttackable; separate pvpFlag/karma fields are encoded in the relation packet."
+    },
+    "l2solo-js-global-zones": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/Global.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/Global.js",
+      "symbols": [
+        "zoneContains",
+        "townZoneAt",
+        "peaceZoneAt",
+        "insideOutline",
+        "isInPeaceZone",
+        "isInTownZone"
+      ],
+      "contentSha256": "a603158acd322ce6665b44a82077b69fb27123e0db734ac33b33ac08a05624e8",
+      "notes": "Pre-cutover town/peace zone containment: bbox prefilter; underground requires a known Z; known Z must be in [minZ,maxZ]; missing Z on a non-underground zone skips the Z range; odd ray-cast insideOutline; townZoneAt/peaceZoneAt and utils.isInPeaceZone/isInTownZone."
     }
   },
   "oracleVectorFiles": {
+    "oracle-vectors/aggro-detection.json": {
+      "sha256": "5194fc232c10aed48b91eea02da85e61af0c340a2fc68bfc6c5ed94dd9f69f74",
+      "rules": [
+        "aggro.detection",
+        "aggro.spawn_grace",
+        "aggro.town_guard",
+        "aggro.festival_swarm"
+      ],
+      "citationIds": [
+        "l2solo-data-aggro-ranges",
+        "l2solo-js-npc-aggro",
+        "l2solo-js-npc-aggro-range",
+        "l2solo-js-seven-signs-festival",
+        "l2solo-js-town-guard",
+        "l2solo-rust-hot-world",
+        "l2solo-rust-server-combat",
+        "l2solo-rust-server-npc-world",
+        "lisvus-attackable-ai",
+        "lisvus-guard-instance"
+      ]
+    },
+    "oracle-vectors/aggro-hate.json": {
+      "sha256": "af024d9cef85ec02e62c904a91308fbd15f39544cbac7240b4146f0610bebfe3",
+      "rules": [
+        "aggro.hate_table",
+        "aggro.target_validity",
+        "aggro.social_assist",
+        "targeting.player_select_attack"
+      ],
+      "citationIds": [
+        "l2solo-js-attack-exec",
+        "l2solo-js-attack-request",
+        "l2solo-js-npc",
+        "l2solo-js-npc-hate",
+        "l2solo-js-select",
+        "l2solo-js-social-aggro",
+        "l2solo-rust-cold-world",
+        "l2solo-rust-hot-world",
+        "l2solo-rust-server-combat",
+        "lisvus-attackable",
+        "lisvus-monster-instance"
+      ]
+    },
+    "oracle-vectors/arena-duel.json": {
+      "sha256": "abbe8716a664050fa3e3b5236d3baf2063afba4eded53bccc1a03caf49270b4f",
+      "rules": [
+        "arena.giran_zone",
+        "arena.duel_state_machine",
+        "arena.combat_isolation",
+        "arena.buff_eligibility"
+      ],
+      "citationIds": [
+        "l2solo-data-castle-services",
+        "l2solo-js-arena-buff-eligibility",
+        "l2solo-js-arena-combat-rules",
+        "l2solo-js-arena-duel-service",
+        "l2solo-js-die",
+        "l2solo-js-giran-arena",
+        "l2solo-js-pvp-flag",
+        "l2solo-js-received-hit",
+        "l2solo-js-siege-rules",
+        "l2solo-js-summon-pvp",
+        "l2solo-rust-server-interaction",
+        "l2solo-rust-siege-catalog",
+        "lisvus-arena-zone",
+        "lisvus-arena-zones"
+      ]
+    },
     "oracle-vectors/c4-table-schema.json": {
       "sha256": "69a3c7ee5111209112ebdff5193182d767eedbbddde16a557fa3bbbc3c799314",
       "rules": [
@@ -4577,6 +6038,22 @@
         "l2solo-js-recipe-crafting",
         "l2solo-js-station-recipe",
         "l2solo-js-weight-penalty"
+      ]
+    },
+    "oracle-vectors/d4-prototype-boundary.json": {
+      "sha256": "1606dd1c73040dd48b6e37c6a1dcd3618c278dd2a49e45c957d452182d847a2f",
+      "rules": [
+        "prototype.geodata_model"
+      ],
+      "citationIds": [
+        "l2solo-data-aggro-ranges",
+        "l2solo-data-geodata-release",
+        "l2solo-data-wander-exclusions",
+        "l2solo-rust-combat-lean",
+        "l2solo-rust-geodata-lean",
+        "l2solo-rust-geodata-verified",
+        "l2solo-rust-planner-lean",
+        "l2solo-rust-wish-lean"
       ]
     },
     "oracle-vectors/damage-modifiers.json": {
@@ -4858,6 +6335,39 @@
         "l2solo-rust-cold-world-core-rng"
       ]
     },
+    "oracle-vectors/geodata-barriers.json": {
+      "sha256": "40918a75ab11fc7c0510513f5441d97bed25b2e4c6b3fa0644b18c1abe2ad69a",
+      "rules": [
+        "geodata.barrier_garden_of_eva",
+        "geodata.barrier_siege"
+      ],
+      "citationIds": [
+        "l2solo-data-castle-services",
+        "l2solo-data-garden-doors",
+        "l2solo-js-garden-barriers",
+        "l2solo-js-siege-barriers",
+        "l2solo-js-siege-rules",
+        "l2solo-js-siege-runtime",
+        "l2solo-rust-siege-catalog"
+      ]
+    },
+    "oracle-vectors/geodata-codec-step.json": {
+      "sha256": "1ac12eeb8401964cc52e5ea8f3bc502944feef7df6d713efdf4af95fefc9fff6",
+      "rules": [
+        "geodata.cell_decode",
+        "geodata.cell_step_rule",
+        "geodata.region_cell_index",
+        "geodata.los",
+        "geodata.astar_heuristic"
+      ],
+      "citationIds": [
+        "l2solo-data-geodata-release",
+        "l2solo-js-geodata-engine",
+        "l2solo-rust-geodata-lean",
+        "l2solo-rust-geodata-verified",
+        "lisvus-attackable-ai"
+      ]
+    },
     "oracle-vectors/hit-crit.json": {
       "sha256": "38d5f40c0ce97a930843e6988672e17340fe195aecfff48bf583b65d807bec76",
       "rules": [
@@ -4975,6 +6485,30 @@
         "lisvus-pvp-properties"
       ]
     },
+    "oracle-vectors/karma-pk.json": {
+      "sha256": "ae82c9e0228dc0942c77e785f0f8808e573667170128c12c9d54f8c875ca2b1e",
+      "rules": [
+        "karma.pk_state",
+        "karma.guard_engagement",
+        "karma.access_restrictions",
+        "karma.town_travel_bot"
+      ],
+      "citationIds": [
+        "l2solo-js-karma",
+        "l2solo-js-pvp-rules",
+        "l2solo-js-received-hit",
+        "l2solo-js-teleporter-karma-refusal",
+        "l2solo-js-town-guard",
+        "l2solo-rust-bot-travel",
+        "l2solo-rust-c4-rules-pvp",
+        "l2solo-rust-cold-world",
+        "l2solo-rust-server-pvp",
+        "l2solo-rust-server-teleport",
+        "lisvus-alt-settings",
+        "lisvus-pc-death",
+        "lisvus-pvp-properties"
+      ]
+    },
     "oracle-vectors/manor-fishing-rift.json": {
       "sha256": "b7c1e370d21a55cd706c8790ce8aaf0205d6c4d117f9ee7d11187b4b4cf5ca30",
       "rules": [
@@ -5008,6 +6542,24 @@
         "l2solo-rust-quest-second-prof"
       ]
     },
+    "oracle-vectors/movement-destination.json": {
+      "sha256": "a29c02cefd187db43087cb2da957c542a82256e92567cc6d84e7f9638846d359",
+      "rules": [
+        "movement.player_destination",
+        "movement.heading",
+        "movement.stop_move"
+      ],
+      "citationIds": [
+        "l2solo-js-geodata-engine",
+        "l2solo-js-move-to-location",
+        "l2solo-js-player-move-destination",
+        "l2solo-js-player-transition-recovery",
+        "l2solo-js-stop-move",
+        "l2solo-rust-server-mod",
+        "l2solo-rust-server-movement",
+        "lisvus-request-move-backward"
+      ]
+    },
     "oracle-vectors/movement-validate-fall.json": {
       "sha256": "c8e3f4e3a61be51236a40da35942fcffe6b991a26a0f5c254f6d9ad0c231a6c2",
       "rules": [
@@ -5021,6 +6573,26 @@
         "l2solo-js-validate-position",
         "l2solo-js-weight-penalty",
         "lisvus-validate-position"
+      ]
+    },
+    "oracle-vectors/npc-ai.json": {
+      "sha256": "88f664ecbba8d11126981cc3e7eab2906aff048ff11003aced35792d097a7c86",
+      "rules": [
+        "npc.ai.combat_skill_choice",
+        "npc.ai.combat_loop",
+        "npc.ai.wander_return",
+        "npc.ai.control_suspend"
+      ],
+      "citationIds": [
+        "l2solo-data-wander-exclusions",
+        "l2solo-js-attack-request",
+        "l2solo-js-npc",
+        "l2solo-js-npc-combat-choice",
+        "l2solo-js-npc-wander",
+        "l2solo-rust-cold-world",
+        "l2solo-rust-server-combat",
+        "l2solo-rust-server-npc-world",
+        "lisvus-attackable-ai"
       ]
     },
     "oracle-vectors/npc-coefficient-comparison.json": {
@@ -5172,6 +6744,38 @@
         "lisvus-party"
       ]
     },
+    "oracle-vectors/party-state.json": {
+      "sha256": "628f3e0de8c70ce3162b9a9fe22e52dc78952984d6124d96b9ab5ff6eb8f7cea",
+      "rules": [
+        "party.membership_invariants",
+        "party.non_hostility",
+        "party.reward_scope",
+        "party.distribution_mode",
+        "party.loot_allocation",
+        "command_channel.membership_invariants"
+      ],
+      "citationIds": [
+        "l2solo-js-npc-died",
+        "l2solo-js-party-math",
+        "l2solo-rust-party-core",
+        "l2solo-rust-server-combat",
+        "l2solo-rust-server-party",
+        "l2solo-rust-server-pvp",
+        "lisvus-alt-settings",
+        "lisvus-command-channel",
+        "lisvus-other-properties",
+        "lisvus-party",
+        "lisvus-pc-death",
+        "lisvus-relation-party-handler",
+        "lisvus-req-answer-party",
+        "lisvus-req-change-leader",
+        "lisvus-req-join-party",
+        "lisvus-req-mpcc",
+        "lisvus-req-oust-party",
+        "lisvus-req-withdraw-party",
+        "lisvus-request-timeout"
+      ]
+    },
     "oracle-vectors/pet-death-loss.json": {
       "sha256": "71330df84dc5039ba330653a0a14f50536949599427e87f3fdd14ce037f81941",
       "rules": [
@@ -5249,6 +6853,39 @@
         "l2solo-js-level-up",
         "l2solo-js-skillset",
         "lisvus-playablestat"
+      ]
+    },
+    "oracle-vectors/pvp-flags.json": {
+      "sha256": "a1b726c641d20304908e0cf00420d5d42c0959deecea08dcf96f860063533be3",
+      "rules": [
+        "pvp.flag_state",
+        "pvp.flag_trigger",
+        "pvp.kill_credit",
+        "pvp.relation_state",
+        "pvp.zone_suppression",
+        "pvp.config_defaults"
+      ],
+      "citationIds": [
+        "l2solo-js-bot-life-state",
+        "l2solo-js-die",
+        "l2solo-js-enter-world",
+        "l2solo-js-pvp-flag",
+        "l2solo-js-pvp-rules",
+        "l2solo-js-received-hit",
+        "l2solo-js-response-index",
+        "l2solo-rust-c4-rules-pvp",
+        "l2solo-rust-server-bot-visibility",
+        "l2solo-rust-server-clan",
+        "l2solo-rust-server-pvp",
+        "lisvus-alt-settings",
+        "lisvus-character-pvp",
+        "lisvus-other-properties",
+        "lisvus-pc-death",
+        "lisvus-playable-checkpvp",
+        "lisvus-pvp-properties",
+        "lisvus-rates-properties",
+        "lisvus-relation-changed",
+        "lisvus-request-timeout"
       ]
     },
     "oracle-vectors/pvp-kill-tally.json": {
@@ -5468,6 +7105,28 @@
         "l2solo-js-restart-point",
         "l2solo-js-revive",
         "l2solo-js-town-respawn",
+        "lisvus-request-restart-point"
+      ]
+    },
+    "oracle-vectors/restart-locations.json": {
+      "sha256": "11b652905527d8f9510881c5fd4937d5231453eb9d1e60c9e488175be8ff3b43",
+      "rules": [
+        "restart.location_flags",
+        "restart.arena_death",
+        "restart.escape_recall"
+      ],
+      "citationIds": [
+        "l2solo-js-castle-services",
+        "l2solo-js-clanhall-runtime",
+        "l2solo-js-die",
+        "l2solo-js-giran-arena",
+        "l2solo-js-karma",
+        "l2solo-js-restart-point",
+        "l2solo-js-revive",
+        "l2solo-js-siege-runtime",
+        "l2solo-js-town-respawn",
+        "l2solo-rust-server-interaction",
+        "l2solo-rust-world-data-rules",
         "lisvus-request-restart-point"
       ]
     },
@@ -5702,6 +7361,33 @@
         "l2solo-js-skill-exec"
       ]
     },
+    "oracle-vectors/spawn-respawn.json": {
+      "sha256": "1749a7a8b5451055d3634687738014180108b0b45975c57daf7331bdc032cf05",
+      "rules": [
+        "spawn.territory_point",
+        "spawn.respawn_delay",
+        "spawn.grand_boss_respawn",
+        "spawn.day_night_period",
+        "spawn.corpse_decay",
+        "spawn.managed_spawns"
+      ],
+      "citationIds": [
+        "l2solo-data-grand-bosses",
+        "l2solo-data-group-leader-minions",
+        "l2solo-data-raid-boss-minions",
+        "l2solo-data-spawns",
+        "l2solo-js-day-night-spawn",
+        "l2solo-js-game-time",
+        "l2solo-js-grand-boss-rules",
+        "l2solo-js-npc-decay",
+        "l2solo-js-raid-boss-minion-manager",
+        "l2solo-js-raid-boss-state",
+        "l2solo-js-spawn-npcs",
+        "l2solo-rust-server-combat",
+        "l2solo-rust-server-npc-world",
+        "l2solo-rust-world-time"
+      ]
+    },
     "oracle-vectors/spoil.json": {
       "sha256": "1999b10c1076dcc5e6360f156de28b4f85e04d970ffef46dc713b94b9c46d939",
       "rules": [
@@ -5801,6 +7487,30 @@
         "l2solo-js-database-player-warehouse",
         "l2solo-js-economy-native",
         "l2solo-rust-economy-verified"
+      ]
+    },
+    "oracle-vectors/zones-water.json": {
+      "sha256": "24c8086d83d51a7bcaf00fdc66b882fd6341da76c8da3d7a7ddcd57dc72cf52f",
+      "rules": [
+        "zone.town_peace_containment",
+        "zone.peace_attack_refusal",
+        "zone.siege_battlefield",
+        "zone.water_underwater",
+        "zone.arena_giran"
+      ],
+      "citationIds": [
+        "l2solo-data-castle-services",
+        "l2solo-data-town-zones",
+        "l2solo-data-water-zones",
+        "l2solo-js-attack-exec",
+        "l2solo-js-giran-arena",
+        "l2solo-js-underwater-check",
+        "l2solo-rust-server-siege",
+        "l2solo-rust-siege-catalog",
+        "l2solo-rust-world-data-rules",
+        "lisvus-arena-zone",
+        "lisvus-arena-zones",
+        "lisvus-peace-zone"
       ]
     }
   }

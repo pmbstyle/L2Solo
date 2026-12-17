@@ -1,0 +1,2685 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "arena.giran_zone",
+    "arena.duel_state_machine",
+    "arena.combat_isolation",
+    "arena.buff_eligibility"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-data-castle-services",
+      "l2solo-js-arena-buff-eligibility",
+      "l2solo-js-arena-combat-rules",
+      "l2solo-js-arena-duel-service",
+      "l2solo-js-die",
+      "l2solo-js-giran-arena",
+      "l2solo-js-pvp-flag",
+      "l2solo-js-received-hit",
+      "l2solo-js-siege-rules",
+      "l2solo-js-summon-pvp",
+      "l2solo-rust-server-interaction",
+      "l2solo-rust-siege-catalog",
+      "lisvus-arena-zone",
+      "lisvus-arena-zones"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "lower-corner",
+      "ruleId": "arena.giran_zone",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 72496,
+        "y": 142272,
+        "z": -3800
+      },
+      "expected": {
+        "inside": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "note": "L2Solo Giran Arena extension; pinned C4/Lisvus has no formal duel system, only arenaZones.xml geometry."
+    },
+    {
+      "id": "upper-corner",
+      "ruleId": "arena.giran_zone",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73472,
+        "y": 143248,
+        "z": -3600
+      },
+      "expected": {
+        "inside": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "note": "L2Solo Giran Arena extension; pinned C4/Lisvus has no formal duel system, only arenaZones.xml geometry."
+    },
+    {
+      "id": "center",
+      "ruleId": "arena.giran_zone",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73000,
+        "y": 142760,
+        "z": -3700
+      },
+      "expected": {
+        "inside": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "note": "L2Solo Giran Arena extension; pinned C4/Lisvus has no formal duel system, only arenaZones.xml geometry."
+    },
+    {
+      "id": "x-plus-1",
+      "ruleId": "arena.giran_zone",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73473,
+        "y": 142400,
+        "z": -3700
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "note": "L2Solo Giran Arena extension; pinned C4/Lisvus has no formal duel system, only arenaZones.xml geometry."
+    },
+    {
+      "id": "x-minus-1",
+      "ruleId": "arena.giran_zone",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 72495,
+        "y": 142400,
+        "z": -3700
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "note": "L2Solo Giran Arena extension; pinned C4/Lisvus has no formal duel system, only arenaZones.xml geometry."
+    },
+    {
+      "id": "y-plus-1",
+      "ruleId": "arena.giran_zone",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73000,
+        "y": 143249,
+        "z": -3700
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "note": "L2Solo Giran Arena extension; pinned C4/Lisvus has no formal duel system, only arenaZones.xml geometry."
+    },
+    {
+      "id": "z-above",
+      "ruleId": "arena.giran_zone",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73000,
+        "y": 142400,
+        "z": -3599
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "note": "L2Solo Giran Arena extension; pinned C4/Lisvus has no formal duel system, only arenaZones.xml geometry."
+    },
+    {
+      "id": "z-below",
+      "ruleId": "arena.giran_zone",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73000,
+        "y": 142400,
+        "z": -3801
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "note": "L2Solo Giran Arena extension; pinned C4/Lisvus has no formal duel system, only arenaZones.xml geometry."
+    },
+    {
+      "id": "nan-x",
+      "ruleId": "arena.giran_zone",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": null,
+        "y": 142400,
+        "z": -3700
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "note": "L2Solo Giran Arena extension; pinned C4/Lisvus has no formal duel system, only arenaZones.xml geometry."
+    },
+    {
+      "id": "restart-point-outside",
+      "ruleId": "arena.giran_zone",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73890,
+        "y": 142656,
+        "z": -3778
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "note": "L2Solo Giran Arena extension; pinned C4/Lisvus has no formal duel system, only arenaZones.xml geometry."
+    },
+    {
+      "id": "manager-outside",
+      "ruleId": "arena.giran_zone",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": 73579,
+        "y": 142709,
+        "z": -3768
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "note": "L2Solo Giran Arena extension; pinned C4/Lisvus has no formal duel system, only arenaZones.xml geometry."
+    },
+    {
+      "id": "arena-data-audit",
+      "ruleId": "arena.giran_zone",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "data/World/c4_castle_services.json + data/Npcs/Spawns/spawns.json + Lisvus arenaZones.xml"
+      },
+      "expected": {
+        "bounds": {
+          "minX": 72496,
+          "maxX": 73472,
+          "minY": 142272,
+          "maxY": 143248,
+          "minZ": -3800,
+          "maxZ": -3600
+        },
+        "restart": {
+          "locX": 73890,
+          "locY": 142656,
+          "locZ": -3778
+        },
+        "npc": {
+          "locX": 73579,
+          "locY": 142709,
+          "locZ": -3768
+        },
+        "managerNpcSelfId": 8225,
+        "managerSpawnGroup": "giran_arena_manager",
+        "lisvusArenaZones": [
+          11010,
+          11011,
+          11012,
+          11013
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      }
+    },
+    {
+      "id": "transition-none-select",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "NONE",
+        "action": "select"
+      },
+      "expected": {
+        "next": "PREPARED"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-prepared-enter",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "PREPARED",
+        "action": "enter"
+      },
+      "expected": {
+        "next": "READY"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-prepared-leave",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "PREPARED",
+        "action": "leave"
+      },
+      "expected": {
+        "next": "NONE"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-prepared-timeout",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "PREPARED",
+        "action": "timeout"
+      },
+      "expected": {
+        "next": "NONE"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-ready-go",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "READY",
+        "action": "go"
+      },
+      "expected": {
+        "next": "FIGHTING"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-ready-leave",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "READY",
+        "action": "leave"
+      },
+      "expected": {
+        "next": "NONE"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-ready-timeout",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "READY",
+        "action": "timeout"
+      },
+      "expected": {
+        "next": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-fighting-botdeath",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "FIGHTING",
+        "action": "botDeath"
+      },
+      "expected": {
+        "next": "READY"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-fighting-playerdeath",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "FIGHTING",
+        "action": "playerDeath"
+      },
+      "expected": {
+        "next": "FINISHED"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-fighting-leave",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "FIGHTING",
+        "action": "leave"
+      },
+      "expected": {
+        "next": "NONE"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-fighting-timeout",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "FIGHTING",
+        "action": "timeout"
+      },
+      "expected": {
+        "next": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-finished-release",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "FINISHED",
+        "action": "release"
+      },
+      "expected": {
+        "next": "NONE"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-finished-select",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "FINISHED",
+        "action": "select"
+      },
+      "expected": {
+        "next": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-none-enter",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "NONE",
+        "action": "enter"
+      },
+      "expected": {
+        "next": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-ready-playerdeath",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "READY",
+        "action": "playerDeath"
+      },
+      "expected": {
+        "next": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "transition-none-release",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "state": "NONE",
+        "action": "release"
+      },
+      "expected": {
+        "next": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "select-while-active-keeps-active",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "activeDuel": 7,
+        "candidate": 9
+      },
+      "expected": {
+        "activeDuel": 7,
+        "refused": "The Giran arena is occupied"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "select-when-idle-creates",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "activeDuel": null,
+        "candidate": 9
+      },
+      "expected": {
+        "activeDuel": 9
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "manager-usable-outside-arena",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inArena": false,
+        "distance": 100
+      },
+      "expected": {
+        "canUseManager": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "manager-refused-inside-arena",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inArena": true,
+        "distance": 100
+      },
+      "expected": {
+        "canUseManager": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "manager-distance-250",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inArena": false,
+        "distance": 250
+      },
+      "expected": {
+        "canUseManager": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "manager-distance-251",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "inArena": false,
+        "distance": 251
+      },
+      "expected": {
+        "canUseManager": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "buff-mode-only-prepared",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": "PREPARED",
+        "enteredArena": false
+      },
+      "expected": {
+        "canChooseBuffMode": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "buff-mode-after-entry-refused",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": "PREPARED",
+        "enteredArena": true
+      },
+      "expected": {
+        "canChooseBuffMode": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "buff-mode-fighting-refused",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": "FIGHTING",
+        "enteredArena": true
+      },
+      "expected": {
+        "canChooseBuffMode": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "heal-refused-after-entry",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": "PREPARED",
+        "enteredArena": true
+      },
+      "expected": {
+        "managerHealAllowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "heal-allowed-before-entry",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": "PREPARED",
+        "enteredArena": false
+      },
+      "expected": {
+        "managerHealAllowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "prepare-timeout-at-600000-not-fired",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": "PREPARED",
+        "elapsedMs": 600000
+      },
+      "expected": {
+        "timeoutFires": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "prepare-timeout-600001-fires",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": "PREPARED",
+        "elapsedMs": 600001
+      },
+      "expected": {
+        "timeoutFires": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "fighting-no-prepare-timeout",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "state": "FIGHTING",
+        "elapsedMs": 600001
+      },
+      "expected": {
+        "timeoutFires": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "player-death-finishes",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "playerDies": true
+      },
+      "expected": {
+        "state": "FINISHED",
+        "arenaDeath": true,
+        "botSurvives": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "bot-death-returns-ready",
+      "ruleId": "arena.duel_state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "botDies": true
+      },
+      "expected": {
+        "state": "READY",
+        "botRevived": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "interact-no-duel-outsiders-interact",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "duelActive": false,
+        "state": "NONE",
+        "entered": false,
+        "aArenaParticipant": false,
+        "bArenaParticipant": false,
+        "aResolves": false,
+        "bResolves": false,
+        "aEphemeral": false,
+        "bEphemeral": false,
+        "aEqB": false
+      },
+      "expected": {
+        "canInteract": true,
+        "suppressConsequences": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set.",
+      "note": "participantFor resolves duel.player/duel.bot by identity and owners by id; the real opponent clone is duel.bot with session.arenaEphemeral=true, so FIGHTING interaction/suppression allow it, while an unresolved ephemeral outsider is blocked. Only the PREPARED-unentered branch checks raw isEphemeral."
+    },
+    {
+      "id": "interact-no-duel-arena-participant-blocked",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "duelActive": false,
+        "state": "NONE",
+        "entered": false,
+        "aArenaParticipant": true,
+        "bArenaParticipant": false,
+        "aResolves": false,
+        "bResolves": false,
+        "aEphemeral": true,
+        "bEphemeral": false,
+        "aEqB": false
+      },
+      "expected": {
+        "canInteract": false,
+        "suppressConsequences": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set.",
+      "note": "participantFor resolves duel.player/duel.bot by identity and owners by id; the real opponent clone is duel.bot with session.arenaEphemeral=true, so FIGHTING interaction/suppression allow it, while an unresolved ephemeral outsider is blocked. Only the PREPARED-unentered branch checks raw isEphemeral."
+    },
+    {
+      "id": "interact-prepared-unentered-normal-interaction",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "duelActive": true,
+        "state": "PREPARED",
+        "entered": false,
+        "aArenaParticipant": false,
+        "bArenaParticipant": true,
+        "aResolves": false,
+        "bResolves": true,
+        "aEphemeral": false,
+        "bEphemeral": false,
+        "aEqB": false
+      },
+      "expected": {
+        "canInteract": true,
+        "suppressConsequences": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set.",
+      "note": "participantFor resolves duel.player/duel.bot by identity and owners by id; the real opponent clone is duel.bot with session.arenaEphemeral=true, so FIGHTING interaction/suppression allow it, while an unresolved ephemeral outsider is blocked. Only the PREPARED-unentered branch checks raw isEphemeral."
+    },
+    {
+      "id": "interact-prepared-unentered-bot-clone-blocked",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "duelActive": true,
+        "state": "PREPARED",
+        "entered": false,
+        "aArenaParticipant": true,
+        "bArenaParticipant": true,
+        "aResolves": true,
+        "bResolves": true,
+        "aEphemeral": false,
+        "bEphemeral": true,
+        "aEqB": false
+      },
+      "expected": {
+        "canInteract": false,
+        "suppressConsequences": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set.",
+      "note": "participantFor resolves duel.player/duel.bot by identity and owners by id; the real opponent clone is duel.bot with session.arenaEphemeral=true, so FIGHTING interaction/suppression allow it, while an unresolved ephemeral outsider is blocked. Only the PREPARED-unentered branch checks raw isEphemeral."
+    },
+    {
+      "id": "interact-prepared-unentered-ephemeral-outsider-blocked",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "duelActive": true,
+        "state": "PREPARED",
+        "entered": false,
+        "aArenaParticipant": true,
+        "bArenaParticipant": true,
+        "aResolves": false,
+        "bResolves": true,
+        "aEphemeral": true,
+        "bEphemeral": false,
+        "aEqB": false
+      },
+      "expected": {
+        "canInteract": false,
+        "suppressConsequences": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set.",
+      "note": "participantFor resolves duel.player/duel.bot by identity and owners by id; the real opponent clone is duel.bot with session.arenaEphemeral=true, so FIGHTING interaction/suppression allow it, while an unresolved ephemeral outsider is blocked. Only the PREPARED-unentered branch checks raw isEphemeral."
+    },
+    {
+      "id": "interact-prepared-entered-nonparticipants-blocked",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "duelActive": true,
+        "state": "PREPARED",
+        "entered": true,
+        "aArenaParticipant": true,
+        "bArenaParticipant": true,
+        "aResolves": false,
+        "bResolves": true,
+        "aEphemeral": false,
+        "bEphemeral": false,
+        "aEqB": false
+      },
+      "expected": {
+        "canInteract": false,
+        "suppressConsequences": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set.",
+      "note": "participantFor resolves duel.player/duel.bot by identity and owners by id; the real opponent clone is duel.bot with session.arenaEphemeral=true, so FIGHTING interaction/suppression allow it, while an unresolved ephemeral outsider is blocked. Only the PREPARED-unentered branch checks raw isEphemeral."
+    },
+    {
+      "id": "interact-fighting-bot-clone-interacts",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "duelActive": true,
+        "state": "FIGHTING",
+        "entered": true,
+        "aArenaParticipant": true,
+        "bArenaParticipant": true,
+        "aResolves": true,
+        "bResolves": true,
+        "aEphemeral": false,
+        "bEphemeral": true,
+        "aEqB": false
+      },
+      "expected": {
+        "canInteract": true,
+        "suppressConsequences": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set.",
+      "note": "participantFor resolves duel.player/duel.bot by identity and owners by id; the real opponent clone is duel.bot with session.arenaEphemeral=true, so FIGHTING interaction/suppression allow it, while an unresolved ephemeral outsider is blocked. Only the PREPARED-unentered branch checks raw isEphemeral."
+    },
+    {
+      "id": "interact-fighting-ephemeral-outsider-blocked",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "duelActive": true,
+        "state": "FIGHTING",
+        "entered": true,
+        "aArenaParticipant": true,
+        "bArenaParticipant": true,
+        "aResolves": false,
+        "bResolves": true,
+        "aEphemeral": true,
+        "bEphemeral": false,
+        "aEqB": false
+      },
+      "expected": {
+        "canInteract": false,
+        "suppressConsequences": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set.",
+      "note": "participantFor resolves duel.player/duel.bot by identity and owners by id; the real opponent clone is duel.bot with session.arenaEphemeral=true, so FIGHTING interaction/suppression allow it, while an unresolved ephemeral outsider is blocked. Only the PREPARED-unentered branch checks raw isEphemeral."
+    },
+    {
+      "id": "interact-fighting-nonparticipant-blocked",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "duelActive": true,
+        "state": "FIGHTING",
+        "entered": true,
+        "aArenaParticipant": true,
+        "bArenaParticipant": false,
+        "aResolves": true,
+        "bResolves": false,
+        "aEphemeral": false,
+        "bEphemeral": false,
+        "aEqB": false
+      },
+      "expected": {
+        "canInteract": false,
+        "suppressConsequences": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set.",
+      "note": "participantFor resolves duel.player/duel.bot by identity and owners by id; the real opponent clone is duel.bot with session.arenaEphemeral=true, so FIGHTING interaction/suppression allow it, while an unresolved ephemeral outsider is blocked. Only the PREPARED-unentered branch checks raw isEphemeral."
+    },
+    {
+      "id": "interact-self-blocked",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "duelActive": true,
+        "state": "FIGHTING",
+        "entered": true,
+        "aArenaParticipant": true,
+        "bArenaParticipant": true,
+        "aResolves": true,
+        "bResolves": true,
+        "aEphemeral": false,
+        "bEphemeral": false,
+        "aEqB": true
+      },
+      "expected": {
+        "canInteract": false,
+        "suppressConsequences": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set.",
+      "note": "participantFor resolves duel.player/duel.bot by identity and owners by id; the real opponent clone is duel.bot with session.arenaEphemeral=true, so FIGHTING interaction/suppression allow it, while an unresolved ephemeral outsider is blocked. Only the PREPARED-unentered branch checks raw isEphemeral."
+    },
+    {
+      "id": "interact-finished-blocked",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "duelActive": true,
+        "state": "FINISHED",
+        "entered": true,
+        "aArenaParticipant": true,
+        "bArenaParticipant": true,
+        "aResolves": true,
+        "bResolves": true,
+        "aEphemeral": false,
+        "bEphemeral": true,
+        "aEqB": false
+      },
+      "expected": {
+        "canInteract": false,
+        "suppressConsequences": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set.",
+      "note": "participantFor resolves duel.player/duel.bot by identity and owners by id; the real opponent clone is duel.bot with session.arenaEphemeral=true, so FIGHTING interaction/suppression allow it, while an unresolved ephemeral outsider is blocked. Only the PREPARED-unentered branch checks raw isEphemeral."
+    },
+    {
+      "id": "summon-of-participant-is-participant",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerKind": "summon_of_player",
+        "victimKind": "bot",
+        "state": "FIGHTING",
+        "entered": true
+      },
+      "expected": {
+        "canInteract": true,
+        "suppressConsequences": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "bot-summon-of-player",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerKind": "player",
+        "victimKind": "summon_of_bot",
+        "state": "FIGHTING",
+        "entered": true
+      },
+      "expected": {
+        "canInteract": true,
+        "suppressConsequences": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "outsider-vs-participant-in-fighting",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerKind": "outsider",
+        "victimKind": "player",
+        "state": "FIGHTING",
+        "entered": true
+      },
+      "expected": {
+        "canInteract": false,
+        "suppressConsequences": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "arena-pvp-zone-consequence-suppression",
+      "ruleId": "arena.combat_isolation",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerKind": "player",
+        "victimKind": "bot",
+        "state": "FIGHTING",
+        "entered": true
+      },
+      "expected": {
+        "flagSuppressed": true,
+        "tallySuppressed": true,
+        "pkDropSkipped": true,
+        "deathPenaltySuppressed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "valid-self-buff",
+      "ruleId": "arena.buff_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "passive": false,
+        "notUsedInC4": false,
+        "selfTarget": true,
+        "buffEffect": true,
+        "effectOrHealPct": true,
+        "toggle": false,
+        "selfEffect": false,
+        "condition": false,
+        "possession": false,
+        "daggerFocus": false,
+        "badStat": false,
+        "durationPositive": true,
+        "hasBonus": true
+      },
+      "expected": {
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "passive-excluded",
+      "ruleId": "arena.buff_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "passive": true,
+        "notUsedInC4": false,
+        "selfTarget": true,
+        "buffEffect": true,
+        "effectOrHealPct": true,
+        "toggle": false,
+        "selfEffect": false,
+        "condition": false,
+        "possession": false,
+        "daggerFocus": false,
+        "badStat": false,
+        "durationPositive": true,
+        "hasBonus": true
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "not-used-in-c4",
+      "ruleId": "arena.buff_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "passive": false,
+        "notUsedInC4": true,
+        "selfTarget": true,
+        "buffEffect": true,
+        "effectOrHealPct": true,
+        "toggle": false,
+        "selfEffect": false,
+        "condition": false,
+        "possession": false,
+        "daggerFocus": false,
+        "badStat": false,
+        "durationPositive": true,
+        "hasBonus": true
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "not-self-target",
+      "ruleId": "arena.buff_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "passive": false,
+        "notUsedInC4": false,
+        "selfTarget": false,
+        "buffEffect": true,
+        "effectOrHealPct": true,
+        "toggle": false,
+        "selfEffect": false,
+        "condition": false,
+        "possession": false,
+        "daggerFocus": false,
+        "badStat": false,
+        "durationPositive": true,
+        "hasBonus": true
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "not-buff-effect",
+      "ruleId": "arena.buff_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "passive": false,
+        "notUsedInC4": false,
+        "selfTarget": true,
+        "buffEffect": false,
+        "effectOrHealPct": true,
+        "toggle": false,
+        "selfEffect": false,
+        "condition": false,
+        "possession": false,
+        "daggerFocus": false,
+        "badStat": false,
+        "durationPositive": true,
+        "hasBonus": true
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "not-effect-or-heal-percent",
+      "ruleId": "arena.buff_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "passive": false,
+        "notUsedInC4": false,
+        "selfTarget": true,
+        "buffEffect": true,
+        "effectOrHealPct": false,
+        "toggle": false,
+        "selfEffect": false,
+        "condition": false,
+        "possession": false,
+        "daggerFocus": false,
+        "badStat": false,
+        "durationPositive": true,
+        "hasBonus": true
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "toggle-excluded",
+      "ruleId": "arena.buff_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "passive": false,
+        "notUsedInC4": false,
+        "selfTarget": true,
+        "buffEffect": true,
+        "effectOrHealPct": true,
+        "toggle": true,
+        "selfEffect": false,
+        "condition": false,
+        "possession": false,
+        "daggerFocus": false,
+        "badStat": false,
+        "durationPositive": true,
+        "hasBonus": true
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "self-effect-excluded",
+      "ruleId": "arena.buff_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "passive": false,
+        "notUsedInC4": false,
+        "selfTarget": true,
+        "buffEffect": true,
+        "effectOrHealPct": true,
+        "toggle": false,
+        "selfEffect": true,
+        "condition": false,
+        "possession": false,
+        "daggerFocus": false,
+        "badStat": false,
+        "durationPositive": true,
+        "hasBonus": true
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "condition-excluded",
+      "ruleId": "arena.buff_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "passive": false,
+        "notUsedInC4": false,
+        "selfTarget": true,
+        "buffEffect": true,
+        "effectOrHealPct": true,
+        "toggle": false,
+        "selfEffect": false,
+        "condition": true,
+        "possession": false,
+        "daggerFocus": false,
+        "badStat": false,
+        "durationPositive": true,
+        "hasBonus": true
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "possession-stack-excluded",
+      "ruleId": "arena.buff_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "passive": false,
+        "notUsedInC4": false,
+        "selfTarget": true,
+        "buffEffect": true,
+        "effectOrHealPct": true,
+        "toggle": false,
+        "selfEffect": false,
+        "condition": false,
+        "possession": true,
+        "daggerFocus": false,
+        "badStat": false,
+        "durationPositive": true,
+        "hasBonus": true
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "dagger-focus-excluded",
+      "ruleId": "arena.buff_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "passive": false,
+        "notUsedInC4": false,
+        "selfTarget": true,
+        "buffEffect": true,
+        "effectOrHealPct": true,
+        "toggle": false,
+        "selfEffect": false,
+        "condition": false,
+        "possession": false,
+        "daggerFocus": true,
+        "badStat": false,
+        "durationPositive": true,
+        "hasBonus": true
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "immobile-fake-death-relaxing-silent-excluded",
+      "ruleId": "arena.buff_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "passive": false,
+        "notUsedInC4": false,
+        "selfTarget": true,
+        "buffEffect": true,
+        "effectOrHealPct": true,
+        "toggle": false,
+        "selfEffect": false,
+        "condition": false,
+        "possession": false,
+        "daggerFocus": false,
+        "badStat": true,
+        "durationPositive": true,
+        "hasBonus": true
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "zero-duration-excluded",
+      "ruleId": "arena.buff_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "passive": false,
+        "notUsedInC4": false,
+        "selfTarget": true,
+        "buffEffect": true,
+        "effectOrHealPct": true,
+        "toggle": false,
+        "selfEffect": false,
+        "condition": false,
+        "possession": false,
+        "daggerFocus": false,
+        "badStat": false,
+        "durationPositive": false,
+        "hasBonus": true
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    },
+    {
+      "id": "no-bonus-excluded",
+      "ruleId": "arena.buff_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "passive": false,
+        "notUsedInC4": false,
+        "selfTarget": true,
+        "buffEffect": true,
+        "effectOrHealPct": true,
+        "toggle": false,
+        "selfEffect": false,
+        "condition": false,
+        "possession": false,
+        "daggerFocus": false,
+        "badStat": false,
+        "durationPositive": true,
+        "hasBonus": false
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-giran-arena",
+          "l2solo-js-arena-duel-service",
+          "l2solo-js-arena-combat-rules",
+          "l2solo-js-arena-buff-eligibility",
+          "l2solo-js-siege-rules",
+          "l2solo-js-die",
+          "l2solo-js-pvp-flag",
+          "l2solo-js-received-hit",
+          "l2solo-js-summon-pvp",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-data-castle-services",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-interaction"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no arena/duel runtime or arena-zone loader; Arena Manager NPC 8225/spawn exist as inert data; arena/duel death contexts are never set."
+    }
+  ]
+}

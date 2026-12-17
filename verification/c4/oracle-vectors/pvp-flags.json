@@ -1,0 +1,4685 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "pvp.flag_state",
+    "pvp.flag_trigger",
+    "pvp.kill_credit",
+    "pvp.relation_state",
+    "pvp.zone_suppression",
+    "pvp.config_defaults"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-bot-life-state",
+      "l2solo-js-die",
+      "l2solo-js-enter-world",
+      "l2solo-js-pvp-flag",
+      "l2solo-js-pvp-rules",
+      "l2solo-js-received-hit",
+      "l2solo-js-response-index",
+      "l2solo-rust-c4-rules-pvp",
+      "l2solo-rust-server-bot-visibility",
+      "l2solo-rust-server-clan",
+      "l2solo-rust-server-pvp",
+      "lisvus-alt-settings",
+      "lisvus-character-pvp",
+      "lisvus-other-properties",
+      "lisvus-pc-death",
+      "lisvus-playable-checkpvp",
+      "lisvus-pvp-properties",
+      "lisvus-rates-properties",
+      "lisvus-relation-changed",
+      "lisvus-request-timeout"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "l2solo-active-at-mark",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "now": 1000,
+        "markAt": 1000,
+        "durationMs": 15000,
+        "blink": false
+      },
+      "expected": {
+        "phase": "active",
+        "expiry": 16000,
+        "flagged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "l2soloParityMs": 15000,
+      "c4NormalMs": 40000,
+      "c4PvpMs": 20000,
+      "blinkWindowMs": 5000,
+      "currentL2SoloBehavior": "native uses 15 s and only flag=1 then 0; no blink, no restore, and clears the victim flag on any death."
+    },
+    {
+      "id": "l2solo-active-1ms-before-expiry",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "now": 15999,
+        "markAt": 1000,
+        "durationMs": 15000,
+        "blink": false
+      },
+      "expected": {
+        "phase": "active",
+        "expiry": 16000,
+        "flagged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "l2soloParityMs": 15000,
+      "c4NormalMs": 40000,
+      "c4PvpMs": 20000,
+      "blinkWindowMs": 5000,
+      "currentL2SoloBehavior": "native uses 15 s and only flag=1 then 0; no blink, no restore, and clears the victim flag on any death."
+    },
+    {
+      "id": "l2solo-inactive-at-expiry",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "now": 16000,
+        "markAt": 1000,
+        "durationMs": 15000,
+        "blink": false
+      },
+      "expected": {
+        "phase": "inactive",
+        "expiry": 16000,
+        "flagged": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "l2soloParityMs": 15000,
+      "c4NormalMs": 40000,
+      "c4PvpMs": 20000,
+      "blinkWindowMs": 5000,
+      "currentL2SoloBehavior": "native uses 15 s and only flag=1 then 0; no blink, no restore, and clears the victim flag on any death."
+    },
+    {
+      "id": "l2solo-refresh-extends",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "now": 10000,
+        "markAt": 10000,
+        "durationMs": 15000,
+        "blink": false
+      },
+      "expected": {
+        "phase": "active",
+        "expiry": 25000,
+        "flagged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "l2soloParityMs": 15000,
+      "c4NormalMs": 40000,
+      "c4PvpMs": 20000,
+      "blinkWindowMs": 5000,
+      "currentL2SoloBehavior": "native uses 15 s and only flag=1 then 0; no blink, no restore, and clears the victim flag on any death."
+    },
+    {
+      "id": "l2solo-repeat-trigger-idempotent",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "now": 6000,
+        "markAt": 6000,
+        "durationMs": 15000,
+        "blink": false
+      },
+      "expected": {
+        "phase": "active",
+        "expiry": 21000,
+        "flagged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "l2soloParityMs": 15000,
+      "c4NormalMs": 40000,
+      "c4PvpMs": 20000,
+      "blinkWindowMs": 5000,
+      "currentL2SoloBehavior": "native uses 15 s and only flag=1 then 0; no blink, no restore, and clears the victim flag on any death."
+    },
+    {
+      "id": "c4-normal-active-early",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "now": 34999,
+        "markAt": 0,
+        "durationMs": 40000,
+        "blink": true
+      },
+      "expected": {
+        "phase": "active",
+        "expiry": 40000,
+        "flagged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "l2soloParityMs": 15000,
+      "c4NormalMs": 40000,
+      "c4PvpMs": 20000,
+      "blinkWindowMs": 5000,
+      "currentL2SoloBehavior": "native uses 15 s and only flag=1 then 0; no blink, no restore, and clears the victim flag on any death."
+    },
+    {
+      "id": "c4-normal-blink-last-5s",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "now": 35000,
+        "markAt": 0,
+        "durationMs": 40000,
+        "blink": true
+      },
+      "expected": {
+        "phase": "blink",
+        "expiry": 40000,
+        "flagged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "l2soloParityMs": 15000,
+      "c4NormalMs": 40000,
+      "c4PvpMs": 20000,
+      "blinkWindowMs": 5000,
+      "currentL2SoloBehavior": "native uses 15 s and only flag=1 then 0; no blink, no restore, and clears the victim flag on any death."
+    },
+    {
+      "id": "c4-normal-expired",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "now": 40000,
+        "markAt": 0,
+        "durationMs": 40000,
+        "blink": true
+      },
+      "expected": {
+        "phase": "inactive",
+        "expiry": 40000,
+        "flagged": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "l2soloParityMs": 15000,
+      "c4NormalMs": 40000,
+      "c4PvpMs": 20000,
+      "blinkWindowMs": 5000,
+      "currentL2SoloBehavior": "native uses 15 s and only flag=1 then 0; no blink, no restore, and clears the victim flag on any death."
+    },
+    {
+      "id": "c4-pvp-blink-last-5s",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "now": 15000,
+        "markAt": 0,
+        "durationMs": 20000,
+        "blink": true
+      },
+      "expected": {
+        "phase": "blink",
+        "expiry": 20000,
+        "flagged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "l2soloParityMs": 15000,
+      "c4NormalMs": 40000,
+      "c4PvpMs": 20000,
+      "blinkWindowMs": 5000,
+      "currentL2SoloBehavior": "native uses 15 s and only flag=1 then 0; no blink, no restore, and clears the victim flag on any death."
+    },
+    {
+      "id": "c4-pvp-expired",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "now": 20000,
+        "markAt": 0,
+        "durationMs": 20000,
+        "blink": true
+      },
+      "expected": {
+        "phase": "inactive",
+        "expiry": 20000,
+        "flagged": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "l2soloParityMs": 15000,
+      "c4NormalMs": 40000,
+      "c4PvpMs": 20000,
+      "blinkWindowMs": 5000,
+      "currentL2SoloBehavior": "native uses 15 s and only flag=1 then 0; no blink, no restore, and clears the victim flag on any death."
+    },
+    {
+      "id": "clear-on-credited-playable-kill",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "creditedPlayableKill": true,
+        "clearedByNpcDeath": false
+      },
+      "expected": {
+        "cleared": true,
+        "jsRule": "cleared in creditKill only for playable kills"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native clears victim flag on any death; session-only flag starts at 0 on enter_world; no cold-bot restore."
+    },
+    {
+      "id": "npc-death-keeps-flag-until-timer",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "creditedPlayableKill": false,
+        "clearedByNpcDeath": false
+      },
+      "expected": {
+        "cleared": false,
+        "jsRule": "NPC kill does not clear the victim flag; timer expires it",
+        "nativeRule": "native clears the victim flag on any player death"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native clears victim flag on any death; session-only flag starts at 0 on enter_world; no cold-bot restore."
+    },
+    {
+      "id": "restore-cold-bot-flag",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "restoreUntilMs": 16000,
+        "nowMs": 1000
+      },
+      "expected": {
+        "restored": true,
+        "expiry": 16000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native clears victim flag on any death; session-only flag starts at 0 on enter_world; no cold-bot restore."
+    },
+    {
+      "id": "restore-expired-cold-bot-flag",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "restoreUntilMs": 500,
+        "nowMs": 1000
+      },
+      "expected": {
+        "restored": false,
+        "expiry": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native clears victim flag on any death; session-only flag starts at 0 on enter_world; no cold-bot restore."
+    },
+    {
+      "id": "relogin-native-starts-zero",
+      "ruleId": "pvp.flag_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "nativeRelogin": true,
+        "restoredUntilMs": 0
+      },
+      "expected": {
+        "expiry": 0,
+        "note": "native has no cold-bot flag restore"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native clears victim flag on any death; session-only flag starts at 0 on enter_world; no cold-bot restore."
+    },
+    {
+      "id": "melee-swing-white-target",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "sameActingPlayer": false,
+        "triggerAllowed": true,
+        "suppression": false,
+        "targetKarma": 0,
+        "trigger": "melee_swing"
+      },
+      "expected": {
+        "flagged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally."
+    },
+    {
+      "id": "offensive-skill-landing",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "sameActingPlayer": false,
+        "triggerAllowed": true,
+        "suppression": false,
+        "targetKarma": 0,
+        "trigger": "offensive_skill_landing"
+      },
+      "expected": {
+        "flagged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally."
+    },
+    {
+      "id": "offensive-skill-resisted",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "sameActingPlayer": false,
+        "triggerAllowed": true,
+        "suppression": false,
+        "targetKarma": 0,
+        "trigger": "offensive_skill_landing",
+        "resisted": true
+      },
+      "expected": {
+        "flagged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally."
+    },
+    {
+      "id": "non-offensive-cast-js",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "sameActingPlayer": false,
+        "triggerAllowed": false,
+        "suppression": false,
+        "targetKarma": 0,
+        "trigger": "non_offensive_cast"
+      },
+      "expected": {
+        "flagged": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally.",
+      "c4Difference": "C4/Lisvus flags the caster of a non-offensive skill on a flagged/karma playable or non-guard attackable; pre-cutover JS does not."
+    },
+    {
+      "id": "target-karma-1",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "sameActingPlayer": false,
+        "triggerAllowed": true,
+        "suppression": false,
+        "targetKarma": 1,
+        "trigger": "melee_swing"
+      },
+      "expected": {
+        "flagged": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally."
+    },
+    {
+      "id": "target-karma-240",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "sameActingPlayer": false,
+        "triggerAllowed": true,
+        "suppression": false,
+        "targetKarma": 240,
+        "trigger": "melee_swing"
+      },
+      "expected": {
+        "flagged": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally."
+    },
+    {
+      "id": "target-karma-negative",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "sameActingPlayer": false,
+        "triggerAllowed": true,
+        "suppression": false,
+        "targetKarma": -5,
+        "trigger": "melee_swing"
+      },
+      "expected": {
+        "flagged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally."
+    },
+    {
+      "id": "self-same-acting-player",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "sameActingPlayer": true,
+        "triggerAllowed": true,
+        "suppression": false,
+        "targetKarma": 0,
+        "trigger": "melee_swing"
+      },
+      "expected": {
+        "flagged": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally."
+    },
+    {
+      "id": "own-pet-same-acting-player",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "sameActingPlayer": true,
+        "triggerAllowed": true,
+        "suppression": false,
+        "targetKarma": 0,
+        "trigger": "melee_swing"
+      },
+      "expected": {
+        "flagged": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally."
+    },
+    {
+      "id": "summon-attacker-owner",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "sameActingPlayer": false,
+        "triggerAllowed": true,
+        "suppression": false,
+        "targetKarma": 0,
+        "trigger": "melee_swing",
+        "summonAttacker": true
+      },
+      "expected": {
+        "flagged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally."
+    },
+    {
+      "id": "target-summon-owner",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "sameActingPlayer": false,
+        "triggerAllowed": true,
+        "suppression": false,
+        "targetKarma": 0,
+        "trigger": "melee_swing",
+        "targetSummon": true
+      },
+      "expected": {
+        "flagged": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally."
+    },
+    {
+      "id": "siege-enemy-suppressed",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "sameActingPlayer": false,
+        "triggerAllowed": true,
+        "suppression": true,
+        "targetKarma": 0,
+        "trigger": "melee_swing",
+        "suppressionKind": "siege_enemy"
+      },
+      "expected": {
+        "flagged": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally."
+    },
+    {
+      "id": "arena-suppressed",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "sameActingPlayer": false,
+        "triggerAllowed": true,
+        "suppression": true,
+        "targetKarma": 0,
+        "trigger": "melee_swing",
+        "suppressionKind": "arena"
+      },
+      "expected": {
+        "flagged": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally."
+    },
+    {
+      "id": "peace-suppressed",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": true,
+        "targetPlayable": true,
+        "sameActingPlayer": false,
+        "triggerAllowed": true,
+        "suppression": true,
+        "targetKarma": 0,
+        "trigger": "melee_swing",
+        "suppressionKind": "peace"
+      },
+      "expected": {
+        "flagged": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally."
+    },
+    {
+      "id": "non-playable-attacker",
+      "ruleId": "pvp.flag_trigger",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPlayable": false,
+        "targetPlayable": true,
+        "sameActingPlayer": false,
+        "triggerAllowed": true,
+        "suppression": false,
+        "targetKarma": 0,
+        "trigger": "melee_swing"
+      },
+      "expected": {
+        "flagged": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "player-vs-bot only: known_actors targets have no enemy attack path; no arena/siege-enemy/PvP-zone suppression; summon owner not resolved in flag/tally."
+    },
+    {
+      "id": "white-kills-unflagged-white-player",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": true,
+        "victimPlayable": true,
+        "sameActingPlayer": false,
+        "arenaDuel": false,
+        "siegeFieldDefeat": false,
+        "pvpZone": false,
+        "siegeBattlefield": false,
+        "mutualWar": false,
+        "victimFlagged": false,
+        "victimIsPlayer": true,
+        "killerKarma": 0,
+        "victimKarma": 0
+      },
+      "expected": {
+        "outcome": "pk",
+        "applyTally": true,
+        "clearVictimFlag": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "white-kills-flagged-player",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": true,
+        "victimPlayable": true,
+        "sameActingPlayer": false,
+        "arenaDuel": false,
+        "siegeFieldDefeat": false,
+        "pvpZone": false,
+        "siegeBattlefield": false,
+        "mutualWar": false,
+        "victimFlagged": true,
+        "victimIsPlayer": true,
+        "killerKarma": 0,
+        "victimKarma": 0
+      },
+      "expected": {
+        "outcome": "pvp",
+        "applyTally": true,
+        "clearVictimFlag": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "mutual-war",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": true,
+        "victimPlayable": true,
+        "sameActingPlayer": false,
+        "arenaDuel": false,
+        "siegeFieldDefeat": false,
+        "pvpZone": false,
+        "siegeBattlefield": false,
+        "mutualWar": true,
+        "victimFlagged": false,
+        "victimIsPlayer": true,
+        "killerKarma": 0,
+        "victimKarma": 0
+      },
+      "expected": {
+        "outcome": "pvp",
+        "applyTally": true,
+        "clearVictimFlag": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "one-way-war-not-mutual",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": true,
+        "victimPlayable": true,
+        "sameActingPlayer": false,
+        "arenaDuel": false,
+        "siegeFieldDefeat": false,
+        "pvpZone": false,
+        "siegeBattlefield": false,
+        "mutualWar": false,
+        "victimFlagged": false,
+        "victimIsPlayer": true,
+        "killerKarma": 0,
+        "victimKarma": 0
+      },
+      "expected": {
+        "outcome": "pk",
+        "applyTally": true,
+        "clearVictimFlag": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "white-kills-karma-player",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": true,
+        "victimPlayable": true,
+        "sameActingPlayer": false,
+        "arenaDuel": false,
+        "siegeFieldDefeat": false,
+        "pvpZone": false,
+        "siegeBattlefield": false,
+        "mutualWar": false,
+        "victimFlagged": false,
+        "victimIsPlayer": true,
+        "killerKarma": 0,
+        "victimKarma": 240
+      },
+      "expected": {
+        "outcome": "pvp",
+        "applyTally": true,
+        "clearVictimFlag": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "karma-killer-kills-flagged-player",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": true,
+        "victimPlayable": true,
+        "sameActingPlayer": false,
+        "arenaDuel": false,
+        "siegeFieldDefeat": false,
+        "pvpZone": false,
+        "siegeBattlefield": false,
+        "mutualWar": false,
+        "victimFlagged": true,
+        "victimIsPlayer": true,
+        "killerKarma": 240,
+        "victimKarma": 0
+      },
+      "expected": {
+        "outcome": "none",
+        "applyTally": false,
+        "clearVictimFlag": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "summon-victim-white-unflagged-karma-only",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": true,
+        "victimPlayable": true,
+        "sameActingPlayer": false,
+        "arenaDuel": false,
+        "siegeFieldDefeat": false,
+        "pvpZone": false,
+        "siegeBattlefield": false,
+        "mutualWar": false,
+        "victimFlagged": false,
+        "victimIsPlayer": false,
+        "killerKarma": 0,
+        "victimKarma": 0
+      },
+      "expected": {
+        "outcome": "karma",
+        "applyTally": true,
+        "clearVictimFlag": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "summon-victim-flagged-none",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": true,
+        "victimPlayable": true,
+        "sameActingPlayer": false,
+        "arenaDuel": false,
+        "siegeFieldDefeat": false,
+        "pvpZone": false,
+        "siegeBattlefield": false,
+        "mutualWar": false,
+        "victimFlagged": true,
+        "victimIsPlayer": false,
+        "killerKarma": 0,
+        "victimKarma": 0
+      },
+      "expected": {
+        "outcome": "none",
+        "applyTally": false,
+        "clearVictimFlag": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "arena-duel-suppressed",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": true,
+        "victimPlayable": true,
+        "sameActingPlayer": false,
+        "arenaDuel": true,
+        "siegeFieldDefeat": false,
+        "pvpZone": false,
+        "siegeBattlefield": false,
+        "mutualWar": false,
+        "victimFlagged": false,
+        "victimIsPlayer": true,
+        "killerKarma": 0,
+        "victimKarma": 0
+      },
+      "expected": {
+        "outcome": "none",
+        "applyTally": false,
+        "clearVictimFlag": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "siege-field-defeat-suppressed",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": true,
+        "victimPlayable": true,
+        "sameActingPlayer": false,
+        "arenaDuel": false,
+        "siegeFieldDefeat": true,
+        "pvpZone": false,
+        "siegeBattlefield": false,
+        "mutualWar": false,
+        "victimFlagged": false,
+        "victimIsPlayer": true,
+        "killerKarma": 0,
+        "victimKarma": 0
+      },
+      "expected": {
+        "outcome": "none",
+        "applyTally": false,
+        "clearVictimFlag": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "siege-battlefield-pk-none",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": true,
+        "victimPlayable": true,
+        "sameActingPlayer": false,
+        "arenaDuel": false,
+        "siegeFieldDefeat": false,
+        "pvpZone": false,
+        "siegeBattlefield": true,
+        "mutualWar": false,
+        "victimFlagged": false,
+        "victimIsPlayer": true,
+        "killerKarma": 0,
+        "victimKarma": 0
+      },
+      "expected": {
+        "outcome": "none",
+        "applyTally": false,
+        "clearVictimFlag": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "siege-battlefield-pvp-kept",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": true,
+        "victimPlayable": true,
+        "sameActingPlayer": false,
+        "arenaDuel": false,
+        "siegeFieldDefeat": false,
+        "pvpZone": false,
+        "siegeBattlefield": true,
+        "mutualWar": false,
+        "victimFlagged": true,
+        "victimIsPlayer": true,
+        "killerKarma": 0,
+        "victimKarma": 0
+      },
+      "expected": {
+        "outcome": "pvp",
+        "applyTally": true,
+        "clearVictimFlag": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "pvp-zone-suppressed",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": true,
+        "victimPlayable": true,
+        "sameActingPlayer": false,
+        "arenaDuel": false,
+        "siegeFieldDefeat": false,
+        "pvpZone": true,
+        "siegeBattlefield": false,
+        "mutualWar": false,
+        "victimFlagged": false,
+        "victimIsPlayer": true,
+        "killerKarma": 0,
+        "victimKarma": 240
+      },
+      "expected": {
+        "outcome": "none",
+        "applyTally": false,
+        "clearVictimFlag": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "non-playable-source",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": false,
+        "victimPlayable": true,
+        "sameActingPlayer": false,
+        "arenaDuel": false,
+        "siegeFieldDefeat": false,
+        "pvpZone": false,
+        "siegeBattlefield": false,
+        "mutualWar": false,
+        "victimFlagged": false,
+        "victimIsPlayer": true,
+        "killerKarma": 0,
+        "victimKarma": 0
+      },
+      "expected": {
+        "outcome": "none",
+        "applyTally": false,
+        "clearVictimFlag": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "same-acting-player",
+      "ruleId": "pvp.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerPlayable": true,
+        "victimPlayable": true,
+        "sameActingPlayer": true,
+        "arenaDuel": false,
+        "siegeFieldDefeat": false,
+        "pvpZone": false,
+        "siegeBattlefield": false,
+        "mutualWar": false,
+        "victimFlagged": false,
+        "victimIsPlayer": true,
+        "killerKarma": 0,
+        "victimKarma": 0
+      },
+      "expected": {
+        "outcome": "none",
+        "applyTally": false,
+        "clearVictimFlag": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native on_bot_killed always passes victim_flagged=false, derives mutual war from one bot-clan direction and has no arena/siege/PvP-zone suppression; no player-victim credit path; clears victim flag on any player death."
+    },
+    {
+      "id": "mask-pvp-flag-bit",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pvpFlag": true,
+        "karma": 0,
+        "clan": true,
+        "clanLeader": false,
+        "sameParty": false,
+        "partyIndex": 0,
+        "siegeState": 0,
+        "targetSiegeState": 0,
+        "targetAtWarWithMyClan": false,
+        "myClanAtWarWithTarget": false
+      },
+      "expected": {
+        "relationMask": 66,
+        "bits": {
+          "pvpFlag": true,
+          "hasKarma": false,
+          "hasParty": false,
+          "partyLeader": false,
+          "clanMember": true,
+          "clanLeader": false,
+          "inSiege": false,
+          "attacker": false,
+          "ally": false,
+          "enemy": false,
+          "mutualWar": false,
+          "oneSidedWar": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    },
+    {
+      "id": "mask-karma-bit",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pvpFlag": false,
+        "karma": 240,
+        "clan": true,
+        "clanLeader": false,
+        "sameParty": false,
+        "partyIndex": 0,
+        "siegeState": 0,
+        "targetSiegeState": 0,
+        "targetAtWarWithMyClan": false,
+        "myClanAtWarWithTarget": false
+      },
+      "expected": {
+        "relationMask": 68,
+        "bits": {
+          "pvpFlag": false,
+          "hasKarma": true,
+          "hasParty": false,
+          "partyLeader": false,
+          "clanMember": true,
+          "clanLeader": false,
+          "inSiege": false,
+          "attacker": false,
+          "ally": false,
+          "enemy": false,
+          "mutualWar": false,
+          "oneSidedWar": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    },
+    {
+      "id": "mask-clan-member-bit",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pvpFlag": false,
+        "karma": 0,
+        "clan": true,
+        "clanLeader": false,
+        "sameParty": false,
+        "partyIndex": 0,
+        "siegeState": 0,
+        "targetSiegeState": 0,
+        "targetAtWarWithMyClan": false,
+        "myClanAtWarWithTarget": false
+      },
+      "expected": {
+        "relationMask": 64,
+        "bits": {
+          "pvpFlag": false,
+          "hasKarma": false,
+          "hasParty": false,
+          "partyLeader": false,
+          "clanMember": true,
+          "clanLeader": false,
+          "inSiege": false,
+          "attacker": false,
+          "ally": false,
+          "enemy": false,
+          "mutualWar": false,
+          "oneSidedWar": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    },
+    {
+      "id": "mask-clan-leader-bit",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pvpFlag": false,
+        "karma": 0,
+        "clan": true,
+        "clanLeader": true,
+        "sameParty": false,
+        "partyIndex": 0,
+        "siegeState": 0,
+        "targetSiegeState": 0,
+        "targetAtWarWithMyClan": false,
+        "myClanAtWarWithTarget": false
+      },
+      "expected": {
+        "relationMask": 192,
+        "bits": {
+          "pvpFlag": false,
+          "hasKarma": false,
+          "hasParty": false,
+          "partyLeader": false,
+          "clanMember": true,
+          "clanLeader": true,
+          "inSiege": false,
+          "attacker": false,
+          "ally": false,
+          "enemy": false,
+          "mutualWar": false,
+          "oneSidedWar": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    },
+    {
+      "id": "mask-party-leader-index-0",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pvpFlag": false,
+        "karma": 0,
+        "clan": true,
+        "clanLeader": false,
+        "sameParty": true,
+        "partyIndex": 0,
+        "siegeState": 0,
+        "targetSiegeState": 0,
+        "targetAtWarWithMyClan": false,
+        "myClanAtWarWithTarget": false
+      },
+      "expected": {
+        "relationMask": 112,
+        "bits": {
+          "pvpFlag": false,
+          "hasKarma": false,
+          "hasParty": true,
+          "partyLeader": true,
+          "clanMember": true,
+          "clanLeader": false,
+          "inSiege": false,
+          "attacker": false,
+          "ally": false,
+          "enemy": false,
+          "mutualWar": false,
+          "oneSidedWar": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    },
+    {
+      "id": "mask-party-index-1",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pvpFlag": false,
+        "karma": 0,
+        "clan": true,
+        "clanLeader": false,
+        "sameParty": true,
+        "partyIndex": 1,
+        "siegeState": 0,
+        "targetSiegeState": 0,
+        "targetAtWarWithMyClan": false,
+        "myClanAtWarWithTarget": false
+      },
+      "expected": {
+        "relationMask": 104,
+        "bits": {
+          "pvpFlag": false,
+          "hasKarma": false,
+          "hasParty": true,
+          "partyLeader": false,
+          "clanMember": true,
+          "clanLeader": false,
+          "inSiege": false,
+          "attacker": false,
+          "ally": false,
+          "enemy": false,
+          "mutualWar": false,
+          "oneSidedWar": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    },
+    {
+      "id": "mask-party-index-2",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pvpFlag": false,
+        "karma": 0,
+        "clan": true,
+        "clanLeader": false,
+        "sameParty": true,
+        "partyIndex": 2,
+        "siegeState": 0,
+        "targetSiegeState": 0,
+        "targetAtWarWithMyClan": false,
+        "myClanAtWarWithTarget": false
+      },
+      "expected": {
+        "relationMask": 103,
+        "bits": {
+          "pvpFlag": false,
+          "hasKarma": false,
+          "hasParty": true,
+          "partyLeader": false,
+          "clanMember": true,
+          "clanLeader": false,
+          "inSiege": false,
+          "attacker": false,
+          "ally": false,
+          "enemy": false,
+          "mutualWar": false,
+          "oneSidedWar": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    },
+    {
+      "id": "mask-party-index-3",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pvpFlag": false,
+        "karma": 0,
+        "clan": true,
+        "clanLeader": false,
+        "sameParty": true,
+        "partyIndex": 3,
+        "siegeState": 0,
+        "targetSiegeState": 0,
+        "targetAtWarWithMyClan": false,
+        "myClanAtWarWithTarget": false
+      },
+      "expected": {
+        "relationMask": 102,
+        "bits": {
+          "pvpFlag": false,
+          "hasKarma": false,
+          "hasParty": true,
+          "partyLeader": false,
+          "clanMember": true,
+          "clanLeader": false,
+          "inSiege": false,
+          "attacker": false,
+          "ally": false,
+          "enemy": false,
+          "mutualWar": false,
+          "oneSidedWar": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    },
+    {
+      "id": "mask-party-index-8",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pvpFlag": false,
+        "karma": 0,
+        "clan": true,
+        "clanLeader": false,
+        "sameParty": true,
+        "partyIndex": 8,
+        "siegeState": 0,
+        "targetSiegeState": 0,
+        "targetAtWarWithMyClan": false,
+        "myClanAtWarWithTarget": false
+      },
+      "expected": {
+        "relationMask": 97,
+        "bits": {
+          "pvpFlag": false,
+          "hasKarma": false,
+          "hasParty": true,
+          "partyLeader": false,
+          "clanMember": true,
+          "clanLeader": false,
+          "inSiege": false,
+          "attacker": false,
+          "ally": false,
+          "enemy": false,
+          "mutualWar": false,
+          "oneSidedWar": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    },
+    {
+      "id": "mask-siege-attacker-vs-defender",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pvpFlag": false,
+        "karma": 0,
+        "clan": true,
+        "clanLeader": false,
+        "sameParty": false,
+        "partyIndex": 0,
+        "siegeState": 1,
+        "targetSiegeState": 0,
+        "targetAtWarWithMyClan": false,
+        "myClanAtWarWithTarget": false
+      },
+      "expected": {
+        "relationMask": 5696,
+        "bits": {
+          "pvpFlag": false,
+          "hasKarma": false,
+          "hasParty": false,
+          "partyLeader": false,
+          "clanMember": true,
+          "clanLeader": false,
+          "inSiege": true,
+          "attacker": true,
+          "ally": false,
+          "enemy": true,
+          "mutualWar": false,
+          "oneSidedWar": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    },
+    {
+      "id": "mask-siege-ally",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pvpFlag": false,
+        "karma": 0,
+        "clan": true,
+        "clanLeader": false,
+        "sameParty": false,
+        "partyIndex": 0,
+        "siegeState": 1,
+        "targetSiegeState": 1,
+        "targetAtWarWithMyClan": false,
+        "myClanAtWarWithTarget": false
+      },
+      "expected": {
+        "relationMask": 3648,
+        "bits": {
+          "pvpFlag": false,
+          "hasKarma": false,
+          "hasParty": false,
+          "partyLeader": false,
+          "clanMember": true,
+          "clanLeader": false,
+          "inSiege": true,
+          "attacker": true,
+          "ally": true,
+          "enemy": false,
+          "mutualWar": false,
+          "oneSidedWar": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    },
+    {
+      "id": "mask-war-one-sided",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pvpFlag": false,
+        "karma": 0,
+        "clan": true,
+        "clanLeader": false,
+        "sameParty": false,
+        "partyIndex": 0,
+        "siegeState": 0,
+        "targetSiegeState": 0,
+        "targetAtWarWithMyClan": true,
+        "myClanAtWarWithTarget": false
+      },
+      "expected": {
+        "relationMask": 65600,
+        "bits": {
+          "pvpFlag": false,
+          "hasKarma": false,
+          "hasParty": false,
+          "partyLeader": false,
+          "clanMember": true,
+          "clanLeader": false,
+          "inSiege": false,
+          "attacker": false,
+          "ally": false,
+          "enemy": false,
+          "mutualWar": false,
+          "oneSidedWar": true
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    },
+    {
+      "id": "mask-war-mutual",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pvpFlag": false,
+        "karma": 0,
+        "clan": true,
+        "clanLeader": false,
+        "sameParty": false,
+        "partyIndex": 0,
+        "siegeState": 0,
+        "targetSiegeState": 0,
+        "targetAtWarWithMyClan": true,
+        "myClanAtWarWithTarget": true
+      },
+      "expected": {
+        "relationMask": 98368,
+        "bits": {
+          "pvpFlag": false,
+          "hasKarma": false,
+          "hasParty": false,
+          "partyLeader": false,
+          "clanMember": true,
+          "clanLeader": false,
+          "inSiege": false,
+          "attacker": false,
+          "ally": false,
+          "enemy": false,
+          "mutualWar": true,
+          "oneSidedWar": true
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    },
+    {
+      "id": "mask-non-clan",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "pvpFlag": false,
+        "karma": 0,
+        "clan": false,
+        "clanLeader": false,
+        "sameParty": false,
+        "partyIndex": 0,
+        "siegeState": 0,
+        "targetSiegeState": 0,
+        "targetAtWarWithMyClan": false,
+        "myClanAtWarWithTarget": false
+      },
+      "expected": {
+        "relationMask": 0,
+        "bits": {
+          "pvpFlag": false,
+          "hasKarma": false,
+          "hasParty": false,
+          "partyLeader": false,
+          "clanMember": false,
+          "clanLeader": false,
+          "inSiege": false,
+          "attacker": false,
+          "ally": false,
+          "enemy": false,
+          "mutualWar": false,
+          "oneSidedWar": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    },
+    {
+      "id": "auto-attacker-null",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": true,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": false,
+        "karma": 0,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-self",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": true,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": false,
+        "karma": 0,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-own-pet",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": true,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": false,
+        "karma": 0,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-monster-attacker",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": true,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": false,
+        "karma": 0,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-same-party",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": true,
+        "sameCommandChannel": false,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": true,
+        "karma": 0,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-same-command-channel",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": true,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": false,
+        "karma": 240,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-same-event-different-team",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": true,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": false,
+        "karma": 0,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-same-event-same-team",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": true,
+        "sameEventTeam": true,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": false,
+        "karma": 0,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-peace-zone",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": true,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": false,
+        "karma": 0,
+        "pvpFlag": 1
+      },
+      "expected": {
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-same-siege-side",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": true,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": true,
+        "karma": 0,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-both-pvp-zone",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": true,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": false,
+        "karma": 0,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-same-clan",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": true,
+        "sameAlly": false,
+        "mutualWar": false,
+        "karma": 240,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-same-ally",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": true,
+        "mutualWar": true,
+        "karma": 0,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-mutual-war",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": true,
+        "karma": 0,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-karma",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": false,
+        "karma": 240,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-pvp-flag",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": false,
+        "karma": 0,
+        "pvpFlag": 1
+      },
+      "expected": {
+        "autoAttackable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "auto-no-cause",
+      "ruleId": "pvp.relation_state",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerNull": false,
+        "attackerSelf": false,
+        "attackerOwnPet": false,
+        "attackerMonster": false,
+        "sameParty": false,
+        "sameCommandChannel": false,
+        "sameEvent": false,
+        "sameEventTeam": false,
+        "peaceZone": false,
+        "sameSiegeSide": false,
+        "bothPvpZone": false,
+        "sameClan": false,
+        "sameAlly": false,
+        "mutualWar": false,
+        "karma": 0,
+        "pvpFlag": 0
+      },
+      "expected": {
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "note": "Lisvus isAutoAttackable order: null/self/own pet -> false; monster -> true; same party/CC -> false; same event -> different team true / same team false; peace -> false; same siege side -> false; both in PvP zone -> true; same clan/ally -> false; mutual war / karma / PvP flag -> true; no separate siege-enemy branch. Pre-cutover JS relationChanged omits clan war from autoAttackable; native bot relation sets auto=1 for a one-way declared war."
+    },
+    {
+      "id": "clean-outside-pvp-zone",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": false,
+        "victimPvpZone": false,
+        "killerPlayable": false,
+        "victimHasKarma": false,
+        "bothClans": false,
+        "eitherDirectionWar": false,
+        "siegeZone": false,
+        "victimSiegeParticipant": false,
+        "killerSiegeNpc": false,
+        "gm": false,
+        "gmCanDrop": false
+      },
+      "expected": {
+        "flagAllowed": true,
+        "nonOffensiveCastFlagAllowed": true,
+        "tallySuppressed": false,
+        "pkDropSuppressed": false,
+        "karmaWashSuppressed": false,
+        "deathPenaltySuppressed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "attacker-in-pvp-zone",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": true,
+        "victimPvpZone": false,
+        "killerPlayable": false,
+        "victimHasKarma": false,
+        "bothClans": false,
+        "eitherDirectionWar": false,
+        "siegeZone": false,
+        "victimSiegeParticipant": false,
+        "killerSiegeNpc": false,
+        "gm": false,
+        "gmCanDrop": false
+      },
+      "expected": {
+        "flagAllowed": true,
+        "nonOffensiveCastFlagAllowed": false,
+        "tallySuppressed": true,
+        "pkDropSuppressed": false,
+        "karmaWashSuppressed": false,
+        "deathPenaltySuppressed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "both-in-pvp-zone",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": true,
+        "victimPvpZone": true,
+        "killerPlayable": false,
+        "victimHasKarma": false,
+        "bothClans": false,
+        "eitherDirectionWar": false,
+        "siegeZone": false,
+        "victimSiegeParticipant": false,
+        "killerSiegeNpc": false,
+        "gm": false,
+        "gmCanDrop": false
+      },
+      "expected": {
+        "flagAllowed": false,
+        "nonOffensiveCastFlagAllowed": false,
+        "tallySuppressed": true,
+        "pkDropSuppressed": false,
+        "karmaWashSuppressed": true,
+        "deathPenaltySuppressed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "victim-in-pvp-zone-playable-killer",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": false,
+        "victimPvpZone": true,
+        "killerPlayable": true,
+        "victimHasKarma": false,
+        "bothClans": false,
+        "eitherDirectionWar": false,
+        "siegeZone": false,
+        "victimSiegeParticipant": false,
+        "killerSiegeNpc": false,
+        "gm": false,
+        "gmCanDrop": false
+      },
+      "expected": {
+        "flagAllowed": true,
+        "nonOffensiveCastFlagAllowed": true,
+        "tallySuppressed": true,
+        "pkDropSuppressed": true,
+        "karmaWashSuppressed": true,
+        "deathPenaltySuppressed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "victim-in-pvp-zone-mob-killer",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": false,
+        "victimPvpZone": true,
+        "killerPlayable": false,
+        "victimHasKarma": false,
+        "bothClans": false,
+        "eitherDirectionWar": false,
+        "siegeZone": false,
+        "victimSiegeParticipant": false,
+        "killerSiegeNpc": false,
+        "gm": false,
+        "gmCanDrop": false
+      },
+      "expected": {
+        "flagAllowed": true,
+        "nonOffensiveCastFlagAllowed": true,
+        "tallySuppressed": true,
+        "pkDropSuppressed": false,
+        "karmaWashSuppressed": true,
+        "deathPenaltySuppressed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "pvp-zone-siege-nonparticipant-playable-killer",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": false,
+        "victimPvpZone": true,
+        "killerPlayable": true,
+        "victimHasKarma": false,
+        "bothClans": false,
+        "eitherDirectionWar": false,
+        "siegeZone": true,
+        "victimSiegeParticipant": false,
+        "killerSiegeNpc": false,
+        "gm": false,
+        "gmCanDrop": false
+      },
+      "expected": {
+        "flagAllowed": true,
+        "nonOffensiveCastFlagAllowed": true,
+        "tallySuppressed": true,
+        "pkDropSuppressed": true,
+        "karmaWashSuppressed": true,
+        "deathPenaltySuppressed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "pvp-zone-siege-participant-playable-killer",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": false,
+        "victimPvpZone": true,
+        "killerPlayable": true,
+        "victimHasKarma": false,
+        "bothClans": false,
+        "eitherDirectionWar": false,
+        "siegeZone": true,
+        "victimSiegeParticipant": true,
+        "killerSiegeNpc": false,
+        "gm": false,
+        "gmCanDrop": false
+      },
+      "expected": {
+        "flagAllowed": true,
+        "nonOffensiveCastFlagAllowed": true,
+        "tallySuppressed": true,
+        "pkDropSuppressed": true,
+        "karmaWashSuppressed": true,
+        "deathPenaltySuppressed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "pvp-zone-siege-participant-siege-npc",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": false,
+        "victimPvpZone": true,
+        "killerPlayable": false,
+        "victimHasKarma": false,
+        "bothClans": false,
+        "eitherDirectionWar": false,
+        "siegeZone": true,
+        "victimSiegeParticipant": true,
+        "killerSiegeNpc": true,
+        "gm": false,
+        "gmCanDrop": false
+      },
+      "expected": {
+        "flagAllowed": true,
+        "nonOffensiveCastFlagAllowed": true,
+        "tallySuppressed": true,
+        "pkDropSuppressed": false,
+        "karmaWashSuppressed": true,
+        "deathPenaltySuppressed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "gm-in-pvp-zone-no-tally-guard-and-wash-bypass",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": false,
+        "victimPvpZone": true,
+        "killerPlayable": false,
+        "victimHasKarma": false,
+        "bothClans": false,
+        "eitherDirectionWar": false,
+        "siegeZone": false,
+        "victimSiegeParticipant": false,
+        "killerSiegeNpc": false,
+        "gm": true,
+        "gmCanDrop": false
+      },
+      "expected": {
+        "flagAllowed": true,
+        "nonOffensiveCastFlagAllowed": true,
+        "tallySuppressed": true,
+        "pkDropSuppressed": true,
+        "karmaWashSuppressed": false,
+        "deathPenaltySuppressed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "gm-default-blocks-pk-drop",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": false,
+        "victimPvpZone": false,
+        "killerPlayable": false,
+        "victimHasKarma": false,
+        "bothClans": false,
+        "eitherDirectionWar": false,
+        "siegeZone": false,
+        "victimSiegeParticipant": false,
+        "killerSiegeNpc": false,
+        "gm": true,
+        "gmCanDrop": false
+      },
+      "expected": {
+        "flagAllowed": true,
+        "nonOffensiveCastFlagAllowed": true,
+        "tallySuppressed": false,
+        "pkDropSuppressed": true,
+        "karmaWashSuppressed": false,
+        "deathPenaltySuppressed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "gm-config-allows-pk-drop",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": false,
+        "victimPvpZone": false,
+        "killerPlayable": false,
+        "victimHasKarma": false,
+        "bothClans": false,
+        "eitherDirectionWar": false,
+        "siegeZone": false,
+        "victimSiegeParticipant": false,
+        "killerSiegeNpc": false,
+        "gm": true,
+        "gmCanDrop": true
+      },
+      "expected": {
+        "flagAllowed": true,
+        "nonOffensiveCastFlagAllowed": true,
+        "tallySuppressed": false,
+        "pkDropSuppressed": false,
+        "karmaWashSuppressed": false,
+        "deathPenaltySuppressed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "gm-death-penalty-no-guard",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": false,
+        "victimPvpZone": true,
+        "killerPlayable": true,
+        "victimHasKarma": false,
+        "bothClans": false,
+        "eitherDirectionWar": false,
+        "siegeZone": false,
+        "victimSiegeParticipant": false,
+        "killerSiegeNpc": false,
+        "gm": true,
+        "gmCanDrop": false
+      },
+      "expected": {
+        "flagAllowed": true,
+        "nonOffensiveCastFlagAllowed": true,
+        "tallySuppressed": true,
+        "pkDropSuppressed": true,
+        "karmaWashSuppressed": false,
+        "deathPenaltySuppressed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "clan-war-no-karma-pk-drop-skipped",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": false,
+        "victimPvpZone": false,
+        "killerPlayable": true,
+        "victimHasKarma": false,
+        "bothClans": true,
+        "eitherDirectionWar": true,
+        "siegeZone": false,
+        "victimSiegeParticipant": false,
+        "killerSiegeNpc": false,
+        "gm": false,
+        "gmCanDrop": false
+      },
+      "expected": {
+        "flagAllowed": true,
+        "nonOffensiveCastFlagAllowed": true,
+        "tallySuppressed": false,
+        "pkDropSuppressed": true,
+        "karmaWashSuppressed": false,
+        "deathPenaltySuppressed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "clan-war-with-karma-pk-drop-not-early-skipped",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": false,
+        "victimPvpZone": false,
+        "killerPlayable": true,
+        "victimHasKarma": true,
+        "bothClans": true,
+        "eitherDirectionWar": true,
+        "siegeZone": false,
+        "victimSiegeParticipant": false,
+        "killerSiegeNpc": false,
+        "gm": false,
+        "gmCanDrop": false
+      },
+      "expected": {
+        "flagAllowed": true,
+        "nonOffensiveCastFlagAllowed": true,
+        "tallySuppressed": false,
+        "pkDropSuppressed": false,
+        "karmaWashSuppressed": false,
+        "deathPenaltySuppressed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "killer-in-pvp-zone",
+      "ruleId": "pvp.zone_suppression",
+      "arithmetic": "boolean",
+      "inputs": {
+        "attackerPvpZone": true,
+        "victimPvpZone": false,
+        "killerPlayable": true,
+        "victimHasKarma": false,
+        "bothClans": false,
+        "eitherDirectionWar": false,
+        "siegeZone": false,
+        "victimSiegeParticipant": false,
+        "killerSiegeNpc": false,
+        "gm": false,
+        "gmCanDrop": false
+      },
+      "expected": {
+        "flagAllowed": true,
+        "nonOffensiveCastFlagAllowed": false,
+        "tallySuppressed": true,
+        "pkDropSuppressed": false,
+        "karmaWashSuppressed": false,
+        "deathPenaltySuppressed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      },
+      "currentL2SoloBehavior": "native has no PvP-zone data/loader/runtime; pvp_zone flag is never set at hot call sites; PK drop/tally have no suppression inputs."
+    },
+    {
+      "id": "lisvus-and-native-config-audit",
+      "ruleId": "pvp.config_defaults",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "Lisvus PVP.properties/Rates.properties/AltSettings.properties/Other.properties/L2Request.java + native constants"
+      },
+      "expected": {
+        "pvpProperties": {
+          "MinKarma": 240,
+          "MaxKarma": 10000,
+          "XPDivider": 260,
+          "BaseKarmaLost": 0,
+          "AwardPKKillPVPPoint": true,
+          "PvPVsNormalTime": 40000,
+          "PvPVsPvPTime": 20000,
+          "MinimumPKRequiredToDrop": 5
+        },
+        "ratesProperties": {
+          "KarmaDropLimit": 10,
+          "KarmaRateDrop": 70,
+          "KarmaRateDropItem": 50,
+          "KarmaRateDropEquip": 40,
+          "KarmaRateDropEquipWeapon": 10
+        },
+        "altSettings": {
+          "AltPartyRange": 1600,
+          "AltPartyRange2": 1400,
+          "AltChannelActivationCount": 5,
+          "AltKarmaPlayerCanUseGK": false,
+          "AltKarmaPlayerCanBeKilledInPeaceZone": false,
+          "AltKarmaPlayerCanShop": true,
+          "AltKarmaPlayerCanTeleport": true,
+          "AltKarmaPlayerCanTrade": true,
+          "AltKarmaPlayerCanUseWareHouse": true
+        },
+        "otherProperties": {
+          "PartyXpCutoffMethod": "auto",
+          "PartyXpCutoffPercent": 3,
+          "PartyXpCutoffLevel": 30
+        },
+        "requestTimeoutSeconds": 15,
+        "nativeVsReference": {
+          "flagMs": {
+            "native": 15000,
+            "reference": 40000,
+            "note": "L2Solo parity value; C4 PvP-target 20000 + blink in last 5 s is a reference variant"
+          },
+          "partyRewardRadius": {
+            "native": 2500,
+            "reference": 1600,
+            "note": "D1 owns party radius parity; AltPartyRange2 loot/quest range 1400"
+          },
+          "exposedConfig": [
+            "[General] pkDeathDropChance=0.7"
+          ],
+          "hardCoded": [
+            "flag 15000",
+            "MinKarma 240",
+            "MaxKarma 10000",
+            "PK threshold 5",
+            "party radii",
+            "invite timeout 15 s",
+            "channel activation 5"
+          ],
+          "partyCutoffDefault": "auto (corrects earlier percentage wording; Config.java fallback is percentage)"
+        }
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pvp-flag",
+          "l2solo-js-pvp-rules",
+          "l2solo-js-received-hit",
+          "l2solo-js-die",
+          "l2solo-js-enter-world",
+          "l2solo-js-bot-life-state",
+          "lisvus-pvp-properties",
+          "lisvus-character-pvp",
+          "lisvus-playable-checkpvp",
+          "lisvus-relation-changed",
+          "lisvus-pc-death",
+          "lisvus-alt-settings",
+          "lisvus-other-properties",
+          "lisvus-request-timeout",
+          "lisvus-rates-properties",
+          "l2solo-js-response-index",
+          "l2solo-rust-server-pvp",
+          "l2solo-rust-c4-rules-pvp",
+          "l2solo-rust-server-clan",
+          "l2solo-rust-server-bot-visibility"
+        ]
+      }
+    }
+  ]
+}
