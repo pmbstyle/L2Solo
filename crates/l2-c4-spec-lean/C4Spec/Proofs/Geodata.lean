@@ -579,5 +579,234 @@ theorem siegeParticipant_iff (active : Bool) (side : Option SiegeSide) (inside o
 theorem astarHeuristic_closed_form (cz endZ : Int) :
     astarHeuristic cz endZ = ((Int.natAbs (endZ - cz) + 63) / 64) * 16 := rfl
 
+/-! ### Barrier, polygon, zone, siege-area and water specs -/
+
+theorem overlaps_iff (b : Box3) (p q : Point3) :
+    overlaps b p q = true ↔
+      b.minX ≤ max p.x q.x ∧ min p.x q.x ≤ b.maxX ∧
+        b.minY ≤ max p.y q.y ∧ min p.y q.y ≤ b.maxY ∧
+        b.minZ ≤ max p.z q.z ∧ min p.z q.z ≤ b.maxZ := by
+  unfold overlaps
+  simp only [overlapsProp, decide_eq_true_eq, ge_iff_le]
+
+theorem gardenDoorHit_iff (d : GardenDoor) (p q : Point3) :
+    gardenDoorHit d p q = true ↔ gardenDoorHitProp d p q := by
+  unfold gardenDoorHit
+  simp only [decide_eq_true_eq]
+
+theorem gardenBlocks_iff (state : Nat) (doors : List GardenDoor) (p q : Point3) :
+    gardenBlocks state doors p q = true ↔
+      state = 1 ∧ ∃ d ∈ doors, gardenDoorHitProp d p q := by
+  unfold gardenBlocks
+  simp only [gardenBlocksProp, decide_eq_true_eq]
+
+theorem gardenBlocks_inactive (doors : List GardenDoor) (p q : Point3) :
+    gardenBlocks 0 doors p q = false := by
+  unfold gardenBlocks
+  rw [decide_eq_false_iff_not]
+  intro h; exact absurd h.1 (by decide)
+
+theorem gardenBlocks_open (doors : List GardenDoor) (p q : Point3) :
+    gardenBlocks 2 doors p q = false := by
+  unfold gardenBlocks
+  rw [decide_eq_false_iff_not]
+  intro h; exact absurd h.1 (by decide)
+
+theorem gardenBlocks_closed_hit (doors : List GardenDoor) (p q : Point3)
+    (h : ∃ d ∈ doors, gardenDoorHitProp d p q) :
+    gardenBlocks 1 doors p q = true := by
+  rw [gardenBlocks_iff]
+  exact ⟨rfl, h⟩
+
+theorem siegeDoorBlocks_iff (d : SiegeDoor) (closed : Bool) (p q : Point3) (allowTarget : Bool) :
+    siegeDoorBlocks d closed p q allowTarget = true ↔
+      siegeDoorBlocksProp d closed p q allowTarget := by
+  unfold siegeDoorBlocks
+  simp only [decide_eq_true_eq]
+
+theorem siegeDoorBlocks_open_false (d : SiegeDoor) (p q : Point3) (allowTarget : Bool) :
+    siegeDoorBlocks d false p q allowTarget = false := by
+  unfold siegeDoorBlocks
+  rw [decide_eq_false_iff_not]
+  intro h; exact absurd h.1 (by decide)
+
+theorem siegeBlocks_iff (slotBounds : Box3) (doors : List (SiegeDoor × Bool))
+    (p q : Point3) (allowTarget : Bool) :
+    siegeBlocks slotBounds doors p q allowTarget = true ↔
+      overlapsProp slotBounds p q ∧
+        ∃ d ∈ doors, d.2 = true ∧ siegeDoorBlocksProp d.1 true p q allowTarget := by
+  unfold siegeBlocks
+  simp only [siegeBlocksProp, decide_eq_true_eq]
+
+theorem siegeFootprintAxis_wide_normal (b : Box3) (pad : Rat) (pos : Point3) :
+    (siegeFootprintAxis b true pad pos).nx = 0 ∧
+      (siegeFootprintAxis b true pad pos).ny = 1 := by
+  unfold siegeFootprintAxis
+  simp
+
+theorem siegeFootprintAxis_tall_normal (b : Box3) (pad : Rat) (pos : Point3) :
+    (siegeFootprintAxis b false pad pos).nx = -1 ∧
+      (siegeFootprintAxis b false pad pos).ny = 0 := by
+  unfold siegeFootprintAxis
+  simp
+
+theorem siegeFootprintAxis_wide_along (b : Box3) (pad : Rat) (pos : Point3) :
+    (siegeFootprintAxis b true pad pos).minAlong = b.minX - pad ∧
+      (siegeFootprintAxis b true pad pos).maxAlong = b.maxX + pad := by
+  unfold siegeFootprintAxis
+  simp
+
+theorem siegeFootprintAxis_tall_along (b : Box3) (pad : Rat) (pos : Point3) :
+    (siegeFootprintAxis b false pad pos).minAlong = b.minY - pad ∧
+      (siegeFootprintAxis b false pad pos).maxAlong = b.maxY + pad := by
+  unfold siegeFootprintAxis
+  simp
+
+theorem box2Contains_iff (b : Box2) (p : Point2) :
+    box2Contains b p = true ↔
+      b.minX ≤ p.x ∧ p.x ≤ b.maxX ∧ b.minY ≤ p.y ∧ p.y ≤ b.maxY := by
+  unfold box2Contains
+  simp
+
+theorem polygonContains_iff (edges : List Edge) (p : Point2) :
+    polygonContains edges p = true ↔ crossings edges p % 2 = 1 := by
+  unfold polygonContains
+  simp [beq_iff_eq]
+
+theorem zonePolyContains_iff (b : Box2) (edges : List Edge) (p : Point2) :
+    zonePolyContains b edges p = true ↔
+      box2Contains b p = true ∧ polygonContains edges p = true := by
+  unfold zonePolyContains
+  simp [Bool.and_eq_true]
+
+theorem zoneContains_iff (zn : Zone) (zKnown : Bool) (z : Int) (p : Point2) :
+    zoneContains zn zKnown z p = true ↔
+      zonePolyContains zn.bbox zn.edges p = true ∧
+        zoneContainsZ zn.underground zKnown z zn.minZ zn.maxZ = true := by
+  unfold zoneContains
+  simp [Bool.and_eq_true]
+
+theorem inPeaceZone_iff (zones : List Zone) (zKnown : Bool) (z : Int) (p : Point2) :
+    inPeaceZone zones zKnown z p = true ↔
+      ∃ zn ∈ zones, zn.isPeace = true ∧ zoneContains zn zKnown z p = true := by
+  unfold inPeaceZone
+  rw [List.any_eq_true]
+  constructor
+  · rintro ⟨zn, hmem, h⟩
+    simp only [Bool.and_eq_true] at h
+    exact ⟨zn, hmem, h.1, h.2⟩
+  · rintro ⟨zn, hmem, h1, h2⟩
+    exact ⟨zn, hmem, by simp [h1, h2]⟩
+
+theorem inTownZone_iff (zones : List Zone) (zKnown : Bool) (z : Int) (p : Point2) :
+    inTownZone zones zKnown z p = true ↔
+      ∃ zn ∈ zones, zn.isTown = true ∧ zoneContains zn zKnown z p = true := by
+  unfold inTownZone
+  rw [List.any_eq_true]
+  constructor
+  · rintro ⟨zn, hmem, h⟩
+    simp only [Bool.and_eq_true] at h
+    exact ⟨zn, hmem, h.1, h.2⟩
+  · rintro ⟨zn, hmem, h1, h2⟩
+    exact ⟨zn, hmem, by simp [h1, h2]⟩
+
+theorem inPeaceZone_nil (zKnown : Bool) (z : Int) (p : Point2) :
+    inPeaceZone [] zKnown z p = false := by
+  unfold inPeaceZone
+  simp
+
+theorem inTownZone_nil (zKnown : Bool) (z : Int) (p : Point2) :
+    inTownZone [] zKnown z p = false := by
+  unfold inTownZone
+  simp
+
+theorem box3Contains_iff (b : Box3) (p : Point3) :
+    box3Contains b p = true ↔
+      b.minX ≤ p.x ∧ p.x ≤ b.maxX ∧ b.minY ≤ p.y ∧ p.y ≤ b.maxY ∧
+        b.minZ ≤ p.z ∧ p.z ≤ b.maxZ := by
+  unfold box3Contains
+  simp
+
+theorem siegeAreaContains_iff (b : Box3) (edges : List Edge) (hasPolygon : Bool)
+    (p : Point3) :
+    siegeAreaContains b edges hasPolygon p = true ↔
+      box3Contains b p = true ∧
+        (hasPolygon = true → polygonContains edges { x := p.x, y := p.y } = true) := by
+  unfold siegeAreaContains
+  by_cases h : hasPolygon = true
+  · simp [h, Bool.and_eq_true]
+  · have h' : hasPolygon = false := by cases hasPolygon <;> simp_all
+    simp [h', Bool.and_eq_true]
+
+theorem giranArenaInside_iff (x y z : Rat) :
+    giranArenaInside x y z = true ↔
+      72496 ≤ x ∧ x ≤ 73472 ∧ 142272 ≤ y ∧ y ≤ 143248 ∧ -3800 ≤ z ∧ z ≤ -3600 := by
+  unfold giranArenaInside giranArenaBox
+  rw [box3Contains_iff]
+
+theorem giranArenaInside_restart_false :
+    giranArenaInside 73890 142656 (-3778) = false := by
+  by_cases h : giranArenaInside 73890 142656 (-3778) = true
+  · rw [giranArenaInside_iff] at h
+    have hx : (73890 : Rat) ≤ 73472 := h.2.1
+    grind
+  · cases hv : giranArenaInside 73890 142656 (-3778) with
+    | false => rfl
+    | true => exact absurd hv h
+
+theorem giranArenaInside_npc_false :
+    giranArenaInside 73579 142709 (-3768) = false := by
+  by_cases h : giranArenaInside 73579 142709 (-3768) = true
+  · rw [giranArenaInside_iff] at h
+    have hx : (73579 : Rat) ≤ 73472 := h.2.1
+    grind
+  · cases hv : giranArenaInside 73579 142709 (-3768) with
+    | false => rfl
+    | true => exact absurd hv h
+
+theorem inWaterZone_iff (gmin gmax : Int) (zones : List WaterZone) (x y z : Int) :
+    inWaterZone gmin gmax zones x y z = true ↔
+      inZRange z gmin gmax = true ∧
+        ∃ w ∈ zones, waterContains w.cuboid x y z w.box = true := by
+  unfold inWaterZone
+  rw [Bool.and_eq_true, List.any_eq_true]
+
+theorem inWaterZone_nil (gmin gmax : Int) (x y z : Int) :
+    inWaterZone gmin gmax [] x y z = false := by
+  unfold inWaterZone
+  simp
+
+theorem inWaterZone_global_z_false (gmin gmax : Int) (zones : List WaterZone) (x y z : Int)
+    (h : ¬ (gmin ≤ z ∧ z ≤ gmax)) :
+    inWaterZone gmin gmax zones x y z = false := by
+  unfold inWaterZone inZRange
+  have hd : decide (gmin ≤ z ∧ z ≤ gmax) = false := decide_eq_false h
+  simp [hd]
+
+theorem breathDurationMs_nonneg (m a : Rat) : 0 ≤ breathDurationMs m a := by
+  unfold breathDurationMs
+  dsimp only
+  split
+  · simp
+  · exact Nat.zero_le _
+
+theorem drownDamage_ge_one (maxHp : Rat) : 1 ≤ drownDamage maxHp := by
+  unfold drownDamage
+  by_cases h : maxHp / 100 ≤ 1
+  · simp [h]
+  · rw [if_neg h]
+    grind
+
+theorem drownConsole_ge_one (maxHp : Rat) : 1 ≤ drownConsole maxHp := by
+  unfold drownConsole
+  have h1 := drownDamage_ge_one maxHp
+  have hc : (((1 : Int) : Rat)) ≤ drownDamage maxHp := by simpa using h1
+  have hf : (1 : Int) ≤ Rat.floor (drownDamage maxHp) := Rat.le_floor_iff.mpr hc
+  have h0 : 0 ≤ Rat.floor (drownDamage maxHp) := by omega
+  rw [Int.le_toNat h0]
+  exact hf
+
+theorem drownTickMs_eq : drownTickMs = 1000 := rfl
+
 
 end C4Spec.Proofs.Geodata

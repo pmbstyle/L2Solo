@@ -1235,5 +1235,79 @@ theorem arenaDeathSameMap_eq : arenaDeathSameMap = true := rfl
 
 theorem arenaDeathCanFail_eq : arenaDeathCanFail = false := rfl
 
+theorem autoAttackable_iff (an aself apet amon sp scc se set pz ss bpz scl sal mw kp pf : Bool) :
+    autoAttackable an aself apet amon sp scc se set pz ss bpz scl sal mw kp pf = true ↔
+      (an || aself || apet) = false ∧
+        (amon = true ∨
+          ((sp || scc) = false ∧
+            ((se = true ∧ set = false) ∨
+              (se = false ∧ pz = false ∧ ss = false ∧
+                (bpz = true ∨
+                  (bpz = false ∧ (scl || sal) = false ∧ (mw || kp || pf) = true)))))) := by
+  unfold autoAttackable
+  by_cases h0 : (an || aself || apet) = true
+  · simp [h0]
+  · rw [if_neg h0]
+    have h0f : (an || aself || apet) = false := by
+      cases hv : (an || aself || apet) with
+      | false => rfl
+      | true => exact absurd hv h0
+    by_cases h1 : amon = true
+    · simp [h0f, h1]
+    · rw [if_neg h1]
+      have h1f : amon = false := by
+        cases hv : amon with
+        | false => rfl
+        | true => exact absurd hv h1
+      by_cases h2 : (sp || scc) = true
+      · simp [h0f, h1f, h2]
+      · rw [if_neg h2]
+        have h2f : (sp || scc) = false := by
+          cases hv : (sp || scc) with
+          | false => rfl
+          | true => exact absurd hv h2
+        by_cases h3 : se = true
+        · rw [if_pos h3]
+          by_cases h4 : set = true
+          · simp [h0f, h1f, h2f, h3, h4]
+          · have h4f : set = false := by
+              cases hv : set with
+              | false => rfl
+              | true => exact absurd hv h4
+            simp [h0f, h1f, h2f, h3, h4f]
+        · rw [if_neg h3]
+          have h3f : se = false := by
+            cases hv : se with
+            | false => rfl
+            | true => exact absurd hv h3
+          by_cases h5 : pz = true
+          · simp [h0f, h1f, h2f, h3f, h5]
+          · rw [if_neg h5]
+            have h5f : pz = false := by
+                cases hv : pz with
+                | false => rfl
+                | true => exact absurd hv h5
+            by_cases h6 : ss = true
+            · simp [h0f, h1f, h2f, h3f, h5f, h6]
+            · rw [if_neg h6]
+              have h6f : ss = false := by
+                    cases hv : ss with
+                    | false => rfl
+                    | true => exact absurd hv h6
+              by_cases h7 : bpz = true
+              · simp [h0f, h1f, h2f, h3f, h5f, h6f, h7]
+              · rw [if_neg h7]
+                have h7f : bpz = false := by
+                      cases hv : bpz with
+                      | false => rfl
+                      | true => exact absurd hv h7
+                by_cases h8 : (scl || sal) = true
+                · simp [h0f, h1f, h2f, h3f, h5f, h6f, h7f, h8]
+                · rw [if_neg h8]
+                  have h8f : (scl || sal) = false := by
+                        cases hv : (scl || sal) with
+                        | false => rfl
+                        | true => exact absurd hv h8
+                  simp [h0f, h1f, h2f, h3f, h5f, h6f, h7f, h8f]
 
 end C4Spec.Proofs.PvpParty
