@@ -2,6 +2,7 @@ import C4Spec.Proofs.QuestFlow
 import C4Spec.Proofs.Content
 import C4Spec.Proofs.DataSchema
 import C4Spec.Proofs.WorldRules
+import C4Spec.Proofs.Regen
 import C4Spec.Proofs.Effects
 import C4Spec.Proofs.PvpParty
 import C4Spec.Proofs.QuestRuntime
@@ -2299,3 +2300,57 @@ import C4Spec.Proofs.Pet
 #print axioms C4Spec.Proofs.Effects.persist_known_values
 #print axioms C4Spec.Proofs.Effects.prune_known_values
 #print axioms C4Spec.Proofs.Effects.prune_expiry_boundary
+#print axioms C4Spec.Proofs.Regen.levelMod_known
+#print axioms C4Spec.Proofs.Regen.levelMod_pos
+#print axioms C4Spec.Proofs.Regen.normalizeLevel_zero
+#print axioms C4Spec.Proofs.Regen.normalizeLevel_pos
+#print axioms C4Spec.Proofs.Regen.normalizeLevel_ge_one
+#print axioms C4Spec.Proofs.Regen.revHp_known
+#print axioms C4Spec.Proofs.Regen.revMp_known
+#print axioms C4Spec.Proofs.Regen.conMod_known
+#print axioms C4Spec.Proofs.Regen.menMod_known
+#print axioms C4Spec.Proofs.Regen.conMod_pos
+#print axioms C4Spec.Proofs.Regen.menMod_pos
+#print axioms C4Spec.Proofs.Regen.hpRate_nonneg
+#print axioms C4Spec.Proofs.Regen.mpRate_nonneg
+#print axioms C4Spec.Proofs.Regen.cpRate_nonneg
+#print axioms C4Spec.Proofs.Regen.hpRate_zero_mul_add
+#print axioms C4Spec.Proofs.Regen.cpRate_zero_mul
+#print axioms C4Spec.Proofs.Regen.mpRate_zero_mul_add
+#print axioms C4Spec.Proofs.Regen.hpRate_out_of_range
+#print axioms C4Spec.Proofs.Regen.mpRate_out_of_range
+#print axioms C4Spec.Proofs.Regen.cpRate_out_of_range
+#print axioms C4Spec.Proofs.Regen.cpRate_eq_hpRate
+#print axioms C4Spec.Proofs.Regen.hpRate_mono_mul
+#print axioms C4Spec.Proofs.Regen.mpRate_mono_mul
+#print axioms C4Spec.Proofs.Regen.cpRate_mono_mul
+#print axioms C4Spec.Proofs.Regen.hpRate_mono_add
+#print axioms C4Spec.Proofs.Regen.mpRate_mono_add
+#print axioms C4Spec.Proofs.Regen.perSecond_known
+#print axioms C4Spec.Proofs.Regen.perSecond_nonneg
+#print axioms C4Spec.Proofs.Regen.regen_tick_level_1_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_level_20_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_level_40_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_level_78_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_stat_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_multiplier_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_mp_multiplier_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_weight_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_weight_mp_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_level_zero_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_level_999_known
+#print axioms C4Spec.Proofs.Regen.postureMul_known
+#print axioms C4Spec.Proofs.Regen.npcStateMul_eq
+#print axioms C4Spec.Proofs.Regen.postureMul_pos
+#print axioms C4Spec.Proofs.Regen.posture_order
+#print axioms C4Spec.Proofs.Regen.posture_le_seated
+#print axioms C4Spec.Proofs.Regen.residenceFactor_known
+#print axioms C4Spec.Proofs.Regen.residenceFactor_ge_one
+#print axioms C4Spec.Proofs.Regen.effectiveRate_npc
+#print axioms C4Spec.Proofs.Regen.effectiveRate_known
+#print axioms C4Spec.Proofs.Regen.effectiveRate_mono_posture
+#print axioms C4Spec.Proofs.Regen.applyTick_le_max
+#print axioms C4Spec.Proofs.Regen.applyTick_ge_hp
+#print axioms C4Spec.Proofs.Regen.applyTick_full
+#print axioms C4Spec.Proofs.Regen.applyTick_mono_rate
+#print axioms C4Spec.Proofs.Regen.applyTick_known
