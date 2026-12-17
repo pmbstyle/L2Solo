@@ -1,0 +1,236 @@
+{
+  "schemaVersion": 1,
+  "tool": "run-conformance.mjs",
+  "description": "Existing C4 Rust conformance test results (blocking group)",
+  "command": [
+    "cargo",
+    "test",
+    "--locked",
+    "-p",
+    "l2-server",
+    "--test",
+    "c4_parity_vectors",
+    "--test",
+    "c4_reference_vectors",
+    "--test",
+    "c4_death_oracle_vectors",
+    "--test",
+    "c4_damage_modifier_oracle_vectors",
+    "--test",
+    "c4_world_oracle_vectors"
+  ],
+  "targets": [
+    "tests/c4_parity_vectors.rs",
+    "tests/c4_reference_vectors.rs",
+    "tests/c4_death_oracle_vectors.rs",
+    "tests/c4_damage_modifier_oracle_vectors.rs",
+    "tests/c4_world_oracle_vectors.rs"
+  ],
+  "binaries": [
+    {
+      "binary": "c4_damage_modifier_oracle_vectors",
+      "target": "tests/c4_damage_modifier_oracle_vectors.rs",
+      "tests": [
+        {
+          "name": "data_audit_vectors_are_consistent_with_loaded_data",
+          "status": "ok"
+        },
+        {
+          "name": "pvp_multiplier_vectors_match_core_helper",
+          "status": "ok"
+        },
+        {
+          "name": "stat_key_accumulation_vectors_match_accumulator",
+          "status": "ok"
+        },
+        {
+          "name": "target_modifier_vectors_match_core_helper",
+          "status": "ok"
+        }
+      ],
+      "pass": 4,
+      "fail": 0,
+      "ignored": 0
+    },
+    {
+      "binary": "c4_death_oracle_vectors",
+      "target": "tests/c4_death_oracle_vectors.rs",
+      "tests": [
+        {
+          "name": "death_context_derivation_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "death_no_penalty_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "karma_death_wash_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "pk_item_drop_vectors_match_rust",
+          "status": "ok"
+        }
+      ],
+      "pass": 4,
+      "fail": 0,
+      "ignored": 0
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "target": "tests/c4_parity_vectors.rs",
+      "tests": [
+        {
+          "name": "caps_and_c4_rule_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "combat_attack_time_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "combat_damage_and_support_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "combat_hit_and_crit_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "drop_rate_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "exp_acquired_base_vectors_match_cold_progression",
+          "status": "ok"
+        },
+        {
+          "name": "exp_death_loss_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "exp_mob_reward_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "exp_overhit_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "exp_party_bonus_and_shares_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "exp_party_cutoff_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "exp_progression_cap_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "exp_quest_reward_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "exp_solo_kill_rate_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "exp_table_and_level_boundary_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "karma_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "pk_drop_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "price_vectors_match_rust",
+          "status": "ok"
+        },
+        {
+          "name": "profession_vectors_match_rust",
+          "status": "ok"
+        }
+      ],
+      "pass": 19,
+      "fail": 0,
+      "ignored": 0
+    },
+    {
+      "binary": "c4_reference_vectors",
+      "target": "tests/c4_reference_vectors.rs",
+      "tests": [
+        {
+          "name": "base_stat_bonus_vectors_match_c4_reference",
+          "status": "ok"
+        },
+        {
+          "name": "death_exp_loss_vectors_match_c4_reference",
+          "status": "ok"
+        },
+        {
+          "name": "economy_inventory_and_enchant_vectors_match_c4_reference",
+          "status": "ok"
+        },
+        {
+          "name": "enchant_scaling_vectors_match_c4_reference",
+          "status": "ok"
+        },
+        {
+          "name": "weight_penalty_vectors_match_c4_reference",
+          "status": "ok"
+        }
+      ],
+      "pass": 5,
+      "fail": 0,
+      "ignored": 0
+    },
+    {
+      "binary": "c4_world_oracle_vectors",
+      "target": "tests/c4_world_oracle_vectors.rs",
+      "tests": [
+        {
+          "name": "movement_constants_match_pinned_reference",
+          "status": "ok"
+        },
+        {
+          "name": "movement_fall_and_snap_vectors_match_pure_rules",
+          "status": "ok"
+        },
+        {
+          "name": "movement_validate_position_vectors_match_pure_gates",
+          "status": "ok"
+        },
+        {
+          "name": "restart_chaotic_and_revive_vectors_match_pure_rules",
+          "status": "ok"
+        },
+        {
+          "name": "restart_table_audit_vector_matches_pure_tables",
+          "status": "ok"
+        },
+        {
+          "name": "restart_town_destination_vectors_match_pure_rules",
+          "status": "ok"
+        }
+      ],
+      "pass": 6,
+      "fail": 0,
+      "ignored": 0
+    }
+  ],
+  "totals": {
+    "binaries": 5,
+    "tests": 38,
+    "pass": 38,
+    "fail": 0,
+    "ignored": 0
+  },
+  "cargoExitCode": 0
+}

@@ -1,0 +1,137 @@
+name: C4 conformance (advisory report + blocking stable groups)
+
+# Independent path-filtered workflow for the C4 reference-to-Rust conformance bridge:
+#   - existing C4 Rust integration tests (blocking group, also run by pr-checks.yml)
+#   - l2-c4-conformance adapter runner over committed oracle vectors
+#   - deterministic mapping/report/handoff artifacts: conformance-report.{json,md}, handoff.md
+#
+# Advisory vs blocking semantics:
+#   - Advisory: all mapped rules not listed in verification/c4/conformance/blocking-rules.json,
+#     adapter vector mismatches, unsupported vectors, uncovered/runtime-path/handoff items.
+#     They are reported in the dashboard and uploaded as an artifact but never fail the job.
+#   - Blocking: the existing C4 Rust test binaries below (always) plus every rule id listed in
+#     blocking-rules.json. A listed rule fails the job when it has failing or unsupported
+#     vectors, or no passing executor result. Tracked conformance artifacts must also match
+#     the freshly generated output; the blocking step uses --check --blocking so cargo runs once.
+#
+# Kept separate from c4-verification.yml (reference model, rule registry, Lean) and
+# pr-checks.yml so existing pipelines are unchanged.
+
+on:
+  pull_request:
+    paths:
+      - 'crates/l2-c4-conformance/**'
+      - 'crates/l2-server/tests/c4_*.rs'
+      - 'crates/l2-server/tests/fixtures/c4_*.json'
+      - 'verification/c4/conformance/**'
+      - 'verification/c4/rule-registry.json'
+      - 'verification/c4/oracle-vectors/**'
+      - 'verification/c4/citations.json'
+      - 'verification/c4/reference-divergences.json'
+      - '.github/workflows/c4-conformance.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  c4-conformance:
+    name: C4 conformance (advisory report + blocking stable groups)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Ensure Rust toolchain
+        shell: bash
+        run: |
+          if ! (rustc -vV >/dev/null 2>&1 && cargo --version >/dev/null 2>&1); then
+            rustup toolchain install stable --profile minimal --no-self-update
+            rustup default stable
+          fi
+          rustc -vV
+          cargo --version
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Existing C4 Rust conformance tests (blocking)
+        run: cargo test --locked -p l2-server --test c4_parity_vectors --test c4_reference_vectors --test c4_death_oracle_vectors --test c4_damage_modifier_oracle_vectors --test c4_world_oracle_vectors
+
+      - name: Build conformance harness
+        run: cargo build --locked -p l2-c4-conformance
+
+      - name: Run conformance report (advisory)
+        id: advisory
+        continue-on-error: true
+        run: node verification/c4/conformance/run-conformance.mjs --advisory
+
+      # Drift + blocking gate without a second cargo run: --check verifies that the artifacts
+      # written by the advisory step are byte-exact with the tracked inputs (cargo-free) and
+      # --blocking enforces the existing C4 tests and blocking-rules.json from the verified report.
+      - name: Enforce stable pass groups (blocking)
+        id: blocking
+        run: node verification/c4/conformance/run-conformance.mjs --check --blocking
+
+      - name: Verify advisory run and tracked conformance artifacts (blocking)
+        shell: bash
+        run: |
+          if [ "${{ steps.advisory.outcome }}" != "success" ]; then
+            echo 'Advisory conformance run failed with an infrastructure/parse error; inspect its step log.'
+            exit 1
+          fi
+          changed="$(git status --porcelain -- verification/c4/conformance/)"
+          if [ -n "$changed" ]; then
+            echo 'Tracked conformance artifacts are stale; regenerate and commit them:'
+            echo '  node verification/c4/conformance/run-conformance.mjs --write'
+            echo "$changed"
+            echo
+            git --no-pager diff --stat -- verification/c4/conformance/ || true
+            exit 1
+          fi
+          echo 'Conformance artifacts match the committed working tree.'
+
+      - name: Write conformance report summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '## C4 conformance report'
+            echo
+            echo '- Advisory step outcome: ${{ steps.advisory.outcome }} (advisory mismatches/unsupported vectors do not fail it)'
+            echo '- Blocking step outcome: ${{ steps.blocking.outcome }} (drift + blocking gate via --check --blocking, cargo-free)'
+            echo '- Artifacts: conformance-report.json, conformance-report.md, handoff.md, adapter-results.json, existing-test-results.json, mapping.json/md'
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -f verification/c4/conformance/conformance-report.md ]; then
+            cat verification/c4/conformance/conformance-report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'conformance-report.md was not produced.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload conformance report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: c4-conformance-report
+          path: |
+            verification/c4/conformance/conformance-report.json
+            verification/c4/conformance/conformance-report.md
+            verification/c4/conformance/handoff.md
+            verification/c4/conformance/mapping.json
+            verification/c4/conformance/mapping.md
+            verification/c4/conformance/adapter-results.json
+            verification/c4/conformance/existing-test-results.json
+            verification/c4/conformance/divergence-crosswalk.json
+            verification/c4/conformance/model-corrections.json
+            verification/c4/conformance/blocking-rules.json
+            verification/c4/conformance/handoff-notes.md
+          if-no-files-found: warn

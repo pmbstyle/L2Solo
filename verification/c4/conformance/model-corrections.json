@@ -1,0 +1,328 @@
+{
+  "schemaVersion": 1,
+  "source": "Lead decisions 2026-12-17 (public summary; authoritative wording lives in PR #473/reference-arbitration.md and the DEC register on the reference branch).",
+  "baselineNote": "Baseline conformance snapshot at develop d4990d031 (+ this conformance branch). PR #473 updates reference-arbitration/registry/divergences; a separate model-correction PR (v2.1) will update C4Spec/vectors/depth for D-01 and D-08. After each lands, rebase and regenerate mapping/report and reclassify affected rules.",
+  "doNotTreatAsFinalNote": "Rules marked pending model correction MUST NOT be treated as final canonical models in conformance/clean-core decisions until the model-correction PR lands.",
+  "decisions": [
+    {
+      "id": "D-01",
+      "topic": "Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)",
+      "status": "pending model correction",
+      "doNotTreatAsFinal": true,
+      "rules": [
+        "death.exp_loss_brackets",
+        "death.quarter_penalty",
+        "death.level_interval_rounding",
+        "death.penalty_context_derivation",
+        "death.lucky_protection",
+        "death.no_penalty_contexts",
+        "death.karma_item_drop"
+      ],
+      "summary": "Death penalty loss model is under correction: current 10/7/4 basis-point model and related death oracle vectors are provisional (replacement linear-taper family; same-clan/alliance 25% non-peace, peace cell 0, special-zone multiplier, event no-death-exp flag, Lucky<=4). pending model correction - do not treat current model as final. D-06 keeps Lucky protection at level<=4 unchanged."
+    },
+    {
+      "id": "D-02",
+      "topic": "clan_war.declaration_requirements",
+      "status": "no model change (reference wording only)",
+      "rules": [
+        "clan_war.declaration_requirements"
+      ],
+      "summary": "Accept level>=3 and >=15 members for normal/manual declarations; target threshold waived only when target already declared war on declarer; max 30 outgoing wars; admin switch can disable member check. No C4Spec/vector change."
+    },
+    {
+      "id": "D-03",
+      "topic": "clan_war.period_and_cooldown",
+      "status": "open question / no model change",
+      "rules": [
+        "clan_war.period_and_cooldown"
+      ],
+      "summary": "24h default war timeout accepted; no server-enforced 5-day re-declaration cooldown found; the 5-day client-string restriction stays an open client-vs-server question. No model change unless timeout is later modelled."
+    },
+    {
+      "id": "D-04",
+      "topic": "clan_hall.auction_and_rent",
+      "status": "no model change / rent open",
+      "rules": [
+        "clan_hall.auction_and_rent"
+      ],
+      "summary": "Auction/rent policy accepted: 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid; rent/upkeep schedule remains open. No model change unless spec differs; keep open items explicit."
+    },
+    {
+      "id": "D-05",
+      "topic": "manor.order_and_trade",
+      "status": "no model change",
+      "rules": [
+        "manor.order_and_trade"
+      ],
+      "summary": "Direction accepted: seed sales credit treasury, crop procurement debits treasury, unspent reserve credited back, 5% commission on crop sale, 10% crop-count reduction in valuation/transfer; policy differences recorded. No model change unless spec differs."
+    },
+    {
+      "id": "D-06",
+      "topic": "death.lucky_protection",
+      "status": "no model change",
+      "rules": [
+        "death.lucky_protection"
+      ],
+      "summary": "Lucky protection at level<=4 (skill 194) accepted; keep current model; remove ambiguity."
+    },
+    {
+      "id": "D-07",
+      "topic": "exp.exp_mul_application (EXP-rate applies to EXP and SP)",
+      "status": "parity follow-up / model wording check",
+      "rules": [
+        "exp.exp_mul_application"
+      ],
+      "summary": "Accepted that EXP-rate/EXPSP multiplier applies to both EXP and SP; L2Solo EXP-only is a parity divergence. Check model wording; runtime parity is a clean-core follow-up (not edited here)."
+    },
+    {
+      "id": "D-08",
+      "topic": "Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)",
+      "status": "pending model correction",
+      "doNotTreatAsFinal": true,
+      "rules": [
+        "exp.party_bonus_table",
+        "exp.party_valid_cutoff",
+        "exp.party_shares",
+        "party.reward_scope",
+        "party.group_scope"
+      ],
+      "summary": "Party reward model is under correction: 9-member bonus table ending 1.72, range 1500 (3D strict), no marginal/sqLevel cutoff, members >=20 levels below top excluded from bonus count, level^2 shares; share truncation vs roundHalfUp remaining/rounding left as explicit open question. pending model correction - do not treat current model as final."
+    },
+    {
+      "id": "D-09",
+      "topic": "exp.overhit_bonus",
+      "status": "verify model/vector consistency (rounding/order open)",
+      "rules": [
+        "exp.overhit_bonus"
+      ],
+      "summary": "Formula family accepted (EXP-only multiplier 1 + min(0.25, overkill/maxHP), cap 1.25); rounding/order remains open/tracked. Check C4Spec/vector rounding consistency."
+    },
+    {
+      "id": "D-10",
+      "topic": "Strong Type",
+      "status": "no change / open limitation",
+      "rules": [
+        "exp.strong_type_reward",
+        "npc.strong_type_max_hp"
+      ],
+      "summary": "No change to current public/emulator-backed Strong Type model; internal negative scan inconclusive. Record as open limitation in handoff; do not overturn public evidence."
+    },
+    {
+      "id": "D-11",
+      "topic": "Remaining explicitly open items",
+      "status": "open (no silent resolution)",
+      "rules": [
+        "pet.death_loss",
+        "pet.owner_share",
+        "manor.sow_chance",
+        "sa.weapon_procs",
+        "clan_hall.auction_and_rent",
+        "shop.castle_tax",
+        "drop.amount_roll",
+        "warehouse.deposit_fee"
+      ],
+      "summary": "Leave explicitly open, no silent resolution: pet.death_loss, pet.owner_share, manor.sow_chance, sa.weapon_procs, quest Q215/Q216/Q402-SP, clan-hall rent/upkeep schedule, shop-tax field mapping, drop-table cardinality, warehouse fee. Goal 5 follow-up issues/DEC; conformance marks untested/needs-evidence."
+    }
+  ],
+  "ruleIndex": {
+    "death.exp_loss_brackets": [
+      {
+        "id": "D-01",
+        "status": "pending model correction",
+        "doNotTreatAsFinal": true
+      }
+    ],
+    "death.quarter_penalty": [
+      {
+        "id": "D-01",
+        "status": "pending model correction",
+        "doNotTreatAsFinal": true
+      }
+    ],
+    "death.level_interval_rounding": [
+      {
+        "id": "D-01",
+        "status": "pending model correction",
+        "doNotTreatAsFinal": true
+      }
+    ],
+    "death.penalty_context_derivation": [
+      {
+        "id": "D-01",
+        "status": "pending model correction",
+        "doNotTreatAsFinal": true
+      }
+    ],
+    "death.lucky_protection": [
+      {
+        "id": "D-01",
+        "status": "pending model correction",
+        "doNotTreatAsFinal": true
+      },
+      {
+        "id": "D-06",
+        "status": "no model change",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "death.no_penalty_contexts": [
+      {
+        "id": "D-01",
+        "status": "pending model correction",
+        "doNotTreatAsFinal": true
+      }
+    ],
+    "death.karma_item_drop": [
+      {
+        "id": "D-01",
+        "status": "pending model correction",
+        "doNotTreatAsFinal": true
+      }
+    ],
+    "clan_war.declaration_requirements": [
+      {
+        "id": "D-02",
+        "status": "no model change (reference wording only)",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "clan_war.period_and_cooldown": [
+      {
+        "id": "D-03",
+        "status": "open question / no model change",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "clan_hall.auction_and_rent": [
+      {
+        "id": "D-04",
+        "status": "no model change / rent open",
+        "doNotTreatAsFinal": false
+      },
+      {
+        "id": "D-11",
+        "status": "open (no silent resolution)",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "manor.order_and_trade": [
+      {
+        "id": "D-05",
+        "status": "no model change",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "exp.exp_mul_application": [
+      {
+        "id": "D-07",
+        "status": "parity follow-up / model wording check",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "exp.party_bonus_table": [
+      {
+        "id": "D-08",
+        "status": "pending model correction",
+        "doNotTreatAsFinal": true
+      }
+    ],
+    "exp.party_valid_cutoff": [
+      {
+        "id": "D-08",
+        "status": "pending model correction",
+        "doNotTreatAsFinal": true
+      }
+    ],
+    "exp.party_shares": [
+      {
+        "id": "D-08",
+        "status": "pending model correction",
+        "doNotTreatAsFinal": true
+      }
+    ],
+    "party.reward_scope": [
+      {
+        "id": "D-08",
+        "status": "pending model correction",
+        "doNotTreatAsFinal": true
+      }
+    ],
+    "party.group_scope": [
+      {
+        "id": "D-08",
+        "status": "pending model correction",
+        "doNotTreatAsFinal": true
+      }
+    ],
+    "exp.overhit_bonus": [
+      {
+        "id": "D-09",
+        "status": "verify model/vector consistency (rounding/order open)",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "exp.strong_type_reward": [
+      {
+        "id": "D-10",
+        "status": "no change / open limitation",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "npc.strong_type_max_hp": [
+      {
+        "id": "D-10",
+        "status": "no change / open limitation",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "pet.death_loss": [
+      {
+        "id": "D-11",
+        "status": "open (no silent resolution)",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "pet.owner_share": [
+      {
+        "id": "D-11",
+        "status": "open (no silent resolution)",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "manor.sow_chance": [
+      {
+        "id": "D-11",
+        "status": "open (no silent resolution)",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "sa.weapon_procs": [
+      {
+        "id": "D-11",
+        "status": "open (no silent resolution)",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "shop.castle_tax": [
+      {
+        "id": "D-11",
+        "status": "open (no silent resolution)",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "drop.amount_roll": [
+      {
+        "id": "D-11",
+        "status": "open (no silent resolution)",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "warehouse.deposit_fee": [
+      {
+        "id": "D-11",
+        "status": "open (no silent resolution)",
+        "doNotTreatAsFinal": false
+      }
+    ]
+  }
+}
