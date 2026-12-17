@@ -5,7 +5,7 @@
   "registry": "rule-registry.json",
   "coverageMatrix": "coverage-matrix.json",
   "baseline": {
-    "worktreeCommit": "3513a83b7f37917aa89710a9e68d69fa02c81992",
+    "worktreeCommit": "ec1b426e348d698a262b8e57b9d325269859eb8d",
     "preCutoverJsCommit": "b7df731ac2c00d773611f4e354ed4615398aa414"
   },
   "taxonomy": {
