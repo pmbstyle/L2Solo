@@ -3069,3 +3069,5 @@ import C4Spec.Proofs.Pet
 #print axioms C4Spec.Proofs.Siege.hqPlacement_level3
 #print axioms C4Spec.Proofs.Siege.hqPlacement_not_in_hq_field
 #print axioms C4Spec.Proofs.Siege.hqPlacementAllowed_iff
+#print axioms C4Spec.Proofs.SevenSigns.ite_chain6_ok
+#print axioms C4Spec.Proofs.Siege.foldl_bid_mem

@@ -175,20 +175,21 @@ inductive CreateCode
 /-- Code units trimmed by the runtime `normalize_name` (`l2-clan-core::rules`): Rust
 `char::is_whitespace()` / Unicode `White_Space` plus the BOM `U+FEFF`. This is the
 ECMAScript `trim()` set plus `U+0085` NEL, which Rust trims but JS `String.prototype.trim`
-does not (documented JS/runtime divergence for `clan.name_validation`). -/
-def isJsWhitespace (c : Nat) : Bool :=
+does not (documented JS/runtime divergence for `clan.name_validation`). The name is
+`isRuntimeWhitespace` because the model follows the runtime Rust predicate, not JS trim. -/
+def isRuntimeWhitespace (c : Nat) : Bool :=
   c = 0x09 || c = 0x0A || c = 0x0B || c = 0x0C || c = 0x0D || c = 0x20 || c = 0xA0 ||
   c = 0x1680 || c = 0x0085 || (0x2000 ≤ c && c ≤ 0x200A) || c = 0x2028 || c = 0x2029 ||
   c = 0x202F || c = 0x205F || c = 0x3000 || c = 0xFEFF
 
 def trimFront : List Nat → List Nat
   | [] => []
-  | c :: rest => if isJsWhitespace c then trimFront rest else c :: rest
+  | c :: rest => if isRuntimeWhitespace c then trimFront rest else c :: rest
 
 def trimBack (units : List Nat) : List Nat := (trimFront units.reverse).reverse
 
 /-- Runtime `normalize_name` over UTF-16 code units (Rust trim set; JS trim differs only
-for `U+0085` NEL, see `isJsWhitespace`). -/
+for `U+0085` NEL, see `isRuntimeWhitespace`). -/
 def normalizeName (units : List Nat) : List Nat := trimBack (trimFront units)
 
 /-- First failing clan-name check (`name_too_short`, `name_too_long`, `name_invalid`). -/
@@ -238,7 +239,13 @@ inductive PrivilegeCode
   deriving DecidableEq, Repr
 
 /-- Full privilege-change gate: leader only, not self, same-clan target, non-negative
-integer (`raw = none` represents a non-integer/NaN argument) masked with `CP_ALL`. -/
+integer (`raw = none` represents a non-integer/NaN argument) masked with `CP_ALL`.
+Encoding note for missing targets: the direct service rejects a missing/offline target as
+`not_authorized` before this gate (`!targetActor` path in `ClanService.setPrivileges`), and
+the `RequestPledgePower` action-2/3 handler rejects it as `not_authorized` first via
+`isSameClanMember`; `targetMember = false` therefore models an existing other-clan target
+(`not_member`). Do not map a missing target to `targetMember = false` when encoding
+handler/reference outcomes. -/
 def setPrivilegesCheck (isLeader targetSelf targetMember : Bool) (raw : Option Int) : PrivilegeCode :=
   if !isLeader then .notAuthorized
   else if targetSelf then .cannotChangeSelf
@@ -378,7 +385,12 @@ def joinedMember (clanId : Nat) (m : MemberRecord) : MemberRecord :=
 /-- Autopilot/bot answer selection before revalidation (`ClanInviteService.accept`):
 non-autopilot sessions answer yes by default; autopilot sessions auto-accept only when the
 `joinClan` permission is granted and the character is not leaving, otherwise auto-decline.
-The selected answer still goes through the same `acceptCheck`/`acceptCommit` path. -/
+The selected answer still goes through the same `acceptCheck`/`acceptCommit` path.
+Scope note: this models the default when `options.answer` is `undefined`; an explicit
+`options.answer` supplied by the caller overrides the autopilot default in the pre-cutover
+JS (`answer = allowedToJoin && (options.answer === undefined ? 1 : Number(options.answer))`),
+so caller-supplied answers must be passed directly to `acceptCheck` rather than through
+`autoAnswer`. -/
 def autoAnswer (playerAutopilot joinClanAllowed characterLeaving : Bool) : Nat :=
   if !playerAutopilot || (joinClanAllowed && !characterLeaving) then 1 else 0
 

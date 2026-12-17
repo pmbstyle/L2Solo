@@ -862,7 +862,7 @@ theorem hallPick_of_better {best b : HallBid} (h : hallBidBetter b best = true) 
     hallPick best b = b := by unfold hallPick; simp [h]
 theorem hallPick_of_not_better {best b : HallBid} (h : hallBidBetter b best = false) :
     hallPick best b = best := by unfold hallPick; simp [h]
-private theorem foldl_bid_mem (rest : List HallBid) (acc : HallBid) :
+theorem foldl_bid_mem (rest : List HallBid) (acc : HallBid) :
     rest.foldl hallPick acc ∈ acc :: rest := by
   induction rest generalizing acc with
   | nil => simp

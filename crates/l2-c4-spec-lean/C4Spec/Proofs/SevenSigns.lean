@@ -195,7 +195,7 @@ theorem joinSideAllowed_iff (side castleClan castleRules rank : Nat) :
         simp [h1d]
     rw [hb]
     simp [h]
-private theorem ite_chain6_ok {C : Type} [DecidableEq C] {c1 c2 c3 c4 c5 c6 : Prop}
+theorem ite_chain6_ok {C : Type} [DecidableEq C] {c1 c2 c3 c4 c5 c6 : Prop}
     [Decidable c1] [Decidable c2] [Decidable c3] [Decidable c4] [Decidable c5] [Decidable c6]
     {ok e1 e2 e3 e4 e5 e6 : C}
     (h1 : e1 ≠ ok) (h2 : e2 ≠ ok) (h3 : e3 ≠ ok) (h4 : e4 ≠ ok) (h5 : e5 ≠ ok) (h6 : e6 ≠ ok) :

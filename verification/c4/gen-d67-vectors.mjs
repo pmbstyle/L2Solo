@@ -826,6 +826,8 @@ function buildD67SevenSigns(ctx) {
     ['contribute-zero-count', { count: 0 }],
     ['contribute-negative-count', { count: -1 }],
     ['contribute-over-i32', { count: 2147483648 }],
+    ['contribute-unknown-item', { item: 6363, count: 5 }],
+    ['contribute-credit-overflow', { state: { period: 1, winner: 0, players: { 1: { side: 1, seal: 1, contribution: 0, credit: 2147483647, bonus: 0, count: 0 } } }, item: 6362, count: 5 }],
     ['convert-winner', { state: { period: 3, winner: 1, players: { 1: { side: 1, seal: 1, contribution: 0, credit: 0, bonus: 0, count: 0 } } }, action: 'convert' }],
     ['convert-loser', { state: { period: 3, winner: 2, players: { 1: { side: 1, seal: 1, contribution: 0, credit: 0, bonus: 0, count: 0 } } }, action: 'convert' }],
     ['convert-in-compete', { action: 'convert' }],
@@ -833,6 +835,7 @@ function buildD67SevenSigns(ctx) {
     ['claim-loser', { state: { period: 3, winner: 2, players: { 1: { side: 1, seal: 1, contribution: 900, credit: 900, bonus: 300, count: 3 } } }, action: 'claim' }],
     ['claim-wrong-period', { state: { period: 2, winner: 1, players: { 1: { side: 1, seal: 1, contribution: 900, credit: 900, bonus: 300, count: 3 } } }, action: 'claim' }],
     ['claim-zero-credit', { state: { period: 3, winner: 1, players: { 1: { side: 1, seal: 1, contribution: 0, credit: 0, bonus: 0, count: 0 } } }, action: 'claim' }],
+    ['claim-player-side-mismatch', { state: { period: 3, winner: 1, players: { 1: { side: 2, seal: 1, contribution: 900, credit: 900, bonus: 300, count: 3 } } }, action: 'claim' }],
     ['wrong-side', { side: 2 }],
     ['missing-side', { side: 0 }],
   ];

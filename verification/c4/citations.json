@@ -7719,7 +7719,7 @@
       ]
     },
     "oracle-vectors/seven-signs.json": {
-      "sha256": "1b4eb19d744544bd4e9d0f3db54c3841a82a31f3194cc2d5899741d024664ab8",
+      "sha256": "c037f4672698597ffdbffc452e5c92321dd63a19bcf3e9b791602d5d44380ed9",
       "rules": [
         "seven_signs.cycle_periods",
         "seven_signs.standings_and_seals",

@@ -2344,7 +2344,7 @@
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d6",
-      "justification": "Full ordered revalidation predicate, single-use pending consumption, autopilot auto-answer selection and membership initialisation proven; A scope: ok/allow branch general, rejection codes vector-pinned; host packet/broadcast and bot auto-accept execution remain unrefined (issue 325).",
+      "justification": "Full ordered revalidation predicate, single-use pending consumption, autopilot auto-answer selection and membership initialisation proven; A scope: ok/allow branch general, rejection codes vector-pinned; host packet/broadcast and bot auto-accept execution remain unrefined (issue 325). Explicit options.answer is caller-supplied and must bypass autoAnswer.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
       "leanTheoremCount": 20,
       "refinementModule": null,
@@ -2407,7 +2407,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Full functional specification of the bitmask, masking value/bounds, ordered privilege-change gate and PledgePower action mapping/authorisation (general cases/iff); missing-target and other-clan targets both encode sameClanMember=false; only the I/O handler remains unmodelled.",
+      "justification": "Full functional specification of the bitmask, masking value/bounds, ordered privilege-change gate and PledgePower action mapping/authorisation (general cases/iff); missing-target and other-clan targets both encode sameClanMember=false; only the I/O handler remains unmodelled. Missing-target encoding: direct-service and RequestPledgePower paths reject a missing/offline target as not_authorized before setPrivilegesCheck; targetMember=false encodes an existing other-clan target (not_member).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
       "leanTheoremCount": 28,
       "refinementModule": null,
@@ -3095,12 +3095,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "C with explicit limit: tax ceilings and exact-rational half-up door damage (including monotonicity in Nat damage) plus mercenary id selection are proven; runtime evaluates the same division in f64 (damage / 1.1, damage / 0.8) which is pinned by oracle vectors (no double-exactness claim); NaN/Infinity/negative/overflow inputs are outside the modelled Nat domain; mercenary stat rows are data and D2/D3 runtime application is open (issues 333/334).",
+      "justification": "C with explicit limit: tax ceilings and the integer half-up door damage quotient (floor((20d+11)/22) Dawn, floor((10d+4)/8) Dusk, matching the rational formula round(d/1.1)/round(d/0.8) for Nat damage, including monotonicity in Nat damage) plus mercenary id selection are proven; runtime evaluates the same division in f64 (damage / 1.1, damage / 0.8), which is pinned by oracle vectors (no double-exactness claim); NaN/Infinity/negative/overflow inputs are outside the modelled Nat domain; mercenary stat rows are data and D2/D3 runtime application is open (issues 333/334).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean",
       "leanTheoremCount": 16,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 division by 1.1/0.8, NaN/+-Infinity/negative/overflow inputs are vector/test-pinned; Lean proves the exact half-up integer quotient, min 1 and monotonicity over Nat damage; mercenary stat rows are data; D2/D3 application open."
+      "limit": "Bit-exact f64 division by 1.1/0.8, NaN/+-Infinity/negative/overflow inputs are vector/test-pinned; Lean proves the integer half-up quotient matching the rational formula for Nat damage, min 1 and monotonicity; mercenary stat rows are data; D2/D3 application open."
     },
     {
       "ruleId": "seven_signs.priest_blessing",
@@ -3227,12 +3227,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "C with explicit limit: bit-exact f64/Number evaluation, NaN/+-Infinity/negative-level inputs and host Math.trunc/||1 coercion remain pinned by oracle vectors; the Lean model proves the exact integer/rational band, level-difference, clamp, monotonicity and known values over Nat inputs (no double-exactness claim). Target kept at audit C (the formula is integer-valued but the runtime evaluates it in JS Number/f64).",
+      "justification": "C with explicit limit: bit-exact f64/Number evaluation, NaN/+-Infinity inputs and host Math.trunc/||1 coercion remain pinned by oracle vectors; the Lean model takes Int levels (sowChance/sowChanceForSeed; negative levels ARE modeled, Nat levels are a subset) and proves the exact integer band, level-difference, clamp, monotonicity and known values (no double-exactness claim). Target kept at audit C (the formula is integer-valued but the runtime evaluates it in JS Number/f64).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Manor.lean",
       "leanTheoremCount": 29,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 host coercion/truncation, NaN/+-Infinity/negative-level inputs remain vector-pinned; Lean proves exact integer band/diff/clamp/monotonicity/known values over Nat inputs; no double-exactness claim."
+      "limit": "Bit-exact f64 host coercion/truncation and NaN/+-Infinity inputs remain vector-pinned; Lean proves exact integer band/diff/clamp/monotonicity/known values over Int levels (negative levels ARE modeled; Nat levels are a subset); no double-exactness claim."
     },
     {
       "ruleId": "manor.harvest_chance_and_yield",
@@ -3249,12 +3249,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "C with explicit limit: exact integer harvest chance, Strong Type product, bonus and unknown-seed handling are proven over Nat inputs; NaN/+-Infinity/negative inputs, bit-exact f64/Number evaluation and runtime RNG/yield application remain vector/test-pinned (no double-exactness claim). Target kept at audit C because the runtime evaluates in JS Number/f64.",
+      "justification": "C with explicit limit: exact integer harvest chance (Int levels; negative levels ARE modeled; Nat levels subset), Strong Type product, bonus and unknown-seed handling are proven; NaN/+-Infinity inputs, bit-exact f64/Number evaluation and runtime RNG/yield application remain vector/test-pinned (no double-exactness claim). Target kept at audit C because the runtime evaluates in JS Number/f64.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Manor.lean",
       "leanTheoremCount": 30,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 host evaluation, NaN/+-Infinity/negative inputs and RNG yield application remain vector/test-pinned; Lean proves exact integer chance/multiplier/bonus/known values over Nat inputs."
+      "limit": "Bit-exact f64 host evaluation, NaN/+-Infinity inputs and RNG yield application remain vector/test-pinned; Lean proves exact integer chance (Int levels; negatives modeled; Nat subset), multiplier/bonus and known values over Nat skill/target inputs."
     },
     {
       "ruleId": "manor.order_and_trade",

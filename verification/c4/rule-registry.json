@@ -19300,7 +19300,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec full ordered creation model: name normalized first (padded/BOM names accepted and stored trimmed), ordered name/level/clan/cooldown/uniqueness codes, case-insensitive namesEqualCI on normalized names, and initial clan state; N audited theorems. Host DB insert/cooldown writes remain unrefined (issue 325).",
+      "model": "Clean-room C4Spec full ordered creation model: name normalized first (padded/BOM names accepted and stored trimmed), ordered name/level/clan/cooldown/uniqueness codes, case-insensitive namesEqualCI on normalized names, and initial clan state; 18 audited theorems. Host DB insert/cooldown writes remain unrefined (issue 325).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/rules.rs::validate_clan_name"
@@ -19401,7 +19401,7 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/Clan.lean",
         "definitions": [
-          "C4Spec.Clan.isJsWhitespace",
+          "C4Spec.Clan.isRuntimeWhitespace",
           "C4Spec.Clan.trimFront",
           "C4Spec.Clan.trimBack",
           "C4Spec.Clan.normalizeName",
@@ -19454,7 +19454,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec full name normalization/validation model: runtime Rust trim set incl. U+0085 NEL and BOM with idempotent trim, UTF-16 length 2..16, ASCII-alphanumeric check, ordered error codes, stored trimmed name and case-insensitive equality; N audited theorems.",
+      "model": "Clean-room C4Spec full name normalization/validation model: runtime Rust trim set incl. U+0085 NEL and BOM with idempotent trim, UTF-16 length 2..16, ASCII-alphanumeric check, ordered error codes, stored trimmed name and case-insensitive equality; 25 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/rules.rs::validate_clan_name",
@@ -19482,7 +19482,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Hot and cold paths both use the pure kernel; no divergence found. The JS trim()/BOM and UTF-16 length semantics are matched by normalize_name. U+0085 NEL: runtime Rust normalize_name (char::is_whitespace) trims NEL while pre-cutover JS String.trim does not; the model follows runtime Rust, and this JS-only difference is documented in this rule's formula/model/gapNotes.",
+      "gapNotes": "Hot and cold paths both use the pure kernel; no hot/cold divergence found. JS trim()/BOM and UTF-16 length semantics are matched by normalize_name except U+0085 NEL (Rust trims, JS trim does not). The model follows runtime Rust; this JS-only difference is documented in this rule's formula/model/gapNotes.",
       "owner": "cov-d67",
       "issue": null,
       "plan": "",
@@ -19967,7 +19967,7 @@
       "id": "clan.invite_acceptance",
       "title": "Clan invite acceptance revalidation and commit",
       "description": "Clan invite acceptance revalidation and commit. answer=1 accepts; decline sends ActionFailed to the requestor; commit revalidates inviter clan/privilege, target clanless, capacity and cooldown; success sets privileges 0, expiries 0 and broadcasts membership packets; pending invite is single-use; JS auto-accepts bot targets.",
-      "formula": "answer=1 accepts; decline sends ActionFailed to the requestor; commit revalidates inviter clan/privilege, target clanless, capacity and cooldown; success sets privileges 0, expiries 0 and broadcasts membership packets; pending invite is single-use and consumed on every answer; JS autopilot/bot answer selection auto-accepts only when joinClan permission is granted and the character is not leaving (autoAnswer), otherwise auto-declines.",
+      "formula": "answer=1 accepts; decline sends ActionFailed to the requestor; commit revalidates inviter clan/privilege, target clanless, capacity and cooldown; success sets privileges 0, expiries 0 and broadcasts membership packets; pending invite is single-use and consumed on every answer; JS autopilot/bot answer selection auto-accepts only when joinClan permission is granted and the character is not leaving (autoAnswer), otherwise auto-declines. When options.answer is undefined, autopilot selection uses autoAnswer; an explicit options.answer overrides this default and is passed directly to acceptCheck.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -20056,7 +20056,7 @@
           "C4Spec.Proofs.Clan.joinedMember_fields"
         ],
         "status": "proven",
-        "notes": "Clean-room C4Spec model; 20 audited theorems; no Aeneas refinement. Model covers JS autopilot answer selection (autoAnswer: default accept only with joinClan permission and not leaving); bot auto-accept execution/packets remain runtime-pinned. Depth A scope: ok/allow branch general; rejection codes vector-pinned (accept-* vectors).",
+        "notes": "Clean-room C4Spec model; 20 audited theorems; no Aeneas refinement. Model covers JS autopilot answer selection (autoAnswer: default accept only with joinClan permission and not leaving); bot auto-accept execution/packets remain runtime-pinned. Depth A scope: ok/allow branch general; rejection codes vector-pinned (accept-* vectors). Explicit options.answer overrides the autopilot default and is not modeled by autoAnswer (pass it directly to acceptCheck).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -20069,7 +20069,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec accept/decline/commit model: ordered revalidation, single-use pending invite (named AcceptCommitResult pending flag consumed on every outcome), membership initialisation, and autopilot/bot auto-answer selection (autoAnswer); N audited theorems. Host packet/broadcast and bot auto-accept execution remain unrefined (issue 325).",
+      "model": "Clean-room C4Spec accept/decline/commit model: ordered revalidation, single-use pending invite (named AcceptCommitResult pending flag consumed on every outcome), membership initialisation, and autopilot/bot auto-answer selection (autoAnswer); 20 audited theorems. Host packet/broadcast and bot auto-accept execution remain unrefined (issue 325). autoAnswer models only the default when options.answer is undefined; explicit options.answer is caller-supplied and bypasses autoAnswer.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -20095,7 +20095,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Native rechecks only the requestor clan and privilege; it does not revalidate capacity/cooldown/dissolving and has no bot auto-accept or equivalent rejection messages (issue 325). Model covers JS autopilot answer selection (autoAnswer: default accept only with joinClan permission and not leaving); bot auto-accept execution/packets remain runtime-pinned. Depth A scope: ok/allow branch general; rejection codes vector-pinned (accept-* vectors).",
+      "gapNotes": "Native rechecks only the requestor clan and privilege; it does not revalidate capacity/cooldown/dissolving and has no bot auto-accept or equivalent rejection messages (issue 325). Model covers JS autopilot answer selection (autoAnswer: default accept only with joinClan permission and not leaving); bot auto-accept execution/packets remain runtime-pinned. Depth A scope: ok/allow branch general; rejection codes vector-pinned (accept-* vectors). Explicit options.answer overrides the autopilot default and is not modeled by autoAnswer (pass it directly to acceptCheck).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/325",
       "plan": "Add transactional revalidation predicate and vectors; extend the live clan TCP test with invite/accept and decline.",
@@ -20508,7 +20508,7 @@
           "C4Spec.Proofs.Clan.pledgePowerAllowed_iff"
         ],
         "status": "proven",
-        "notes": "Clean-room C4Spec model; 28 audited theorems; no Aeneas refinement. RequestPledgePower target encoding: missing/offline target and other-clan target both map to sameClanMember=false and both return not_authorized (JS isSameClanMember); there is no separate missing-target code.",
+        "notes": "Clean-room C4Spec model; 28 audited theorems; no Aeneas refinement. RequestPledgePower target encoding: missing/offline target and other-clan target both map to sameClanMember=false and both return not_authorized (JS isSameClanMember); there is no separate missing-target code. Missing-target encoding: direct-service setPrivileges rejects a missing/offline target as not_authorized before setPrivilegesCheck; RequestPledgePower action 2/3 also rejects it as not_authorized via isSameClanMember; targetMember = false models an existing other-clan target (not_member).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -20521,7 +20521,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec full privilege model: bit constants and CP_ALL, mask = raw mod 2048, ordered set-privileges gate (leader, not self, member, non-negative integer), PledgePower action mapping with general cases/iff and action 1/2/3 authorisation, leader start at 2047; N audited theorems.",
+      "model": "Clean-room C4Spec full privilege model: bit constants and CP_ALL, mask = raw mod 2048, ordered set-privileges gate (leader, not self, member, non-negative integer), PledgePower action mapping with general cases/iff and action 1/2/3 authorisation, leader start at 2047; 28 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -20549,7 +20549,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "JOIN/TITLE/CREST constants and actions 1/2/3 match; CS door/rights/dismiss and CL_CLAN_WAR gates are absent from the hot runtime because their features are unwired (issues 334/349). RequestPledgePower target encoding: missing/offline target and other-clan target both map to sameClanMember=false and both return not_authorized (JS isSameClanMember); there is no separate missing-target code.",
+      "gapNotes": "JOIN/TITLE/CREST constants and actions 1/2/3 match; CS door/rights/dismiss and CL_CLAN_WAR gates are absent from the hot runtime because their features are unwired (issues 334/349). RequestPledgePower target encoding: missing/offline target and other-clan target both map to sameClanMember=false and both return not_authorized (JS isSameClanMember); there is no separate missing-target code. Missing-target encoding: direct-service setPrivileges rejects a missing/offline target as not_authorized before setPrivilegesCheck; RequestPledgePower action 2/3 also rejects it as not_authorized via isSameClanMember; targetMember = false models an existing other-clan target (not_member).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "plan": "Centralize the full privilege table in a pure kernel and wire it to war/hall/siege gates as those land.",
@@ -23176,7 +23176,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec headquarters/siege-skill model: HQ placement gates with general iff/necessity, siege skill gate (246/247 leader+level>=4, 13/299 summons), rival live flag filtering, lastFallenFlag record, attacker HQ restart priority and 4079/4230 door-only targeting; N audited theorems.",
+      "model": "Clean-room C4Spec headquarters/siege-skill model: HQ placement gates with general iff/necessity, siege skill gate (246/247 leader+level>=4, 13/299 summons), rival live flag filtering, lastFallenFlag record, attacker HQ restart priority and 4079/4230 door-only targeting; 33 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/rules.rs::SEAL",
@@ -24649,7 +24649,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec Seven Signs join model: ordered gate (COMPETE, no side, valid side/seal, rank>=1, castle-clan Dawn rule), side/seal lock, carried-credit-preserving joinedPlayer, Dawn fee gate/items (certificate 6388 or 57 x fee when fee>0, castle clans exempt); N audited theorems. A scope: ok branch general, rejection codes vector-pinned.",
+      "model": "Clean-room C4Spec Seven Signs join model: ordered gate (COMPETE, no side, valid side/seal, rank>=1, castle-clan Dawn rule), side/seal lock, carried-credit-preserving joinedPlayer, Dawn fee gate/items (certificate 6388 or 57 x fee when fee>0, castle clans exempt); 34 audited theorems. A scope: ok branch general, rejection codes vector-pinned.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass"
@@ -24798,7 +24798,7 @@
           "C4Spec.Proofs.SevenSigns.convertAllowed_wrong_side"
         ],
         "status": "proven",
-        "notes": "Clean-room C4Spec model; 33 audited theorems; no Aeneas refinement. Model enforces stone item set (unknown/non-stone rejected), side/playerSide match, positive reward/count and credit i32 bounds and convert validity; exchange-* vectors pin rejection codes/order (codes not separately modeled in Lean). Inputs are Nat; the reference negative-count case (amount() rejects <=0, exercised by exchange-contribute-negative-count) is outside the Nat model.",
+        "notes": "Clean-room C4Spec model; 33 audited theorems; no Aeneas refinement. Model enforces stone item set (unknown/non-stone rejected), side/playerSide match, positive reward/count and credit i32 bounds and convert validity; exchange-* vectors pin rejection codes/order (codes not separately modeled in Lean). Inputs are Nat; the reference negative-count case (amount() rejects <=0, exercised by exchange-contribute-negative-count) is outside the Nat model. Additional review vectors pin unknown-item (exchange-contribute-unknown-item), credit-overflow (exchange-contribute-credit-overflow) and claim player-side mismatch (exchange-claim-player-side-mismatch); these correspond to contributeAllowed_unknown_item, contributeAllowed_credit_overflow and claimAllowed_player_side_mismatch.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -24811,7 +24811,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec contribution/convert model: seal-stone validation (6360/6361/6362), reward and credit i32/positive bounds, side/playerSide and COMPETE or VALIDATE-winner gates, count/contribution/credit increment and convert reward; N audited theorems. A scope: allow branch general; exchange-* rejection codes/order vector-pinned. Inputs are Nat; the reference negative-count case (amount() rejects <=0, exercised by exchange-contribute-negative-count) is outside the Nat model.",
+      "model": "Clean-room C4Spec contribution/convert model: seal-stone validation (6360/6361/6362), reward and credit i32/positive bounds, side/playerSide and COMPETE or VALIDATE-winner gates, count/contribution/credit increment and convert reward; 33 audited theorems. A scope: allow branch general; exchange-* rejection codes/order vector-pinned. Inputs are Nat; the reference negative-count case (amount() rejects <=0, exercised by exchange-contribute-negative-count) is outside the Nat model. Additional review vectors pin unknown-item (exchange-contribute-unknown-item), credit-overflow (exchange-contribute-credit-overflow) and claim player-side mismatch (exchange-claim-player-side-mismatch); these correspond to contributeAllowed_unknown_item, contributeAllowed_credit_overflow and claimAllowed_player_side_mismatch.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass"
@@ -24836,7 +24836,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "No contribute/convert handlers or state natively (no contribution field, no stone debit/credit, no AA grant); maxContribution/dawnFee are display-only (issue 333). Model enforces stone item set (unknown/non-stone rejected), side/playerSide match, positive reward/count and credit i32 bounds and convert validity; exchange-* vectors pin rejection codes/order (codes not separately modeled in Lean). Inputs are Nat; the reference negative-count case (amount() rejects <=0, exercised by exchange-contribute-negative-count) is outside the Nat model.",
+      "gapNotes": "No contribute/convert handlers or state natively (no contribution field, no stone debit/credit, no AA grant); maxContribution/dawnFee are display-only (issue 333). Model enforces stone item set (unknown/non-stone rejected), side/playerSide match, positive reward/count and credit i32 bounds and convert validity; exchange-* vectors pin rejection codes/order (codes not separately modeled in Lean). Inputs are Nat; the reference negative-count case (amount() rejects <=0, exercised by exchange-contribute-negative-count) is outside the Nat model. Additional review vectors pin unknown-item (exchange-contribute-unknown-item), credit-overflow (exchange-contribute-credit-overflow) and claim player-side mismatch (exchange-claim-player-side-mismatch); these correspond to contributeAllowed_unknown_item, contributeAllowed_credit_overflow and claimAllowed_player_side_mismatch.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "plan": "Implement contribution/convert transactions with inventory and state using the C4Spec conservation model; add limit/overflow/wrong-period vectors and tests.",
@@ -24959,7 +24959,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec claim/cash model: VALIDATE winner + player-side claim gate (general iff and winner/loser/side cases), award = credit + bonus with positive i32 bound, claim resetting credit/bonus/count, AA<->Adena 1:1 cash take/give and RESULTS/VALIDATE market-open iff; N audited theorems. A scope: allow branch general, rejection codes vector-pinned (exchange-claim-* / cash-*).",
+      "model": "Clean-room C4Spec claim/cash model: VALIDATE winner + player-side claim gate (general iff and winner/loser/side cases), award = credit + bonus with positive i32 bound, claim resetting credit/bonus/count, AA<->Adena 1:1 cash take/give and RESULTS/VALIDATE market-open iff; 30 audited theorems. A scope: allow branch general, rejection codes vector-pinned (exchange-claim-* / cash-*).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -25893,7 +25893,7 @@
           "C4Spec.Proofs.SevenSigns.taxLimitPct_known_from_seven_signs"
         ],
         "status": "math-model",
-        "notes": "Clean-room C4Spec model; 16 audited theorems; no Aeneas refinement. Limit: Bit-exact f64 division by 1.1/0.8, NaN/+-Infinity/negative/overflow inputs are vector/test-pinned; Lean proves the exact half-up integer quotient, min 1 and monotonicity over Nat damage; mercenary stat rows are data; D2/D3 application open. Model domain: Nat damage and strife codes; NaN/Infinity/negative/overflow inputs and f64 division by 1.1/0.8 are outside the proven domain and vector/test-pinned; exact half-up quotient, min 1 and monotonicity are proven.",
+        "notes": "Clean-room C4Spec model; 16 audited theorems; no Aeneas refinement. Limit: Bit-exact f64 division by 1.1/0.8, NaN/+-Infinity/negative/overflow inputs are vector/test-pinned; Lean proves the integer half-up quotient matching the rational formula for Nat damage, min 1 and monotonicity; mercenary stat rows are data; D2/D3 application open. Model domain: Nat damage and strife codes; NaN/Infinity/negative/overflow inputs and f64 division by 1.1/0.8 are outside the proven domain and vector/test-pinned; the integer half-up quotient matching the rational formula for Nat damage, min 1 and monotonicity are proven.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -25908,7 +25908,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room exact-rational math model of Strife effects: tax ceilings (15/5/25) shared with D2, door damage half-up integer quotients floor((20d+11)/22) Dawn / floor((10d+4)/8) Dusk with min 1, known values (100->91/125) and monotonicity in Nat damage, and Dawn/Dusk mercenary id sets (10+10, disjoint); N audited theorems.",
+      "model": "Clean-room integer math model of Strife effects: tax ceilings (15/5/25) shared with D2, door damage integer half-up quotients floor((20d+11)/22) Dawn / floor((10d+4)/8) Dusk matching the rational formula round(d/1.1)/round(d/0.8) for Nat damage, with min 1, known values (100->91/125) and monotonicity in Nat damage, and Dawn/Dusk mercenary id sets (10+10, disjoint); 16 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -25938,7 +25938,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "No native tax/door-damage/mercenary replacement path; observer reports taxRate/treasury 0 (issues 333/334); D2 owns tax/treasury application and D3 owns door damage. Model domain: Nat damage and strife codes; NaN/Infinity/negative/overflow inputs and f64 division by 1.1/0.8 are outside the proven domain and vector/test-pinned; exact half-up quotient, min 1 and monotonicity are proven.",
+      "gapNotes": "No native tax/door-damage/mercenary replacement path; observer reports taxRate/treasury 0 (issues 333/334); D2 owns tax/treasury application and D3 owns door damage. Model domain: Nat damage and strife codes; NaN/Infinity/negative/overflow inputs and f64 division by 1.1/0.8 are outside the proven domain and vector/test-pinned; the integer half-up quotient matching the rational formula for Nat damage, min 1 and monotonicity are proven.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "plan": "Wire Strife state -> tax limit (D2), door damage (D3/C5) and mercenary template mapping (C7); add runtime tests.",
@@ -26698,7 +26698,7 @@
           "C4Spec.Proofs.Manor.sowChance_clamped_to_one"
         ],
         "status": "math-model",
-        "notes": "Clean-room C4Spec model; 29 audited theorems; no Aeneas refinement. Limit: Bit-exact f64 host coercion/truncation, NaN/+-Infinity/negative-level inputs remain vector-pinned; Lean proves exact integer band/diff/clamp/monotonicity/known values over Nat inputs; no double-exactness claim. Model domain: Nat seed/player/target levels; NaN/+-Infinity/negative levels and JS Number/f64 evaluation are outside the domain and pinned by oracle vectors (no double-exactness claim).",
+        "notes": "Clean-room C4Spec model; 29 audited theorems; no Aeneas refinement. Limit: Bit-exact f64 host coercion/truncation and NaN/+-Infinity inputs remain vector-pinned; Lean proves exact integer band/diff/clamp/monotonicity/known values over Int levels (negative levels ARE modeled; Nat levels are a subset); no double-exactness claim. Model domain: Int seed/player/target levels (sowChance/sowChanceForSeed; Nat levels are a subset, negative levels ARE modeled); only NaN/+-Infinity inputs and JS Number/f64 evaluation are outside the domain and pinned by oracle vectors (no double-exactness claim).",
         "refinement": null
       },
       "knownDivergences": [
@@ -26720,7 +26720,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room exact integer model of the canonical C4 sow success chance: base 90 (alternative 20), -5 per target level outside seedLevel+-5, -5 per level beyond |player-target|-5, floor 1, unknown seed -> 0; general band/diff formulas, clamping, known seed-5016 values and unknown-seed handling; N audited theorems. Domain: Nat levels; NaN/+-Infinity/negative levels and f64 host coercion are outside the proven domain and vector-pinned.",
+      "model": "Clean-room exact integer model of the canonical C4 sow success chance: base 90 (alternative 20), -5 per target level outside seedLevel+-5, -5 per level beyond |player-target|-5, floor 1, unknown seed -> 0; general band/diff formulas, clamping, known seed-5016 values and unknown-seed handling; 29 audited theorems. Domain: Int levels (bandPenalty/levelDiffPenalty/sowChance/sowChanceForSeed take Int, so negative levels ARE modeled and Nat levels are a subset); only NaN/+-Infinity inputs, f64/JS Number evaluation and host truncation/fallback coercion are outside the Lean domain and vector/runtime-pinned.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/manor.rs::sow_success_chance"
@@ -26744,7 +26744,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "No runtime caller; pre-cutover JS is stale relative to C4/Rust (recorded as R-D6-1; seed 5016 target 0/player 0 gives Rust 65 vs JS 85); manor runtime absent (issue 348). Model domain: Nat seed/player/target levels; NaN/+-Infinity/negative levels and JS Number/f64 evaluation are outside the domain and pinned by oracle vectors (no double-exactness claim).",
+      "gapNotes": "No runtime caller; pre-cutover JS is stale relative to C4/Rust (recorded as R-D6-1; seed 5016 target 0/player 0 gives Rust 65 vs JS 85); manor runtime absent (issue 348). Model domain: Int seed/player/target levels (sowChance/sowChanceForSeed; Nat levels are a subset, negative levels ARE modeled); only NaN/+-Infinity inputs and JS Number/f64 evaluation are outside the domain and pinned by oracle vectors (no double-exactness claim).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/348",
       "plan": "Keep the canonical Rust/C4 formula and vectors (stale JS annotated); pin Lisvus/Mobius; wire with manor slice.",
@@ -26857,7 +26857,7 @@
           "C4Spec.Proofs.Manor.harvestCount_bonus_partial"
         ],
         "status": "math-model",
-        "notes": "Clean-room C4Spec model; 30 audited theorems; no Aeneas refinement. Limit: Bit-exact f64 host evaluation, NaN/+-Infinity/negative inputs and RNG yield application remain vector/test-pinned; Lean proves exact integer chance/multiplier/bonus/known values over Nat inputs. Model domain: Nat levels/skill ids; NaN/+-Infinity/negative inputs, f64/Number evaluation and RNG yield application are outside the proven domain and vector/test-pinned.",
+        "notes": "Clean-room C4Spec model; 30 audited theorems; no Aeneas refinement. Limit: Bit-exact f64 host evaluation, NaN/+-Infinity inputs and RNG yield application remain vector/test-pinned; Lean proves exact integer chance (Int levels; negatives modeled; Nat subset), multiplier/bonus and known values over Nat skill/target inputs. Model domain: harvestChance takes Int levels (negative levels ARE modeled; Nat levels are a subset); yield count uses Nat seed/target levels; only NaN/+-Infinity inputs, f64/Number evaluation and RNG yield application are outside the proven domain and vector/test-pinned.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -26870,7 +26870,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room integer model of harvest chance, Strong Type yield and target-level bonus: chance max(1, 100 - 5*max(0, |player-target|-5)), Strong Type multiplier product (skillId-4301 for 4303..4311), bonus for target levels above seedLevel-5, unknown seed -> none; N audited theorems. Domain: Nat levels/skill ids; NaN/+-Infinity/negative inputs and f64/RNG yield application are outside the proven domain and vector/test-pinned.",
+      "model": "Clean-room integer model of harvest chance, Strong Type yield and target-level bonus: chance max(1, 100 - 5*max(0, |player-target|-5)), Strong Type multiplier product (skillId-4301 for 4303..4311), bonus for target levels above seedLevel-5, unknown seed -> none; 30 audited theorems. Domain: harvestChance takes Int levels (negative levels ARE modeled; Nat levels are a subset); harvestCount/harvestResultForSeed use Nat seed/target levels (seed.level.toNat, target Nat); only NaN/+-Infinity inputs, f64/JS Number evaluation and RNG yield application are outside the proven domain and vector/test-pinned.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/manor.rs::harvest_success_chance",
@@ -26897,7 +26897,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "JS and Rust formulas agree; the pure kernel has no runtime caller and manor runtime is absent (issue 348). Model domain: Nat levels/skill ids; NaN/+-Infinity/negative inputs, f64/Number evaluation and RNG yield application are outside the proven domain and vector/test-pinned.",
+      "gapNotes": "JS and Rust formulas agree; the pure kernel has no runtime caller and manor runtime is absent (issue 348). Model domain: harvestChance takes Int levels (negative levels ARE modeled; Nat levels are a subset); yield count uses Nat seed/target levels; only NaN/+-Infinity inputs, f64/Number evaluation and RNG yield application are outside the proven domain and vector/test-pinned.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/348",
       "plan": "Keep vectors/cross-check against ManorData.js harvestSuccessChance; wire runtime with F4; coordinate D2 crop items.",
@@ -27348,7 +27348,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec extractable-container schema and roll model: product-group schema (single vs bracket positive items, chance in tenths, summed chance <= 100%), first-match inclusive cumulative roll walk, empty no-match output, and floor(rng*100) fixed-point mapping; N audited theorems. Domain: rngMilli in 0..999 (roll = floor(rng*100) in 0..99), chanceTenths in 0..1000, summed entry chance <= 1000; f64 rng parsing and CSV rows are vector-pinned and NaN/negative/overflow inputs are outside the domain.",
+      "model": "Clean-room C4Spec extractable-container schema and roll model: product-group schema (single vs bracket positive items, chance in tenths, summed chance <= 100%), first-match inclusive cumulative roll walk, empty no-match output, and floor(rng*100) fixed-point mapping; 16 audited theorems. Domain: rngMilli in 0..999 (roll = floor(rng*100) in 0..99), chanceTenths in 0..1000, summed entry chance <= 1000; f64 rng parsing and CSV rows are vector-pinned and NaN/negative/overflow inputs are outside the domain.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/extractable_items.rs::parse_extractable_csv",
@@ -58957,7 +58957,7 @@
       ]
     },
     "oracle-vectors/seven-signs.json": {
-      "sha256": "1b4eb19d744544bd4e9d0f3db54c3841a82a31f3194cc2d5899741d024664ab8",
+      "sha256": "c037f4672698597ffdbffc452e5c92321dd63a19bcf3e9b791602d5d44380ed9",
       "rules": [
         "seven_signs.cycle_periods",
         "seven_signs.standings_and_seals",

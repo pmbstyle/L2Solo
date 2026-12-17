@@ -1326,7 +1326,7 @@ theorem trimFront_length_le (l : List Nat) : (trimFront l).length ≤ l.length :
   induction l with
   | nil => simp [trimFront]
   | cons c rest ih =>
-    cases hc : isJsWhitespace c with
+    cases hc : isRuntimeWhitespace c with
     | true =>
       have hstep : trimFront (c :: rest) = trimFront rest := by simp [trimFront, hc]
       rw [hstep, List.length_cons]
@@ -1346,19 +1346,19 @@ theorem trimFront_idempotent (l : List Nat) : trimFront (trimFront l) = trimFron
   induction l with
   | nil => rfl
   | cons c rest ih =>
-    cases hc : isJsWhitespace c with
+    cases hc : isRuntimeWhitespace c with
     | true =>
       have hstep : trimFront (c :: rest) = trimFront rest := by simp [trimFront, hc]
       rw [hstep, ih]
     | false =>
       have hstep : trimFront (c :: rest) = c :: rest := by simp [trimFront, hc]
       rw [hstep, hstep]
-theorem trimFront_append_nonws (xs : List Nat) {c : Nat} (h : isJsWhitespace c = false) :
+theorem trimFront_append_nonws (xs : List Nat) {c : Nat} (h : isRuntimeWhitespace c = false) :
     trimFront (xs ++ [c]) = trimFront xs ++ [c] := by
   induction xs with
   | nil => simp [trimFront, h]
   | cons x rest ih =>
-    cases hx : isJsWhitespace x with
+    cases hx : isRuntimeWhitespace x with
     | true =>
       rw [List.cons_append]
       have hstep : trimFront (x :: (rest ++ [c])) = trimFront (rest ++ [c]) := by simp [trimFront, hx]
@@ -1366,7 +1366,7 @@ theorem trimFront_append_nonws (xs : List Nat) {c : Nat} (h : isJsWhitespace c =
       rw [hstep, ih, hstep2]
     | false =>
       simp [List.cons_append, trimFront, hx]
-theorem trimBack_cons_nonws (c : Nat) (rest : List Nat) (h : isJsWhitespace c = false) :
+theorem trimBack_cons_nonws (c : Nat) (rest : List Nat) (h : isRuntimeWhitespace c = false) :
     trimBack (c :: rest) = c :: trimBack rest := by
   unfold trimBack
   rw [List.reverse_cons, trimFront_append_nonws rest.reverse h]
@@ -1375,11 +1375,11 @@ theorem trimBack_idempotent (l : List Nat) : trimBack (trimBack l) = trimBack l 
   unfold trimBack
   rw [List.reverse_reverse, trimFront_idempotent]
 theorem trimFront_head_nonws (l : List Nat) {c : Nat} {rest : List Nat}
-    (h : trimFront l = c :: rest) : isJsWhitespace c = false := by
+    (h : trimFront l = c :: rest) : isRuntimeWhitespace c = false := by
   induction l with
   | nil => simp [trimFront] at h
   | cons x xs ih =>
-    cases hx : isJsWhitespace x with
+    cases hx : isRuntimeWhitespace x with
     | true =>
       have hstep : trimFront (x :: xs) = trimFront xs := by simp [trimFront, hx]
       rw [hstep] at h
@@ -1396,10 +1396,10 @@ theorem normalizeName_idempotent (l : List Nat) :
   cases h : trimFront l with
   | nil => simp [trimBack, trimFront]
   | cons c rest =>
-    have hc : isJsWhitespace c = false := trimFront_head_nonws l h
+    have hc : isRuntimeWhitespace c = false := trimFront_head_nonws l h
     rw [trimBack_cons_nonws c rest hc]
     have htf : trimFront (c :: trimBack rest) = c :: trimBack rest := by
-      show (if isJsWhitespace c then trimFront (trimBack rest) else c :: trimBack rest) =
+      show (if isRuntimeWhitespace c then trimFront (trimBack rest) else c :: trimBack rest) =
         c :: trimBack rest
       simp [hc]
     rw [htf, trimBack_cons_nonws c (trimBack rest) hc, trimBack_idempotent]

@@ -2541,6 +2541,64 @@
       }
     },
     {
+      "id": "exchange-contribute-unknown-item",
+      "ruleId": "seven_signs.contribution_exchange",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "period": 1,
+        "winner": 0,
+        "side": 1,
+        "playerSide": 1,
+        "action": "contribute",
+        "item": 6363,
+        "count": 5,
+        "contribution": 0,
+        "credit": 0,
+        "bonus": 0,
+        "limit": 1000000
+      },
+      "expected": {
+        "ok": false,
+        "code": "unknown_stone"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-seven-signs-dialog"
+        ]
+      }
+    },
+    {
+      "id": "exchange-contribute-credit-overflow",
+      "ruleId": "seven_signs.contribution_exchange",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "period": 1,
+        "winner": 0,
+        "side": 1,
+        "playerSide": 1,
+        "action": "contribute",
+        "item": 6362,
+        "count": 5,
+        "contribution": 0,
+        "credit": 2147483647,
+        "bonus": 0,
+        "limit": 1000000
+      },
+      "expected": {
+        "ok": false,
+        "code": "credit_overflow"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-seven-signs-dialog"
+        ]
+      }
+    },
+    {
       "id": "exchange-convert-winner",
       "ruleId": "seven_signs.contribution_exchange",
       "arithmetic": "integer+state",
@@ -2768,6 +2826,35 @@
       "expected": {
         "ok": false,
         "code": "invalid_award"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-seven-signs-dialog"
+        ]
+      }
+    },
+    {
+      "id": "exchange-claim-player-side-mismatch",
+      "ruleId": "seven_signs.contribution_exchange",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "period": 3,
+        "winner": 1,
+        "side": 1,
+        "playerSide": 2,
+        "action": "claim",
+        "item": 6362,
+        "count": 5,
+        "contribution": 900,
+        "credit": 900,
+        "bonus": 300,
+        "limit": 1000000
+      },
+      "expected": {
+        "ok": false,
+        "code": "not_registered_side"
       },
       "provenance": {
         "method": "reference_formula",
