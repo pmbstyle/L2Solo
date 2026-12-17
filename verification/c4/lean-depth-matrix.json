@@ -4892,7 +4892,7 @@
       "owner": "spec-d4d5",
       "justification": "Target A: full engagement predicate iff (hostility, town-guard exclusion, alive/combat/grace, range, silent/raid/250, festival member/range, LOS) + grace fold proved; festival member/range claims cross-referenced to aggro.festival_swarm; runtime sweep gaps (hot bots/summons, LOS, siege guard) remain issue 296.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
-      "leanTheoremCount": 15,
+      "leanTheoremCount": 13,
       "refinementModule": null,
       "refinementTheoremCount": 0
     },

@@ -12457,7 +12457,12 @@
           "C4Spec.Proofs.Restart.nearestTownFrom_known"
         ],
         "status": "math-model",
-        "notes": "C4Spec depth-round model in C4Spec/Restart.lean: 7 public theorem(s) resolving to namespace C4Spec.Proofs.Restart; all proofs audited via CheckAxioms (standard axioms only)."
+        "notes": "C4Spec depth-round model in C4Spec/Restart.lean: 7 public theorem(s) resolving to namespace C4Spec.Proofs.Restart; all proofs audited via CheckAxioms (standard axioms only).",
+        "definitions": [
+          "C4Spec.Restart.gatekeeperOffsetX",
+          "C4Spec.Restart.gatekeeperOffsetY",
+          "C4Spec.Restart.gatekeeperDestination"
+        ]
       },
       "knownDivergences": [
         {
@@ -12638,7 +12643,12 @@
           "C4Spec.Proofs.Restart.chaoticIndex_known_values"
         ],
         "status": "math-model",
-        "notes": "C4Spec depth-round model in C4Spec/Restart.lean: 12 public theorem(s) resolving to namespace C4Spec.Proofs.Restart; all proofs audited via CheckAxioms (standard axioms only)."
+        "notes": "C4Spec depth-round model in C4Spec/Restart.lean: 12 public theorem(s) resolving to namespace C4Spec.Proofs.Restart; all proofs audited via CheckAxioms (standard axioms only).",
+        "definitions": [
+          "C4Spec.Restart.closesTowns",
+          "C4Spec.Restart.chaoticIndex",
+          "C4Spec.Restart.usesChaotic"
+        ]
       },
       "knownDivergences": [
         {
@@ -12971,7 +12981,12 @@
           "C4Spec.Proofs.Movement.validatePositionAdmission_immobile_known"
         ],
         "status": "math-model",
-        "notes": "C4Spec depth-round model in C4Spec/Movement.lean: 7 public theorem(s) resolving to namespace C4Spec.Proofs.Movement; all proofs audited via CheckAxioms (standard axioms only)."
+        "notes": "C4Spec depth-round model in C4Spec/Movement.lean: 7 public theorem(s) resolving to namespace C4Spec.Proofs.Movement; all proofs audited via CheckAxioms (standard axioms only).",
+        "definitions": [
+          "C4Spec.Movement.immobileXyTolerance",
+          "C4Spec.Movement.immobileZTolerance",
+          "C4Spec.Movement.immobileStopNeeded"
+        ]
       },
       "knownDivergences": [
         {
@@ -13134,7 +13149,13 @@
           "C4Spec.Proofs.Movement.fallHpAfter_fixed_at_one"
         ],
         "status": "math-model",
-        "notes": "C4Spec depth-round model in C4Spec/Movement.lean: 15 public theorem(s) resolving to namespace C4Spec.Proofs.Movement; all proofs audited via CheckAxioms (standard axioms only)."
+        "notes": "C4Spec depth-round model in C4Spec/Movement.lean: 15 public theorem(s) resolving to namespace C4Spec.Proofs.Movement; all proofs audited via CheckAxioms (standard axioms only).",
+        "definitions": [
+          "C4Spec.Movement.fallHeight",
+          "C4Spec.Movement.fallApplies",
+          "C4Spec.Movement.fallDamage",
+          "C4Spec.Movement.fallHpAfter"
+        ]
       },
       "knownDivergences": [
         {
@@ -13263,7 +13284,11 @@
           "C4Spec.Proofs.Movement.undergroundSnapZ_iff"
         ],
         "status": "math-model",
-        "notes": "C4Spec depth-round model in C4Spec/Movement.lean: 3 public theorem(s) resolving to namespace C4Spec.Proofs.Movement; all proofs audited via CheckAxioms (standard axioms only)."
+        "notes": "C4Spec depth-round model in C4Spec/Movement.lean: 3 public theorem(s) resolving to namespace C4Spec.Proofs.Movement; all proofs audited via CheckAxioms (standard axioms only).",
+        "definitions": [
+          "C4Spec.Movement.fallThroughTolerance",
+          "C4Spec.Movement.undergroundSnapZ"
+        ]
       },
       "knownDivergences": [
         {
@@ -38902,9 +38927,7 @@
           "C4Spec.Proofs.WorldRules.aggroEngagesAt_iff",
           "C4Spec.Proofs.WorldRules.rangeAllowsNormal_iff",
           "C4Spec.Proofs.WorldRules.rangeAllowsSiegeGuard_iff",
-          "C4Spec.Proofs.WorldRules.silentAllows_iff",
-          "C4Spec.Proofs.WorldRules.spawnGraceEligible_iff",
-          "C4Spec.Proofs.WorldRules.spawnGraceEligible_boot"
+          "C4Spec.Proofs.WorldRules.silentAllows_iff"
         ],
         "status": "proven",
         "notes": "C4Spec depth-round model in C4Spec/WorldRules.lean: 21 public theorem(s) resolving to namespace C4Spec.Proofs.WorldRules; all proofs audited via CheckAxioms (standard axioms only)."
@@ -38935,7 +38958,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-world-core sweep_aggro + l2-server tick_npc_aggro",
       "c4Authority": "C4/Lisvus L2AttackableAI aggro (10 s grace, 1 Hz think, silent/raid/siege rules, npc.sql aggro) > pre-cutover NpcAggro/NpcAggroRange/TownGuard",
-      "model": "Full aggro engagement predicate proved by general iff theorems: aggroEngages_iff decomposes hostility, town-guard exclusion, alive/combat/grace, range pass and LOS; aggroEngagesAt_iff folds the spawn-grace time gate; rangeAllowsNormal_iff/rangeAllowsSiegeGuard_iff/silentAllows_iff give the 2-D |dz|<=400 and 3-D siege-guard branches and the silent/raid-boss/250-unit rule. Festival member-only 1200 range is owned by aggro.festival_swarm (cross-referenced). Numeric distance and candidate-order vectors remain replay-pinned.",
+      "model": "Full aggro engagement predicate proved by general iff theorems: aggroEngages_iff decomposes hostility, town-guard exclusion, alive/combat/grace, range pass and LOS; aggroEngagesAt_iff folds the spawn-grace time gate; rangeAllowsNormal_iff/rangeAllowsSiegeGuard_iff/silentAllows_iff give the 2-D |dz|<=400 and 3-D siege-guard branches and the silent/raid-boss/250-unit rule. Festival member-only 1200 range is owned by aggro.festival_swarm and the 10 s spawn-grace predicate/claims are owned by aggro.spawn_grace (both cross-referenced). Numeric distance and candidate-order vectors remain replay-pinned.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-world-core/src/aosoa.rs::sweep_aggro"
@@ -38977,7 +39000,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Confirmed gaps (#296): hot sweep resolves only session players (hot bots and player-owned summons skipped); geodata LOS hard-coded clear; FLAG_SIEGE_GUARD never set by runtime so the 3-D siege-guard branch and canGuardAttack are dead; festival membership/swarm range absent. Other constants (scan 1200, Z 400, 250 silent, 1000 guard, 500 fallback, 10 s grace) match reference. Festival member/range claims live in aggro.festival_swarm; this rule claims the core engagement/range/silent/grace predicate evidence.",
+      "gapNotes": "Confirmed gaps (#296): hot sweep resolves only session players (hot bots and player-owned summons skipped); geodata LOS hard-coded clear; FLAG_SIEGE_GUARD never set by runtime so the 3-D siege-guard branch and canGuardAttack are dead; festival membership/swarm range absent. Other constants (scan 1200, Z 400, 250 silent, 1000 guard, 500 fallback, 10 s grace) match reference. Festival member/range claims live in aggro.festival_swarm; this rule claims the core engagement/range/silent/grace predicate evidence. The 10 s spawn-grace predicate and its boot/9999/10000 claims are owned by aggro.spawn_grace; this rule claims the core engagement/range/silent evidence plus the grace-time fold aggroEngagesAt_iff.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "crossDomains": [
@@ -39119,7 +39142,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "No known gap for initial/respawn grace; both boot (spawn_at=0) and respawn semantics match the 10 s reference. Cross-links aggro.detection.",
+      "gapNotes": "No known gap for initial/respawn grace; both boot (spawn_at=0) and respawn semantics match the 10 s reference. Cross-links aggro.detection. The grace-time fold into the engagement predicate (aggroEngagesAt_iff) is claimed by aggro.detection.",
       "owner": "m5-coverage",
       "issue": null,
       "crossDomains": [

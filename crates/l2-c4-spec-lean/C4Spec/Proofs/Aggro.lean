@@ -149,23 +149,23 @@ theorem notifyClanGate_known :
 
 /-! ### Helper equation lemmas (definitional unfolding of the recursive models) -/
 
-private theorem mostHated_cons (e : HateEntry) (rest : List HateEntry) :
+theorem mostHated_cons (e : HateEntry) (rest : List HateEntry) :
     mostHated (e :: rest) =
       (match mostHated rest with
        | none => if 0 < e.hate then some e else none
        | some b => if b.hate ≤ e.hate then some e else some b) := rfl
 
-private theorem hateOf_cons (e : HateEntry) (rest : List HateEntry) (target : Nat) :
+theorem hateOf_cons (e : HateEntry) (rest : List HateEntry) (target : Nat) :
     hateOf (e :: rest) target =
       (if e.target = target then e.hate else hateOf rest target) := rfl
 
-private theorem upsert_cons (e : HateEntry) (rest : List HateEntry) (target : Nat)
+theorem upsert_cons (e : HateEntry) (rest : List HateEntry) (target : Nat)
     (f : Rat → Rat) :
     upsert (e :: rest) target f =
       (if e.target = target then { e with hate := f e.hate } :: rest
        else e :: upsert rest target f) := rfl
 
-private theorem upsert_nil (target : Nat) (f : Rat → Rat) :
+theorem upsert_nil (target : Nat) (f : Rat → Rat) :
     upsert [] target f = [{ target := target, hate := f 0 }] := rfl
 
 /-! ### Hate arithmetic and selection -/

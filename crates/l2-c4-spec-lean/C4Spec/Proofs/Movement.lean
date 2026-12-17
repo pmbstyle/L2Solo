@@ -322,7 +322,7 @@ theorem stopMoveJs_relay_only : stopMoveJsUpdatesPosition = false := rfl
 
 /-! ### Destination normalization -/
 
-private theorem rat_floor_int_cast_m (k : Int) : Rat.floor ((k : Int) : Rat) = k := by
+theorem rat_floor_int_cast_m (k : Int) : Rat.floor ((k : Int) : Rat) = k := by
   apply rat_floor_eq_of_bounds (k := k)
   · exact Rat.le_refl
   · have hadd := Rat.intCast_add k 1
@@ -527,7 +527,7 @@ theorem playerMoveDestination_known :
 
 /-! ### Movement heading -/
 
-private theorem rat_floor_zero_m : Rat.floor (0 : Rat) = 0 := by
+theorem rat_floor_zero_m : Rat.floor (0 : Rat) = 0 := by
   apply rat_floor_eq_of_bounds (k := 0) <;> grind
 
 theorem jsRound_int (k : Int) : jsRound ((k : Int) : Rat) = k := by

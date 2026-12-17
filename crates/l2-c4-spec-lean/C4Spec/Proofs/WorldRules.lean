@@ -413,7 +413,7 @@ theorem physicalMuteBlocksAi_false : physicalMuteBlocksAi = false := rfl
 
 /-! ### Depth-round general predicate and boundary specs -/
 
-private theorem rat_floor_eq_of_bounds_w {q : Rat} {k : Int}
+theorem rat_floor_eq_of_bounds_w {q : Rat} {k : Int}
     (hlo : (k : Rat) ≤ q) (hhi : q < ((k + 1 : Int) : Rat)) : Rat.floor q = k := by
   have h1 := Rat.le_floor_iff.mpr hlo
   have h2 := Rat.floor_lt_iff.mpr hhi

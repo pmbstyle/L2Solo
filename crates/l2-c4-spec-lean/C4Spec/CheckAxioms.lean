@@ -1,4 +1,5 @@
--- Generated: axiom audit for every public theorem in C4Spec.Proofs.*
+-- Axiom audit for every declared theorem/lemma in C4Spec (model modules and Proofs).
+-- Generated from: verification/c4/check-theorem-audits.py --list-declared c4-spec
 
 import C4Spec.Proofs.Aggro
 import C4Spec.Proofs.Clan
@@ -43,6 +44,7 @@ import C4Spec.Proofs.Store
 import C4Spec.Proofs.Trade
 import C4Spec.Proofs.Warehouse
 import C4Spec.Proofs.WorldRules
+import C4Spec.Rounding
 
 #print axioms C4Spec.Proofs.Aggro.socialAssist_false_of_same_id
 #print axioms C4Spec.Proofs.Aggro.socialAssist_false_of_not_attackable
@@ -57,6 +59,10 @@ import C4Spec.Proofs.WorldRules
 #print axioms C4Spec.Proofs.Aggro.socialAssist_known
 #print axioms C4Spec.Proofs.Aggro.notifyClanGate_iff
 #print axioms C4Spec.Proofs.Aggro.notifyClanGate_known
+#print axioms C4Spec.Proofs.Aggro.mostHated_cons
+#print axioms C4Spec.Proofs.Aggro.hateOf_cons
+#print axioms C4Spec.Proofs.Aggro.upsert_cons
+#print axioms C4Spec.Proofs.Aggro.upsert_nil
 #print axioms C4Spec.Proofs.Aggro.fromDamage_nonneg
 #print axioms C4Spec.Proofs.Aggro.fromDamage_none
 #print axioms C4Spec.Proofs.Aggro.fromDamage_of_nonneg
@@ -875,6 +881,7 @@ import C4Spec.Proofs.WorldRules
 #print axioms C4Spec.Proofs.Manor.strongMultiplier_combined
 #print axioms C4Spec.Proofs.Manor.strongMultiplier_order_independent
 #print axioms C4Spec.Proofs.Manor.strongMultiplier_high_combo
+#print axioms C4Spec.Proofs.Manor.strongMultiplier_foldl_ge_one
 #print axioms C4Spec.Proofs.Manor.strongMultiplier_ge_one
 #print axioms C4Spec.Proofs.Manor.harvestCount_5650_level10_target10
 #print axioms C4Spec.Proofs.Manor.harvestCount_base_level10_target10
@@ -898,6 +905,8 @@ import C4Spec.Proofs.WorldRules
 #print axioms C4Spec.Proofs.Manor.rodEnchantImmune_7815
 #print axioms C4Spec.Proofs.Manor.rodEnchantImmune_7832
 #print axioms C4Spec.Proofs.Manor.rodEnchantImmune_1
+#print axioms C4Spec.Proofs.Movement.rat_floor_eq_of_bounds
+#print axioms C4Spec.Proofs.Movement.rat_floor_zero
 #print axioms C4Spec.Proofs.Movement.fallHeight_eq
 #print axioms C4Spec.Proofs.Movement.fallThroughTolerance_eq
 #print axioms C4Spec.Proofs.Movement.fallingValidationDelayMs_eq
@@ -927,6 +936,7 @@ import C4Spec.Proofs.WorldRules
 #print axioms C4Spec.Proofs.Movement.stopMoveNativeAccepts_iff
 #print axioms C4Spec.Proofs.Movement.stopMoveNativeAccepts_known
 #print axioms C4Spec.Proofs.Movement.stopMoveJs_relay_only
+#print axioms C4Spec.Proofs.Movement.rat_floor_int_cast_m
 #print axioms C4Spec.Proofs.Movement.truncRat_int
 #print axioms C4Spec.Proofs.Movement.truncRat_known
 #print axioms C4Spec.Proofs.Movement.destinationZ_eq
@@ -946,6 +956,7 @@ import C4Spec.Proofs.WorldRules
 #print axioms C4Spec.Proofs.Movement.playerMoveDestination_z
 #print axioms C4Spec.Proofs.Movement.playerMoveDestination_snap_flag
 #print axioms C4Spec.Proofs.Movement.playerMoveDestination_known
+#print axioms C4Spec.Proofs.Movement.rat_floor_zero_m
 #print axioms C4Spec.Proofs.Movement.jsRound_int
 #print axioms C4Spec.Proofs.Movement.jsRound_known
 #print axioms C4Spec.Proofs.Movement.rustRound_known
@@ -1871,6 +1882,7 @@ import C4Spec.Proofs.WorldRules
 #print axioms C4Spec.Proofs.Requirements.condition_moving_true
 #print axioms C4Spec.Proofs.Requirements.condition_hp_at_most
 #print axioms C4Spec.Proofs.Requirements.condition_combined_known_values
+#print axioms C4Spec.Proofs.Restart.rat_floor_eq_of_bounds
 #print axioms C4Spec.Proofs.Restart.closesTowns_known
 #print axioms C4Spec.Proofs.Restart.usesChaotic_karma_zero
 #print axioms C4Spec.Proofs.Restart.usesChaotic_karma_one
@@ -1878,6 +1890,7 @@ import C4Spec.Proofs.WorldRules
 #print axioms C4Spec.Proofs.Restart.usesChaotic_karma_negative
 #print axioms C4Spec.Proofs.Restart.usesChaotic_no_points
 #print axioms C4Spec.Proofs.Restart.chaoticIndex_lt_count
+#print axioms C4Spec.Proofs.Restart.chaoticIndex_eq_of_floor_nat
 #print axioms C4Spec.Proofs.Restart.chaoticIndex_known_values
 #print axioms C4Spec.Proofs.Restart.gatekeeperOffset_known
 #print axioms C4Spec.Proofs.Restart.gatekeeperDestination_spec
@@ -2488,6 +2501,7 @@ import C4Spec.Proofs.WorldRules
 #print axioms C4Spec.Proofs.WorldRules.impairmentSuspendsLoop_known
 #print axioms C4Spec.Proofs.WorldRules.rootStopsTravelOnly_known
 #print axioms C4Spec.Proofs.WorldRules.physicalMuteBlocksAi_false
+#print axioms C4Spec.Proofs.WorldRules.rat_floor_eq_of_bounds_w
 #print axioms C4Spec.Proofs.WorldRules.peaceRefusalPacket_none_iff
 #print axioms C4Spec.Proofs.WorldRules.peaceRefusalPacket_some
 #print axioms C4Spec.Proofs.WorldRules.peaceRefusalPacket_known
@@ -2572,3 +2586,4 @@ import C4Spec.Proofs.WorldRules
 #print axioms C4Spec.Proofs.WorldRules.silenceBlocksCast_iff
 #print axioms C4Spec.Proofs.WorldRules.fakeDeadEndsFight_iff
 #print axioms C4Spec.Proofs.WorldRules.wanderReturnTeleports_iff
+#print axioms C4Spec.Rounding.jsRound_eq_roundHalfUp
