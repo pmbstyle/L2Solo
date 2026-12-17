@@ -1,0 +1,700 @@
+#!/usr/bin/env node
+// Stale-reference guard for C4 reference/conformance current-truth artifacts.
+//
+// Generic invariants (future-proof for reference PRs that flip more decisions or
+// add new documented runtime-lag crosswalk entries):
+//   1. No stale PR-B/PR-C / pending-until-conformance / pending-PR wording in
+//      current-truth reference docs, DEC register entries and generated conformance
+//      artifacts. Public issue links are allowed.
+//   2. DEC-12/13/18/25/26 statuses are final/current and keep frozen-runtime
+//      handoff wording (models/vectors final in conformance; frozen runtime is a
+//      clean-core follow-up); no stale "tracked in PR-C" text remains.
+//   3. model-corrections.json and conformance-report.json agree: data-driven
+//      status buckets (pending/follow-up/open) match, final decisions carry no
+//      pending wording, D-01/D-08 are final, ruleIndex matches decisions.
+//   4. blocking-rules.json and conformance-report.json agree: 80-rule blocking set,
+//      report blocking.status=pass, existingTestsPass=true, zero violations.
+//   5. divergence-crosswalk.json <-> report consistency: every crosswalk entry has
+//      a valid verdict, is applied in the report, and matches mismatch/unsupported
+//      classification; every explained runtime-lag entry with a public issue link
+//      stays explained and documented (the set is derived from crosswalk/report,
+//      never a hardcoded rule list/count).
+//
+// Usage:
+//   node verification/c4/check-reference-status.mjs --check
+//   node verification/c4/check-reference-status.mjs --selftest
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_ROOT = path.resolve(HERE, '../..');
+
+const STALE_PATTERNS = [
+  { name: 'PR-B/PR-C reference', re: /\bPR-[BC]\b/ },
+  { name: 'tracked in PR', re: /\btracked in PR-[A-Z]\b/i },
+  { name: 'pending until conformance refresh', re: /pending until conformance refresh/i },
+  { name: 'conformance refresh tracked in PR', re: /conformance refresh tracked in PR/i },
+  { name: 'pending in/for/until PR', re: /pending (?:in|for|until) PR-[A-Z]\b/i },
+  { name: 'model-corrections remain pending', re: /model-corrections entries remain pending/i }
+];
+
+const CORE_FILES = [
+  'verification/c4/gen-crosscutting-catalog.mjs',
+  'verification/c4/reference-divergences.json',
+  'verification/c4/conformance/model-corrections.json',
+  'verification/c4/conformance/conformance-report.json',
+  'verification/c4/conformance/blocking-rules.json',
+  'verification/c4/conformance/divergence-crosswalk.json',
+  'verification/c4/conformance/handoff-notes.md'
+];
+
+// Current-truth docs/artifacts scanned for stale wording (absent optional files are skipped).
+const SCAN_FILES = [
+  ...CORE_FILES,
+  'README.md',
+  'docs/testing/c4-regression-matrix.md',
+  'verification/README.md',
+  'verification/COVERAGE.md',
+  'verification/c4/README.md',
+  'verification/c4/gap-report.md',
+  'verification/c4/reference-arbitration.md',
+  'verification/c4/lean-assets.md',
+  'verification/c4/refinement-audit.md',
+  'verification/c4/refinement-rule-updates.json',
+  'verification/c4/conformance/README.md',
+  'verification/c4/conformance/handoff.md',
+  'verification/c4/conformance/conformance-report.md',
+  'verification/c4/conformance/mapping.md',
+  'verification/c4/conformance/mapping.json'
+];
+
+// Only the DEC ids owned by PR-1 are pinned here; other DEC entries may be
+// updated by later reference PRs (legitimate open/policy/follow-up wording is
+// allowed as long as it has no stale PR/pending-until-conformance wording).
+const OWNED_DECISIONS = {
+  'DEC-12': 'D-08',
+  'DEC-13': 'D-08',
+  'DEC-18': 'D-01',
+  'DEC-25': 'D-08',
+  'DEC-26': 'D-01'
+};
+
+const FINAL_CORRECTION_IDS = ['D-01', 'D-08'];
+const BLOCKING_RULE_COUNT = 80;
+const VALID_CROSSWALK_VERDICTS = new Set(['explained', 'new-finding', 'unsupported']);
+const FORK_ISSUE_URL_RE = /^https:\/\/github\.com\/TON14\/L2Solo\/issues\/\d+$/;
+const PENDING_STATUS_RE = /pending model correction/i;
+const FOLLOW_UP_STATUS_RE = /follow-up|parity|verify/i;
+const OPEN_STATUS_RE = /open/i;
+const FINAL_STATUS_RE = /\bfinal\b/i;
+
+function classifyDecisions(decisions) {
+  const pending = decisions.filter((d) => d.doNotTreatAsFinal === true || PENDING_STATUS_RE.test(d.status || ''));
+  const pendingIds = new Set(pending.map((d) => d.id));
+  const followUp = decisions.filter((d) => !pendingIds.has(d.id) && FOLLOW_UP_STATUS_RE.test(d.status || ''));
+  const followUpIds = new Set(followUp.map((d) => d.id));
+  const open = decisions.filter((d) => !pendingIds.has(d.id) && !followUpIds.has(d.id) && OPEN_STATUS_RE.test(d.status || ''));
+  return { pending, followUp, open };
+}
+
+function readJson(root, rel, errors) {
+  const full = path.join(root, rel);
+  if (!fs.existsSync(full)) {
+    errors.push('missing required file: ' + rel);
+    return null;
+  }
+  try {
+    return JSON.parse(fs.readFileSync(full, 'utf8'));
+  } catch (err) {
+    errors.push(rel + ' is not valid JSON: ' + err.message);
+    return null;
+  }
+}
+
+function scanStaleText(root, rel, text, errors) {
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    for (const pat of STALE_PATTERNS) {
+      if (pat.re.test(lines[i])) {
+        errors.push(rel + ':' + (i + 1) + ' stale wording (' + pat.name + '): ' + lines[i].trim().slice(0, 140));
+      }
+    }
+  }
+}
+
+function hasStalePattern(value) {
+  return STALE_PATTERNS.some((pat) => pat.re.test(String(value || '')));
+}
+
+function sameSorted(a, b) {
+  return JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+}
+
+function runCheck(root) {
+  const errors = [];
+  const notes = [];
+
+  // 1. Stale wording scan over current-truth files.
+  for (const rel of SCAN_FILES) {
+    const full = path.join(root, rel);
+    if (!fs.existsSync(full)) {
+      if (CORE_FILES.includes(rel)) errors.push('missing required file: ' + rel);
+      continue;
+    }
+    scanStaleText(root, rel, fs.readFileSync(full, 'utf8'), errors);
+  }
+
+  // 2. DEC register current statuses (via generated reference-divergences.json).
+  const divergences = readJson(root, 'verification/c4/reference-divergences.json', errors);
+  if (divergences) {
+    const decisions = Array.isArray(divergences.decisionRegister) ? divergences.decisionRegister : [];
+    if (decisions.length !== 29) errors.push('reference-divergences.json decisionRegister must contain 29 decisions (DEC-1..DEC-29), found ' + decisions.length);
+    const byId = new Map(decisions.map((d) => [d.id, d]));
+    for (let n = 1; n <= 29; n += 1) {
+      if (!byId.has('DEC-' + n)) errors.push('reference-divergences.json decisionRegister missing DEC-' + n);
+    }
+    for (const [decId, modelDec] of Object.entries(OWNED_DECISIONS)) {
+      const entry = byId.get(decId);
+      if (!entry) continue;
+      if (hasStalePattern(entry.status) || hasStalePattern(entry.topic)) {
+        errors.push(decId + ' status/topic still contains stale PR/pending wording');
+      }
+      if (!/final in conformance/i.test(entry.status || '')) {
+        errors.push(decId + ' status must state final in conformance (' + modelDec + ' final; current truth)');
+      }
+      if (!/pending count 0/i.test(entry.status || '')) {
+        errors.push(decId + ' status must state pending count 0 (model correction finalized)');
+      }
+      if (!/(?:frozen runtime|clean-core)/i.test(entry.status || '')) {
+        errors.push(decId + ' status must record the frozen-runtime/clean-core follow-up (current-vs-frozen consistency)');
+      }
+    }
+    if (divergences.counts) {
+      if (divergences.counts.decisions !== undefined && divergences.counts.decisions !== decisions.length) {
+        errors.push('reference-divergences.json counts.decisions disagrees with decisionRegister length');
+      }
+      if (Array.isArray(divergences.divergences) && divergences.counts.divergences !== divergences.divergences.length) {
+        errors.push('reference-divergences.json counts.divergences disagrees with divergences length');
+      }
+    }
+    notes.push('DEC register: 29 decisions; DEC-12/13/18/25/26 final/current with frozen-runtime handoff');
+  }
+
+  // 3. model-corrections.json: data-driven final/pending/follow-up/open buckets + ruleIndex.
+  const modelCorrections = readJson(root, 'verification/c4/conformance/model-corrections.json', errors);
+  let mcDecisions = [];
+  let mcClass = { pending: [], followUp: [], open: [] };
+  if (modelCorrections) {
+    if (hasStalePattern(modelCorrections.baselineNote || '')) errors.push('model-corrections.json baselineNote contains stale wording');
+    mcDecisions = Array.isArray(modelCorrections.decisions) ? modelCorrections.decisions : [];
+    const byId = new Map(mcDecisions.map((d) => [d.id, d]));
+    for (const id of FINAL_CORRECTION_IDS) {
+      const d = byId.get(id);
+      if (!d) { errors.push('model-corrections.json missing ' + id); continue; }
+      if (d.doNotTreatAsFinal !== false) errors.push(id + ' must have doNotTreatAsFinal=false (final in conformance)');
+      if (!/final/i.test(d.status || '')) errors.push(id + ' status must state final');
+      if (PENDING_STATUS_RE.test(d.status || '') || hasStalePattern(d.status) || hasStalePattern(d.summary)) {
+        errors.push(id + ' still contains stale pending/PR wording');
+      }
+      if (!/(?:frozen runtime|clean-core)/i.test(d.summary || '')) {
+        errors.push(id + ' summary must keep frozen-runtime/clean-core follow-up wording');
+      }
+    }
+    mcClass = classifyDecisions(mcDecisions);
+    for (const d of mcDecisions) {
+      const isPendingFlag = d.doNotTreatAsFinal === true;
+      const isPendingStatus = PENDING_STATUS_RE.test(d.status || '');
+      if (isPendingFlag !== isPendingStatus) {
+        errors.push(d.id + ' has doNotTreatAsFinal=' + isPendingFlag + ' but pending-model-correction status=' + isPendingStatus + ' (must agree)');
+      }
+      // Final decisions must not carry pending wording.
+      if (FINAL_STATUS_RE.test(d.status || '') && (isPendingFlag || isPendingStatus)) {
+        errors.push(d.id + ' is marked final but still carries pending-model-correction wording');
+      }
+      if (hasStalePattern(d.status) || hasStalePattern(d.summary)) {
+        errors.push(d.id + ' status/summary contains stale PR/pending wording');
+      }
+    }
+    // ruleIndex <-> decisions consistency.
+    const ruleIndex = modelCorrections.ruleIndex && typeof modelCorrections.ruleIndex === 'object' ? modelCorrections.ruleIndex : {};
+    for (const d of mcDecisions) {
+      for (const ruleId of Array.isArray(d.rules) ? d.rules : []) {
+        const entries = ruleIndex[ruleId] || [];
+        const match = entries.find((e) => e.id === d.id);
+        if (!match) {
+          errors.push('model-corrections.json ruleIndex missing ' + ruleId + ' -> ' + d.id);
+          continue;
+        }
+        if (match.status !== d.status || Boolean(match.doNotTreatAsFinal) !== Boolean(d.doNotTreatAsFinal)) {
+          errors.push('model-corrections.json ruleIndex entry ' + ruleId + ' -> ' + d.id + ' disagrees with decision status/flags');
+        }
+      }
+    }
+    for (const [ruleId, entries] of Object.entries(ruleIndex)) {
+      if (!Array.isArray(entries) || entries.length === 0) {
+        errors.push('model-corrections.json ruleIndex entry ' + ruleId + ' must be a non-empty array');
+        continue;
+      }
+      for (const e of entries) {
+        const d = byId.get(e.id);
+        if (!d) {
+          errors.push('model-corrections.json ruleIndex references unknown decision ' + e.id + ' for rule ' + ruleId);
+          continue;
+        }
+        if (!Array.isArray(d.rules) || !d.rules.includes(ruleId)) {
+          errors.push('model-corrections.json ruleIndex lists rule ' + ruleId + ' under ' + e.id + ' but decision.rules does not include it');
+        }
+        if (e.status !== d.status || Boolean(e.doNotTreatAsFinal) !== Boolean(d.doNotTreatAsFinal)) {
+          errors.push('model-corrections.json ruleIndex entry ' + ruleId + ' -> ' + e.id + ' disagrees with decision status/flags');
+        }
+      }
+    }
+    notes.push('model corrections: pending=' + (mcClass.pending.map((d) => d.id).join('/') || 'none') + ', follow-up=' + (mcClass.followUp.map((d) => d.id).join('/') || 'none') + ', open=' + (mcClass.open.map((d) => d.id).join('/') || 'none') + ', ruleIndex consistent');
+  }
+
+  // 4. blocking-rules.json + conformance-report.json consistency.
+  const blockingRules = readJson(root, 'verification/c4/conformance/blocking-rules.json', errors);
+  let blockingList = [];
+  if (blockingRules) {
+    blockingList = Array.isArray(blockingRules.rules) ? blockingRules.rules : [];
+    if (blockingList.length !== BLOCKING_RULE_COUNT) {
+      errors.push('blocking-rules.json must contain ' + BLOCKING_RULE_COUNT + ' rules, found ' + blockingList.length);
+    }
+    const sortedUnique = [...new Set(blockingList)].sort();
+    if (JSON.stringify(sortedUnique) !== JSON.stringify(blockingList)) {
+      errors.push('blocking-rules.json rules must be sorted and unique');
+    }
+    if (hasStalePattern(blockingRules.note || '')) errors.push('blocking-rules.json note contains stale PR/pending wording');
+  }
+
+  const report = readJson(root, 'verification/c4/conformance/conformance-report.json', errors);
+  const cw = readJson(root, 'verification/c4/conformance/divergence-crosswalk.json', errors);
+  if (report) {
+    const mc = report.modelCorrections || {};
+    if (mc.present !== true) errors.push('conformance-report.json must embed model-corrections metadata');
+    if (hasStalePattern(mc.baselineNote || '')) errors.push('conformance-report.json modelCorrections.baselineNote contains stale wording');
+    if (Array.isArray(report.warnings) && report.warnings.length > 0) {
+      errors.push('conformance-report.json has warnings: ' + JSON.stringify(report.warnings).slice(0, 200));
+    }
+    // Report decisions must mirror model-corrections.json exactly (status/flags).
+    const reportDecisions = Array.isArray(mc.decisions) ? mc.decisions : [];
+    if (reportDecisions.length !== mcDecisions.length) {
+      errors.push('conformance-report.json modelCorrections decisions count (' + reportDecisions.length + ') != model-corrections.json (' + mcDecisions.length + ')');
+    } else {
+      const reportById = new Map(reportDecisions.map((d) => [d.id, d]));
+      for (const d of mcDecisions) {
+        const r = reportById.get(d.id);
+        if (!r) { errors.push('conformance-report.json missing model-correction decision ' + d.id); continue; }
+        if (r.status !== d.status || Boolean(r.doNotTreatAsFinal) !== Boolean(d.doNotTreatAsFinal)) {
+          errors.push('conformance-report.json decision ' + d.id + ' status/flags drift from model-corrections.json');
+        }
+      }
+    }
+    // Pending/follow-up/open buckets are data-driven and must match derived classification.
+    const pending = mc.pendingModelCorrection || {};
+    const expectedPendingIds = mcClass.pending.map((d) => d.id);
+    if (pending.count !== expectedPendingIds.length) {
+      errors.push('conformance-report.json pendingModelCorrection.count (' + pending.count + ') != derived pending decisions (' + expectedPendingIds.length + ')');
+    }
+    if (!sameSorted(pending.decisionIds || [], expectedPendingIds)) {
+      errors.push('conformance-report.json pendingModelCorrection.decisionIds drift from model-corrections.json: ' + JSON.stringify(pending.decisionIds || []));
+    }
+    const expectedFollowUp = mcClass.followUp.map((d) => d.id);
+    if (!sameSorted(mc.followUp?.decisionIds || [], expectedFollowUp)) {
+      errors.push('conformance-report.json followUp decision ids drift from derived classification: expected ' + JSON.stringify(expectedFollowUp) + ', found ' + JSON.stringify(mc.followUp?.decisionIds || []));
+    }
+    const expectedOpen = mcClass.open.map((d) => d.id);
+    if (!sameSorted(mc.open?.decisionIds || [], expectedOpen)) {
+      errors.push('conformance-report.json open decision ids drift from derived classification: expected ' + JSON.stringify(expectedOpen) + ', found ' + JSON.stringify(mc.open?.decisionIds || []));
+    }
+    for (const id of FINAL_CORRECTION_IDS) {
+      const d = reportDecisions.find((x) => x.id === id);
+      if (!d || d.doNotTreatAsFinal !== false || !/final/i.test(d.status || '')) {
+        errors.push('conformance-report.json must carry ' + id + ' as final (doNotTreatAsFinal=false)');
+      }
+    }
+
+    const blocking = report.blocking || {};
+    if (blocking.status !== 'pass') errors.push('conformance-report.json blocking.status is not pass');
+    if (blocking.existingTestsPass !== true) errors.push('conformance-report.json existingTestsPass is not true');
+    if (Array.isArray(blocking.violations) && blocking.violations.length > 0) {
+      errors.push('conformance-report.json has blocking violations: ' + blocking.violations.length);
+    }
+    const configuredIds = blocking.ruleIds || [];
+    if (configuredIds.length !== BLOCKING_RULE_COUNT || (blocking.rules || []).length !== BLOCKING_RULE_COUNT) {
+      errors.push('conformance-report.json blocking set must be ' + BLOCKING_RULE_COUNT + ' rules (found ' + configuredIds.length + '/' + (blocking.rules || []).length + ')');
+    }
+    if (JSON.stringify(configuredIds) !== JSON.stringify(blockingList)) {
+      errors.push('conformance-report.json blocking ruleIds do not match blocking-rules.json');
+    }
+    notes.push('blocking: ' + configuredIds.length + ' rules, status=' + blocking.status + ', existing tests=' + blocking.existingTestsPass);
+  }
+
+  // 5. Crosswalk <-> report consistency and current-vs-frozen runtime-lag explanation.
+  if (cw && report) {
+    const cwRules = cw.rules && typeof cw.rules === 'object' ? cw.rules : {};
+    const reportEntries = Array.isArray(report.divergenceCrosswalk?.entries) ? report.divergenceCrosswalk.entries : [];
+    const reportEntryByRule = new Map(reportEntries.map((e) => [e.ruleId, e]));
+    if (report.divergenceCrosswalk?.present !== true) errors.push('conformance-report.json must embed divergence-crosswalk data');
+    const unapplied = report.divergenceCrosswalk?.unappliedRuleIds || [];
+    if (unapplied.length > 0) errors.push('conformance-report.json has unapplied divergence-crosswalk rules: ' + unapplied.join(', '));
+    const reportRules = new Map((report.rules || []).map((r) => [r.ruleId, r]));
+    const documentedIds = new Set((report.mismatchAnalysis?.documented || []).map((d) => d.ruleId || d.id));
+    const newFindingIds = new Set((report.mismatchAnalysis?.newFindings || []).map((d) => d.ruleId || d.id));
+    const cwKeys = Object.keys(cwRules);
+    for (const ruleId of cwKeys) {
+      const entry = cwRules[ruleId];
+      if (!entry || !VALID_CROSSWALK_VERDICTS.has(entry.verdict)) {
+        errors.push('divergence-crosswalk.json entry ' + ruleId + ' has invalid verdict: ' + JSON.stringify(entry?.verdict));
+        continue;
+      }
+      if (!String(entry.note || '').trim()) errors.push('divergence-crosswalk.json entry ' + ruleId + ' is missing a note');
+      if (entry.issue && !FORK_ISSUE_URL_RE.test(entry.issue)) {
+        errors.push('divergence-crosswalk.json entry ' + ruleId + ' issue must be a public fork issue URL: ' + entry.issue);
+      }
+      const repEntry = reportEntryByRule.get(ruleId);
+      if (!repEntry) {
+        errors.push('conformance-report.json divergenceCrosswalk is missing crosswalk entry ' + ruleId);
+        continue;
+      }
+      if (repEntry.verdict !== entry.verdict) errors.push('conformance-report.json crosswalk verdict drift for ' + ruleId);
+      if (repEntry.applied !== true) errors.push('conformance-report.json crosswalk entry ' + ruleId + ' must be applied=true');
+      const rule = reportRules.get(ruleId);
+      if (!rule) { errors.push('conformance-report.json rules missing crosswalk rule ' + ruleId); continue; }
+      if (rule.status === 'fail' || rule.status === 'unsupported') {
+        if (entry.verdict === 'explained' && !documentedIds.has(ruleId)) {
+          errors.push('crosswalk ' + ruleId + ' is explained but missing from mismatchAnalysis.documented');
+        }
+        if (entry.verdict === 'new-finding' && !newFindingIds.has(ruleId)) {
+          errors.push('crosswalk ' + ruleId + ' is new-finding but missing from mismatchAnalysis.newFindings');
+        }
+        if (entry.verdict === 'unsupported' && rule.status !== 'unsupported') {
+          errors.push('crosswalk ' + ruleId + ' is unsupported but report rule status is ' + rule.status);
+        }
+        if (rule.divergenceAssessment && rule.divergenceAssessment.crosswalkApplied !== true) {
+          errors.push('report rule ' + ruleId + ' divergenceAssessment.crosswalkApplied must be true');
+        }
+      }
+    }
+    for (const e of reportEntries) {
+      if (!cwKeys.includes(e.ruleId)) errors.push('conformance-report.json crosswalk entry has no source in divergence-crosswalk.json: ' + e.ruleId);
+    }
+    // Runtime-lag rules are derived from the crosswalk (explained + public issue link),
+    // never a hardcoded rule list/count: later reference PRs may add more explained entries.
+    const runtimeLag = Object.entries(cwRules).filter(([, v]) => v.verdict === 'explained' && v.issue);
+    if (runtimeLag.length === 0) {
+      errors.push('divergence-crosswalk.json has no explained runtime-lag entries with a public issue link (frozen-runtime divergences must stay recorded)');
+    }
+    for (const [ruleId, entry] of runtimeLag) {
+      if (!FORK_ISSUE_URL_RE.test(entry.issue)) {
+        errors.push('runtime-lag crosswalk entry ' + ruleId + ' must keep a public fork issue link');
+      }
+      const repEntry = reportEntryByRule.get(ruleId);
+      if (!repEntry || repEntry.applied !== true) {
+        errors.push('runtime-lag crosswalk entry ' + ruleId + ' must be applied in the conformance report');
+      }
+      if (!documentedIds.has(ruleId)) {
+        errors.push('runtime-lag crosswalk entry ' + ruleId + ' must stay in mismatchAnalysis.documented (current-vs-frozen consistency)');
+      }
+    }
+    notes.push('crosswalk: ' + cwKeys.length + ' entries; ' + runtimeLag.length + ' explained runtime-lag rules derived from crosswalk; unapplied=0');
+  }
+
+  // 6. Current-truth handoff header must not regress to pending wording.
+  const handoffNotesPath = path.join(root, 'verification/c4/conformance/handoff-notes.md');
+  if (fs.existsSync(handoffNotesPath)) {
+    const notesText = fs.readFileSync(handoffNotesPath, 'utf8');
+    const header = notesText.split('## Conformance baseline notes')[0];
+    if (!/D-01\/D-08\s+(?:are\s+)?final in conformance/i.test(header)) {
+      errors.push('handoff-notes.md current header must state D-01/D-08 final in conformance');
+    }
+    if (!/pending count 0/i.test(header)) {
+      errors.push('handoff-notes.md current header must state pending count 0');
+    }
+    if (hasStalePattern(header)) errors.push('handoff-notes.md current header contains stale PR/pending wording');
+  }
+
+  return { errors, notes };
+}
+
+// ----------------------------- selftest fixtures -----------------------------
+
+function buildFixture(dir, opts = {}) {
+  const write = (rel, value) => {
+    const full = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, typeof value === 'string' ? value : JSON.stringify(value, null, 2) + '\n');
+  };
+  const decStatus = (id) => (id === 'DEC-12' || id === 'DEC-25'
+    ? 'internal reference review decision (not a public citation; four-build cross-check): v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a clean-core follow-up.'
+    : id === 'DEC-13'
+      ? 'resolved reference/internal decision (not a public citation; four-build cross-check): strict 3-D range 1500; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a clean-core follow-up.'
+      : id === 'DEC-18' || id === 'DEC-26'
+        ? 'internal reference review decision (not a public citation; four-build cross-check): linear taper; v2.1 model/vectors applied and final in conformance (D-01; pending count 0); frozen runtime/context wiring remains a clean-core follow-up.'
+        : 'documented decision');
+  const decisions = [];
+  for (let n = 1; n <= 29; n += 1) {
+    const id = 'DEC-' + n;
+    decisions.push({ id, topic: 'topic ' + id, ruleIds: [], issue: OWNED_DECISIONS[id] ? 'https://github.com/TON14/L2Solo/issues/295' : null, owner: 'lead', status: decStatus(id) });
+  }
+  if (opts.dec12Status) decisions.find((d) => d.id === 'DEC-12').status = opts.dec12Status;
+  if (opts.dec25Topic) decisions.find((d) => d.id === 'DEC-25').topic = opts.dec25Topic;
+  write('verification/c4/reference-divergences.json', {
+    schemaVersion: 1,
+    decisionRegister: decisions,
+    counts: { rules: 1, rulesWithDivergences: 1, divergences: 1, decisions: 29 },
+    divergences: [{ id: 'x#1' }]
+  });
+  write('verification/c4/gen-crosscutting-catalog.mjs', '// fixture DEC register\nconst decisionRegister = [];\n' + (opts.catalogExtra || ''));
+
+  const mcStatus = (id) => {
+    if (FINAL_CORRECTION_IDS.includes(id)) return 'model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)';
+    if (id === 'D-03') return 'no model change (5-day public C4 rule; enforcement open)';
+    if (id === 'D-04') return 'no model change (rent schedule resolved at data level; edge details open)';
+    if (id === 'D-07') return 'parity follow-up / model wording check';
+    if (id === 'D-09') return 'verify model/vector consistency (rounding/order open)';
+    if (id === 'D-11') return 'partially resolved (public); remaining items open';
+    return 'no model change';
+  };
+  const mcSummary = (id) => (FINAL_CORRECTION_IDS.includes(id)
+    ? 'v2.1 model applied; frozen runtime keeps the legacy model; clean-core runtime follow-up tracked separately.'
+    : 'summary ' + id);
+  const mcDecisions = ['D-01', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06', 'D-07', 'D-08', 'D-09', 'D-10', 'D-11'].map((id) => ({
+    id,
+    topic: 'topic ' + id,
+    status: opts.mcStatus?.[id] || mcStatus(id),
+    doNotTreatAsFinal: opts.mcPending?.[id] === true,
+    rules: opts.mcRules?.[id] || [],
+    summary: opts.mcSummary?.[id] || mcSummary(id)
+  }));
+  // Keep ruleIndex consistent with decisions unless a test mutates it.
+  const ruleIndex = {};
+  for (const d of mcDecisions) {
+    for (const ruleId of d.rules) {
+      if (!ruleIndex[ruleId]) ruleIndex[ruleId] = [];
+      ruleIndex[ruleId].push({ id: d.id, status: d.status, doNotTreatAsFinal: d.doNotTreatAsFinal });
+    }
+  }
+  const mcClass = classifyDecisions(mcDecisions);
+  const mc = {
+    schemaVersion: 1,
+    source: 'fixture',
+    baselineNote: opts.baselineNote || 'Baseline: conformance refresh; D-01/D-08 final in conformance; pending count 0.',
+    decisions: mcDecisions,
+    ruleIndex
+  };
+  if (opts.ruleIndexMutator) opts.ruleIndexMutator(mc);
+  write('verification/c4/conformance/model-corrections.json', mc);
+
+  const blocking = Array.from({ length: BLOCKING_RULE_COUNT }, (_, i) => 'rule.' + String(i).padStart(3, '0'));
+  write('verification/c4/conformance/blocking-rules.json', {
+    schemaVersion: 1,
+    note: opts.blockingNote || 'Stable passing rule groups promoted to blocking; current promoted set (80 rules).',
+    rules: opts.blockingRules || blocking
+  });
+
+  // Crosswalk + report: default includes two explained runtime-lag entries with
+  // public issue links, one new-finding and one unsupported entry. Tests may add
+  // extra explained entries (future reference PRs) or mutate verdicts/applied.
+  const cwRules = opts.crosswalkRules || {
+    'death.exp_loss_brackets': { verdict: 'explained', divergenceIds: ['death.exp_loss_brackets#1'], issue: 'https://github.com/TON14/L2Solo/issues/295', note: 'v2.1 runtime-lag entry; frozen runtime keeps legacy model.' },
+    'party.reward_scope': { verdict: 'explained', divergenceIds: ['party.reward_scope#1'], issue: 'https://github.com/TON14/L2Solo/issues/291', note: 'v2.1 runtime-lag entry; frozen runtime keeps legacy model.' },
+    'effect.impairment_gates': { verdict: 'new-finding', divergenceIds: [], issue: 'https://github.com/TON14/L2Solo/issues/366', note: 'new conformance finding.' },
+    'skill.lethal_strike': { verdict: 'unsupported', divergenceIds: [], issue: null, note: 'adapter limitation.' }
+  };
+  if (opts.mutateCrosswalk) opts.mutateCrosswalk(cwRules);
+  write('verification/c4/conformance/divergence-crosswalk.json', { schemaVersion: 1, note: 'fixture', rules: cwRules });
+
+  const cwRuleIds = Object.keys(cwRules);
+  const reportRules = [];
+  const documented = [];
+  const newFindings = [];
+  const reportEntries = [];
+  for (const ruleId of cwRuleIds) {
+    const entry = cwRules[ruleId];
+    if (entry.verdict === 'explained') {
+      reportRules.push({ ruleId, status: 'fail', divergenceAssessment: { crosswalkApplied: true, verdict: 'documented' } });
+      documented.push({ ruleId });
+    } else if (entry.verdict === 'new-finding') {
+      reportRules.push({ ruleId, status: 'fail', divergenceAssessment: { crosswalkApplied: true, verdict: 'new-finding' } });
+      newFindings.push({ ruleId });
+    } else {
+      reportRules.push({ ruleId, status: 'unsupported', divergenceAssessment: { crosswalkApplied: true, verdict: 'unsupported' } });
+    }
+    reportEntries.push({ ruleId, verdict: entry.verdict, applied: opts.reportApplied === false ? false : true, issue: entry.issue, note: entry.note });
+  }
+  const report = {
+    schemaVersion: 1,
+    warnings: [],
+    modelCorrections: {
+      present: true,
+      source: 'fixture',
+      baselineNote: opts.reportBaselineNote || 'Baseline: conformance refresh; D-01/D-08 final in conformance; pending count 0.',
+      decisions: mcDecisions.map((d) => ({ id: d.id, status: d.status, doNotTreatAsFinal: d.doNotTreatAsFinal })),
+      pendingModelCorrection: {
+        decisionIds: opts.reportPendingIds ?? mcClass.pending.map((d) => d.id),
+        ruleIds: [],
+        count: opts.reportPendingCount ?? mcClass.pending.length,
+        label: 'pending'
+      },
+      followUp: { decisionIds: opts.reportFollowUpIds ?? mcClass.followUp.map((d) => d.id), ruleIds: [], count: 0, label: 'follow-up' },
+      open: { decisionIds: opts.reportOpenIds ?? mcClass.open.map((d) => d.id), ruleIds: [], count: 0, label: 'open' }
+    },
+    divergenceCrosswalk: { present: true, entries: reportEntries, unappliedRuleIds: opts.unappliedRuleIds || [] },
+    mismatchAnalysis: { counts: {}, documented, newFindings },
+    rules: reportRules,
+    blocking: {
+      configured: true,
+      ruleIds: opts.reportBlockingRules || blocking,
+      rules: (opts.reportBlockingRules || blocking).map((ruleId) => ({ ruleId })),
+      existingTestsPass: true,
+      existingTests: [],
+      violations: opts.blockingViolations || [],
+      status: opts.blockingStatus || 'pass'
+    }
+  };
+  if (opts.mutateReport) opts.mutateReport(report);
+  write('verification/c4/conformance/conformance-report.json', report);
+  write('verification/c4/conformance/handoff-notes.md', opts.handoffNotes || [
+    '# Lead notes',
+    '',
+    '> Baseline: conformance refresh; D-01/D-08 final in conformance; pending count 0; follow-up D-07/D-09; open D-03/D-04/D-11.',
+    '',
+    '## Conformance baseline notes',
+    '',
+    '- fixture notes'
+  ].join('\n'));
+  if (opts.extraFiles) {
+    for (const [rel, text] of Object.entries(opts.extraFiles)) write(rel, text);
+  }
+}
+
+function runSelftest() {
+  const cases = [];
+  const mk = (name, opts, mutate) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'c4-ref-status-'));
+    try {
+      buildFixture(dir, opts || {});
+      if (mutate) mutate(dir);
+      const result = runCheck(dir);
+      cases.push({ name, dir, result });
+    } catch (err) {
+      cases.push({ name, dir, result: { errors: ['selftest setup failed: ' + err.message], notes: [] }, setupError: true });
+    }
+  };
+  const mutateJson = (dir, rel, fn) => {
+    const full = path.join(dir, rel);
+    const obj = JSON.parse(fs.readFileSync(full, 'utf8'));
+    fn(obj);
+    fs.writeFileSync(full, JSON.stringify(obj, null, 2) + '\n');
+  };
+  const ownedRules = {
+    'D-01': ['death.exp_loss_brackets'],
+    'D-08': ['party.reward_scope']
+  };
+
+  mk('positive: clean current-truth fixture', { mcRules: ownedRules });
+  mk('positive: extra future explained runtime-lag crosswalk entry is tolerated', {
+    mcRules: { ...ownedRules, 'D-08': ['party.reward_scope', 'exp.party_bonus_table'] },
+    crosswalkRules: {
+      'death.exp_loss_brackets': { verdict: 'explained', divergenceIds: ['death.exp_loss_brackets#1'], issue: 'https://github.com/TON14/L2Solo/issues/295', note: 'v2.1 runtime-lag.' },
+      'party.reward_scope': { verdict: 'explained', divergenceIds: ['party.reward_scope#1'], issue: 'https://github.com/TON14/L2Solo/issues/291', note: 'v2.1 runtime-lag.' },
+      'exp.party_bonus_table': { verdict: 'explained', divergenceIds: ['exp.party_bonus_table#1'], issue: 'https://github.com/TON14/L2Solo/issues/291', note: 'v2.1 runtime-lag.' },
+      'clan_war.period_and_cooldown': { verdict: 'explained', divergenceIds: ['clan_war.period_and_cooldown#1'], issue: 'https://github.com/TON14/L2Solo/issues/364', note: 'future declaration runtime-lag entry.' }
+    }
+  });
+  mk('positive: later reference PR flips D-07/D-09/D-03/D-04/D-11 to final/updated', {
+    mcRules: ownedRules,
+    mcStatus: {
+      'D-03': 'model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)',
+      'D-04': 'model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)',
+      'D-07': 'model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)',
+      'D-09': 'model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)',
+      'D-11': 'no model change (remaining items resolved)'
+    },
+    mcSummary: {
+      'D-03': 'v2.1 model applied; frozen runtime keeps legacy; clean-core follow-up.',
+      'D-04': 'v2.1 model applied; frozen runtime keeps legacy; clean-core follow-up.',
+      'D-07': 'v2.1 model applied; frozen runtime keeps legacy; clean-core follow-up.',
+      'D-09': 'v2.1 model applied; frozen runtime keeps legacy; clean-core follow-up.'
+    }
+  });
+  mk('negative: stale DEC-12 PR-C status', { mcRules: ownedRules, dec12Status: 'model/vectors corrected in PR-B, conformance refresh tracked in PR-C.' });
+  mk('negative: stale pending wording in DEC register', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 applied; pending until conformance refresh; frozen runtime remains a clean-core follow-up.' });
+  mk('negative: DEC status missing frozen-runtime/clean-core handoff', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 model/vectors applied and final in conformance (D-08; pending count 0).' });
+  mk('negative: DEC-25 topic mentions merged PR', { mcRules: ownedRules, dec25Topic: 'Party model correction (D-08 applied in PR-B)' });
+  mk('negative: D-01 marked pending in model-corrections', { mcRules: ownedRules, mcStatus: { 'D-01': 'pending model correction' }, mcPending: { 'D-01': true } });
+  mk('negative: final decision carries pending wording', { mcRules: ownedRules, mcStatus: { 'D-08': 'model correction applied - final; pending until conformance refresh' } });
+  mk('negative: report pending count drift', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/conformance/conformance-report.json', (r) => { r.modelCorrections.pendingModelCorrection.count = 1; }));
+  mk('negative: report follow-up decision drift', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/conformance/conformance-report.json', (r) => { r.modelCorrections.followUp.decisionIds = ['D-03']; }));
+  mk('negative: report open decision drift', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/conformance/conformance-report.json', (r) => { r.modelCorrections.open.decisionIds = ['D-11']; }));
+  mk('negative: ruleIndex missing decision rule mapping', { mcRules: ownedRules, ruleIndexMutator: (mc) => { delete mc.ruleIndex['death.exp_loss_brackets']; } });
+  mk('negative: ruleIndex references unknown decision', { mcRules: ownedRules, ruleIndexMutator: (mc) => { mc.ruleIndex['ghost.rule'] = [{ id: 'D-99', status: 'no model change', doNotTreatAsFinal: false }]; } });
+  mk('negative: report decision status drift', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/conformance/conformance-report.json', (r) => { r.modelCorrections.decisions[0].status = 'no model change'; }));
+  mk('negative: stale wording in reference doc', { mcRules: ownedRules, extraFiles: { 'verification/c4/README.md': 'Status: conformance refresh tracked in PR-C; pending until conformance refresh.\n' } });
+  mk('negative: PR-B mention in handoff header', { mcRules: ownedRules, handoffNotes: '> Baseline: PR-B v2.1 model/vectors; D-01/D-08 final in conformance; pending count 0.\n\n## Conformance baseline notes\n' });
+  mk('negative: blocking rules count drift', { mcRules: ownedRules, blockingRules: Array.from({ length: 79 }, (_, i) => 'rule.' + String(i).padStart(3, '0')) });
+  mk('negative: report blocking list mismatches blocking-rules.json', { mcRules: ownedRules, reportBlockingRules: Array.from({ length: 80 }, (_, i) => 'rule.' + String(i).padStart(3, '0')).map((x, i) => (i === 0 ? 'rule.renamed' : x)) });
+  mk('negative: blocking status fail', { mcRules: ownedRules, blockingStatus: 'fail', blockingViolations: [{ ruleId: 'rule.000', reasons: ['fail'] }] });
+  mk('negative: report crosswalk entry not applied', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/conformance/conformance-report.json', (r) => { r.divergenceCrosswalk.entries[0].applied = false; }));
+  mk('negative: unapplied crosswalk rule', { mcRules: ownedRules, unappliedRuleIds: ['party.reward_scope'] });
+  mk('negative: invalid crosswalk verdict', { mcRules: ownedRules, mutateCrosswalk: (cw) => { cw['party.reward_scope'].verdict = 'new'; } });
+  mk('negative: explained crosswalk entry missing from documented', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/conformance/conformance-report.json', (r) => { r.mismatchAnalysis.documented = r.mismatchAnalysis.documented.filter((d) => d.ruleId !== 'party.reward_scope'); }));
+  mk('negative: no explained runtime-lag entries with issue link', { mcRules: ownedRules, crosswalkRules: {
+    'effect.impairment_gates': { verdict: 'new-finding', divergenceIds: [], issue: 'https://github.com/TON14/L2Solo/issues/366', note: 'new finding.' }
+  } });
+  mk('negative: report baseline mentions PR-B', { mcRules: ownedRules, reportBaselineNote: 'Baseline: PR-B merge; D-01/D-08 final in conformance; pending count 0.' });
+  mk('negative: handoff header missing pending count 0', { mcRules: ownedRules, handoffNotes: '> Baseline: D-01/D-08 final in conformance.\n\n## Conformance baseline notes\n' });
+
+  let failed = 0;
+  for (const c of cases) {
+    const errors = c.result.errors || [];
+    const shouldFail = c.name.startsWith('negative:');
+    const ok = shouldFail ? errors.length > 0 : errors.length === 0;
+    if (!ok) failed += 1;
+    console.log((ok ? 'PASS' : 'FAIL') + ' [' + c.name + '] errors=' + errors.length + (shouldFail ? '' : notesSuffix(c.result.notes)));
+    if (!ok) {
+      console.log('  expected ' + (shouldFail ? 'at least one error' : 'no errors') + ', got: ' + (errors.slice(0, 5).join(' | ') || '(none)'));
+    } else if (shouldFail) {
+      console.log('  first error: ' + errors[0]);
+    }
+  }
+  for (const c of cases) {
+    try { fs.rmSync(c.dir, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+  if (failed > 0) {
+    console.error('SELFTEST FAILED: ' + failed + ' case(s)');
+    process.exit(1);
+  }
+  console.log('SELFTEST PASSED: ' + cases.length + ' cases (positive clean/future-proof fixtures + negative stale/pending/crosswalk/blocking/ruleIndex mutations)');
+}
+
+function notesSuffix(notes) {
+  return notes && notes.length ? ' (' + notes.join('; ') + ')' : '';
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  if (args.includes('--selftest')) {
+    runSelftest();
+    return;
+  }
+  if (args.includes('--help')) {
+    console.log('usage: check-reference-status.mjs [--check|--selftest] [--root=DIR]');
+    return;
+  }
+  const rootArg = args.find((a) => a.startsWith('--root='));
+  const root = rootArg ? path.resolve(rootArg.slice('--root='.length)) : DEFAULT_ROOT;
+  const { errors, notes } = runCheck(root);
+  for (const note of notes) console.log('info: ' + note);
+  if (errors.length > 0) {
+    console.error('FAIL: reference status/stale-reference guard found ' + errors.length + ' issue(s):');
+    for (const e of errors) console.error('  - ' + e);
+    process.exit(1);
+  }
+  console.log('OK: reference status current (no stale PR/pending wording; D-01/D-08 final; pending consistent; blocking 80; crosswalk/runtime-lag consistent)');
+}
+
+main();

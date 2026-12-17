@@ -19,24 +19,24 @@
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "2000c91e0792137973ff23be6548dd9be16c96d9f47bf9912b3971ea0839d73f",
-        "bytes": 4386
+        "sha256": "092816674a1378269e6df29d5267aee06cb6572616ce14ed01bd5e885db95b97",
+        "bytes": 4388
       },
       "handoff-notes.md": {
-        "sha256": "3b3545133dade5955c42845dd6dbff19d8113997d3535db41c942a51f5c4c2f9",
-        "bytes": 22744
+        "sha256": "9e637056a7c9e7ced2e9113c819abb9a40d0062b91a48fd63627f7b18f69aa1e",
+        "bytes": 22714
       },
       "verification/c4/reference-divergences.json": {
-        "sha256": "af8655561390de8924e23149b89371a43572b77c6b748f86eb667ff103ec6bdb",
-        "bytes": 354459
+        "sha256": "34c10f9fee5db5f073755b97a96d2d758c3571e430d7225598ba618d873b9ac2",
+        "bytes": 354623
       },
       "divergence-crosswalk.json": {
         "sha256": "05849d2971e4c79027697c4ba4342d16b1083fbbfdfe499b40bac13c21308bab",
         "bytes": 10662
       },
       "model-corrections.json": {
-        "sha256": "64b20b19d97f3392cd1d2499278342cabf8732a7c467c005a00a4d6aa027930c",
-        "bytes": 15241
+        "sha256": "e425ef73dcb869d00c53732faa342de30ce182c71b5369b4a0fdc80206b7d455",
+        "bytes": 15257
       }
     }
   },
@@ -5772,7 +5772,7 @@
   "modelCorrections": {
     "source": "model-corrections.json",
     "present": true,
-    "baselineNote": "Baseline: PR-C conformance refresh (post-PR #480/#481/#482; PR-B merge c413ee33a): D-01/D-08 v2.1 models/vectors (internal provisional canonical) are final in conformance; pending count 0; D-07/D-09 follow-up and D-03/D-04/D-11 open limitations remain advisory.",
+    "baselineNote": "Baseline: conformance refresh (post-PR #480/#481/#482; v2.1 merge c413ee33a): D-01/D-08 v2.1 models/vectors (internal provisional canonical) are final in conformance; pending count 0; D-07/D-09 follow-up and D-03/D-04/D-11 open limitations remain advisory.",
     "doNotTreatAsFinalNote": "",
     "decisions": [
       {
@@ -5790,7 +5790,7 @@
           "death.karma_item_drop"
         ],
         "ruleCount": 7,
-        "summary": "v2.1 internal provisional canonical death model applied in C4Spec/vectors/registry (internal reference review; not a public citation; four-build cross-check): linear taper percent=max(4, 10-(level-1)/8) with integer truncation normal floor(span*halfBps/20000) and quarter floor(span*halfBps/80000); enemy/war relation in either direction (outgoing || incoming || real-enemy || victim flags) or festival quarters to 25%, same pledge/alliance is friendly and not quartered; gated enemy peaceCell zero only when enemy relation && peaceCell; special-zone rational multiplier; global [event] dontDecexp skip; Lucky level<5 && knowsLuckySkill (second user-info counter info+0x1cc meaning open); retired 10/7/4 brackets. Frozen runtime/context wiring still keeps the legacy model; the v2.1 model is final in conformance after the PR-C refresh and the clean-core runtime update is tracked separately. D-06 note: Lucky<5 supersedes the earlier level<=4 wording."
+        "summary": "v2.1 internal provisional canonical death model applied in C4Spec/vectors/registry (internal reference review; not a public citation; four-build cross-check): linear taper percent=max(4, 10-(level-1)/8) with integer truncation normal floor(span*halfBps/20000) and quarter floor(span*halfBps/80000); enemy/war relation in either direction (outgoing || incoming || real-enemy || victim flags) or festival quarters to 25%, same pledge/alliance is friendly and not quartered; gated enemy peaceCell zero only when enemy relation && peaceCell; special-zone rational multiplier; global [event] dontDecexp skip; Lucky level<5 && knowsLuckySkill (second user-info counter info+0x1cc meaning open); retired 10/7/4 brackets. Frozen runtime/context wiring still keeps the legacy model; the v2.1 model is final in conformance after the conformance refresh and the clean-core runtime update is tracked separately. D-06 note: Lucky<5 supersedes the earlier level<=4 wording."
       },
       {
         "id": "D-02",
@@ -5845,7 +5845,7 @@
           "death.lucky_protection"
         ],
         "ruleCount": 1,
-        "summary": "Lucky protection level<5 when skill 194 is known (second user-info counter info+0x1cc meaning open) accepted; the v2.1 D-01 model is final in conformance after the PR-C refresh; D-06 itself records no additional model change beyond the Lucky<5 wording."
+        "summary": "Lucky protection level<5 when skill 194 is known (second user-info counter info+0x1cc meaning open) accepted; the v2.1 D-01 model is final in conformance after the conformance refresh; D-06 itself records no additional model change beyond the Lucky<5 wording."
       },
       {
         "id": "D-07",
@@ -5871,7 +5871,7 @@
           "party.group_scope"
         ],
         "ruleCount": 5,
-        "summary": "v2.1 internal provisional canonical party model applied in C4Spec/vectors/registry (internal reference review; not a public citation; four-build cross-check): 10-entry bonus table index 0..9 = [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; empty or eligibleCount>9 falls back to exactly 1.0 without partyexprate; lowLevelCount = eligible members with maxLevel-level>=20 excluded from bonus count only; low-level members remain in level^2 weights, shares and remainder; no marginal/sqLevel cutoff; strict 3-D reward range dx^2+dy^2+dz^2 < 1500^2; pool=(partyDamage/totalDamage)*base with bonus NOT in pool; per-member trunc(raw) with remainder=max(0, trunc(pool before bonus)-sum(trunc)) distributed one unit at a time to rand()%eligibleCount (EXP/SP independently); bonus>1 may yield remainder 0 and total>pool; post-share per-member gap -> EXP-only overhit -> expRate/spRate -> expMul nested truncations. Quest kill-credit 2500/400 and pet reward radius 2500 kept separate. Frozen runtime still keeps 1.71/2500 2-D/cutoff/round; the v2.1 model is final in conformance after the PR-C refresh and the clean-core runtime update is tracked separately."
+        "summary": "v2.1 internal provisional canonical party model applied in C4Spec/vectors/registry (internal reference review; not a public citation; four-build cross-check): 10-entry bonus table index 0..9 = [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; empty or eligibleCount>9 falls back to exactly 1.0 without partyexprate; lowLevelCount = eligible members with maxLevel-level>=20 excluded from bonus count only; low-level members remain in level^2 weights, shares and remainder; no marginal/sqLevel cutoff; strict 3-D reward range dx^2+dy^2+dz^2 < 1500^2; pool=(partyDamage/totalDamage)*base with bonus NOT in pool; per-member trunc(raw) with remainder=max(0, trunc(pool before bonus)-sum(trunc)) distributed one unit at a time to rand()%eligibleCount (EXP/SP independently); bonus>1 may yield remainder 0 and total>pool; post-share per-member gap -> EXP-only overhit -> expRate/spRate -> expMul nested truncations. Quest kill-credit 2500/400 and pet reward radius 2500 kept separate. Frozen runtime still keeps 1.71/2500 2-D/cutoff/round; the v2.1 model is final in conformance after the conformance refresh and the clean-core runtime update is tracked separately."
       },
       {
         "id": "D-09",
