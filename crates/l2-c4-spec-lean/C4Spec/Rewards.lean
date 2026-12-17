@@ -70,4 +70,34 @@ multiply first and round once at the end. -/
 def rateThenRoundExp (adjusted expRate expMul : Rat) : Nat :=
   roundHalfUpClamped (adjusted * expRate * expMul)
 
+/-- Strong Type maxHpMul table (skills 4303/4304/4305/4306/4307/4310 = 2..6, 9;
+Feeble Type 4311 = 1/2; default 1). -/
+def strongTypeMul (skillId : Nat) : Rat :=
+  match skillId with
+  | 4303 => 2
+  | 4304 => 3
+  | 4305 => 4
+  | 4306 => 5
+  | 4307 => 6
+  | 4310 => 9
+  | 4311 => 1 / 2
+  | _ => 1
+
+/-- Strong Type NPC reward EXP: `level^2 * rewardExpCoefficient * maxHpMul`. -/
+def strongTypeRewardExp (level coeff : Nat) (maxHpMul : Rat) : Rat :=
+  calcAcquiredExpRat level (coeff : Rat) * maxHpMul
+
+/-- Strong Type NPC reward SP: `rewardSp * maxHpMul`. -/
+def strongTypeRewardSp (sp : Nat) (maxHpMul : Rat) : Rat :=
+  (sp : Rat) * maxHpMul
+
+/-- Overhit adjustment of a gap-adjusted EXP total: `base + round(base * ratio)`. -/
+def applyOverhitRatio (gapAdjustedExp bonusRatio : Rat) : Rat :=
+  gapAdjustedExp + ((roundHalfUp (gapAdjustedExp * bonusRatio) : Int) : Rat)
+
+/-- Kill reward pipeline composition: gap-adjusted EXP -> overhit adjustment ->
+round-before-rate final EXP (`round(share * expRate * expMul)`). -/
+def killPipelineExp (gapAdjustedExp bonusRatio expRate expMul : Rat) : Nat :=
+  soloPipelineExp (applyOverhitRatio gapAdjustedExp bonusRatio) expRate expMul
+
 end C4Spec.Rewards

@@ -447,4 +447,23 @@ theorem deriveDeathPenaltyLoss_known_values :
       (deriveDeathPenaltyContext ctxExplicitNoPenalty).context = 0 := by
   decide
 
+-- Event and duel no-penalty branches (audit M5 fill for death.no_penalty_contexts)
+theorem deathNoPenaltyReason_event (level : Nat) (ctx : DeathPenaltyContext)
+    (hexp : ctx.explicitNoPenalty = false) (hare : ctx.arena = false)
+    (hev : ctx.event = true) :
+    deathNoPenaltyReason level ctx = some "event" := by
+  unfold deathNoPenaltyReason; simp [hexp, hare, hev]
+
+theorem deathNoPenaltyReason_duel (level : Nat) (ctx : DeathPenaltyContext)
+    (hexp : ctx.explicitNoPenalty = false) (hare : ctx.arena = false)
+    (hev : ctx.event = false) (hdu : ctx.duel = true) :
+    deathNoPenaltyReason level ctx = some "duel" := by
+  unfold deathNoPenaltyReason; simp [hexp, hare, hev, hdu]
+
+theorem deathNoPenaltyReason_event_priority (level : Nat) (ctx : DeathPenaltyContext)
+    (hexp : ctx.explicitNoPenalty = false) (hare : ctx.arena = false)
+    (hev : ctx.event = true) (hdu : ctx.duel = true) :
+    deathNoPenaltyReason level ctx = some "event" := by
+  unfold deathNoPenaltyReason; simp [hexp, hare, hev]
+
 end C4Spec.Proofs.DeathPenalty

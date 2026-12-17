@@ -135,4 +135,11 @@ theorem questSpawnRecipient_none_unowned_absent (ownerId killerId : Nat)
     questSpawnRecipient ownerId killerId false false = none := by
   simp [questSpawnRecipient, hne]
 
+-- General kill-range characterization (audit M5 fix for exp.kill_reward_eligibility)
+theorem withinKillRange_iff (dx dy : Rat) :
+    withinKillRange dx dy = true ↔
+      dx * dx + dy * dy ≤ partyRewardRadius * partyRewardRadius := by
+  unfold withinKillRange
+  simp [decide_eq_true_eq]
+
 end C4Spec.Proofs.Eligibility

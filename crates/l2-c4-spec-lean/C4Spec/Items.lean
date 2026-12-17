@@ -95,4 +95,22 @@ non-stackable stack preserves the item enchant. -/
 def droppedEnchant (stackable : Bool) (enchant : Nat) : Nat :=
   if stackable then 0 else enchant
 
+/-- Pet-lock boundary categories: sell, trade, warehouse deposit/withdraw,
+private store, ground drop and craft material withdrawal. -/
+inductive PetLockBoundary where
+  | sell
+  | trade
+  | warehouseDeposit
+  | warehouseWithdraw
+  | privateStore
+  | drop
+  | craftMaterial
+  deriving Repr, DecidableEq
+
+/-- Boundary guard: a boundary's otherwise-eligible item is allowed only when
+the pet is not locked (`petInUse || dead || expired`). -/
+def boundaryGuard (_boundary : PetLockBoundary) (otherwiseEligible : Bool)
+    (inUse dead expired : Bool) : Bool :=
+  otherwiseEligible && !petLocked inUse dead expired
+
 end C4Spec.Items

@@ -260,4 +260,15 @@ theorem inventoryCapacityFor_at_cap (race : Nat) {level : Int} (h : 8 ≤ level)
       rw [hle]; decide
   rw [hclamp]
 
+-- Aggregate bagSlots wrappers (claimable in the Inventory proof module)
+theorem bagSlots_nil : bagSlots [] = 0 := rfl
+
+theorem bagSlots_cons (row : Bool × Nat) (rows : List (Bool × Nat)) :
+    bagSlots (row :: rows) = rowSlots row.1 row.2 + bagSlots rows := rfl
+
+theorem bagSlots_append (rows₁ rows₂ : List (Bool × Nat)) :
+    bagSlots (rows₁ ++ rows₂) = bagSlots rows₁ + bagSlots rows₂ := by
+  unfold bagSlots
+  simp [List.map_append, List.sum_append]
+
 end C4Spec.Proofs.Inventory

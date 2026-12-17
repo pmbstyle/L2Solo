@@ -137,7 +137,7 @@
           "C4Spec.Proofs.Rewards.calcAcquiredExpRat_mono_level",
           "C4Spec.Proofs.Rewards.calcAcquiredExpRat_natCast"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Rewards.lean rational definitions and proofs build/audit clean (510 spec theorem audits on this branch, including C4Spec/Npc Strong Type max HP, C4Spec.Trade receiver capacity, M2-2 explicit no-penalty reason, M2-3 resurrection and C4Spec/Movement/Restart component proofs). No generated Aeneas implementation exists for Rewards, so runtime f64 arithmetic remains tested-only through oracle vectors."
       },
       "knownDivergences": [
@@ -190,7 +190,7 @@
       },
       "dataAudit": "Reference data comparison against Lisvus NPC rows and Mobius C4 NPC XML in npc-coefficient-comparison.json; coefficient and Strong Type effective values audited for NPCs 794, 798, 5198 and 1.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -333,10 +333,17 @@
           "C4Spec.Rewards.calcAcquiredExpNat"
         ],
         "theorems": [
-          "C4Spec.Proofs.Rewards.calcAcquiredExpRat_mono_level"
+          "C4Spec.Proofs.Rewards.strongTypeMul_known_values",
+          "C4Spec.Proofs.Rewards.strongTypeMul_pos",
+          "C4Spec.Proofs.Rewards.strongTypeMul_le_nine",
+          "C4Spec.Proofs.Rewards.strongTypeRewardExp_eq",
+          "C4Spec.Proofs.Rewards.strongTypeRewardExp_nonneg",
+          "C4Spec.Proofs.Rewards.strongTypeRewardSp_eq",
+          "C4Spec.Proofs.Rewards.strongTypeRewardSp_nonneg",
+          "C4Spec.Proofs.Rewards.strongTypeReward_known_values"
         ],
-        "status": "proven",
-        "notes": "The exact acquired-EXP multiplication model is proven in C4Spec/Rewards.lean; the permanent NPC skill lookup and f64 multiplication are runtime-only and oracle-tested (no Aeneas implementation for Rewards)."
+        "status": "math-model",
+        "notes": "M5 evidence fix: C4Spec/Rewards.lean now models maxHpMul (strongTypeMul), strongTypeRewardExp = level^2*coefficient*maxHpMul and strongTypeRewardSp = sp*maxHpMul, with known values, positivity, <=9 bound and nonnegativity. Runtime f64 arithmetic and skill-id selection remain oracle-vector pinned."
       },
       "knownDivergences": [
         {
@@ -375,7 +382,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (rewards) + l2-server NPC template loading",
       "c4Authority": "C4 client/public C4 > public C4 reference emulators > NodeL2 lineage formula > pre-cutover L2Solo JS reference",
-      "model": "C4Spec.Rewards.calcAcquiredExpRat/Nat model with integer maxHpMul applied to base EXP/SP; runtime f64 coefficient product.",
+      "model": "C4Spec.Rewards.strongTypeMul/strongTypeRewardExp/strongTypeRewardSp exact-rational model of level^2*rewardExpCoefficient*maxHpMul and rewardSp*maxHpMul; runtime f64 coefficient product and Strong Type skill source tested-only.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::progression_for_fight"
@@ -400,12 +407,12 @@
       },
       "dataAudit": "NPC Strong Type skill data (4303..4311) in data/Npcs/Skills and quest NPC skill rows audited; effective EXP/SP pinned for NPCs 794, 798, 5198 and quest NPC 919.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "G-02 fixed in PR #434 (commit 0a5f4a7e1); Strong Type data agreement recorded. Hot NPC combat max HP and cold spot scaling are covered by npc.strong_type_max_hp (issue 316).",
+      "gapNotes": "Effective EXP/SP composition with maxHpMul modeled exactly in C4Spec/Rewards.lean; runtime f64 products, skill-id table lookup and NpcDied wiring remain oracle-vector tested.",
       "owner": "lead",
       "issue": null
     },
@@ -493,7 +500,7 @@
           "C4Spec.Proofs.Rewards.gapFactor_le_one",
           "C4Spec.Proofs.Rewards.gapFactor_antitone_killer"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Rewards.lean gapFactor definitions and proofs build/audit clean; no generated Aeneas implementation exists for Rewards, so f64 Math.pow/powf bit-level behavior is tested-only."
       },
       "knownDivergences": [
@@ -540,7 +547,7 @@
       },
       "dataAudit": "No rule-owned data table; formula-only. Reference default config values audited through citations (Lisvus/Mobius).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -639,7 +646,7 @@
           "C4Spec.Proofs.Rewards.adjustedExp_ge_base",
           "C4Spec.Proofs.Rewards.roundHalfUp_spec"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Rewards.lean exact rational overhit ratio, round-half-up and adjustment proofs build/audit clean; eligibility flag plumbing and f64 division bits are tested-only (no Aeneas implementation for Rewards)."
       },
       "knownDivergences": [
@@ -683,7 +690,7 @@
       },
       "dataAudit": "No rule-owned data table; formula-only.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -823,10 +830,13 @@
           "C4Spec.Rewards.soloPipelineFromShare"
         ],
         "theorems": [
-          "C4Spec.Proofs.Rewards.roundHalfUpClamped_spec_of_nonneg"
+          "C4Spec.Proofs.Rewards.roundHalfUpClamped_spec_of_nonneg",
+          "C4Spec.Proofs.Rewards.killPipelineExp_eq",
+          "C4Spec.Proofs.Rewards.killPipelineExp_zero_rate",
+          "C4Spec.Proofs.Rewards.killPipelineExp_zero_mul"
         ],
-        "status": "proven",
-        "notes": "C4Spec/Rewards.lean and C4Spec/Party.lean rational pipeline/share models build/audit clean; the Rust f64 ordering and per-member scaling are tested-only because Rewards/Party have no generated Aeneas implementation."
+        "status": "math-model",
+        "notes": "M5 evidence fix: killPipelineExp composes gap-adjusted EXP -> overhit adjustment (applyOverhitRatio) -> round-before-rate final EXP (soloPipelineFromShare), with exact equality and zero-rate/zero-mul identities; runtime f64 ordering and the per-member share loop remain oracle-vector pinned (exp-kill-pipeline.json)."
       },
       "knownDivergences": [
         {
@@ -867,7 +877,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (rewards) + l2-server progression/party_rewards",
       "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
-      "model": "C4Spec.Rewards pipeline models and C4Spec.Party share/rounding models; runtime f64 ordering then round-half-up.",
+      "model": "C4Spec.Rewards.killPipelineExp composition of gap/overhit-adjusted EXP with round-before-rate final EXP; C4Spec.Party share/rounding models; runtime f64 per-member ordering pinned by vectors.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards",
@@ -894,12 +904,12 @@
       },
       "dataAudit": "No dedicated table; representative party and pipeline rows pinned in exp-kill-pipeline.json and exp-party.json.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "G-05 pet/servitor reward pipeline absent (unimplemented feature, no active numeric mismatch); G-06 overhit context edge in party path; G-02 fixed in PR #434.",
+      "gapNotes": "Pipeline composition and zero identities proven; multi-member share fan-out order and runtime f64 rounding remain tested-only (issue 322).",
       "owner": "lead",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "relatedIssues": [
@@ -984,10 +994,20 @@
           "C4Spec.Proofs.Party.partyBonus_nine",
           "C4Spec.Proofs.Party.partyBonus_of_gt_nine",
           "C4Spec.Proofs.Party.partyBonus_monotone",
-          "C4Spec.Proofs.Party.partyBonus_bounds"
+          "C4Spec.Proofs.Party.partyBonus_bounds",
+          "C4Spec.Proofs.Party.partyBonus_zero",
+          "C4Spec.Proofs.Party.partyBonus_one",
+          "C4Spec.Proofs.Party.partyBonus_two",
+          "C4Spec.Proofs.Party.partyBonus_three",
+          "C4Spec.Proofs.Party.partyBonus_four",
+          "C4Spec.Proofs.Party.partyBonus_five",
+          "C4Spec.Proofs.Party.partyBonus_six",
+          "C4Spec.Proofs.Party.partyBonus_seven",
+          "C4Spec.Proofs.Party.partyBonus_eight",
+          "C4Spec.Proofs.Party.clampPartyCount_of_gt_nine"
         ],
         "status": "proven",
-        "notes": "C4Spec/Party.lean definitions and proofs build/audit clean (partyBonus table/clamp, bounds, monotonicity). No generated Aeneas implementation exists for Party; Rust matches the proven rational table and remains oracle-tested."
+        "notes": "M5 evidence fix: claimed set now includes the full 0..9 party bonus table entries (partyBonus_zero..nine), >9 clamp and monotonicity/bounds; full functional table spec."
       },
       "knownDivergences": [
         {
@@ -1109,13 +1129,12 @@
           "C4Spec.Party.validCount"
         ],
         "theorems": [
-          "C4Spec.Proofs.Party.validMemberIndexes_bounded",
-          "C4Spec.Proofs.Party.validMemberIndexes_sorted",
-          "C4Spec.Proofs.Party.validMemberIndexes_nonempty",
-          "C4Spec.Proofs.Party.validCount_pos"
+          "C4Spec.Proofs.Party.validMemberIndexes_mem_iff",
+          "C4Spec.Proofs.Party.validCutoff_eq",
+          "C4Spec.Proofs.Party.validMemberIndexes_length_le"
         ],
-        "status": "proven",
-        "notes": "C4Spec/Party.lean cutoff definitions and proofs build/audit clean; Rust f64 division/comparison remains tested-only (no generated Aeneas implementation for Party)."
+        "status": "math-model",
+        "notes": "M5 evidence fix: validMemberIndexes_mem_iff fully characterizes membership (index < length and either party size <2 or level^2 >= cutoff) and validCutoff_eq exposes cutoff = totalWeight * cutoffFactor; runtime f64 marginal-bonus cutoff remains oracle-vector pinned."
       },
       "knownDivergences": [
         {
@@ -1162,7 +1181,7 @@
       },
       "dataAudit": "Config defaults audited: Lisvus percentage cutoff 3.0 versus Mobius level cutoff 20; formula-only.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -1258,7 +1277,7 @@
           "C4Spec.Proofs.Party.roundedShare_spec",
           "C4Spec.Proofs.Party.roundedShare_nonneg"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Party.lean share weights/rounding proofs build/audit clean; Rust f64 weights and Math.round remain tested-only (no generated Aeneas implementation for Party)."
       },
       "knownDivergences": [
@@ -1301,7 +1320,7 @@
       },
       "dataAudit": "No rule-owned data table; formula-only.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -2033,10 +2052,17 @@
           "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_skill",
           "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_pvp_zone",
           "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_siege",
-          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_none_of_clear"
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_none_of_clear",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_event",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_duel",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_event_priority",
+          "C4Spec.Proofs.DeathPenalty.not_noDeathPenalty_of_clear",
+          "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_eq_zero_of_noPenalty",
+          "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_le_expBefore",
+          "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_le_interval"
         ],
         "status": "proven",
-        "notes": "C4Spec/DeathPenalty.lean now models the optional custom explicit reason (context.reason || explicit_no_penalty) and proves the None/empty/custom cases plus the priority order; the runtime context wiring gap (G-03) remains. No Aeneas refinement exists for the no-penalty predicates."
+        "notes": "M5 evidence fix: event and duel branches added (event priority over duel), and unclaimed clear/loss-bound lemmas claimed; full priority order explicit>arena>event>duel>lucky>pvp_zone>siege covered."
       },
       "knownDivergences": [
         {
@@ -2255,10 +2281,26 @@
       "arithmetic": "boolean/string context mapping + integer outcome",
       "classification": "tested-only",
       "leanSpec": {
-        "status": "not-modeled",
+        "status": "proven",
         "definitions": [],
-        "theorems": [],
-        "notes": "The target DeathPenaltyContext predicate/priority model is proved in C4Spec/DeathPenalty.lean; this caller mapping (source kinds, clan/siege/arena derivation) is not modeled in Lean and is pinned by oracle vectors cross-checked against pre-cutover Die.js and Rust runtime tests."
+        "theorems": [
+          "C4Spec.Proofs.DeathPenalty.derive_killerPlayable_eq",
+          "C4Spec.Proofs.DeathPenalty.derive_killerSiegeNpc_eq",
+          "C4Spec.Proofs.DeathPenalty.derive_clanWar_eq",
+          "C4Spec.Proofs.DeathPenalty.derive_siegeZone_eq",
+          "C4Spec.Proofs.DeathPenalty.derive_siegeParticipant_eq",
+          "C4Spec.Proofs.DeathPenalty.derive_pkDropSuppressed_eq",
+          "C4Spec.Proofs.DeathPenalty.derive_explicitReason_eq",
+          "C4Spec.Proofs.DeathPenalty.derive_source_iff",
+          "C4Spec.Proofs.DeathPenalty.derive_siegeNpc_iff",
+          "C4Spec.Proofs.DeathPenalty.derive_clanWar_iff",
+          "C4Spec.Proofs.DeathPenalty.derive_explicitReason_known",
+          "C4Spec.Proofs.DeathPenalty.deriveDeathPenaltyContext_known_values",
+          "C4Spec.Proofs.DeathPenalty.deriveDeathPenaltyLoss_known_values"
+        ],
+        "notes": "A-level full functional spec: every context field has a derivation equality/iff, the source and clan-war guards are fully characterized, and end-to-end no-penalty reasons/EXP losses are pinned by known-value theorems; runtime wiring remains tracked by issue 295.",
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DeathPenalty.lean"
       },
       "knownDivergences": [
         {
@@ -2310,7 +2352,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (death) + l2-server death runtime",
       "c4Authority": "C4/Lisvus death guards (L2PcInstance.deathPenalty/doDie/onDieDropItem) > pre-cutover L2Solo JS (Die.js/ReceivedHit.js and helpers)",
-      "model": "C4Spec.DeathPenalty predicates as the target context; the caller mapping is a pure Rust derivation helper fed by live siege/clan/source state.",
+      "model": "C4Spec.DeathPenalty.deriveDeathPenaltyContext exact source/clan/war/siege/arena derivation to DeathPenaltyContext plus pkDropSuppressed; end-to-end no-penalty/loss outcomes via existing deathNoPenaltyReason/deathPenaltyLoss.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/death.rs::DeathSourceKind",
@@ -2351,13 +2393,13 @@
         ]
       },
       "dataAudit": "No data table; source/clan/siege mapping audited against pre-cutover Die.js/ReceivedHit/BotPvpThreats/Siege Runtime/CastleSiege/ClanWarRuntime/ClanWarRules and Lisvus/Mobius death guards. Native wired models: active castle sieges (state.sim.living.sieges + active_siege_participant) and SimClan.at_war_with outgoing declarations. SimClan is reconstructed only from bot-led clans; player clan-war requests are rejected.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Wired: summon/pet owner resolution for killer_playable/clan war, active siege participant -> siege_zone+siege_participant, outgoing clan war quartering, Lucky skill. The outgoing clan-war relation reads SimClan.at_war_with, which only holds bot-led simulated clans; player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so live quartering is reachable only from bot-sim declarations (plus synthetic tests) until player clan wars exist. Unwired (no native model/caller): arena/duel, event, festival, PvP zone, killer_siege_npc (no NPC siegeType), explicit no-penalty/reason, context lucky. C4 killer==null PK-drop guard differs from pre-cutover JS and is recorded as a known divergence. Tracked in issue 295.",
+      "gapNotes": "Mapping and end-to-end context/loss outcomes modeled in C4Spec/DeathPenalty.lean (deriveDeathPenaltyContext); native runtime wiring of pvp-zone/clan-war/arena state (G-03) remains tracked in issue 295.",
       "owner": "m2-2",
       "issue": "https://github.com/TON14/L2Solo/issues/295"
     },
@@ -2559,10 +2601,27 @@
       "arithmetic": "integer thresholds + f64 RNG/chance + boolean eligibility",
       "classification": "tested-only",
       "leanSpec": {
-        "status": "not-modeled",
+        "status": "math-model",
         "definitions": [],
-        "theorems": [],
-        "notes": "RNG sampling and the item eligibility taxonomy are not modeled in Lean; the pure Rust policy is pinned by oracle vectors cross-checked against pre-cutover PkDropPolicy.js/Die.js and unit/runtime tests."
+        "theorems": [
+          "C4Spec.Proofs.Drops.pkDropEnabled_iff",
+          "C4Spec.Proofs.Drops.pkDropEnabled_known_values",
+          "C4Spec.Proofs.Drops.pkDeathDropAllowed_iff",
+          "C4Spec.Proofs.Drops.pkDeathDropAllowed_known_values",
+          "C4Spec.Proofs.Drops.pkDropConfiguredChance_none",
+          "C4Spec.Proofs.Drops.pkDropConfiguredChance_in_range",
+          "C4Spec.Proofs.Drops.pkDropConfiguredChance_fallback",
+          "C4Spec.Proofs.Drops.pkDropConfiguredChance_known_values",
+          "C4Spec.Proofs.Drops.pkDropItemChance_known_values",
+          "C4Spec.Proofs.Drops.pkDropEligible_known_values",
+          "C4Spec.Proofs.Drops.rollPkDropPlan_known_values",
+          "C4Spec.Proofs.Drops.pkDropAux_length_le",
+          "C4Spec.Proofs.Drops.rollPkDropPlan_length_le",
+          "C4Spec.Proofs.Drops.rollPkDropPlan_empty"
+        ],
+        "notes": "Guard logic and eligibility proved exactly (enablement iff, exemption matrix, known values); RNG plan modeled with abstract unit draws, length/limit and known vector cases; runtime RNG stream and f64 chances remain oracle-vector pinned.",
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Drops.lean"
       },
       "knownDivergences": [
         {
@@ -2607,7 +2666,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (pk_drop) + l2-server death runtime",
       "c4Authority": "C4/Lisvus onDieDropItem + Rates/PVP defaults > pre-cutover L2Solo JS (PkDropPolicy.js/PkDeathDrop.js/Die.js)",
-      "model": "Deterministic PkDropPolicy/PkDeathDrop criteria (enablement, chances, eligibility, RNG draw order and death-context guards) pinned by oracle vectors and unit/runtime tests.",
+      "model": "C4Spec.Drops.pkDeathDropAllowed/pkDropEligible/pkDropConfiguredChance/pkDropItemChance/rollPkDropPlan: exact guard and eligibility predicates plus a rational-draw roll plan (70% chance gate, 50/40/10% item classes, 10-drop limit, draw counts) over an abstract RNG sequence.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/pk_drop.rs::PK_DROP_MIN_PK",
@@ -2647,13 +2706,13 @@
         ]
       },
       "dataAudit": "Lisvus Rates.properties Karma*/Player* defaults and PVP.properties MinimumPKRequiredToDrop=5 audited against the public pinned files; item exclusion list compared with pre-cutover PkDropPolicy.js and the Lisvus non-droppable list (D1 R8 divergence recorded). Runtime eligibility hardcodes is_shadow/is_hero/is_newbie/pet_locked=false (pre-existing metadata limitation).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Drops.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Wired: karma/pk enablement, configurable drop chance, per-item chance classes, eligibility exclusions, 10-item limit and RNG draw order, active-siege PK-drop skip and C4 either-direction clan-war/PvP-zone guard criteria; pure policy cross-checked against PkDropPolicy.js and Die.js. Runtime item metadata hardcodes is_shadow/is_hero/is_newbie/pet_locked=false (pre-existing limitation). Unwired: arena/duel PK-drop skip (no arena model), PvP-zone guard (no PvP-zone model), GM/festival guards, configurable non-droppable lists/pet-lock taxonomy and the deferred C4 non-karma NPC-killer drop branch. Tracked in issue 295.",
+      "gapNotes": "Guard chain (karma>0, pk>=5, siege/arena/PvP-zone/either-direction clan-war exemptions), eligibility exclusions, chance classes and 10-item limit modeled in C4Spec/Drops.lean with oracle-vector known values; runtime RNG stream, arena/PvP-zone/GM/festival runtime guards and item metadata flags remain tested-only (issue 295).",
       "owner": "m2-2",
       "issue": "https://github.com/TON14/L2Solo/issues/295"
     },
@@ -2768,7 +2827,7 @@
           "C4Spec.Proofs.Quest.questEffectiveRates_sp_override",
           "C4Spec.Proofs.Quest.questEffectiveRates_sp_fallback"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Quest.lean definitions and proofs build/audit clean. Quest has no generated Aeneas implementation, so runtime f64 rates/expMul and Math.round are tested-only through oracle vectors."
       },
       "knownDivergences": [
@@ -2822,7 +2881,7 @@
       },
       "dataAudit": "Representative quest reward rows Q303, Q213, Q1002, Q1003 audited against pinned pre-cutover JS commit.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Quest.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -2975,7 +3034,7 @@
           "C4Spec.Proofs.Resurrect.resurrectRestorePct_zero_base",
           "C4Spec.Proofs.Resurrect.resurrectRestorePct_hundred_base"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Resurrect.lean resurrectRestorePct model (base floor, base+20/100 cap) and proofs build/audit clean. Resurrect has no generated Aeneas implementation, so the f64 runtime helper remains tested-only. G-01 runtime base-floor bug fixed in https://github.com/pmbstyle/L2Solo/pull/434 (commit 0a5f4a7e1)."
       },
       "knownDivergences": [
@@ -3049,7 +3108,7 @@
       },
       "dataAudit": "Lisvus skill XML 1000-1099 (1016 levels 1..9 power 0/20/30/40/50/55/60/65/70) and 1200-1299 (1254 levels 1..6 power 0/20/30/40/50/55), pre-cutover data/Skills/Active/active.json and the WIT base-stat bonus table audited; exact-rational cross-check over all WIT 1..99 x base powers 0/20/30/40/50/55/60/65/70/100 in resurrect-restore.json; skill scope and base table in resurrect-mass-pet.json.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Resurrect.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -3221,7 +3280,7 @@
           "C4Spec.Proofs.Resurrect.skillRecoveryPct_1254",
           "C4Spec.Proofs.Resurrect.skillRecoveryPct_raw_scrolls"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Resurrect.lean models the WIT-scaling scope (1016/1254 scaled, scrolls/pet raw) with proofs; the skill base-power tables and WIT base-stat lookup are data and remain tested-only via vectors and runtime tests. No Aeneas refinement for the f64 helper."
       },
       "knownDivergences": [
@@ -3277,7 +3336,7 @@
       },
       "dataAudit": "Base powers audited from Lisvus skill XML 1000-1099/1200-1299/2000-2099/2100-2199 and pre-cutover data/Skills/Active/active.json; scroll item consume ids 737/3936/3959/6387 from Lisvus XML and L2Solo item-skill data.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Resurrect.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -3436,7 +3495,7 @@
           "C4Spec.Proofs.Resurrect.massResurrectEligible_self_excluded",
           "C4Spec.Proofs.Resurrect.massResurrectEligible_no_clan_no_ally"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Resurrect.lean models the corpse_ally eligibility predicate (self/dead/clan-or-ally/radius) with proofs; per-target restore composes the proven deathRestoredExp model with the proven WIT-scaling model. The f64 distance/WIT scaling, base table and runtime multi-target wiring remain tested-only."
       },
       "knownDivergences": [
@@ -3495,7 +3554,7 @@
       },
       "dataAudit": "1254 base powers 0/20/30/40/50/55 (levels 1..6), TARGET_CORPSE_ALLY and skillRadius 900 audited from Lisvus 1200-1299.xml and pre-cutover data/Skills/Active/active.json; radius is 2-D in Attack.distance2d.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Resurrect.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -3657,7 +3716,7 @@
           "C4Spec.Proofs.Resurrect.petReviveRestoredExp_le_lost",
           "C4Spec.Proofs.Resurrect.petReviveRestoredExp_half_tie"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Resurrect.lean models petReviveRestoredExp and the recovery clamp with bounds/tie proofs; the pet exp table lookup (data/Pets/c4-stats.json), f64 rounding, the PetRules.clamp non-finite -> 0 edge and the absent native pet domain remain tested-only."
       },
       "knownDivergences": [
@@ -3723,7 +3782,7 @@
       },
       "dataAudit": "Pet stats/EXP rows audited from pinned data/Pets/c4-stats.json (972 rows, npcId 12077/12780 vectors) and skill 2179 power 100 / item 6387 from Lisvus 2100-2199.xml and pre-cutover active.json; non-finite recovery (NaN/Infinity/-Infinity) maps to 0 via PetRules.clamp and is pinned by vectors and unit tests.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Resurrect.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -3893,7 +3952,7 @@
           "C4Spec.Proofs.Resurrect.deathRestoredExp_40_percent",
           "C4Spec.Proofs.Resurrect.deathRestoredExp_half_tie"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Resurrect.lean models the restoration credit, total cap and applied delta with proofs (bounds, zero/100 percent, cap at expBeforeDeath, known 40%/half-tie values). f64 rounding, JS-f64 ties, level resolution and the DB transaction remain tested-only; runtime uses the pure helper."
       },
       "knownDivergences": [
@@ -3957,7 +4016,7 @@
       },
       "dataAudit": "C4 experience table 1..78 used for level resolution boundaries; 70% respawn HP from C4/Lisvus RespawnRestoreHPMultiplier; no skill data table beyond scroll power 0/100/100 in resurrect.skill_recovery.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Resurrect.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -4267,8 +4326,8 @@
           "ProgressionLean.Proofs.level_for_experience_spec",
           "ProgressionLean.Proofs.resolve_exp_progression_spec"
         ],
-        "status": "proven-component",
-        "notes": "Level resolution and award capping are verified in l2-progression-lean and C4Refinement/Progression.lean (thresholdsFn_eq_getElem, effective_level_cap_refines, clamp_level_refines, maximum_allowed_experience_refines, apply_exp_award_refines, level_for_experience_refines). Experience data table values themselves are reference-data comparison vectors."
+        "status": "proven",
+        "notes": "M5 audit: table values 1..78 are compared as reference data (exp-table-comparison.json); level resolution is proven by ProgressionLean specs and 5 C4Refinement refines; A with explicit data scope."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -4303,7 +4362,7 @@
       },
       "dataAudit": "data/Templates/Experience/experience.json thresholds 1..78 compared against Lisvus and Mobius C4 tables; all 78 levels match.",
       "leanSpecModule": "crates/l2-progression-lean/ProgressionLean/Proofs.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "proven",
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
       "refinementTheorems": [
@@ -4996,10 +5055,25 @@
       "arithmetic": "integer",
       "classification": "tested-only",
       "leanSpec": {
-        "status": "not-modeled",
+        "status": "proven",
         "definitions": [],
-        "theorems": [],
-        "notes": "No Lean model for the max-with-previous over-cap overlay; it is a runtime policy extension pinned by oracle vectors and Rust tests."
+        "theorems": [
+          "C4Spec.Proofs.Progression.overcapAward_totalExp_eq",
+          "C4Spec.Proofs.Progression.overcapAward_level_eq",
+          "C4Spec.Proofs.Progression.overcapAward_totalExp_ge_current",
+          "C4Spec.Proofs.Progression.overcapAward_totalExp_ge_award",
+          "C4Spec.Proofs.Progression.overcapAward_level_ge_current",
+          "C4Spec.Proofs.Progression.overcapAward_level_ge_resolved",
+          "C4Spec.Proofs.Progression.overcapAward_conservation",
+          "C4Spec.Proofs.Progression.overcapAward_zero_request",
+          "C4Spec.Proofs.Progression.overcapAward_totalExp_eq_award_of_le",
+          "C4Spec.Proofs.Progression.overcapAward_preserves_over_cap_level",
+          "C4Spec.Proofs.Progression.overcapAward_js_reference_comparison",
+          "C4Spec.Proofs.Progression.overcapAward_preserves_over_cap_exp"
+        ],
+        "notes": "Exact staged-progression overlay model proven: totalExp/level maxima, conservation, over-cap preservation and JS kill/quest reference comparison. Target B because this is an L2Solo staged-progression extension (DEC-1), not C4 retail; runtime SQLite award paths tested-only.",
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Progression.lean"
       },
       "knownDivergences": [
         {
@@ -5036,7 +5110,7 @@
       "inScope": true,
       "semanticOwner": "l2-server progression/party/persistence award overlays",
       "c4Authority": "L2Solo staged-progression extension; pre-cutover L2Solo JS is the parity reference; C4 max level 78 is handled by progression.max_level",
-      "model": "No Lean model: policy overlay totalExp = max(currentExp, clampedTotal), level = max(currentLevel, resolvedLevel) over C4Spec.Progression primitives; pinned by oracle vectors and Rust tests.",
+      "model": "C4Spec.Progression.overcapAward/jsKillAward/jsQuestAward overlay model over applyAward and levelForExperience; proves over-cap level/EXP preservation, zero-request identity, under-cap award agreement and JS reference comparison.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -5060,8 +5134,8 @@
         ]
       },
       "dataAudit": "C4 experience table used for cap boundaries; contentCap is L2Solo tooling configuration, not C4 data.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Progression.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -5230,10 +5304,35 @@
       "arithmetic": "f64+integer",
       "classification": "tested-only",
       "leanSpec": {
-        "status": "not-modeled",
+        "status": "math-model",
         "definitions": [],
-        "theorems": [],
-        "notes": "Rate composition is f64 and depends on JS numberOr/?? fallbacks and INI parsing; covered by oracle vectors and config tests, not Lean."
+        "theorems": [
+          "C4Spec.Proofs.Rates.numberOr_absent",
+          "C4Spec.Proofs.Rates.numberOr_invalid",
+          "C4Spec.Proofs.Rates.numberOr_zero",
+          "C4Spec.Proofs.Rates.numberOr_value_nonneg",
+          "C4Spec.Proofs.Rates.numberOr_value_neg",
+          "C4Spec.Proofs.Rates.numberOr_nonneg",
+          "C4Spec.Proofs.Rates.config_orElse_absent",
+          "C4Spec.Proofs.Rates.buildProfile_composition",
+          "C4Spec.Proofs.Rates.buildProfile_epicDrop_eq",
+          "C4Spec.Proofs.Rates.buildProfile_questDrop_eq",
+          "C4Spec.Proofs.Rates.buildProfile_epicDrop_independent",
+          "C4Spec.Proofs.Rates.buildProfile_default_known",
+          "C4Spec.Proofs.Rates.buildProfile_x10_known",
+          "C4Spec.Proofs.Rates.buildProfile_all_overrides_x50_known",
+          "C4Spec.Proofs.Rates.buildProfile_sp_fallbacks",
+          "C4Spec.Proofs.Rates.buildProfile_spoil_fallbacks",
+          "C4Spec.Proofs.Rates.buildProfile_quest_fallbacks",
+          "C4Spec.Proofs.Rates.buildProfile_zero_rates",
+          "C4Spec.Proofs.Rates.buildProfile_invalid_values_fallback",
+          "C4Spec.Proofs.Rates.buildProfile_env_override",
+          "C4Spec.Proofs.Rates.buildProfile_nonneg",
+          "C4Spec.Proofs.Rates.buildProfile_multiplier_mem"
+        ],
+        "notes": "Full rational profile composition proven with vector-pinned known values (default, x10, all overrides x50, fallbacks, zero/invalid rates, env override); runtime f64 arithmetic and env override remain tested-only.",
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Rates.lean"
       },
       "knownDivergences": [
         {
@@ -5268,7 +5367,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (rewards) and l2-server progression/config",
       "c4Authority": "C4/Lisvus rate configuration defaults > pre-cutover L2Solo JS reference",
-      "model": "No Lean model: full rate profile composition (preset x per-path rate with numberOr/nullish fallbacks); pinned by rates-profile.json vectors from ProgressionRates.buildProfile.",
+      "model": "C4Spec.Rates.RateProfile/GeneralRates/buildProfile exact-rational composition (preset scaling, ?? fallbacks, numberOr fallbacks, independent epicDrop, questDrop=1); runtime f64 multiplication and JS QA env-override environment remain oracle-vector pinned.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::progression_preset_multiplier",
@@ -5297,13 +5396,13 @@
         ]
       },
       "dataAudit": "Lisvus Rates.properties defaults (RateXp/RateSp/RateDropAdena/RateDropItems/RateDropSpoil/RateQuestReward*/RateKarmaExpLost all 1) compared with the profile vectors.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rates.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Valid preset profiles match pre-cutover JS including spRate/spoilRate/questAdenaRate fallbacks and independent epicDrop; native config parses rate fallbacks at load time and stores RateProfile without quest fields (quest rates computed separately). G-07 non-standard xN preset parser extension is documented under rates.preset_normalization. L2NODE_PROGRESSION_RATE env override is JS QA only and stripped by the launcher; native uses [General] progressionPreset only.",
+      "gapNotes": "Rate-profile composition modeled exactly in C4Spec/Rates.lean; runtime f64 multiplication and the pre-cutover L2NODE_PROGRESSION_RATE env override (stripped by the native launcher) remain oracle-vector pinned.",
       "owner": "m2-d1",
       "issue": null,
       "plan": "Keep the G-07/DEC-2 preset-extension split recorded; standard presets match pre-cutover JS; keep the L2NODE_PROGRESSION_RATE env override JS-QA-only and add vectors if profile fields change."
@@ -5384,10 +5483,25 @@
       "arithmetic": "string+integer",
       "classification": "tested-only",
       "leanSpec": {
-        "status": "not-modeled",
+        "status": "proven",
         "definitions": [],
-        "theorems": [],
-        "notes": "String mapping only; no Lean model. Standard presets x1/x10/x50 are identical; xN extension is documented in knownDivergences and vectors carry currentL2SoloBehavior."
+        "theorems": [
+          "C4Spec.Proofs.Rates.normalizePreset_known_values",
+          "C4Spec.Proofs.Rates.jsPresetMultiplier_known_values",
+          "C4Spec.Proofs.Rates.normalizePreset_mem",
+          "C4Spec.Proofs.Rates.jsPresetMultiplier_mem",
+          "C4Spec.Proofs.Rates.normalizePreset_key_roundtrip",
+          "C4Spec.Proofs.Rates.nativePresetMultiplierFromKey_non_x",
+          "C4Spec.Proofs.Rates.nativePresetMultiplierFromKey_x_none",
+          "C4Spec.Proofs.Rates.nativePresetMultiplierFromKey_x_nonpos",
+          "C4Spec.Proofs.Rates.nativePresetMultiplierFromKey_x_pos",
+          "C4Spec.Proofs.Rates.nativePresetMultiplier_known_standard",
+          "C4Spec.Proofs.Rates.nativePresetMultiplier_g07_extension",
+          "C4Spec.Proofs.Rates.nativePresetMultiplier_agrees_standard"
+        ],
+        "notes": "Exact JS normalization table (18 vector keys) proven and native positive-xN parser (G-07 QA extension) modeled over an abstract suffix parser; target B because the native extension is a documented QA divergence from the C4/JS reference.",
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Rates.lean"
       },
       "knownDivergences": [
         {
@@ -5409,7 +5523,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (rewards)",
       "c4Authority": "pre-cutover L2Solo JS reference for normalization; native QA extension documented in gap report G-07",
-      "model": "No Lean model: string normalization table (x1/x10/x50) vs native positive xN parser; oracle vectors pin both JS reference and currentL2SoloBehavior.",
+      "model": "C4Spec.Rates.normalizePresetKey/normalizePreset/jsPresetMultiplier exact trim/lower/table normalization plus nativePresetMultiplierFromKey abstract x<positive-finite> parser.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::progression_preset_multiplier"
@@ -5432,13 +5546,13 @@
         ]
       },
       "dataAudit": "No data table; PRESETS = x1/x10/x50 audited in ProgressionRates.js.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rates.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Standard presets x1/x10/x50 match pre-cutover JS. Non-standard xN remains an intentional native QA extension (G-07); documented in knownDivergences and vectors but not changed in this slice.",
+      "gapNotes": "C4/JS preset normalization fully modeled (trim/lower, x1/x10/x50, fallback x1) with known values and table membership; native accepts any positive finite xN (G-07) via abstract parser, pinned by vectors.",
       "owner": "m2-d1",
       "issue": null,
       "plan": "Keep the xN preset parser extension as documented DEC-2 (recorded decision; no open issue); standard presets remain identical to pre-cutover JS; add regression coverage if the parser changes."
@@ -5600,7 +5714,7 @@
           "C4Spec.Proofs.Quest.questAdenaEffectiveRate_override",
           "C4Spec.Proofs.Quest.questAdenaEffectiveRate_fallback"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Quest.lean now models the effective quest Adena rate and floor(adena * rate) with exact-rational floor bounds; C4Spec/CheckAxioms.lean audits the new theorems. Quest has no generated Aeneas implementation, so the runtime f64 product + floor is tested-only through vectors and the Q303/Q257 tests."
       },
       "knownDivergences": [
@@ -5687,7 +5801,7 @@
       },
       "dataAudit": "Authored Q303 Adena 1000 and Q257 10-item bonus Adena 1000 / sale+bonus 1100 audited against pinned Rust quest definitions at the pre-cutover commit; vectors enumerate preset x1/x10/x50 and rate overrides.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Quest.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -6141,10 +6255,14 @@
           "C4Spec.Proofs.Pvp.tallyAfterKill_pvp",
           "C4Spec.Proofs.Pvp.tallyAfterKill_none",
           "C4Spec.Proofs.Pvp.tallyAfterKill_karma_reads_before_pk",
-          "C4Spec.Proofs.Pvp.tallyAfterKill_karma_le_max"
+          "C4Spec.Proofs.Pvp.tallyAfterKill_karma_le_max",
+          "C4Spec.Proofs.Pvp.pkKillKarma_known_values",
+          "C4Spec.Proofs.Pvp.pkKillKarma_le_max",
+          "C4Spec.Proofs.Pvp.pkKillKarma_ge_min",
+          "C4Spec.Proofs.Pvp.pkKillKarma_eq_min_of_low_pk"
         ],
         "status": "proven",
-        "notes": "C4Spec/Pvp.lean and C4Spec/Proofs/Pvp.lean model and prove the outcome matrix and tally transitions over Nat/bool; C4Spec/Karma.lean normalizes both levels with max(1, level) before the division (matching JS max(1, Number(level) || 1) and Rust level.max(1)), and tallyAfterKill_karma_le_max uses C4Spec.Proofs.Karma.pkKillKarma_le_max. C4Spec/CheckAxioms.lean audits all theorems. No Aeneas bridge exists for PvP, so i32 saturating/negative counters, callers (arena/siege suppression, bot-only runtime wiring) and the 15s flag timer remain tested-only."
+        "notes": "M5 evidence fix: exact pkKillKarma formula (known values, max/min bounds, low-PK minimum) claimed; general killOutcome matrix characterization still open, so current level stays B with a limit."
       },
       "knownDivergences": [
         {
@@ -6655,7 +6773,7 @@
           "C4Spec.Proofs.Drops.groupChance_ge_minimum",
           "C4Spec.Proofs.Drops.groupChance_le_100"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Drops.lean models the Deep Blue gap thresholds, penalty percent, /3 chance multiplier, 0.0001% minimum chance, Adena normalization and group chance clamp over exact rationals; C4Spec/CheckAxioms.lean audits every proof. Runtime f64/RNG steps remain tested-only through oracle vectors and the multi-attacker regression test."
       },
       "knownDivergences": [
@@ -6792,7 +6910,7 @@
       },
       "dataAudit": "Deep Blue gap matrix (8/9/10/18/19/20+), penalty and multiplier values, negative/missing/zero levels, ordinary-NPC multi-attacker selection, Adena normalization at x1/x10/rate2/drop0 and minimum-chance boundaries in drops-deep-blue.json, cross-checked against real ProgressionRates.js. Grand Boss dropContext (ids 12001/12052/12169, main contributor + <= npcLevel+8 filter) and DoT-tick attacker recording are not vector-covered and remain open gaps (issues 336 and 293).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Drops.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -6885,7 +7003,25 @@
       ],
       "arithmetic": "f64 rate selection (no arithmetic beyond profile lookup)",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Drops.lean",
+        "status": "proven",
+        "theorems": [
+          "C4Spec.Proofs.Drops.groupRate_known_values",
+          "C4Spec.Proofs.Drops.hasAdenaId_iff",
+          "C4Spec.Proofs.Drops.groupRate_selector",
+          "C4Spec.Proofs.Drops.groupRate_epic_precedence",
+          "C4Spec.Drops.groupRate_drop_epic",
+          "C4Spec.Drops.groupRate_drop_epic_adena",
+          "C4Spec.Drops.groupRate_drop_adena",
+          "C4Spec.Drops.groupRate_drop_plain",
+          "C4Spec.Drops.groupRate_spoil_plain",
+          "C4Spec.Drops.groupRate_spoil_adena",
+          "C4Spec.Drops.groupRate_spoil_epic_ignored"
+        ],
+        "notes": "Exhaustive group-classification spec with selector, precedence and 15 known vector cases (epic/adena/spoil/drop, zero and custom rates); rate-profile composition is modeled by rates.progression_profile."
+      },
       "knownDivergences": [
         {
           "classification": "f64_tested_only",
@@ -6906,7 +7042,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (rates) + l2-server reward profile construction",
       "c4Authority": "C4/L2J Lisvus Rates.properties defaults (RateDropItems/RateDropAdena/RateDropSpoil) and C4 epic one-item drop semantics; L2Solo pre-cutover JS groupRate as parity reference",
-      "model": "No Lean model: rate-profile composition and finite f64 selection are pinned by vectors (D1 owns profile construction; D2 owns group classification).",
+      "model": "C4Spec.Drops.groupRate/groupRateOf exhaustive selector over DropKind x epic/hasAdena x RateProfile; Epic precedes Adena for drops and is ignored for spoils; Adena precedes spoil/drop.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rates.rs::group_rate"
@@ -6949,8 +7085,8 @@
         ]
       },
       "dataAudit": "drops-roll.json group-rate matrix: normal/Adena/epic/spoil precedence, epic+Adana combinations, spoil-rate and drop-rate fallbacks, explicit custom rates, zero rates and invalid-value fallbacks; cross-checked against real ProgressionRates.groupRate.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Drops.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -7059,7 +7195,33 @@
       ],
       "arithmetic": "f64 chance and RNG hit predicate tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Drops.lean",
+        "status": "math-model",
+        "theorems": [
+          "C4Spec.Proofs.Drops.rewardGroupRoll_hit_iff",
+          "C4Spec.Proofs.Drops.rewardGroupRoll_chance_le_100",
+          "C4Spec.Proofs.Drops.rewardGroupRoll_chance_ge_minimum",
+          "C4Spec.Proofs.Drops.rewardGroupRoll_tie_hit",
+          "C4Spec.Proofs.Drops.rewardGroupRoll_miss_above",
+          "C4Spec.Proofs.Drops.chance_overall0_inactive_miss",
+          "C4Spec.Proofs.Drops.chance_deep_blue_min_chance_hit",
+          "C4Spec.Proofs.Drops.chance_overall1_tie_hit",
+          "C4Spec.Proofs.Drops.chance_overall1_just_above_miss",
+          "C4Spec.Proofs.Drops.chance_overall50_tie_and_miss",
+          "C4Spec.Proofs.Drops.chance_overall100_max_roll_hit",
+          "C4Spec.Proofs.Drops.chance_overall200_yield_chance100",
+          "C4Spec.Proofs.Drops.chance_overall150_yield_chance100",
+          "C4Spec.Proofs.Drops.chance_overall50_x10_clamped",
+          "C4Spec.Proofs.Drops.chance_epic_x10_rate2_clamped",
+          "C4Spec.Proofs.Drops.chance_adena_x10_gap10",
+          "C4Spec.Proofs.Drops.chance_item_x10_gap10",
+          "C4Spec.Proofs.Drops.chance_item_x1_gap10",
+          "C4Spec.Proofs.Drops.chance_multi_attacker_gap10"
+        ],
+        "notes": "Hit iff, chance bounds, tie/miss boundaries, Deep Blue minimum-chance hit, amount multiplier and 15 known outcomes proven; runtime f64 rate and RNG draw remain oracle-vector pinned."
+      },
       "knownDivergences": [
         {
           "classification": "f64_tested_only",
@@ -7086,7 +7248,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (rates) + l2-server kill_rewards",
       "c4Authority": "pre-cutover L2Solo JS rollGroup/rewardGroupRoll as parity reference; L2J Lisvus L2Attackable drop chance as public C4 reference emulator; C4 percentage chance semantics",
-      "model": "No Lean model for the f64 chance/RNG path; deterministic Deep Blue rate/floor components are proved in C4Spec/Drops.lean; chance clamp and RNG tie are pinned by vectors.",
+      "model": "C4Spec.Drops.rewardGroupRoll/adjustedGroupRate/groupChance/amountMultiplier exact-rational model: Deep Blue-adjusted group rate (Adena /drop normalization), clamp [minimumChance,100], inclusive u*100<=chance tie, amount multiplier and base item rate.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rates.rs::reward_group_chance",
@@ -7134,8 +7296,8 @@
         ]
       },
       "dataAudit": "drops-roll.json chance vectors: overall 0/1/50/100/150/200 and x1/x10 profiles, 100 clamp, tie and just-above misses, Deep Blue gaps 8/10 and multi-attacker input, and the 0.0001% minimum-chance floor; cross-checked against ProgressionRates.rewardGroupRoll.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Drops.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -7239,7 +7401,25 @@
       ],
       "arithmetic": "f64 weights and RNG partition",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Drops.lean",
+        "status": "math-model",
+        "theorems": [
+          "C4Spec.Proofs.Drops.nonNegOr_nonneg",
+          "C4Spec.Proofs.Drops.itemBaseChance_nonneg",
+          "C4Spec.Proofs.Drops.selectionWeight_bounds",
+          "C4Spec.Proofs.Drops.weightedPairsAux_sum",
+          "C4Spec.Proofs.Drops.selectDropItem_total_eq_sum",
+          "C4Spec.Proofs.Drops.selectDropItem_no_draw_of_nonpos",
+          "C4Spec.Proofs.Drops.selectDropItem_draw_of_pos",
+          "C4Spec.Proofs.Drops.selection_known_values",
+          "C4Spec.Proofs.Drops.selection_caps_and_zero_weight",
+          "C4Spec.Proofs.Drops.selection_zero_and_duplicate_cases",
+          "C4Spec.Proofs.Drops.selection_fractional_and_base_cap"
+        ],
+        "notes": "Weight bounds, total=sum identity, draw-count contract and 23 known selection cases (tie boundary, caps, zero-weight, all-zero, duplicates, fractional) proven; runtime f64 weights/RNG remain oracle-vector pinned."
+      },
       "knownDivergences": [
         {
           "classification": "f64_tested_only",
@@ -7261,7 +7441,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (rates) + l2-server kill_rewards",
       "c4Authority": "pre-cutover L2Solo JS selectDropItem/dropItemSelectionWeight as parity reference; L2J Lisvus one-reward-item-per-group semantics; C4 drop group behavior",
-      "model": "No Lean model: weighted f64 partition selection and RNG draw are pinned by vectors; deterministic weight formula is documented.",
+      "model": "C4Spec.Drops.selectDropItem/selectionWeight/weightedPairs: min(100, baseChance*itemRate) weights, zero-weight exclusion, no draw when total<=0, one draw with first-cumulative>u*total selection and last-positive fallback.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rates.rs::drop_item_base_chance",
@@ -7308,8 +7488,8 @@
         ]
       },
       "dataAudit": "drops-roll.json selection vectors: equal/unequal weights, tie boundary, 100 cap, zero-weight filter, all-zero total (no RNG draw), duplicate item ids, fractional weights and base-chance caps; cross-checked against ProgressionRates.selectDropItem.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Drops.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -7413,7 +7593,26 @@
       ],
       "arithmetic": "f64 scaled chance, integer amounts and RNG repeats",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Drops.lean",
+        "status": "math-model",
+        "theorems": [
+          "C4Spec.Proofs.Drops.dropAmountPlan_le_hundred",
+          "C4Spec.Proofs.Drops.jsFloor_eq_of_bounds",
+          "C4Spec.Proofs.Drops.jsFloor_299_100",
+          "C4Spec.Proofs.Drops.jsFloor_59_10",
+          "C4Spec.Proofs.Drops.dropRepeats_floor_plan",
+          "C4Spec.Proofs.Drops.dropAmountDraws_floor_plan",
+          "C4Spec.Proofs.Drops.rollDropAmount_floor_plan",
+          "C4Spec.Proofs.Drops.rangeDraw_3_5_half",
+          "C4Spec.Proofs.Drops.rangeDraw_1_3_endpoint",
+          "C4Spec.Proofs.Drops.rangeDraw_2_5_three_quarters",
+          "C4Spec.Proofs.Drops.rangeDraw_0_2_half",
+          "C4Spec.Proofs.Drops.amount_known_floor_plans"
+        ],
+        "notes": "Floor-plan guarantee, remainder repeat semantics, range-draw bounds/known values and 10 known amount/draw-count vector cases proven; runtime f64 floor/round and RNG draws remain oracle-vector pinned."
+      },
       "knownDivergences": [
         {
           "classification": "f64_tested_only",
@@ -7435,7 +7634,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (rates) + l2-server kill_rewards",
       "c4Authority": "pre-cutover L2Solo JS dropAmountPlan/rollDropAmount as parity reference; L2J Lisvus reward amount rate; C4 drop amount semantics",
-      "model": "No Lean model: f64 scaled chance, RNG draws and integer repeat loop are pinned by vectors with explicit RNG draw counts.",
+      "model": "C4Spec.Drops.dropAmountPlan/dropRepeats/rangeDraw/rollDropAmount/dropAmountDraws: scaledChance=max(100, baseChance*rate), guaranteed=floor(scaled/100), remainder, remainder-draw repeat and per-repeat [min,max] range draw, amount=max(1,sum) and draw counts.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rates.rs::roll_drop_amount",
@@ -7482,8 +7681,8 @@
         ]
       },
       "dataAudit": "drops-roll.json amount vectors: guaranteed repeats (itemRate 2, x50), remainder hit/miss, min==max draw skip, range endpoints, fractional min/max floors, min=max=0 -> 1, overall 0/100/150/200 and RNG draw counts; cross-checked against ProgressionRates.rollDropAmount.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Drops.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -7638,7 +7837,7 @@
           "C4Spec.Proofs.Drops.spoilYieldMax_eq_zero_of_zero_units",
           "C4Spec.Proofs.Drops.spoilYieldMin_le_max"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Drops.lean models spoil scaled-chance rounding in 1e-4% units (round-half-up, 0.0001% floor), guaranteed/remainder split, amount clamps and deterministic yield bounds over exact integers/rationals; C4Spec/CheckAxioms.lean audits every proof. RNG draws and f64 products stay tested-only."
       },
       "knownDivergences": [
@@ -7719,7 +7918,7 @@
       },
       "dataAudit": "spoil.json plan and roll vectors: 4-decimal rounding ties (312.5->313, 937.5->938, 156.25->156), 0.0001% floor, guaranteed/remainder splits (100.5, 150, 200, x50), min/max clamps, Adena normalization at x10, Deep Blue gap 8/10 and multi-attacker context, independent multi-row landing, and RNG draw counts; cross-checked against real ProgressionRates.spoilItemPlan/rollSpoilGroup.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Drops.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -7832,12 +8031,10 @@
           "l2_economy_verified.merge_stacks"
         ],
         "theorems": [
-          "EconomyLean.Proofs.transfer_adena_spec",
-          "EconomyLean.Proofs.split_stack_spec",
-          "EconomyLean.Proofs.merge_stacks_spec"
+          "EconomyLean.Proofs.transfer_adena_spec"
         ],
         "status": "proven",
-        "notes": "Aeneas-extracted l2-economy-verified functions are proved in l2-economy-lean: transfer_adena_spec (exact conservation, strict progress and both balances <= MAX_ADENA), split_stack_spec and merge_stacks_spec (no underflow/overflow, exact conservation, MAX_STACK/max_stack bounds). The Rust SQL runtime paths are separate and tested-only. provenScope component for this rule: conservation/strict-progress/caps are proved, exact valid/refusal iff is vector-pinned."
+        "notes": "De-duplicated: adena wire-cap rule claims only transfer_adena_spec; split/merge stack specs belong to stack.split_merge_cap."
       },
       "knownDivergences": [
         {
@@ -8024,12 +8221,11 @@
           "l2_economy_verified.merge_stacks"
         ],
         "theorems": [
-          "EconomyLean.Proofs.transfer_adena_spec",
           "EconomyLean.Proofs.split_stack_spec",
           "EconomyLean.Proofs.merge_stacks_spec"
         ],
         "status": "proven",
-        "notes": "Aeneas-extracted l2-economy-verified functions are proved in l2-economy-lean: transfer_adena_spec (exact conservation, strict progress and both balances <= MAX_ADENA), split_stack_spec and merge_stacks_spec (no underflow/overflow, exact conservation, MAX_STACK/max_stack bounds). The Rust SQL runtime paths are separate and tested-only. provenScope component for this rule: conservation/bounds/positive-take are proved, exact outputs are vector-pinned."
+        "notes": "De-duplicated: stack split/merge cap rule claims split_stack_spec and merge_stacks_spec; adena wire cap is claimed by adena.wire_cap."
       },
       "knownDivergences": [
         {
@@ -8197,13 +8393,10 @@
           "EconomyLean.Proofs.deposit_then_withdraw"
         ],
         "theorems": [
-          "EconomyLean.Proofs.warehouse_deposit_fee_spec",
-          "EconomyLean.Proofs.warehouse_deposit_spec",
-          "EconomyLean.Proofs.warehouse_withdraw_spec",
-          "EconomyLean.Proofs.deposit_then_withdraw_spec"
+          "EconomyLean.Proofs.warehouse_deposit_fee_spec"
         ],
         "status": "proven",
-        "notes": "Aeneas-extracted l2-economy-verified warehouse functions are proved in l2-economy-lean: warehouse_deposit_fee_spec (fee = slot_count * 30 <= MAX_ADENA), warehouse_deposit_spec and warehouse_withdraw_spec (item conservation, exact fee accounting and caps) and deposit_then_withdraw_spec (round-trip conservation). Player SQL persistence reimplements the flow and remains tested-only. provenScope component for this rule: fee/MAX_ADENA and deposit conservation/caps are proved; exact refusal iff is vector/runtime-tested."
+        "notes": "De-duplicated: deposit fee rule claims only warehouse_deposit_fee_spec; deposit/withdraw round-trip conservation is claimed by warehouse.deposit_withdraw_conservation."
       },
       "knownDivergences": [
         {
@@ -8379,13 +8572,12 @@
           "EconomyLean.Proofs.deposit_then_withdraw"
         ],
         "theorems": [
-          "EconomyLean.Proofs.warehouse_deposit_fee_spec",
           "EconomyLean.Proofs.warehouse_deposit_spec",
           "EconomyLean.Proofs.warehouse_withdraw_spec",
           "EconomyLean.Proofs.deposit_then_withdraw_spec"
         ],
         "status": "proven",
-        "notes": "Aeneas-extracted l2-economy-verified warehouse functions are proved in l2-economy-lean: warehouse_deposit_fee_spec (fee = slot_count * 30 <= MAX_ADENA), warehouse_deposit_spec and warehouse_withdraw_spec (item conservation, exact fee accounting and caps) and deposit_then_withdraw_spec (round-trip conservation). Player SQL persistence reimplements the flow and remains tested-only. provenScope component for this rule: conservation/caps/fee/round-trip properties are proved; exact transitions are vector/runtime-tested."
+        "notes": "De-duplicated: conservation rule claims deposit/withdraw/round-trip specs; fee spec is claimed by warehouse.deposit_fee."
       },
       "knownDivergences": [
         {
@@ -8912,7 +9104,23 @@
       ],
       "arithmetic": "integer capacity formula; f64 weight projection separate",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Inventory.lean",
+        "status": "proven",
+        "theorems": [
+          "C4Spec.Proofs.Inventory.inventoryCapacityAt_eq_warehouse",
+          "C4Spec.Proofs.Inventory.inventoryCapacityFor_eq_warehouse",
+          "C4Spec.Proofs.Inventory.inventoryCapacityFor_known_values",
+          "C4Spec.Proofs.Inventory.inventoryCapacityFor_nonDwarf_bounds",
+          "C4Spec.Proofs.Inventory.inventoryCapacityFor_dwarf_bounds",
+          "C4Spec.Proofs.Inventory.inventoryCapacityFor_le_max",
+          "C4Spec.Proofs.Inventory.inventoryCapacityFor_mono_level",
+          "C4Spec.Proofs.Inventory.inventoryCapacityFor_step",
+          "C4Spec.Proofs.Inventory.inventoryCapacityFor_at_cap"
+        ],
+        "notes": "Full integer capacity spec with 17 known vector values, race-specific bounds, max 148, +6 step, monotonicity and cap saturation; JS input coercion (string/null/fractional levels) remains oracle-vector pinned."
+      },
       "knownDivergences": [
         {
           "classification": "reference_gap",
@@ -8933,7 +9141,7 @@
       "inScope": true,
       "semanticOwner": "l2-server packets/persistence/private-store/shop/warehouse runtime (capacity consumer)",
       "c4Authority": "C4 inventory capacity table (80/100 base + 6 per Expand Inventory level, max 128/148) as recorded in D2 discovery; pre-cutover L2Solo JS InventoryLimits as parity reference",
-      "model": "Inventory capacity formula is pinned by inventory-capacity.json vectors cross-checked against real InventoryLimits.capacity/MAX_CAPACITY; ExStorageMaxCount composition is modeled in C4Spec/Warehouse.lean under warehouse.capacity (the inventory formula itself is not a separate Lean rule here).",
+      "model": "C4Spec.Inventory.inventoryCapacityFor/inventoryCapacityAt/clampInventoryExpandLevel exact integer model: base 80 (dwarf race 4: 100) + clamp(level,0,8)*6, max 148; links to Warehouse.inventoryCapacity.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/packets.rs::inventory_limit"
@@ -8957,8 +9165,8 @@
         ]
       },
       "dataAudit": "inventory-capacity.json vectors: races 0/1/2/3/4/5/7 and string/null races, skill levels -1/0/1/2/4/8/9/8.5/string/null, dwarf vs non-dwarf and MAX_CAPACITY 148; cross-checked against real InventoryLimits.capacity.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Inventory.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -9261,7 +9469,7 @@
           "C4Spec.Proofs.Trade.stackMergeAllowed_overflow",
           "C4Spec.Proofs.Trade.stackMergeAllowed_known_values"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Trade.lean models the raw-row allowance projectedRows <= max slotLimit currentRows, the row-freed predicate, the exact-rational weight allowance projectedLoad <= max maxLoad currentLoad and the MAX_STACK stack merge cap; C4Spec/Proofs/Trade.lean proves 21 properties audited in C4Spec/CheckAxioms.lean (421 total C4Spec audits). Runtime f64 mass summation, SQLite slot-limit reads and SQL delivery-target selection remain tested-only; pre-cutover JS keys stack targets by selfId only (documented divergence)."
       },
       "knownDivergences": [
@@ -9316,7 +9524,7 @@
       },
       "dataAudit": "trade-capacity.json has 30 vectors: normal in-limit/at-limit trades, exact/over weight, overweight give-away and equal-weight swap, finite-zero/NaN/Infinity maxLoad edges, over-capacity give-away (83-row sender, 82-row over-limit neutral merge, 80-row partial-stack and growth checks, duplicate stack rows), duplicate stack target/overflow, enchanted stack keys and equipped/pet metadata delivery-target eligibility (JS divergence recorded), dwarf 100 and Expand Inventory Lv2 92 slot limits, and two-receiver error priority; JS-aligned vectors are cross-checked against real BotTradeService.inventoryCapacity and divergent vectors against the recorded JS output.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Trade.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -10205,7 +10413,25 @@
       ],
       "arithmetic": "integer counts and set/dictionary censuses over data; no floating-point arithmetic beyond comparing exact data values; read-only data audit",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "status": "data-invariant",
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.countBad_eq_zero_of_forall",
+          "C4Spec.Proofs.DataSchema.countBad_eq_zero_iff",
+          "C4Spec.Proofs.DataSchema.firstMatchEntry_cons_hit",
+          "C4Spec.Proofs.DataSchema.firstMatchEntry_cons_miss",
+          "C4Spec.Proofs.DataSchema.firstMatchEntry_found_of_mem",
+          "C4Spec.Proofs.DataSchema.firstMatchEntry_duplicate_earlier_wins",
+          "C4Spec.Proofs.DataSchema.missingReferenceCount_eq_zero_of_resolve",
+          "C4Spec.Proofs.DataSchema.missingReferenceCount_eq_zero_iff",
+          "C4Spec.Proofs.DataSchema.stackableCensus_total",
+          "C4Spec.Proofs.DataSchema.catalogStackableCensus_total",
+          "C4Spec.Proofs.DataSchema.item_catalog_closure_anchors"
+        ],
+        "notes": "Data-invariant: Lean integrity predicates plus closure/partition anchors; concrete 6,087-item catalog, 7,779 recipe references and 634 missing ids are audited by the committed baseline/vectors; canonical C4 numeric audit remains open (issue 318)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -10262,7 +10488,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader layer, l2-items-core recipe/shop data modules and the read-only data-audit harness",
       "c4Authority": "C4 item/recipe/reward/shop data semantics as represented by the pre-cutover L2Solo JS loaders and the audited repository data snapshot at commit 669313fbd366a414fcf8b9cff51e94639d66c9f0; canonical public C4 item-page reconciliation remains open (D2-11).",
-      "model": "No Lean model: read-only data inventory, reference-closure and bound checks pinned by the committed baseline and oracle vectors; canonical C4 numeric audit remains open.",
+      "model": "C4Spec.DataSchema.firstMatchEntry/missingReferenceCount/stackableCensus: first-match-wins catalog lookup, reference-closure predicate, stackable census partition and pinned catalog/recipe closure anchors; concrete rows pinned by d2-baseline and item-data-invariants vectors.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/recipe_items.rs::parse_recipes_csv",
@@ -10318,16 +10544,21 @@
         ]
       },
       "dataAudit": "Read-only baseline in verification/c4/data-audit/d2-baseline.json, produced and checked by verification/c4/data-audit/check_item_inventory_integrity.mjs, with oracle vectors in oracle-vectors/item-data-invariants.json. Source manifest: 195 files (74 item catalogs, recipes.csv, 51 reward files, quest-NPC rewards, grand-boss overlay, embedded buy-list module, 65 top-level data/Npcs JSON files and crates/l2-server/src/data_loader.rs), SHA-256 pinned. Snapshot: item catalog 6,089 raw rows -> 6,084 unique ids plus 3 grand-boss items = 6,087; 5 duplicate ids (5550-5554, differing at template.class2); stackable flags 3,763 explicit true, 651 explicit false, 1,670 missing in data/Items (+3 grand-boss = 1,673 full catalog), 0 bad flag values; 0 bad prices, 0 bad masses, max price 48,800,000 (item 6365, data/Items/Weapons/c4_raid_bosses.json), max mass 10,980 (item 60, data/Items/Armors/armors.json). Recipes: 782 rows (681 dwarven, 101 common), 0 malformed rows, 0 invalid types, 0 bad numeric fields, 0 extra-field rows, 0 malformed item lists, 133 recipes reference 179 distinct missing ids in 634 references (101 scrolls, 108 materials, 58 products, 101 NPC-fee scrolls; the scroll and NPC-fee missing sets are identical); 0 invalid reference ids. Rewards: 51 files (all 50 zone manifests plus rewards.json), 3,368 rows, 8,178 groups (4,584 reward + 3,594 spoil), 19,764 item references, 0 missing, 0 bound or structure violations, 11 groups overall>100 (max 200 at NPC 12211); quest-NPC rewards 8 rows / 18 groups / 35 references / 0 missing; epic drops 3 rows / 0 missing. Shops: 87 lists, 100 NPC shops, 8 fallback keys, 3,832 entries, 544 unique item ids, 0 missing templates, 3,799 explicit base prices + 33 fallback prices, 0 bad base prices, max base price 12,000,000 (list 73, item 5175), 0 bad list indices, unreferenced list [71], 0 missing NPC references (98 resolve in data/Npcs, 2 inline late-town merchants 8256/8300 in the loader table; all 65 top-level data/Npcs files and the loader source are hashed in sourceFiles).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Open-gap baseline: the read-only harness now encodes the D2 discovery counts and fails on any drift; data files were not modified and no missing items were invented. Known gaps pinned in the baseline: 133 recipes / 179 missing ids, 5 duplicate item ids, 1,670 + 3 missing explicit stackable flags, 1 duplicate recipe-scroll mapping (recipeItemId 5008 maps recipes 138 and 436; recipe 436 is shadowed), unreferenced shop list 71 and untracked buy-list provenance. Next steps: resolve duplicate ids and stackable flags, import the missing item templates or prune/mark the affected recipes (issue 318), then run the canonical C4 item/shop price/weight/stackable audit (D2-11, issue 359); item stackable flag semantics and numeric bounds are separately registered as item.stackable_semantics and item.data_bounds and re-baseline before regenerating vectors.",
+      "gapNotes": "Schema/closure/census predicates and pinned anchors modeled; read-only data audit and C4 numeric audit remain tracked in issue 318.",
       "owner": "m3-data-audit",
       "issue": "https://github.com/TON14/L2Solo/issues/318",
-      "plan": "Remaining (issue 318): resolve duplicate selfIds 5550-5554 and decide the effective template.class2; add explicit etc.stackable flags (the strict vs permissive defaults are documented in item.stackable_semantics) for the 1,670 data/Items templates and 3 grand-boss items; import the 179 missing recipe items or prune/flag the 133 affected recipes; remove or justify unreferenced buy list 71 and track the buy-list data generator provenance; then run the canonical C4 item/shop price/weight/stackable audit (D2-11, issue 359), refresh d2-baseline.json with --emit-baseline and regenerate item-data-invariants.json. extend the rule and audit to other relation catalogs (starter items, exchange/SA catalogs, PK/player-drop eligibility lists) when those are reconciled; D2-6 pet-metadata guards are tracked in issue 337."
+      "plan": "Remaining (issue 318): resolve duplicate selfIds 5550-5554 and decide the effective template.class2; add explicit etc.stackable flags (the strict vs permissive defaults are documented in item.stackable_semantics) for the 1,670 data/Items templates and 3 grand-boss items; import the 179 missing recipe items or prune/flag the 133 affected recipes; remove or justify unreferenced buy list 71 and track the buy-list data generator provenance; then run the canonical C4 item/shop price/weight/stackable audit (D2-11, issue 359), refresh d2-baseline.json with --emit-baseline and regenerate item-data-invariants.json. extend the rule and audit to other relation catalogs (starter items, exchange/SA catalogs, PK/player-drop eligibility lists) when those are reconciled; D2-6 pet-metadata guards are tracked in issue 337.",
+      "dataEvidence": [
+        "verification/c4/oracle-vectors/item-data-invariants.json",
+        "verification/c4/data-audit/d2-baseline.json",
+        "verification/c4/data-audit/check_item_inventory_integrity.mjs"
+      ]
     },
     {
       "id": "craft.recipe_data",
@@ -10435,7 +10666,30 @@
       ],
       "arithmetic": "integer counts, tokenized item lists and parsed CSV rows; no f64 arithmetic in current rows",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "status": "data-invariant",
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.parseRecipeFields_none_of_short",
+          "C4Spec.Proofs.DataSchema.parseRecipeFields_none_of_empty_type",
+          "C4Spec.Proofs.DataSchema.parseRecipeFields_cons_valid",
+          "C4Spec.Proofs.DataSchema.parseRecipeFields_ignores_extra_fields",
+          "C4Spec.Proofs.DataSchema.parseRecipeFields_type_dwarven",
+          "C4Spec.Proofs.DataSchema.parseRecipeFields_type_common",
+          "C4Spec.Proofs.DataSchema.firstRecipeByScroll_cons_hit",
+          "C4Spec.Proofs.DataSchema.firstRecipeByScroll_cons_miss",
+          "C4Spec.Proofs.DataSchema.firstRecipeByScroll_found_of_mem",
+          "C4Spec.Proofs.DataSchema.recipe_scroll_duplicate_first_wins",
+          "C4Spec.Proofs.DataSchema.recipe_census_anchors",
+          "C4Spec.Proofs.DataSchema.recipeRowBounds_level",
+          "C4Spec.Proofs.DataSchema.recipeRowBounds_mpCost",
+          "C4Spec.Proofs.DataSchema.recipeRowBounds_productCount",
+          "C4Spec.Proofs.DataSchema.recipeRowBounds_successRate",
+          "C4Spec.Proofs.DataSchema.recipeRowBounds_ids"
+        ],
+        "notes": "Data-invariant: Lean parse/lookup/bounds schema plus census anchors (782 rows, 681+101 types, 1+139+15+627 success-rate census); concrete rows and loader/CSV wiring remain data-audited/tested-only (issue 318)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -10468,7 +10722,7 @@
       "inScope": true,
       "semanticOwner": "l2-items-core recipe_items parser and l2-server data_loader/craft runtime",
       "c4Authority": "C4 recipe CSV data model and pre-cutover L2Solo JS C4RecipeItems lookup semantics; canonical C4 recipe reconciliation remains open (D2-11).",
-      "model": "No Lean model: recipe CSV parsing, data census and lookup collisions are pinned by the committed baseline and oracle vectors; parser and data are tested-only.",
+      "model": "C4Spec.DataSchema.RecipeRow/recipeFieldsValid/parseRecipeFields/firstRecipeByScroll: 11-column parse validity, type normalization (dwarven vs common), extra-field irrelevance, first-row lookup and duplicate scroll 5008 first-row-wins; census/bounds pinned by d2-baseline and vectors.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/recipe_items.rs::parse_recipes_csv",
@@ -10503,16 +10757,21 @@
         ]
       },
       "dataAudit": "Read-only baseline in verification/c4/data-audit/d2-baseline.json and oracle vectors in oracle-vectors/item-data-invariants.json (recipe-census, recipe-lookup-collision and 6 recipe-parse-* example vectors). Snapshot: 782 rows (681 dwarven, 101 common), 0 malformed rows, 0 invalid types, 0 bad numeric fields, 0 extra-field rows, 0 malformed item lists, 0 empty materials, 0 empty NPC-fee lists, 0 non-positive material amounts, 0 negative NPC-fee amounts, 0 invalid levels, 0 negative MP costs, 0 non-positive product counts, 0 invalid success rates, 0 non-positive recipe/scroll/product ids; levels 1..9, mpCost 10..900, product counts 1..650, success rates 25:1, 60:139, 70:15, 100:627; 782 unique recipeIds and 781 unique recipeItemIds; duplicate recipeIds none; duplicate recipeItemIds [{recipeItemId:5008, recipeIds:[138,436], lines:[138,436], otherwiseIdentical:true, winnerRecipeId:138}]. Parse examples: recipe 1 mk_wooden_arrow product 17 x500, mpCost 30; recipe 143 mk_bone_arrow product 1341 x650, mpCost 80; recipe 680 common mk_fish_oil_average scroll 6920, product 6909, mpCost 75; recipe 138/436 mk_pata_i scroll 5008, product 264, mpCost 171, successRate 60; recipe 782 common mk_daisy_hairpin scroll 7700, product 7696, mpCost 138.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Open-gap baseline: recipe CSV shape census, first-match lookup collision (scroll 5008) and sample parsed rows are now pinned by the audit baseline and oracle vectors; no data files were modified and no recipe rows were invented. The 179 missing item references / 133 affected recipes remain the main gap and are tracked together with item.data_reference_integrity under issue 318. Craft level/learning, material/limit and manufacture-station rules are registered as craft.craft_level_and_learning, craft.material_and_limits and craft.manufacture_station (issue 339 feature gap); residual crafting areas stay in the D2 crafting row.",
+      "gapNotes": "Parser/schema/lookup predicates and census anchors modeled; concrete recipe rows, numeric column parsing and loader wiring are data-audited only (issue 318).",
       "owner": "m3-data-audit",
       "issue": "https://github.com/TON14/L2Solo/issues/318",
-      "plan": "Remaining (issue 318): resolve the missing recipe item templates or prune/mark the 133 affected recipes; resolve the duplicate scroll 5008 collision; then add vectors/spec for craft level and learning, material plan and limits, and record the manufacture-station scope decision. Re-baseline with --emit-baseline and regenerate item-data-invariants.json after data changes."
+      "plan": "Remaining (issue 318): resolve the missing recipe item templates or prune/mark the 133 affected recipes; resolve the duplicate scroll 5008 collision; then add vectors/spec for craft level and learning, material plan and limits, and record the manufacture-station scope decision. Re-baseline with --emit-baseline and regenerate item-data-invariants.json after data changes.",
+      "dataEvidence": [
+        "verification/c4/oracle-vectors/item-data-invariants.json",
+        "verification/c4/data-audit/d2-baseline.json",
+        "verification/c4/data-audit/check_item_inventory_integrity.mjs"
+      ]
     },
     {
       "id": "hit.night",
@@ -14334,14 +14593,17 @@
           "C4Spec.Items.isDropRestricted"
         ],
         "theorems": [
+          "C4Spec.Proofs.Items.effectiveStackable_known_values",
+          "C4Spec.Proofs.Items.hotStackable_eq",
+          "C4Spec.Proofs.Items.coldStackable_eq",
+          "C4Spec.Proofs.Items.nonStrictStackable_eq",
           "C4Spec.Proofs.Items.hotStackable_missing_false",
           "C4Spec.Proofs.Items.coldStackable_missing_false",
           "C4Spec.Proofs.Items.hotStackable_coldStackable_missing",
-          "C4Spec.Proofs.Items.rowAmountValid_known_values",
-          "C4Spec.Proofs.Items.petLocked_iff"
+          "C4Spec.Proofs.Items.nonStrictStackable_missing_true"
         ],
         "status": "proven",
-        "notes": "C4Spec/Items.lean models strict stackable defaults (hotStackable/coldStackable, missing -> false), the permissive native fallback (nonStrictStackable, missing -> true), canonical row amounts and pet-locked/restricted predicates; C4Spec/CheckAxioms.lean audits the proofs. Data flags and per-type defaults are reference-compared; runtime file loading is tested-only."
+        "notes": "M5 evidence fix: removed misfiled petLocked_iff and rowAmountValid_known_values; claimed set now characterizes the permissive/non-strict stackable fallback, strict hot/cold default and missing-flag semantics."
       },
       "knownDivergences": [
         {
@@ -14374,7 +14636,7 @@
       "inScope": true,
       "semanticOwner": "l2-world-data ItemTemplate stackable helpers + l2-server data_loader/item wire/ground/craft consumers",
       "c4Authority": "C4 item data stackable/normal semantics > pre-cutover L2Solo JS and data/Items catalogs; canonical C4 stackable/price/weight reconciliation (D2-11, issue 359) remains a residual audit, not a confirmed mismatch",
-      "model": "C4Spec/Items.lean models the strict default (hotStackable/coldStackable, missing -> false), the permissive native fallback (nonStrictStackable, missing -> true), explicit override, row amount and merge-key predicates (14 audited theorems). item-rules.json pins the flag matrix (hot/cold strict + permissive) and eight sampled data rows (Adena 57, potion 1060, soulshot 1463, pet collar 2375, seal 3870, shield 18, regalia 6834/6841); item-data-invariants.json carries the census.",
+      "model": "C4Spec.Items.effectiveStackable/hotStackable/coldStackable/nonStrictStackable full default semantics (explicit true/false, missing strict vs permissive) and rowAmountValid/droppedEnchant contracts; merge/stack-cap behaviour remains covered by stack.split_merge_cap.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-world-data/src/lib.rs::is_stackable",
@@ -14559,7 +14821,28 @@
       ],
       "arithmetic": "integer/data bounds; no float arithmetic beyond data parsing",
       "classification": "data-verified",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "status": "data-invariant",
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.countBad_eq_zero_of_forall",
+          "C4Spec.Proofs.DataSchema.countBad_eq_zero_iff",
+          "C4Spec.Proofs.DataSchema.itemRowBoundsValid_iff",
+          "C4Spec.Proofs.DataSchema.rewardGroupBoundsValid_overall_nonneg",
+          "C4Spec.Proofs.DataSchema.rewardGroupBoundsValid_item_chance",
+          "C4Spec.Proofs.DataSchema.rewardGroupBoundsValid_item_amounts",
+          "C4Spec.Proofs.DataSchema.overall_over_hundred_is_valid",
+          "C4Spec.Proofs.DataSchema.recipeRowBounds_level",
+          "C4Spec.Proofs.DataSchema.recipeRowBounds_mpCost",
+          "C4Spec.Proofs.DataSchema.recipeRowBounds_productCount",
+          "C4Spec.Proofs.DataSchema.recipeRowBounds_successRate",
+          "C4Spec.Proofs.DataSchema.recipeRowBounds_ids",
+          "C4Spec.Proofs.DataSchema.recipe_census_anchors",
+          "C4Spec.Proofs.DataSchema.item_price_mass_max_anchors"
+        ],
+        "notes": "Data-invariant: Lean numeric/structural bound predicates and known anchors; concrete bounds/census verified by d2-baseline and item-rules vectors; loaders clamp/cast without validation layer (issue 318)."
+      },
       "knownDivergences": [
         {
           "classification": "data_gap",
@@ -14584,7 +14867,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader + l2-items-core recipe parser + read-only D2 data-audit harness",
       "c4Authority": "C4 item/reward/recipe numeric ranges and data semantics > pre-cutover JS validators and L2Solo data schemas > committed read-only data-audit baseline",
-      "model": "No Lean model: numeric/structural data bounds are verified by the read-only d2-baseline census and item-rules.json vectors; loaders clamp/cast fields without a validation layer, so the audit is the control.",
+      "model": "C4Spec.DataSchema.ItemRow/RewardItemRow/RewardGroupRow/RecipeRow bound predicates (price/mass >=0, chance 0..100, min<=max, overall>=0 with >100 valid yield, recipe level/mpCost/productCount/successRate/id bounds) plus countBad and pinned max/census anchors.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/recipe_items.rs::parse_recipes_csv"
@@ -14622,13 +14905,13 @@
         ]
       },
       "dataAudit": "item-rules.json bounds vectors from d2-baseline.json: item price/mass bounds (0 bad, max 48,800,000 / 10,980), stackable flag census, reward bounds (0 bad overall/chance/min/max, 11 overall>100 groups max 200), recipe bounds (0 malformed/invalid rows, level 1..9, mpCost 10..900, productCount 1..650, success rates 25/60/70/100). The baseline SHA-256 manifest pins 195 source files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Current data passes all audited bounds; no loader validation layer rejects future violations, so the baseline drift check is the enforcement. Residual: duplicate selfIds 5550-5554 and 1,670+3 missing stackable flags (issue 318); canonical C4 numeric reconciliation (D2-11, issue 359) pending; reward group overall > 100 is intentionally valid (11 groups).",
+      "gapNotes": "Data-invariant: bounds predicates and anchors modeled; concrete per-row values and loader clamping remain data-audited (issue 318).",
       "owner": "cov-d2",
       "issue": "https://github.com/TON14/L2Solo/issues/318",
       "plan": "Add a read-only loader/data test or checker that fails on new bound violations (reusing the D2 audit harness); resolve duplicate ids and missing flags under issue 318; run the canonical D2-11 item/shop numeric audit (issue 359) and classify any mismatch before changing data.",
@@ -15054,10 +15337,13 @@
           "C4Spec.Proofs.Inventory.pickupAddedSlots_new_stack",
           "C4Spec.Proofs.Inventory.pickupAddedSlots_nonstackable",
           "C4Spec.Proofs.Inventory.pickupSlots_held_stack",
-          "C4Spec.Proofs.Inventory.pickupSlots_nonstackable"
+          "C4Spec.Proofs.Inventory.pickupSlots_nonstackable",
+          "C4Spec.Proofs.Inventory.bagSlots_nil",
+          "C4Spec.Proofs.Inventory.bagSlots_cons",
+          "C4Spec.Proofs.Inventory.bagSlots_append"
         ],
         "status": "proven",
-        "notes": "C4Spec/Inventory.lean models per-row slot accounting, held-stack merge (zero new slot) and non-stackable amount slots; inventory-rules.json pins bag/path accounting cases; SQL row counting and legacy duplicate rows stay runtime-tested."
+        "notes": "M5 evidence fix: added aggregate bagSlots model and nil/cons/append theorems over per-row slots; legacy duplicate-row counting and DB row reads remain tested-only."
       },
       "knownDivergences": [
         {
@@ -15705,7 +15991,23 @@
       ],
       "arithmetic": "f64 trigonometry/RNG + integer coordinates/instances",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Drops.lean",
+        "status": "math-model",
+        "theorems": [
+          "C4Spec.Proofs.Drops.dropInstances_conservation",
+          "C4Spec.Proofs.Drops.dropInstances_known_values",
+          "C4Spec.Proofs.Drops.scatterDraws_swap",
+          "C4Spec.Proofs.Drops.scatterDraws_known",
+          "C4Spec.Proofs.Drops.jsRound_mem_of_mem",
+          "C4Spec.Proofs.Drops.scatterOffset_bounds",
+          "C4Spec.Proofs.Drops.rollsRewards_iff",
+          "C4Spec.Proofs.Drops.rollsRewards_known_values",
+          "C4Spec.Proofs.Drops.rollsRewards_killer_independent"
+        ],
+        "notes": "Instance split conservation/known values, scatter draw-order swap and coordinate bounds (conditioned on the abstract radius projection), and reward-roll guard proven; f64 trig/sqrt/round geometry, exact coordinates and geodata landing remain oracle-vector pinned."
+      },
       "knownDivergences": [
         {
           "classification": "simplification",
@@ -15745,7 +16047,7 @@
       "inScope": true,
       "semanticOwner": "l2-server kill_rewards reward-to-ground spawn path + ground_items world",
       "c4Authority": "C4 ground-drop scatter and stack/non-stack instance rules > pre-cutover L2Solo JS NpcRewards/SpeckMath > native kill_rewards/ground_items mapping",
-      "model": "No Lean model: f64 trigonometry/RNG scatter geometry and integer instance counts are pinned by drop-instances.json vectors and runtime tests; geodata landing and RNG draw order are recorded divergences, not modeled.",
+      "model": "C4Spec.Drops.dropInstances/dropInstanceAmount split conservation, scatterDraws native (angle,radius) vs JS (radius,angle) order as a swapped-pair bijection, scatterOffset integer-rounded circle bounds |dx|,|dy|<=50 under the abstract radius<=50 projection, and rollsRewards (attackable && !alreadyRolled, independent of killer liveness).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -15778,13 +16080,13 @@
         ]
       },
       "dataAudit": "drop-instances.json: 5 stackable/non-stackable instance vectors (amounts 1/3/50/1000), 6 scatter geometry vectors for native angle-then-radius and JS radius-then-angle draw orders (radius bound <= 50.75 after integer rounding), RNG draw-order/geodata-landing audit, and 3 reward-roll guard vectors (attackable fresh/second-hit/non-attackable).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Drops.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Stackable/non-stackable instance split and 50-radius scatter bounds match the pre-cutover JS. Recorded reference divergences: R-D2-1 native skips the JS geodata straightMoveEnd landing (a drop can land inside an obstacle/water tile), and the native draw order is angle-then-radius while JS draws radius-then-angle (identical distribution, different deterministic seed replay). Attackable/fresh-corpse guards match; land_sweep full-bag/award-failure conservation is tracked with spoil.chance_and_amount and issue 338.",
+      "gapNotes": "Instance split, draw-order bijection, bounds and reward guard modeled; f64 cos/sin/sqrt/Math.round and geodata landing skipped in native remain oracle-vector pinned (drop-instances.json).",
       "owner": "cov-d2",
       "issue": null,
       "plan": "Keep R-D2-1 and the RNG draw-order difference as recorded divergences (or align draw order if seed-replay parity becomes required); add deterministic RNG-sequence tests when the draw order is decided; retain the bounded ground-world eviction policy documented as memory-safety rather than C4.",
@@ -15894,7 +16196,7 @@
           "C4Spec.Proofs.Economy.shopPriceFromNat_positive",
           "C4Spec.Proofs.Economy.shopPriceFromNat_ge_one"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "C4Spec/Economy.lean models the always-1 rate integer price (0 -> 0, positive identity, >= 1); shop-rules.json pins JS Math.round half-up values, fallback selection, non-finite zeroing and i32 clamp; runtime f64 parsing/rounding is tested-only."
       },
       "knownDivergences": [
@@ -15961,7 +16263,7 @@
       },
       "dataAudit": "shop-rules.json price vectors cross-checked against real NpcShopPriceScale.price/multiplier; the embedded buy-list closure (87 lists/100 NPCs/3,832 entries, 0 missing templates, 0 bad base prices) and max base price 12,000,000 are audited in d2-baseline/item-data-invariants; canonical C4 merchant buy-list reconciliation (D2-11) is still pending.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Economy.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -16321,7 +16623,25 @@
       ],
       "arithmetic": "boolean predicates + integer distance/amount",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Warehouse.lean",
+        "status": "proven",
+        "theorems": [
+          "C4Spec.Proofs.Warehouse.warehouseCanDeposit_iff",
+          "C4Spec.Proofs.Warehouse.warehouseCanDeposit_known_values",
+          "C4Spec.Proofs.Warehouse.warehouseCanWithdraw_iff",
+          "C4Spec.Proofs.Warehouse.warehouseCanWithdraw_known_values",
+          "C4Spec.Proofs.Warehouse.warehouseBlocked_iff",
+          "C4Spec.Proofs.Warehouse.warehouseBlocked_known_values",
+          "C4Spec.Proofs.Warehouse.warehouseNpcAllowed_iff",
+          "C4Spec.Proofs.Warehouse.warehouseNpcAllowed_known_values",
+          "C4Spec.Proofs.Warehouse.warehouseDepositAllowed_iff",
+          "C4Spec.Proofs.Warehouse.warehouseWithdrawAllowed_iff",
+          "C4Spec.Proofs.Warehouse.warehouseNpcAllowed_out_of_range"
+        ],
+        "notes": "Full guard-table spec: deposit/withdraw iff characterizations, blocked-state and NPC/window/distance-300 guards, combined admission iff, and the 28-case vector matrix; runtime wiring gaps remain (issue 337)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -16354,7 +16674,7 @@
       "inScope": true,
       "semanticOwner": "l2-server warehouse.rs guards + persistence warehouse batches",
       "c4Authority": "C4 warehouse mechanics and item eligibility > pre-cutover JS WarehouseItemRules/PersonalWarehouse parity > native warehouse.rs guards",
-      "model": "No dedicated Lean model: warehouse item eligibility is a Boolean guard table pinned by warehouse-eligibility.json; deposit vectors are cross-checked against real WarehouseItemRules.canDeposit. Capacity arithmetic is modeled separately in warehouse.capacity.",
+      "model": "C4Spec.Warehouse.warehouseCanDeposit/warehouseCanWithdraw/warehouseBlocked/warehouseNpcAllowed/warehouseDepositAllowed/warehouseWithdrawAllowed full Boolean guard table.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -16398,8 +16718,8 @@
         ]
       },
       "dataAudit": "warehouse-eligibility.json: 9 deposit cases (normal, equipped, pet-locked, regalia, quest, class2 3, Adena, zero amount, beginner shot) cross-checked against real WarehouseItemRules.canDeposit; 7 withdraw cases (stackable partial/full/over, non-stackable, pet-locked, wrong account); 6 blocked-state cases; 8 NPC/title/radius/arena cases.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Warehouse.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -16538,7 +16858,21 @@
       ],
       "arithmetic": "integer amounts + boolean predicates",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Trade.lean",
+        "status": "proven",
+        "theorems": [
+          "C4Spec.Proofs.Trade.tradeTradable_iff",
+          "C4Spec.Proofs.Trade.tradeTradable_known_values",
+          "C4Spec.Proofs.Trade.offerAllowed_iff",
+          "C4Spec.Proofs.Trade.offerAllowed_known_values",
+          "C4Spec.Proofs.Trade.offerCheckLines_known_values",
+          "C4Spec.Proofs.Trade.tradeLineLimit_policy_delta",
+          "C4Spec.Proofs.Trade.offerAllowed_line_limit_boundary"
+        ],
+        "notes": "Full Boolean tradability and offer-admission spec with rejection reasons and known vector cases; C4 line limit 64 vs bot-trade 8 policy delta documented; runtime player/bot trade wiring remains issue 337."
+      },
       "knownDivergences": [
         {
           "classification": "policy_decision",
@@ -16572,7 +16906,7 @@
       "inScope": true,
       "semanticOwner": "l2-server trade.rs offer validation + persistence settle_player_trade revalidation",
       "c4Authority": "C4 TradeList offer restrictions and duplicate-object semantics + L2Solo bot-trade policy parity > native trade.rs and persistence validation",
-      "model": "No dedicated Lean model: trade offer eligibility/policy is a Boolean/integer guard table pinned by trade-settlement.json; settlement conservation itself is modeled in C4Spec/Trade.lean under trade.settlement_conservation.",
+      "model": "C4Spec.Trade.tradeTradable/offerAllowed/offerCheckLines guard-table model (tradable ids/equip/regalia/quest/pet-locked/reserved, amount 1..owned, non-stackable count, duplicate object, line limit 64) plus documented JS bot-trade policy deltas (limit 8, Adena retain 1000, max item amount 10000).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -16619,8 +16953,8 @@
         ]
       },
       "dataAudit": "trade-settlement.json eligibility vectors: 14 item eligibility cases (normal potion, Adena, weapon, equipped, beginner shots, ambition seal, regalia 6834/6841, non-regalia 6842, quest kind, pet collar, pet-locked, class2 3, zero amount) and 6 offer cases (stackable count/over-owned, non-stackable 1/2, duplicate objectId, line limit 64); reference behavior transcribed from the pre-cutover/native guards.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Trade.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -19068,10 +19402,11 @@
         "theorems": [
           "C4Spec.Proofs.Items.petLocked_iff",
           "C4Spec.Proofs.Items.petLocked_false_iff",
-          "C4Spec.Proofs.Items.rowAmountValid_known_values"
+          "C4Spec.Proofs.Items.boundaryGuard_iff",
+          "C4Spec.Proofs.Items.boundaryGuard_guards_pet_locked"
         ],
         "status": "proven",
-        "notes": "C4Spec/Items.lean models the pet-locked predicate and canonical row amount; the boundary guard matrix is pinned by item-rules.json and cross-checked against real Item.fetchPetLocked and NpcSellRules/WarehouseItemRules where loadable. Native pet runtime state and per-boundary wiring remain gaps (issue 337)."
+        "notes": "M5 evidence fix: removed misfiled rowAmountValid_known_values; added boundaryGuard model and full iff/guard lemmas (guarded when otherwiseEligible and not petLocked); per-boundary otherwiseEligible predicates and runtime wiring remain tested-only."
       },
       "knownDivergences": [
         {
@@ -32599,10 +32934,11 @@
           "C4Spec.Proofs.Eligibility.rewardLevel_nil",
           "C4Spec.Proofs.Eligibility.rewardLevel_ge_killer",
           "C4Spec.Proofs.Eligibility.rewardLevel_ge_member",
-          "C4Spec.Proofs.Eligibility.rewardLevel_known_values"
+          "C4Spec.Proofs.Eligibility.rewardLevel_known_values",
+          "C4Spec.Proofs.Eligibility.withinKillRange_iff"
         ],
         "status": "proven",
-        "notes": "Exact-rational/squared-distance eligibility and rewardLevel bounds; runtime f64 distances, player state and summon-owner resolution are runtime-tested, while vectors model the resolved owner as the killer input."
+        "notes": "M5 evidence fix: general withinKillRange iff (dx^2+dy^2 <= radius^2) added, completing killRewardEligible_iff full characterization."
       },
       "knownDivergences": [
         {
@@ -32782,7 +33118,7 @@
           "C4Spec.Proofs.ExpMul.killExp_half_tie_rounds_up",
           "C4Spec.Proofs.ExpMul.questExp_expertise_penalty_100"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "Exact-rational identities: SP is independent of expMul; expMul=0/1; monotonic non-negative multiplication; half-tie and Expertise 0.22 arithmetic. f64 products remain tested-only."
       },
       "knownDivergences": [
@@ -32842,7 +33178,7 @@
       },
       "dataAudit": "Vectors pin EXP-vs-SP asymmetry for kill and quest paths, Expertise 0.22 scaling, expMul 0/1, half-tie rounding (5 * 0.1 -> 1; 11 * 0.5 * 0.5 -> 3), fractional values and rate ordering; stat_sources tests pin the 0.22 Expertise grade penalty data path.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/ExpMul.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -33104,10 +33440,33 @@
       "arithmetic": "integer+f64",
       "classification": "tested-only",
       "leanSpec": {
-        "status": "not-modeled",
+        "status": "proven",
         "definitions": [],
-        "theorems": [],
-        "notes": ""
+        "theorems": [
+          "C4Spec.Proofs.Party.rewardScopeLevels_eq",
+          "C4Spec.Proofs.Party.scope_validMemberIndexes_eq",
+          "C4Spec.Proofs.Party.scope_validCount_eq",
+          "C4Spec.Proofs.Party.scope_validBonus_eq",
+          "C4Spec.Proofs.Party.scope_validWeightTotal_eq",
+          "C4Spec.Proofs.Party.scope_rawShare_eq",
+          "C4Spec.Proofs.Party.scope_roundedShare_eq",
+          "C4Spec.Proofs.Party.scope_channel_independent",
+          "C4Spec.Proofs.Party.commandChannelWeight_zero",
+          "C4Spec.Proofs.Party.commandChannelWeight_length",
+          "C4Spec.Proofs.Party.validCount_le_length",
+          "C4Spec.Proofs.Party.scopeValidCount_le_partyLength",
+          "C4Spec.Proofs.Party.scopeValidCount_le_nine",
+          "C4Spec.Proofs.Party.clampPartyCount_le_nine",
+          "C4Spec.Proofs.Party.partyBonus_le_cap",
+          "C4Spec.Proofs.Party.scopeValidBonus_le_cap",
+          "C4Spec.Proofs.Party.scopeValidBonus_eq_of_nine",
+          "C4Spec.Proofs.Party.partyBonus_ten_clamped",
+          "C4Spec.Proofs.Party.raidBoss_uses_party_pipeline",
+          "C4Spec.Proofs.Party.scope_sum_rawShares_eq"
+        ],
+        "notes": "Full scope specification: scope indexes/bonus/weights/shares equal the party-only pipeline for arbitrary channel rosters; 9-member cap/1.71 bound and raid-boss pipeline equality proven; concrete share values pinned by party-scope.json.",
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Party.lean"
       },
       "knownDivergences": [
         {
@@ -33131,7 +33490,7 @@
       "inScope": true,
       "semanticOwner": "l2-party-core shares + l2-server party reward paths",
       "c4Authority": "C4/Lisvus party-only reward scope (L2Attackable/L2Party) > pre-cutover L2Solo JS NpcDied/PartyRewardMath at commit b7df731ac",
-      "model": "C4Spec/Party.lean party bonus/cutoff/shares plus scope vectors: command-channel-like extra members are ignored; 9-member cap and raid-boss pipeline produce standard party values. Runtime roster has no command-channel model.",
+      "model": "C4Spec.Party.rewardScopeLevels/scope* plus RewardNpcKind/rewardPipelineLevels: reward scope is the attacker party roster only; command-channel entries contribute zero weight and are ignored; raid-boss kills use the ordinary party pipeline.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::party_bonus",
@@ -33159,13 +33518,13 @@
         ]
       },
       "dataAudit": "Vectors pin the 9-entry bonus table (1.71 at 9 members; synthetic 10-entry clamp at 1.71), party-only cutoff/shares with 4 extra channel-like levels ignored, a 9-member 9000/900 split, and a raid-boss kill using the ordinary party pipeline; bonus/cutoff/shares cross-checked against real PartyRewardMath.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Negative/scope rule: no command-channel or raid-group reward feature exists in pre-cutover JS, Lisvus reward math or native; party roster share math is covered by exp.party_* and cross-checked. Bot-only party extensions (l2-bot-party-core) delegate cutoff to l2-party-core and are not a player C4 rule. No runtime change expected.",
+      "gapNotes": "Scope model and invariants proven; concrete party-share rounding is covered by exp.party_shares/exp.party_valid_cutoff models and party-scope.json vectors; runtime roster has no command-channel module.",
       "owner": "cov-d1d8",
       "issue": null,
       "crossDomains": [
@@ -33244,10 +33603,24 @@
       "arithmetic": "boolean+integer",
       "classification": "tested-only",
       "leanSpec": {
-        "status": "not-modeled",
+        "status": "math-model",
         "definitions": [],
-        "theorems": [],
-        "notes": "Not modelled in Lean: RNG sampling and the full D2 item-exclusion taxonomy are outside the current C4Spec; the reference plan is pinned by vectors and tracked by issue #342."
+        "theorems": [
+          "C4Spec.Proofs.Drops.deathDropBranch_player",
+          "C4Spec.Proofs.Drops.deathDropBranch_none",
+          "C4Spec.Proofs.Drops.deathDropBranch_npc_iff",
+          "C4Spec.Proofs.Drops.deathDropBranch_npc_guards_none",
+          "C4Spec.Proofs.Drops.deathDropBranch_npc_level_exempt",
+          "C4Spec.Proofs.Drops.deathDropBranch_known_values",
+          "C4Spec.Proofs.Drops.rollNpcKillDrop_known_values",
+          "C4Spec.Proofs.Drops.npcDropAux_length_le",
+          "C4Spec.Proofs.Drops.npcDropAux_ineligible_skips",
+          "C4Spec.Proofs.Drops.rollNpcKillDrop_dropped_len_le",
+          "C4Spec.Proofs.Drops.rollNpcKillDrop_no_branch_empty"
+        ],
+        "notes": "Full branch-selection characterization, guard/level exemptions, per-candidate skip and 3-drop limit, plus 11 known plan cases; non-karma branch is deferred in native runtime (issue 342), so classification stays tested-only.",
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Drops.lean"
       },
       "knownDivergences": [
         {
@@ -33282,7 +33655,7 @@
       "inScope": true,
       "semanticOwner": "l2-server death item-drop path + l2-cold-world-core pk_drop (karma branch) + D2 item taxonomy for exclusions",
       "c4Authority": "C4/Lisvus onDieDropItem and Rates.properties PlayerRateDrop*/PlayerDropLimit defaults > pre-cutover L2Solo JS (which lacks the non-karma branch)",
-      "model": "Lisvus reference plan transcribed into vectors: guard cases (killerKind/level/guards) plus 8 plan cases with explicit killerKind=npc, level=20 and explicit unit-roll lists covering drop-roll miss, 70/25/5 item chances, 3-item stop, ineligible skip and RNG draw order; crossCheck replays an independent plan loop. No Lean model yet because RNG sampling and the full D2 item exclusion taxonomy are not modelled.",
+      "model": "C4Spec.Drops.deathDropBranch/rollNpcKillDrop/npcDropAux: full guard for the non-karma NPC-killer branch (killer kind, guards, level>4), strict 5% global roll, 70/25/5% per-candidate classes, ineligible skip without draw and 3-drop limit over abstract RNG draws.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -33302,13 +33675,13 @@
         ]
       },
       "dataAudit": "Vectors pin Lisvus defaults (PlayerRateDrop=5, item=70, equip=25, weapon=5, limit=3), guards (level 4 vs 5, mutual war, festival, lucky-vs-raid, GM, PvP-zone-playable-killer, player-killer karma branch, no killer), item chance classes (unequipped 70 with hit 0.1 and miss 0.7; equipped armor 25 with hit 0.2; equipped weapon 5 with hit 0.04 and miss 0.05), 3-item stop (5 candidates -> 3 dropped, 4 draws), ineligible candidate (item 57) skipping a roll (2 draws for 2 candidates), and RNG draw order (drop roll 0.7 misses; one drop roll then per-candidate rolls). All plan cases specify killerKind=npc and level=20; crossCheck replays an independent plan loop and asserts branch/dropRollHit/dropped/rngDraws.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Drops.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Neither pre-cutover JS (PkDropPolicy/Die) nor native death.rs implements the C4/Lisvus non-karma NPC-killer drop branch; only the karma branch exists (pk_drop.rs + death.rs apply_pk_death_drop). Reference plan vectors (guards, chance classes, 3-item limit, ineligible skip, draw order) are non-vacuous and cross-checked by an independent plan replay; runtime PK item metadata hardcodes is_shadow/is_hero/is_newbie/pet_locked=false, so a faithful branch also needs D2 non-droppable/pet-lock taxonomy. Recorded as deferred in gap-report G-12 and tracked in issue 342; not silently added.",
+      "gapNotes": "Reference branch/plan modeled exactly with abstract unit draws and known vector cases in C4Spec/Drops.lean; native runtime non-karma NPC-killer drop is still unimplemented (deferred, issue 342); RNG stream/f64 remain oracle-vector pinned.",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/342",
       "plan": "Decide whether L2Solo should implement the C4/Lisvus non-karma NPC-killer drop branch or record it as a documented divergence. If implemented: add a pure planner in l2-cold-world-core matching the non-vacuous plan vectors (guards/chance classes/3-item limit/ineligible skip/RNG draw order), add D2 item exclusion taxonomy metadata, wire it after the karma branch in death.rs with runtime tests, and keep the karma branch order unchanged.",
@@ -34186,7 +34559,7 @@
           "C4Spec.Proofs.Sp.addClanQuestSp_eq",
           "C4Spec.Proofs.Sp.addClanQuestSp_ge_sp"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "Exact-rational floor/round clan SP formulas and constants; f64 rate data and missing runtime handlers are pinned by vectors/runtime gap #292."
       },
       "knownDivergences": [
@@ -34251,7 +34624,7 @@
       },
       "dataAudit": "Vectors pin constants 120000/250000 (cross-checked against crates/l2-clan-core/src/clan_rules_ext.rs), Q501 floor vs Q503 round for rates 0/0.5/1/1.25/1.5/2.5/3/10, additive SP (spBefore + reward), no EXP and no expMul; Q501 takes 3873/gives 3874.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Sp.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -34370,7 +34743,7 @@
           "C4Spec.Proofs.Pet.ownerAwardExpBase_nonneg",
           "C4Spec.Proofs.Pet.ownerAwardSpBase_nonneg"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "Exact-rational share split identities; runtime f64/rules and pet type table pinned by vectors; hot pet domain absent (#322)."
       },
       "knownDivergences": [
@@ -34438,7 +34811,7 @@
       },
       "dataAudit": "Vectors pin the ownerShare table for all 12 pet npc ids (0.1 for 12780/12782/12781, 1 for 12564, 0 otherwise; control-item mapping 6648/6649/6650/4425), dead/expired/mounted exclusion, share 0/0.1/1 splits and servitor penalty 0.15; ownerShare cross-checked against real PetRules.TYPES.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -34887,11 +35260,13 @@
           "C4Spec.Proofs.Pet.corpseMs_eq",
           "C4Spec.Proofs.Pet.petAwardExp_le_cap",
           "C4Spec.Proofs.Pet.petAwardExp_cap_zero",
-          "C4Spec.Proofs.Pet.petAwardExp_ge_exp",
-          "C4Spec.Proofs.Pet.petAwardSp_le_cap"
+          "C4Spec.Proofs.Pet.petAwardSp_le_cap",
+          "C4Spec.Proofs.Pet.petAwardExp_cap_or_gain",
+          "C4Spec.Proofs.Pet.petAwardExp_gain_when_uncapped",
+          "C4Spec.Proofs.Pet.petAwardExpGain_eq"
         ],
-        "status": "proven",
-        "notes": "Cap bounds and max-level/corpse constants; level scan is data-driven and pinned by vectors against c4-stats; f64 rounding tested-only."
+        "status": "math-model",
+        "notes": "M5 evidence fix: removed tautological petAwardExp_ge_exp; petAwardExp_cap_or_gain proves X = maxExpMinusOne or exp <= X, petAwardExp_gain_when_uncapped gives exact gain when under the cap, and petAwardExpGain_eq pins the rounded gain; runtime f64 and c4-stats table remain vector/table-pinned."
       },
       "knownDivergences": [
         {
@@ -34957,7 +35332,7 @@
       },
       "dataAudit": "c4-stats audit: 972 rows, 12 pet npc ids, each with levels 1..81 (81 = max-exp sentinel); vectors pin maxExp = stats(npcId,81).exp - 1 with sentinel checks for 12077/12780/12564, level boundaries 12077 636/635/798 and 12780 125000/125001, SP clamp at 2147483647, rate scaling 2x/3x, half-tie 5*0.5 -> 3, zero/negative rate no-loss; level scan cross-checked against real PetRules.levelFor.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -35070,7 +35445,7 @@
           "C4Spec.Proofs.Pet.reviveRestored_100",
           "C4Spec.Proofs.Pet.reviveRestored_zero_lost"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "Exact-rational death-loss and revive formulas with selected concrete/data identities; full 80-level audit is data-driven via vectors; f64 rounding tested-only."
       },
       "knownDivergences": [
@@ -35137,7 +35512,7 @@
       },
       "dataAudit": "Vectors audit all levels 1..80 for npc 12077 (data delta from c4-stats) plus levels 1/2/20/40/79/80 for 12780 and 12564, loss > current EXP clamp, revive 0/50/100/33.3/-10/150 and C4 PvP/Siege zone exemptions; deathLoss/levelFor cross-checked against real PetRules and 12077 level-1 delta 636 -> 41. The 20-minute corpse window is a model constant and is not vector-pinned.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -35266,10 +35641,17 @@
           "C4Spec.Proofs.Pet.remainingShare_eq_of_le_one",
           "C4Spec.Proofs.Pet.remainingShare_zero_of_ge_one",
           "C4Spec.Proofs.Pet.partyBaseExp_zero_remaining",
-          "C4Spec.Proofs.Pet.partyBaseExp_one_remaining"
+          "C4Spec.Proofs.Pet.partyBaseExp_one_remaining",
+          "C4Spec.Proofs.Pet.petRewardPipelineOwnerBase_eq",
+          "C4Spec.Proofs.Pet.petRewardPipelinePetBase_eq",
+          "C4Spec.Proofs.Pet.damageShareStep_used_ge",
+          "C4Spec.Proofs.Pet.damageShareStep_share_eq",
+          "C4Spec.Proofs.Pet.partyBaseExp_eq",
+          "C4Spec.Proofs.Pet.partyBaseSp_eq",
+          "C4Spec.Proofs.Pet.ownerAwardExpBase_nonneg"
         ],
-        "status": "proven",
-        "notes": "Composition identities of the pet/reward factors; full pipeline ordering and f64 rounding are pinned by vectors and runtime tests."
+        "status": "math-model",
+        "notes": "M5 evidence fix: pipeline composition lemmas now compose adjusted base EXP with remaining share and owner/pet shares (petRewardPipelineOwnerBase/PetBase), alongside damage-share and party-base lemmas; end-to-end gap->overhit numerical ordering remains oracle-vector pinned."
       },
       "knownDivergences": [
         {
@@ -35334,7 +35716,7 @@
       },
       "dataAudit": "Vectors pin pipeline ordering for solo no-pet control, solo damage pet (100/1000 share -> pet 100, player 900), owner-share 0.1 baby (pet 100, owner 900), party2 owner-share split (1300 -> owner 1170 + pet 130), servitor penalty 0.3 (owner EXP 700, SP 100), overhit 250 + damage pet (adjusted 1250 -> pet 125, player 1125/90) and rate/expMul 3/2/0.22; gap/overhit/shares cross-checked against real modules.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -35428,10 +35810,28 @@
       "arithmetic": "boolean+integer",
       "classification": "tested-only",
       "leanSpec": {
-        "status": "not-modeled",
+        "status": "proven",
         "definitions": [],
-        "theorems": [],
-        "notes": "Not modelled in Lean: event scheduling and room state are D6/event concerns; the kill override, early returns, tag consumption and gates are pinned by vectors and tracked by issue 333."
+        "theorems": [
+          "C4Spec.Proofs.SevenSigns.festivalOffering_known_values",
+          "C4Spec.Proofs.SevenSigns.festivalOffering_le_five",
+          "C4Spec.Proofs.SevenSigns.festivalOffering_pos",
+          "C4Spec.Proofs.SevenSigns.festivalKill_untagged",
+          "C4Spec.Proofs.SevenSigns.festivalKill_tagged_no_normal",
+          "C4Spec.Proofs.SevenSigns.festivalKill_no_run",
+          "C4Spec.Proofs.SevenSigns.festivalKill_already_counted",
+          "C4Spec.Proofs.SevenSigns.festivalKill_no_actor",
+          "C4Spec.Proofs.SevenSigns.festivalEligible_iff",
+          "C4Spec.Proofs.SevenSigns.festivalKill_uncounted_eq",
+          "C4Spec.Proofs.SevenSigns.festivalKill_eligible_adds",
+          "C4Spec.Proofs.SevenSigns.festivalKill_ineligible_consumes_tag",
+          "C4Spec.Proofs.SevenSigns.festivalKill_no_double_count",
+          "C4Spec.Proofs.SevenSigns.festivalKill_score_mono",
+          "C4Spec.Proofs.SevenSigns.festivalKill_known_values"
+        ],
+        "notes": "A-level full state-machine spec: every branch (untagged, no run, counted, no actor, eligible, ineligible, distance 1300/1301) proven, including no double-count, tag consumption and score monotonicity; 13 oracle-vector cases pinned.",
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/SevenSigns.lean"
       },
       "knownDivergences": [
         {
@@ -35464,7 +35864,7 @@
       "inScope": true,
       "semanticOwner": "D1 owns festival kill reward override and festival death quartering semantics; Seven Signs runtime/scheduling is D6/events (#333)",
       "c4Authority": "Pre-cutover L2Solo JS NpcRewards/Festival festivalRun override at commit b7df731ac; C4 Seven Signs festival is the public reference for the event structure",
-      "model": "Reference transcription of NpcRewards/Festival kill override via vectors: untagged normal rewards; tagged no normal rewards; early-return no-mutation cases (no run, already counted, no session actor); counted+respawn set before eligibility; ineligible tagged kills counted with no offerings/score; distance 1300 admitted vs 1301 rejected; offerings 1/2/5 and score increment; no Lean model.",
+      "model": "C4Spec.SevenSigns.festivalKill/festivalEligible/FestivalTag/FestivalRound/FestivalOutcome state machine: untagged normal rewards; tagged no normal rewards; no-run/already-counted/no-actor no-mutation early returns; counted+respawn(now+delay) set before eligibility; score += offerings iff admitted && start match && now<end && member && distance<=1300.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -35489,13 +35889,13 @@
         ]
       },
       "dataAudit": "Vectors pin untagged normal rewards; tagged no normal rewards; early returns (no active run, already counted, no session actor) without tag mutation; ineligible tagged kills consuming the tag (counted=true, respawn=now+delay) with no offerings/score for round-not-admitted, start mismatch, now == end, non-member and distance 1301 (distance 1300 admitted); eligible kills with offerings Primary 1 / Secondary 2 / Chest 5, respawn=now+delay and score increment. CrossCheck asserts ineligible tagged kills consume the tag and eligible kills count.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Native Seven Signs runtime only implements cycle/status/dialog and records; festival rooms/waves, festivalRun NPC tags, the reward override and festival death quartering context are absent (issue 333; death context also 295). Normal NPC reward path does not special-case festival NPCs. Spoil Festival (skill 302) is a separate spoil feature and not this rule.",
+      "gapNotes": "State machine fully modeled in C4Spec/SevenSigns.lean; native runtime festival handler is still open (issue 333), so the rule stays tested-only classification with an open gap.",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "plan": "When Seven Signs festival run/runtime is ported (#333), add the festivalRun tag and route Tagged NPC deaths to a Festival.kill handler that skips normal EXP/SP/drops and adds offerings; wire the festival death context so death.quarter_penalty applies; keep Spoil Festival separate and add runtime tests for eligibility/offerings.",
@@ -35610,7 +36010,7 @@
           "C4Spec.Proofs.Rounding.jsCeil_lt_add_one",
           "C4Spec.Proofs.Rounding.jsCeil_fractional"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "Exact-rational rounding semantics; f64, -0 and non-finite behavior pinned by Node reference vectors; no bit-level IEEE proof claimed."
       },
       "knownDivergences": [
@@ -35659,7 +36059,7 @@
       },
       "dataAudit": "Vectors cover Math.round ties (0.5,1.5,2.5,3.5,-0.5,-1.5,-2.5,-3.5), near-half f64 values (0.49999999999999994, -0.5000000000000001, 2.4999999999999996, 2.5000000000000004), negatives, large integers, -0 cases (round(-0.5), round(-1e-9), ceil(-0.5), ceil(-0.5000000000000001), ceil(-1e-9)) and NaN/Infinity/-Infinity for round/floor/ceil; all expected values are generated by the Node runtime. Lean models exact-rational ties; -0 is recorded as a vector flag only.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rounding.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -35865,7 +36265,7 @@
           "C4Spec.Proofs.Rng.weightedPick_zero_weight_skipped",
           "C4Spec.Proofs.Rng.weightedPick_last_positive_fallback"
         ],
-        "status": "proven",
+        "status": "math-model",
         "notes": "Rule-level probability-domain and boundary model; seeded RNG implementation and scheduling are out of scope. Note cold strict vs hot inclusive hit roll divergence is pinned by separate vectors."
       },
       "knownDivergences": [
@@ -35937,7 +36337,7 @@
       },
       "dataAudit": "Vectors pin strict/inclusive ties (u=chance: strict misses, inclusive hits), zero/one boundaries, group 100/50/zero/minimum-chance boundaries, cold vs hot hit chance including the z-diff modifier (all hit vectors cross-checked against real Formulas.hitChance), weighted ties/zero weights/fallback (cross-checked against real ProgressionRates.selectDropItem), remainder strict boundary and critical tie (cross-checked against real Formulas.rollCritical).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rng.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -36029,10 +36429,26 @@
       "arithmetic": "integer+boolean",
       "classification": "data-verified",
       "leanSpec": {
-        "status": "not-modeled",
+        "status": "data-invariant",
         "definitions": [],
-        "theorems": [],
-        "notes": "Data rule: schema invariants are verified by oracle vectors and the hash-anchored table inventory, not by Lean."
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.experienceSchema_strict_mono",
+          "C4Spec.Proofs.DataSchema.experienceSchema_increasing",
+          "C4Spec.Proofs.DataSchema.experienceSchema_maxAllowedExp",
+          "C4Spec.Proofs.DataSchema.experienceSchema_level78_interval",
+          "C4Spec.Proofs.DataSchema.petStatsSchema_totalRows",
+          "C4Spec.Proofs.DataSchema.petMaxExp_sentinel_known",
+          "C4Spec.Proofs.DataSchema.activeSkillsSchema_count",
+          "C4Spec.Proofs.DataSchema.activeSkillsSchema_unique_ids",
+          "C4Spec.Proofs.DataSchema.activeSkillsSchema_powers",
+          "C4Spec.Proofs.DataSchema.skillTreeSchema_missing_zero",
+          "C4Spec.Proofs.DataSchema.skillTreeSchema_all_resolve",
+          "C4Spec.Proofs.DataSchema.skillTreeSchema_counts",
+          "C4Spec.Proofs.DataSchema.d2_audit_manifest_anchors"
+        ],
+        "notes": "Data-invariant: Lean schema predicates and structural theorems; full table rows pinned by c4-table-schema vectors and table-schema-inventory hashes, not formalized row-by-row; canonical data audit open (issue 288).",
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean"
       },
       "knownDivergences": [
         {
@@ -36057,7 +36473,7 @@
       "inScope": true,
       "semanticOwner": "verification/c4 data audit + l2-world-data/data loaders (table consumers)",
       "c4Authority": "C4 public rule data and pre-cutover L2Solo data tables (experience/skills/pets/tree/NPC) at commit b7df731ac > native loaders",
-      "model": "Data-verified schema-invariant vectors over the real reference tables plus table-schema-inventory.json (hash anchors, consumers, invariants); existing D2 data audit covers item/recipe/reward/shop tables.",
+      "model": "C4Spec.DataSchema.experienceSchema/petStatsSchema/activeSkillsSchema/skillTreeSchema: table schema predicates and anchors (80-level strictly increasing EXP with cap index 78 and max allowed EXP 2099275833; 12x81=972 pet rows with level-81 sentinels; 648 unique skill ids with pinned powers; 89 classes/510 distinct/1,638 tree entries with zero missing definitions).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -36079,13 +36495,13 @@
         ]
       },
       "dataAudit": "c4-table-schema.json pins experience (80 strictly increasing thresholds, 1511275834/2099275834/4200000000), pet stats (972 rows, 12 ids x levels 1..81, sentinels 639402879/10000001/44612271), active skills (648 unique ids; 1016/1254/2014/2049/2062/2167/2179 powers and item ids), skill tree (89 classes, 510 ids, 1,638 entries, 0 missing definitions) and the D2 audit baseline (195 source files, 9 sections). Exhaustive item/recipe/reward/shop/NPC audits remain in data-audit/d2-baseline.json and the D2/D6/D7/D1+D8 oracle vector files; table-schema-inventory.json anchors 14 tables and records recipes.csv 782 rows.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "The inventory and vectors verify the tables consumed by the D1/D8 rule models (14 tables incl. recipes.csv 782 rows; 5 linked audits) and link the existing D2 data audit (195 source files, 9 sections) and NPC/item/reward audits. A single exhaustive schema checker across every D2-D7/D8 data file is not claimed; residual data coverage is tracked by the D2 data audit/recipe closure (issue 318) and the phase-2 data/content coverage (issue 288).",
+      "gapNotes": "Data-invariant: schema predicates/anchors modeled; concrete 80-level/972-row/648-skill/1,638-entry tables pinned by c4-table-schema.json and table-schema-inventory.json hashes (issue 288).",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/288",
       "plan": "Extend table-schema-inventory.json and c4-table-schema.json when new C4 tables become rule inputs; keep item/recipe/reward/shop/NPC audits authoritative in verification/c4/data-audit and D2/D7 vectors; track broader data/schema coverage in issue 288 and recipe closure in issue 318.",

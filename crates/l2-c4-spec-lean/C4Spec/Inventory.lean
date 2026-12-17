@@ -132,4 +132,18 @@ def inventoryMaxCapacity : Nat := 148
 theorem inventoryMaxCapacity_eq_capacity :
     inventoryMaxCapacity = inventoryCapacityAt true 8 := by decide
 
+/-- Aggregate bag slots for a list of `(stackable, amount)` inventory rows. -/
+def bagSlots (rows : List (Bool × Nat)) : Nat :=
+  (rows.map (fun row => rowSlots row.1 row.2)).sum
+
+theorem bagSlots_nil : bagSlots [] = 0 := rfl
+
+theorem bagSlots_cons (row : Bool × Nat) (rows : List (Bool × Nat)) :
+    bagSlots (row :: rows) = rowSlots row.1 row.2 + bagSlots rows := rfl
+
+theorem bagSlots_append (rows₁ rows₂ : List (Bool × Nat)) :
+    bagSlots (rows₁ ++ rows₂) = bagSlots rows₁ + bagSlots rows₂ := by
+  unfold bagSlots
+  simp [List.map_append, List.sum_append]
+
 end C4Spec.Inventory

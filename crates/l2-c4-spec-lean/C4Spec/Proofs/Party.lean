@@ -644,4 +644,20 @@ theorem scope_sum_rawShares_eq {party channel : List Nat} (hne : party ≠ [])
   have := sum_rawShares_eq_of_nonempty hne' baseExp
   simpa [scopeRawShare, scopeValidMemberIndexes, rewardScopeLevels] using this
 
+-- Valid-member cutoff characterization (audit M5 fix for exp.party_valid_cutoff)
+theorem validMemberIndexes_mem_iff (levels : List Nat) (i : Nat) :
+    i ∈ validMemberIndexes levels ↔
+      i < levels.length ∧
+        (levels.length < 2 ∨ validCutoff levels ≤ (levelWeightAt levels i : Rat)) := by
+  unfold validMemberIndexes
+  by_cases h : levels.length < 2
+  · simp [h]
+  · simp [h, List.mem_filter, List.mem_range]
+
+theorem validCutoff_eq (levels : List Nat) :
+    validCutoff levels = (weightTotal levels : Rat) * cutoffFactor levels.length := rfl
+
+theorem validMemberIndexes_length_le (levels : List Nat) :
+    (validMemberIndexes levels).length ≤ levels.length := validCount_le_length levels
+
 end C4Spec.Proofs.Party

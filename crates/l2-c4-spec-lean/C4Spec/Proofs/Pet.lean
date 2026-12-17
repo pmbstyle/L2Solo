@@ -252,4 +252,35 @@ theorem reviveRestored_zero_lost (recovery : Rat) : reviveRestored 0 recovery = 
   rw [h]
   exact roundHalfUpClamped_zero
 
+-- Pet reward pipeline composition and non-tautological cap/gain spec
+theorem petRewardPipelineOwnerBase_eq (adjustedExp remaining ownerShare servitorPenalty : Rat) :
+    petRewardPipelineOwnerBase adjustedExp remaining ownerShare servitorPenalty =
+      adjustedExp * remaining * (1 - ownerShare) * (1 - servitorPenalty) := rfl
+
+theorem petRewardPipelinePetBase_eq (adjustedExp remaining ownerShare : Rat) :
+    petRewardPipelinePetBase adjustedExp remaining ownerShare =
+      adjustedExp * remaining * ownerShare := rfl
+
+theorem petAwardExpGain_eq (exp : Nat) (expRate : Rat) :
+    petAwardExpGain exp expRate = roundHalfUpClamped ((exp : Rat) * expRate) := rfl
+
+/-- Cap-or-gain spec: a pet EXP award either reaches the cap bound or is at
+least the pre-award EXP (fixing the tautological restatement). -/
+theorem petAwardExp_cap_or_gain (exp : Nat) (expRate : Rat) (maxExpMinusOne : Nat) :
+    petAwardExp exp expRate maxExpMinusOne = maxExpMinusOne ∨
+    exp ≤ petAwardExp exp expRate maxExpMinusOne := by
+  unfold petAwardExp
+  by_cases h : maxExpMinusOne ≤ exp + roundHalfUpClamped ((exp : Rat) * expRate)
+  · left; exact Nat.min_eq_left h
+  · right
+    have hle : exp + roundHalfUpClamped ((exp : Rat) * expRate) ≤ maxExpMinusOne := by omega
+    rw [Nat.min_eq_right hle]
+    omega
+
+theorem petAwardExp_gain_when_uncapped (exp : Nat) (expRate : Rat) (maxExpMinusOne : Nat)
+    (h : exp + petAwardExpGain exp expRate ≤ maxExpMinusOne) :
+    petAwardExp exp expRate maxExpMinusOne = exp + petAwardExpGain exp expRate := by
+  unfold petAwardExp petAwardExpGain at *
+  exact Nat.min_eq_right h
+
 end C4Spec.Proofs.Pet
