@@ -19,7 +19,7 @@ Clean-room integer/Boolean model of the D2 crafting rules from the pre-cutover
   `productCount` slots (non-stackable), a remaining product stack needs zero;
   rows freed by consumed materials offset needed slots; positive product-load
   delta must fit under `maxLoad`; success is `successRate >= 100 || roll <
-  successRate`; materials and MP are consumed on both success and failure;
+  successRate`; for an admitted craft, materials are consumed on both success and failure and MP is reduced to mp - mpCost (MP is checked before deduction, so a rejected craft leaves MP unchanged);
 * manufacture station: batch count 1..=64, batch price = unitPrice * batches,
   and public stations strip the recipe scroll from required materials.
 

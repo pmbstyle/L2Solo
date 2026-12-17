@@ -6168,7 +6168,8 @@ function d2IsFishingRod(selfId) { return (selfId >= 6529 && selfId <= 6534) || s
 function d2IsHeroWeapon(selfId) { return selfId >= 7816 && selfId <= 7831; }
 function d2PetLocked(pet) { return !!(pet && (pet.inUse === true || pet.dead === true || pet.expired === true)); }
 function d2HotStackable(explicit) { return explicit === true; }
-function d2ColdStackable(explicit) { return explicit !== false; }
+function d2PermissiveStackable(explicit) { return explicit !== false; }
+function d2ColdStackable(explicit) { return explicit === true; }
 function d2RowAmountValid(stackable, amount) { return stackable ? (Number.isInteger(amount) && amount >= 1) : amount === 1; }
 function d2EffectiveStackable(explicit, missingDefault) { return explicit === undefined || explicit === null ? missingDefault : explicit === true; }
 
@@ -6295,7 +6296,7 @@ function refIsTradableItem(i) {
 }
 function refTradeOfferAllowed(i) {
   if (!(Number(i.amount) > 0) || i.amount > i.owned) return { allowed: false, reason: "amount" };
-  if (i.objectId !== undefined && i.duplicateObjectId) return { allowed: false, reason: "duplicate-object" };
+  if (i.duplicateObjectId === true) return { allowed: false, reason: "duplicate-object" };
   if (!i.stackable && i.amount !== 1) return { allowed: false, reason: "non-stackable-count" };
   if (i.lines !== undefined && i.lines >= 64) return { allowed: false, reason: "line-limit" };
   if (!refIsTradableItem(i)) return { allowed: false, reason: "restricted" };
@@ -6364,28 +6365,28 @@ function refTradeSettlement(input) {
 }
 function refStoreSettlement(input) {
   const buyer = d2BagMap(input.buyerItems), seller = d2BagMap(input.sellerItems);
-  const seen = new Set();
+  const lines = input.lines || [];
+  if (!(lines.length >= 1 && lines.length <= 12)) return { allowed: false, reason: "rows" };
+  const seenObject = new Set();
   let total = 0;
-  for (const line of input.lines || []) {
-    const key = String(line.selfId) + ":" + String(line.enchant || 0);
-    if (seen.has(key)) return { allowed: false, reason: "duplicate-row" };
-    seen.add(key);
+  for (const line of lines) {
+    if (!(Number.isInteger(line.objectId) && line.objectId >= 1) || seenObject.has(line.objectId)) return { allowed: false, reason: "duplicate-object-id" };
+    seenObject.add(line.objectId);
     if (!(Number.isInteger(line.amount) && line.amount >= 1)) return { allowed: false, reason: "amount" };
     if (!(Number.isInteger(line.price) && line.price >= 0 && line.price <= MAX_ADENA)) return { allowed: false, reason: "price" };
     const lineTotal = line.amount * line.price;
     if (lineTotal > MAX_ADENA) return { allowed: false, reason: "line-overflow" };
     total += lineTotal;
     if (total > MAX_ADENA) return { allowed: false, reason: "total-overflow" };
-    if ((seller.get(key) || 0) < line.amount) return { allowed: false, reason: "stock" };
   }
-  if (!(input.lines && input.lines.length >= 1)) return { allowed: false, reason: "empty" };
+  const required = d2BagMap(lines.map((line) => ({ selfId: line.selfId, enchant: line.enchant || 0, amount: line.amount })));
+  for (const [key, amount] of required) if ((seller.get(key) || 0) < amount) return { allowed: false, reason: "stock" };
   if (input.buyerAdena < total) return { allowed: false, reason: "insufficient-adena" };
   if (input.sellerAdena + total > MAX_ADENA) return { allowed: false, reason: "seller-cap" };
   const buyerAfter = new Map(buyer), sellerAfter = new Map(seller);
-  for (const line of input.lines) {
-    const key = String(line.selfId) + ":" + String(line.enchant || 0);
-    sellerAfter.set(key, (sellerAfter.get(key) || 0) - line.amount);
-    buyerAfter.set(key, (buyerAfter.get(key) || 0) + line.amount);
+  for (const [key, amount] of required) {
+    sellerAfter.set(key, (sellerAfter.get(key) || 0) - amount);
+    buyerAfter.set(key, (buyerAfter.get(key) || 0) + amount);
     if (buyerAfter.get(key) > MAX_STACK) return { allowed: false, reason: "stack-overflow" };
   }
   const keys = new Set([...buyer.keys(), ...seller.keys(), ...buyerAfter.keys(), ...sellerAfter.keys()]);
@@ -6622,13 +6623,13 @@ function buildItemRules() {
   const petCitations = ["l2solo-js-item", "l2solo-js-npc-sell-rules", "l2solo-js-backpack", "l2solo-js-warehouse-item-rules", "l2solo-js-private-store", "l2solo-js-bot-trade-service", "l2solo-js-recipe-crafting"];
   const vectors = [];
   const stackableCases = [
-    { explicit: true, missingDefault: false, expectedHot: true, expectedCold: true },
-    { explicit: false, missingDefault: false, expectedHot: false, expectedCold: false },
-    { explicit: null, missingDefault: false, expectedHot: false, expectedCold: true },
+    { explicit: true, expectedHot: true, expectedCold: true, expectedPermissive: true },
+    { explicit: false, expectedHot: false, expectedCold: false, expectedPermissive: false },
+    { explicit: null, expectedHot: false, expectedCold: false, expectedPermissive: true },
   ];
   for (const c of stackableCases) {
-    const hot = d2EffectiveStackable(c.explicit, false), cold = d2EffectiveStackable(c.explicit, true);
-    vectors.push(vec("item.stackable_semantics", "flag-" + String(c.explicit), { explicitStackable: c.explicit }, { hot, cold, agreesWithModel: hot === c.expectedHot && cold === c.expectedCold }, "boolean+data_semantics", stackCitations, "reference_formula_checked_against_js"));
+    const hot = d2EffectiveStackable(c.explicit, false), cold = d2ColdStackable(c.explicit), permissive = d2PermissiveStackable(c.explicit);
+    vectors.push(vec("item.stackable_semantics", "flag-" + String(c.explicit), { explicitStackable: c.explicit }, { hot, cold, permissive, agreesWithModel: hot === c.expectedHot && cold === c.expectedCold && permissive === c.expectedPermissive }, "boolean+data_semantics", stackCitations, "reference_formula_checked_against_js"));
   }
   const itemsDir = "data/Items";
   const sampleItems = [
@@ -6649,8 +6650,8 @@ function buildItemRules() {
     const row = readItem(sample.file, sample.selfId);
     if (!row) throw new Error("sample item missing " + sample.selfId + " in " + sample.file);
     const explicit = row.etc && row.etc.stackable;
-    const hot = d2HotStackable(explicit), cold = d2ColdStackable(explicit);
-    vectors.push(vec("item.stackable_semantics", "data-item-" + sample.selfId, { selfId: sample.selfId, file: sample.file }, { dataStackable: explicit === undefined ? "missing" : explicit, hot, cold }, "boolean+data_semantics", stackCitations, "reference_data_comparison"));
+    const hot = d2HotStackable(explicit), cold = d2ColdStackable(explicit), permissive = d2PermissiveStackable(explicit);
+    vectors.push(vec("item.stackable_semantics", "data-item-" + sample.selfId, { selfId: sample.selfId, file: sample.file }, { dataStackable: explicit === undefined ? "missing" : explicit, hot, cold, permissive }, "boolean+data_semantics", stackCitations, "reference_data_comparison"));
   }
   const amountCases = [ { stackable: true, amount: 1 }, { stackable: true, amount: 0 }, { stackable: true, amount: 5 }, { stackable: false, amount: 1 }, { stackable: false, amount: 2 }, { stackable: false, amount: 0 } ];
   for (const c of amountCases) vectors.push(vec("item.stackable_semantics", "row-amount-" + c.stackable + "-" + c.amount, c, { valid: d2RowAmountValid(c.stackable, c.amount) }, "boolean", stackCitations, "reference_formula"));
@@ -6871,7 +6872,7 @@ function buildTradeSettlement() {
     { id: "stackable-over-owned", selfId: 1060, kind: "Other.Potion", class2: 5, equipped: false, amount: 11, owned: 10, stackable: true, petLocked: false, lines: 0 },
     { id: "nonstackable-one", selfId: 51, kind: "Weapon.Sword", class2: 0, equipped: false, amount: 1, owned: 1, stackable: false, petLocked: false, lines: 0 },
     { id: "nonstackable-two", selfId: 51, kind: "Weapon.Sword", class2: 0, equipped: false, amount: 2, owned: 2, stackable: false, petLocked: false, lines: 0 },
-    { id: "duplicate-object-id", selfId: 51, kind: "Weapon.Sword", class2: 0, equipped: false, amount: 1, owned: 1, stackable: false, petLocked: false, lines: 1, duplicateObjectId: true },
+    { id: "duplicate-object-id", objectId: 1, selfId: 51, kind: "Weapon.Sword", class2: 0, equipped: false, amount: 1, owned: 1, stackable: false, petLocked: false, lines: 1, duplicateObjectId: true },
     { id: "line-limit-64", selfId: 1060, kind: "Other.Potion", class2: 5, equipped: false, amount: 1, owned: 10, stackable: true, petLocked: false, lines: 64 },
   ];
   for (const c of offerCases) vectors.push(vec("trade.item_eligibility", "offer-" + c.id, c, refTradeOfferAllowed(c), "integer+boolean", eligibilityCitations, "reference_formula"));
@@ -6966,9 +6967,14 @@ function buildCraft() {
   ];
   for (const c of successCases) vectors.push(vec("craft.material_and_limits", "success-" + c.successRate + "-" + c.rollPercent, c, { success: refCraftSuccess(c.successRate, c.rollPercent), consumesMaterials: true, consumesMp: true }, "integer+boolean", limitCitations, "reference_formula"));
   const mpCases = [
-    { id: "enough-mp", mp: 100, mpCost: 75 }, { id: "exact-mp", mp: 75, mpCost: 75 }, { id: "insufficient-mp", mp: 74, mpCost: 75 }, { id: "mp-below-cost-clamped", mp: 1, mpCost: 900 },
+    { id: "enough-mp", mp: 100, mpCost: 75 }, { id: "exact-mp", mp: 75, mpCost: 75 }, { id: "insufficient-mp", mp: 74, mpCost: 75 }, { id: "insufficient-mp-large-cost", mp: 1, mpCost: 900 },
   ];
-  for (const c of mpCases) vectors.push(vec("craft.material_and_limits", "mp-" + c.id, c, { allowed: c.mp >= c.mpCost, mpAfter: Math.max(0, c.mp - c.mpCost) }, "integer", limitCitations, "reference_formula"));
+  for (const c of mpCases) {
+    const allowed = c.mp >= c.mpCost;
+    const vector = vec("craft.material_and_limits", "mp-" + c.id, c, { allowed, mpAfter: allowed ? c.mp - c.mpCost : c.mp }, "integer", limitCitations, "reference_formula");
+    if (!allowed) vector.notes = "MP is checked before any deduction; a rejected craft leaves MP unchanged (native craft.rs returns before computing/persisting next_mp).";
+    vectors.push(vector);
+  }
   const batchCases = [0, 1, 2, 64, 65];
   for (const batches of batchCases) {
     const allowed = batches >= 1 && batches <= 64;
@@ -7153,15 +7159,15 @@ function buildStore() {
     vectors.push(vec("store.limits_and_restrictions", c.id, c, expected, "boolean+integer", limitCitations, "reference_formula"));
   }
   const settlementCases = [
-    { id: "single-line", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ selfId: 1060, amount: 2, price: 100 }] },
-    { id: "multi-line", buyerAdena: 5000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 5000 }], sellerItems: [{ selfId: 1060, amount: 10 }, { selfId: 1463, amount: 500 }], lines: [{ selfId: 1060, amount: 2, price: 100 }, { selfId: 1463, amount: 100, price: 10 }] },
-    { id: "zero-price-allowed", buyerAdena: 10, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 10 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ selfId: 1060, amount: 1, price: 0 }] },
-    { id: "buyer-underfunded", buyerAdena: 99, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 99 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ selfId: 1060, amount: 1, price: 100 }] },
-    { id: "seller-cap", buyerAdena: 100, sellerAdena: MAX_ADENA, buyerItems: [{ selfId: 57, amount: 100 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ selfId: 1060, amount: 1, price: 1 }] },
-    { id: "stock-short", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }], sellerItems: [{ selfId: 1060, amount: 1 }], lines: [{ selfId: 1060, amount: 2, price: 100 }] },
-    { id: "duplicate-row", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ selfId: 1060, amount: 1, price: 100 }, { selfId: 1060, amount: 1, price: 100 }] },
-    { id: "enchant-keyed-stock", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }], sellerItems: [{ selfId: 51, amount: 1, enchant: 3 }], lines: [{ selfId: 51, amount: 1, price: 500, enchant: 3 }] },
-    { id: "stack-overflow-buyer", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }, { selfId: 1060, amount: MAX_STACK }], sellerItems: [{ selfId: 1060, amount: 1 }], lines: [{ selfId: 1060, amount: 1, price: 1 }] },
+    { id: "single-line", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ objectId: 10, selfId: 1060, amount: 2, price: 100 }] },
+    { id: "multi-line", buyerAdena: 5000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 5000 }], sellerItems: [{ selfId: 1060, amount: 10 }, { selfId: 1463, amount: 500 }], lines: [{ objectId: 10, selfId: 1060, amount: 2, price: 100 }, { objectId: 11, selfId: 1463, amount: 100, price: 10 }] },
+    { id: "zero-price-allowed", buyerAdena: 10, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 10 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ objectId: 10, selfId: 1060, amount: 1, price: 0 }] },
+    { id: "buyer-underfunded", buyerAdena: 99, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 99 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ objectId: 10, selfId: 1060, amount: 1, price: 100 }] },
+    { id: "seller-cap", buyerAdena: 100, sellerAdena: MAX_ADENA, buyerItems: [{ selfId: 57, amount: 100 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ objectId: 10, selfId: 1060, amount: 1, price: 1 }] },
+    { id: "stock-short", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }], sellerItems: [{ selfId: 1060, amount: 1 }], lines: [{ objectId: 10, selfId: 1060, amount: 2, price: 100 }] },
+    { id: "duplicate-object-id", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ objectId: 10, selfId: 1060, amount: 1, price: 100 }, { objectId: 10, selfId: 1060, amount: 1, price: 100 }] },
+    { id: "enchant-keyed-stock", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }], sellerItems: [{ selfId: 51, amount: 1, enchant: 3 }], lines: [{ objectId: 10, selfId: 51, amount: 1, price: 500, enchant: 3 }] },
+    { id: "stack-overflow-buyer", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }, { selfId: 1060, amount: MAX_STACK }], sellerItems: [{ selfId: 1060, amount: 1 }], lines: [{ objectId: 10, selfId: 1060, amount: 1, price: 1 }] },
   ];
   for (const c of settlementCases) vectors.push(vec("store.settlement_conservation", "settlement-" + c.id, c, refStoreSettlement(c), "integer+multiset", settlementCitations, "reference_formula"));
   addFile("store.json", makeFile(["store.limits_and_restrictions", "store.settlement_conservation"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula_checked_against_js"], citationIds: [] }, vectors));

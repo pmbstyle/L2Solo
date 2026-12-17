@@ -47,6 +47,7 @@
       "expected": {
         "hot": true,
         "cold": true,
+        "permissive": true,
         "agreesWithModel": true
       },
       "provenance": {
@@ -71,6 +72,7 @@
       "expected": {
         "hot": false,
         "cold": false,
+        "permissive": false,
         "agreesWithModel": true
       },
       "provenance": {
@@ -94,7 +96,8 @@
       },
       "expected": {
         "hot": false,
-        "cold": true,
+        "cold": false,
+        "permissive": true,
         "agreesWithModel": true
       },
       "provenance": {
@@ -120,7 +123,8 @@
       "expected": {
         "dataStackable": true,
         "hot": true,
-        "cold": true
+        "cold": true,
+        "permissive": true
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -145,7 +149,8 @@
       "expected": {
         "dataStackable": true,
         "hot": true,
-        "cold": true
+        "cold": true,
+        "permissive": true
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -170,7 +175,8 @@
       "expected": {
         "dataStackable": true,
         "hot": true,
-        "cold": true
+        "cold": true,
+        "permissive": true
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -195,7 +201,8 @@
       "expected": {
         "dataStackable": false,
         "hot": false,
-        "cold": false
+        "cold": false,
+        "permissive": false
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -220,7 +227,8 @@
       "expected": {
         "dataStackable": true,
         "hot": true,
-        "cold": true
+        "cold": true,
+        "permissive": true
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -245,7 +253,8 @@
       "expected": {
         "dataStackable": "missing",
         "hot": false,
-        "cold": true
+        "cold": false,
+        "permissive": true
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -270,7 +279,8 @@
       "expected": {
         "dataStackable": "missing",
         "hot": false,
-        "cold": true
+        "cold": false,
+        "permissive": true
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -295,7 +305,8 @@
       "expected": {
         "dataStackable": "missing",
         "hot": false,
-        "cold": true
+        "cold": false,
+        "permissive": true
       },
       "provenance": {
         "method": "reference_data_comparison",

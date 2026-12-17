@@ -532,6 +532,7 @@
       "arithmetic": "integer+boolean",
       "inputs": {
         "id": "duplicate-object-id",
+        "objectId": 1,
         "selfId": 51,
         "kind": "Weapon.Sword",
         "class2": 0,
@@ -544,8 +545,8 @@
         "duplicateObjectId": true
       },
       "expected": {
-        "allowed": true,
-        "reason": null
+        "allowed": false,
+        "reason": "duplicate-object"
       },
       "provenance": {
         "method": "reference_formula",

@@ -1842,7 +1842,7 @@
       },
       "expected": {
         "allowed": false,
-        "mpAfter": 0
+        "mpAfter": 74
       },
       "provenance": {
         "method": "reference_formula",
@@ -1853,20 +1853,21 @@
           "l2solo-js-inventory-limits",
           "l2solo-js-weight-penalty"
         ]
-      }
+      },
+      "notes": "MP is checked before any deduction; a rejected craft leaves MP unchanged (native craft.rs returns before computing/persisting next_mp)."
     },
     {
-      "id": "mp-mp-below-cost-clamped",
+      "id": "mp-insufficient-mp-large-cost",
       "ruleId": "craft.material_and_limits",
       "arithmetic": "integer",
       "inputs": {
-        "id": "mp-below-cost-clamped",
+        "id": "insufficient-mp-large-cost",
         "mp": 1,
         "mpCost": 900
       },
       "expected": {
         "allowed": false,
-        "mpAfter": 0
+        "mpAfter": 1
       },
       "provenance": {
         "method": "reference_formula",
@@ -1877,7 +1878,8 @@
           "l2solo-js-inventory-limits",
           "l2solo-js-weight-penalty"
         ]
-      }
+      },
+      "notes": "MP is checked before any deduction; a rejected craft leaves MP unchanged (native craft.rs returns before computing/persisting next_mp)."
     },
     {
       "id": "batch-0",

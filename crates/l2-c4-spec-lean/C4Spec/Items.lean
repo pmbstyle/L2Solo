@@ -10,9 +10,12 @@ sales, warehouse, trade, private stores, craft and enchant:
   (6529..=6534, 7560); hero weapons (7816..=7831) are excluded from enchant;
 * pet-locked predicate from the pre-cutover JS `Item.fetchPetLocked`:
   `petInUse || petMeta.dead || petMeta.expired`;
-* stackable flag semantics: explicit true/false wins; a missing flag defaults
-  to non-stackable in the hot strict paths and to stackable in the cold
-  background resolver;
+* stackable flag semantics: explicit true/false wins. Strict paths (hot
+  ItemWireMeta/Item, JS Item.fetchStackable and BackgroundDropResolver item
+  snapshots, native is_stackable_strict) treat a missing flag as non-stackable;
+  the native permissive fallback (ItemTemplate::is_stackable /
+  StaticWorldData::is_item_stackable and the JSON loader flag) treats a missing
+  or unknown flag as stackable;
 * canonical row amount: stackable rows need a positive amount, non-stackable
   rows are amount 1.
 
@@ -64,13 +67,22 @@ def effectiveStackable (explicit : Option Bool) (missingDefault : Bool) : Bool :
   | some value => value
   | none => missingDefault
 
-/-- Hot inventory/ItemTemplate strict default: missing stackable means false. -/
+/-- Strict stackable default: only explicit true is stackable; missing/false
+means non-stackable (ItemWireMeta, JS Item.fetchStackable and BackgroundDropResolver
+`etc.stackable === true`, native is_stackable_strict). -/
 def hotStackable (explicit : Option Bool) : Bool :=
   effectiveStackable explicit false
 
-/-- Cold background drop-resolver default: `etc.stackable !== false` is
-stackable, so a missing flag means true. -/
+/-- Cold background resolver item snapshot: the cited pre-cutover
+BackgroundDropResolver uses `etc.stackable === true`, so a missing flag is
+non-stackable (same as strict). -/
 def coldStackable (explicit : Option Bool) : Bool :=
+  effectiveStackable explicit false
+
+/-- Permissive native fallback: only explicit false is non-stackable; missing or
+unknown items default to stackable (ItemTemplate::is_stackable,
+StaticWorldData::is_item_stackable and the JSON loader flag). -/
+def nonStrictStackable (explicit : Option Bool) : Bool :=
   effectiveStackable explicit true
 
 /-- Canonical row amount rule: stackable rows need a positive amount;

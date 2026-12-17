@@ -659,7 +659,7 @@ import C4Spec.Proofs.Store
 #print axioms C4Spec.Proofs.Items.petLocked_iff
 #print axioms C4Spec.Proofs.Items.petLocked_false_iff
 #print axioms C4Spec.Proofs.Items.hotStackable_missing_false
-#print axioms C4Spec.Proofs.Items.coldStackable_missing_true
+#print axioms C4Spec.Proofs.Items.coldStackable_missing_false
 #print axioms C4Spec.Proofs.Items.hotStackable_coldStackable_missing
 #print axioms C4Spec.Proofs.Items.rowAmountValid_known_values
 #print axioms C4Spec.Proofs.Items.droppedEnchant_known_values

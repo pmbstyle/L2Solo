@@ -9,11 +9,14 @@ pre-cutover JS helpers and the C4 Weight Penalty (skill 4270) rules:
   non-stackable; a pickup adds zero slots into an existing stack, one slot for
   a new stackable kind, and `amount` slots for a non-stackable drop;
 * C4 pickup refusal checks slots first and carrying weight second; weightless
-  drops (Adena) do not worsen an existing overload;
+  drops (Adena) do not worsen an existing overload (invalid-amount and
+  finite-maxLoad guards are runtime-only and not modeled here);
 * Weight Penalty grade 0..4 uses cross-multiplied integer thresholds 50%,
   2/3, 80% and 100% (matching the proven `l2-c4-rules-verified` grade); the
   wire run-speed multiplier stays 0.5 for Lv2-4 while Lv4 movement is blocked
-  separately, regen is 100/50/50/10/10% and combat is blocked at Lv3+.
+  separately for non-bot/player actors (pre-cutover C4WeightPenalty.effect omits
+  immobile for bots; bot handling is runtime-tested), regen is 100/50/50/10/10%
+  and combat is blocked at Lv3+.
 
 Runtime f64 mass/load sums, SQLite row counts and skill reads are tested-only
 through oracle vectors; the slot, threshold and effect contracts are proved
@@ -46,8 +49,11 @@ def pickupLoad (load mass : Rat) (amount : Nat) : Rat :=
   load + mass * (amount : Rat)
 
 /-- C4 pickup refusal: slots first, then carrying weight. Weightless drops do
-not worsen an existing overload; the runtime additionally requires finite
-`maxLoad` and is tested-only for f64 inputs. -/
+not worsen an existing overload. The pre-cutover `refusal` helper itself has no
+amount guard (its `check` wrapper validates positive integer amounts); native
+`pickup_capacity_refusal` returns slots for amount <= 0. Both the amount guard
+and the finite-`maxLoad` f64 check are runtime/tested-only and are not modeled
+here. -/
 def pickupRefusal (slots : Nat) (load : Rat) (limit : Nat) (maxLoad : Rat)
     (heldStack dropStackable : Bool) (mass : Rat) (amount : Nat) : Option PickupRefusal :=
   if pickupSlots slots heldStack dropStackable amount > limit then
@@ -87,7 +93,10 @@ def weightPenaltyWireRunSpdPct (grade : Nat) : Nat :=
 def weightPenaltyBlocksCombat (grade : Nat) : Bool :=
   decide (3 ≤ grade)
 
-/-- Movement is blocked at Weight Penalty Lv4 (immobile). -/
+/-- Movement is blocked at Weight Penalty Lv4 (immobile) for the non-bot/player
+rule. Pre-cutover `C4WeightPenalty.effect` only sets `immobile` for non-bot
+actors at Lv4 (bots keep runSpdMul 0.5 and the mute without the immobile flag);
+actor-specific bot handling is runtime-tested and not modeled here. -/
 def weightPenaltyBlocksMove (grade : Nat) : Bool :=
   decide (4 ≤ grade)
 

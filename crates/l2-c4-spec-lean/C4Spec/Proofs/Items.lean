@@ -66,12 +66,12 @@ theorem hotStackable_missing_false :
     hotStackable none = false ∧ hotStackable (some true) = true ∧
       hotStackable (some false) = false := by decide
 
-theorem coldStackable_missing_true :
-    coldStackable none = true ∧ coldStackable (some true) = true ∧
+theorem coldStackable_missing_false :
+    coldStackable none = false ∧ coldStackable (some true) = true ∧
       coldStackable (some false) = false := by decide
 
 theorem hotStackable_coldStackable_missing :
-    hotStackable none = false ∧ coldStackable none = true := by decide
+    hotStackable none = false ∧ coldStackable none = false := by decide
 
 theorem rowAmountValid_known_values :
     rowAmountValid true 1 = true ∧

@@ -2893,18 +2893,20 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Bot/Population/BackgroundDropResolver.js",
       "symbols": [
-        "rollDropForFight",
-        "rollSpoilForFight",
         "packRates",
-        "itemSnapshot"
+        "rollRewardsForFight",
+        "rollSpoilForFight",
+        "rewardDataForSpot",
+        "rollAdenaForFight",
+        "progressionForFight"
       ],
       "contentSha256": "7c30f6662f94e9411bb49c0ab529a335e8f812c3f159ae6ba989504776f84fcc",
-      "notes": "Pre-cutover cold background drop resolver: etc.stackable !== false cold default and single-killer Deep Blue context."
+      "notes": "Pre-cutover cold background drop resolver: item snapshots use strict etc.stackable === true (missing flag is non-stackable) and rewards use single-killer Deep Blue context; symbols verified at the cited commit (no itemSnapshot or rollDropForFight export)."
     }
   },
   "oracleVectorFiles": {
     "oracle-vectors/craft.json": {
-      "sha256": "c905b59038e29bed45c99988fbaf8f561752c610fda3ee7e8cbe3c3bb02f2489",
+      "sha256": "425257306a3d0ff1d529d1228312a5669c1786ae6529569be58227d6472d29fc",
       "rules": [
         "craft.craft_level_and_learning",
         "craft.material_and_limits",
@@ -3230,7 +3232,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "e22742dbf18f93e22898695f74116675f21d982f23398e12722865e25a83800d",
+      "sha256": "aa8c7fd0ba7acc9098b3b305ff6e33f649b5be07bd5274d62ac3643626571742",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",
@@ -3604,7 +3606,7 @@
       ]
     },
     "oracle-vectors/store.json": {
-      "sha256": "e2fd5b434c70ff5d027aaa97f4ef36bcf3a7a3858c7db9078bf97a5e60b15806",
+      "sha256": "0366058ad5d0b759509ea323a86c0ce12acc73187a55f44bea7f52c13d511f32",
       "rules": [
         "store.limits_and_restrictions",
         "store.settlement_conservation"
@@ -3631,7 +3633,7 @@
       ]
     },
     "oracle-vectors/trade-settlement.json": {
-      "sha256": "91657f1c70fc9c7ea619c142df07310ac073cf7d0e07bbd9495d21a16d98578a",
+      "sha256": "12c3771a75ee6caa814918fc61e22eb1df9ae43f74119bd516f170a6d75237f0",
       "rules": [
         "trade.item_eligibility",
         "trade.escrow_lifecycle",
