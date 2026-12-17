@@ -256,4 +256,33 @@ theorem castTimeMul_known :
     castTimeMul false = 1 ∧ castTimeMul true = (7 : Rat) / 10 := by
   constructor <;> rfl
 
+theorem tryCharge_charged_iff (kind : ShotKind) (owned cost : Nat) (loaded : LoadedShots) :
+    (tryCharge kind owned cost loaded).charged = true ↔
+      loaded.isLoaded kind = false ∧ cost ≠ 0 ∧ cost ≤ owned := by
+  unfold tryCharge
+  by_cases h1 : loaded.isLoaded kind <;> by_cases h2 : cost = 0 <;>
+    by_cases h3 : owned < cost <;> simp [h1, h2, h3]; omega
+
+theorem tryCharge_consumed_eq (kind : ShotKind) (owned cost : Nat) (loaded : LoadedShots) :
+    (tryCharge kind owned cost loaded).consumed =
+      if (tryCharge kind owned cost loaded).charged = true then cost else 0 := by
+  unfold tryCharge
+  by_cases h1 : loaded.isLoaded kind <;> by_cases h2 : cost = 0 <;>
+    by_cases h3 : owned < cost <;> simp [h1, h2, h3]
+
+theorem meleeSwing_used_iff (loaded : LoadedShots) (landed : Bool) :
+    (meleeSwing loaded landed).used = true ↔ landed = true ∧ loaded.soulshot = true := by
+  unfold meleeSwing
+  cases loaded.soulshot <;> cases landed <;> simp
+
+theorem meleeSwing_state_eq (loaded : LoadedShots) (landed : Bool) :
+    (meleeSwing loaded landed).state = { loaded with soulshot := false } := by
+  unfold meleeSwing
+  cases loaded with
+  | mk soul sp bl => cases soul <;> cases landed <;> simp
+
+theorem meleeSwing_swung_eq (loaded : LoadedShots) (landed : Bool) :
+    (meleeSwing loaded landed).swung = loaded.soulshot := rfl
+
 end C4Spec.Proofs.Shots
+

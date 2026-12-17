@@ -1,4 +1,5 @@
 import C4Spec.Proofs.WorldRules
+import C4Spec.Proofs.Reflection
 import C4Spec.Proofs.SkillReq
 import C4Spec.Proofs.WeaponAbilities
 import C4Spec.Proofs.Skills
@@ -1986,3 +1987,20 @@ import C4Spec.Proofs.Pet
 #print axioms C4Spec.Proofs.SkillReq.createItem_known
 #print axioms C4Spec.Proofs.SkillReq.createItemResult_allowed_iff
 #print axioms C4Spec.Proofs.SkillReq.createItemResult_conservation
+#print axioms C4Spec.Proofs.Reflection.meleeReflected_le_max
+#print axioms C4Spec.Proofs.Reflection.meleeReflected_le_damage
+#print axioms C4Spec.Proofs.Reflection.melee_split_conservation
+#print axioms C4Spec.Proofs.Reflection.meleeBow_no_reflect
+#print axioms C4Spec.Proofs.Reflection.melee_nonbow_reflects
+#print axioms C4Spec.Proofs.Reflection.melee_known
+#print axioms C4Spec.Proofs.Reflection.reflectsSkill_iff
+#print axioms C4Spec.Proofs.Reflection.reflectsSkill_boundary
+#print axioms C4Spec.Proofs.Reflection.reflectsSkill_nonpos
+#print axioms C4Spec.Proofs.Reflection.redirect_raid_boss_excluded
+#print axioms C4Spec.Proofs.Reflection.redirect_self_excluded
+#print axioms C4Spec.Proofs.Reflection.redirect_iff
+#print axioms C4Spec.Proofs.Shots.tryCharge_charged_iff
+#print axioms C4Spec.Proofs.Shots.tryCharge_consumed_eq
+#print axioms C4Spec.Proofs.Shots.meleeSwing_used_iff
+#print axioms C4Spec.Proofs.Shots.meleeSwing_state_eq
+#print axioms C4Spec.Proofs.Shots.meleeSwing_swung_eq
