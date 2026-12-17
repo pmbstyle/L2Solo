@@ -44,7 +44,7 @@ def healShotMul (spiritshot blessed : Bool) : Rat :=
 
 /-- Skill types whose heal power is boosted by a loaded shot. -/
 def shotBoostsHeal (skillType : String) : Bool :=
-  skillType = "heal" || skillType = "healHot" || skillType = "healCleanse"
+  skillType == "heal" || skillType == "healHot" || skillType == "healCleanse"
 
 /-- Heal amount: Math.round(max(0, power * shot) * gainHpMul). -/
 def healAmount (power shotMul gainHpMul : Rat) (shotApplies : Bool) : Rat :=
@@ -85,7 +85,9 @@ def manaRecharge (power gainMp : Rat) (casterLevel targetLevel : Int) : Rat :=
   let amount := power + gainMp
   let diff := manaLevel targetLevel - manaLevel casterLevel
   let adjusted :=
-    if 5 < diff && 0 < amount then amount - (diff : Rat) * (amount / 20) else amount
+    if 5 < diff then
+      (if 0 < amount then amount - (diff : Rat) * (amount / 20) else amount)
+    else amount
   max 0 adjusted
 
 /-- ManaHeal amount: round(power). -/
@@ -235,7 +237,7 @@ def baneRollHit (e : CleanEffect) (family : String) (level : Nat) (roll : Rat) :
 /-- Negate type inference for an effect category: SHOCK -> STUN, mutes/silence
 -> MUTE, control/damage traits map to themselves, else BUFF/DEBUFF. -/
 def inferNegateType (e : CleanEffect) : String :=
-  let c := (if e.category = "" then e.key else e.category).toUpper
+  let c := if e.category = "" then e.key else e.category
   if c = "SHOCK" then "STUN"
   else if c = "PHYSICAL_MUTE" || c = "MAGIC_MUTE" || c = "SILENCE" then "MUTE"
   else if c = "STUN" || c = "SLEEP" || c = "ROOT" || c = "PARALYZE" || c = "FEAR" ||
@@ -245,8 +247,9 @@ def inferNegateType (e : CleanEffect) : String :=
 /-- Negate match: dispellable, type/category membership with STUN<->SHOCK and
 MUTE<->PHYSICAL_MUTE/MAGIC_MUTE aliases, and the magic-level power gate. -/
 def negateMatches (e : CleanEffect) (negateStats : List String) (negatePower : Nat) : Bool :=
-  let upper := negateStats.map String.toUpper
-  let category := (if e.category = "" then e.key else e.category).toUpper
+  -- Callers pass upper-cased category/negateStat strings (as JS upper-cases them).
+  let upper := negateStats
+  let category := if e.category = "" then e.key else e.category
   let ntype := inferNegateType e
   let typeMatch := upper.contains ntype || upper.contains category ||
     (upper.contains "STUN" && category = "SHOCK") ||
