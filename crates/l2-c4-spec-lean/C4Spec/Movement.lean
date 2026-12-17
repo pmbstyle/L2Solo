@@ -78,15 +78,19 @@ inductive Admission
   | ignoredStopMove
   deriving DecidableEq, Repr
 
+/-- Immobile-state gate: dead, Fake Death, non-movable, seated, private-store
+or weight-penalty-level-4 actors cannot move. -/
+def immobileGate (dead fakeDeath canMove seated privateStore weightPenaltyLv4 : Bool) : Bool :=
+  dead || fakeDeath || !canMove || seated || privateStore || weightPenaltyLv4
+
 /-- `ValidatePosition` admission: teleport-pending reports are ignored without
-StopMove; dead / Fake Death / non-movable / seated / private-store /
-weight-penalty-level-4 actors are ignored and emit StopMove only when the
-reported delta exceeds the immobile tolerance; the fall cooldown ignores mobile
-actors; everything else is accepted. -/
+StopMove; immobile actors (`immobileGate`) are ignored and emit StopMove only
+when the reported delta exceeds the immobile tolerance; the fall cooldown
+ignores mobile actors; everything else is accepted. -/
 def validatePositionAdmission (teleportPending dead fakeDeath canMove seated
     privateStore weightPenaltyLv4 falling flying : Bool) (dx dy dz : Rat) : Admission :=
   if teleportPending then .ignored
-  else if dead || fakeDeath || !canMove || seated || privateStore || weightPenaltyLv4 then
+  else if immobileGate dead fakeDeath canMove seated privateStore weightPenaltyLv4 then
     if immobileStopNeeded dx dy dz then .ignoredStopMove else .ignored
   else if falling && !flying then .ignored
   else .accepted
@@ -132,7 +136,7 @@ second component records whether the snap was applied. -/
 def playerMoveDestination (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
     (flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight : Bool) : Int × Bool :=
   if destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
-      flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight then
+      flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight = true then
     (endCellZ, true)
   else (destinationZ dstZ size, false)
 

@@ -201,28 +201,39 @@ theorem validatePositionAdmission_teleport (dead fakeDeath canMove seated privat
 theorem validatePositionAdmission_accepted_iff (tp dead fd cm se ps w4 falling flying : Bool)
     (dx dy dz : Rat) :
     validatePositionAdmission tp dead fd cm se ps w4 falling flying dx dy dz = .accepted ↔
-      tp = false ∧ (dead || fd || !cm || se || ps || w4) = false ∧
+      tp = false ∧ immobileGate dead fd cm se ps w4 = false ∧
         (falling = false ∨ flying = true) := by
   unfold validatePositionAdmission
   by_cases htp : tp = true
   · simp [htp]
   · have htp' : tp = false := by cases tp <;> simp_all
-    by_cases hg : (dead || fd || !cm || se || ps || w4) = true
-    · simp [htp', hg]
-    · have hg' : (dead || fd || !cm || se || ps || w4) = false := by
-        cases (dead || fd || !cm || se || ps || w4) <;> simp_all
+    rw [if_neg (by simp [htp'])]
+    by_cases hg : immobileGate dead fd cm se ps w4 = false
+    · rw [if_neg (by simp [hg])]
       by_cases hfall : (falling && !flying) = true
-      · have hfall' : ¬ (falling = false ∨ flying = true) := by
+      · rw [if_pos hfall]
+        have hfall' : ¬ (falling = false ∨ flying = true) := by
           simp only [Bool.and_eq_true, Bool.not_eq_true'] at hfall
-          constructor <;> intro h <;> simp_all
-        simp [htp', hg', hfall, hfall']
-      · have hfall' : falling = false ∨ flying = true := by
+          grind
+        exact ⟨(fun h => by cases h), (fun h => absurd h.2.2 hfall')⟩
+      · rw [if_neg hfall]
+        have hfall' : falling = false ∨ flying = true := by
           cases falling <;> cases flying <;> simp_all
-        simp [htp', hg', hfall]
+        exact ⟨fun _ => ⟨htp', hg, hfall'⟩, fun _ => rfl⟩
+    · have hg' : immobileGate dead fd cm se ps w4 = true := by
+        cases hv : immobileGate dead fd cm se ps w4 with
+        | true => rfl
+        | false => exact absurd hv hg
+      rw [if_pos (by simp [hg'])]
+      by_cases hs : immobileStopNeeded dx dy dz = true
+      · rw [if_pos hs]
+        exact ⟨(fun h => by cases h), (fun h => absurd (h.2.1.symm.trans hg') (by decide))⟩
+      · rw [if_neg hs]
+        exact ⟨(fun h => by cases h), (fun h => absurd (h.2.1.symm.trans hg') (by decide))⟩
 
 theorem validatePositionAdmission_immobile_iff (tp dead fd cm se ps w4 falling flying : Bool)
     (dx dy dz : Rat)
-    (htp : tp = false) (hg : (dead || fd || !cm || se || ps || w4) = true) :
+    (htp : tp = false) (hg : immobileGate dead fd cm se ps w4 = true) :
     validatePositionAdmission tp dead fd cm se ps w4 falling flying dx dy dz = .ignoredStopMove ↔
       immobileStopNeeded dx dy dz = true := by
   unfold validatePositionAdmission
@@ -234,19 +245,22 @@ theorem validatePositionAdmission_immobile_known :
     validatePositionAdmission false false false true false false false false false 0 0 0 = .accepted ∧
       validatePositionAdmission false true false true false false false false false 0 0 0 = .ignored ∧
       validatePositionAdmission false false false true false false false true false 0 0 0 = .ignored ∧
-      validatePositionAdmission false false false true false false false true false 20 0 0 = .ignoredStopMove ∧
-      validatePositionAdmission false false false true false false false true false 16 0 0 = .ignored ∧
-      validatePositionAdmission false false false true false false false true true 20 0 0 = .ignored ∧
-      validatePositionAdmission false false false false false false false false false 0 0 0 = .ignored ∧
+      validatePositionAdmission false false false false false false false true false 20 0 0 = .ignoredStopMove ∧
+      validatePositionAdmission false false false false false false false true false 16 0 0 = .ignored ∧
+      validatePositionAdmission false false false true false false false true true 20 0 0 = .accepted ∧
+      validatePositionAdmission false false false true true false false false false 0 0 0 = .ignored ∧
       validatePositionAdmission true false false true false false false false false 0 0 0 = .ignored := by
   have h20 : immobileStopNeeded 20 0 0 = true := by
     unfold immobileStopNeeded immobileXyTolerance immobileZTolerance
     simp only [decide_eq_true_eq]; grind
   have h16 : immobileStopNeeded 16 0 0 = false := by
     unfold immobileStopNeeded immobileXyTolerance immobileZTolerance
-    simp only [decide_eq_true_eq]; grind
+    rw [decide_eq_false_iff_not]; grind
+  have h00 : immobileStopNeeded 0 0 0 = false := by
+    unfold immobileStopNeeded immobileXyTolerance immobileZTolerance
+    rw [decide_eq_false_iff_not]; grind
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (unfold validatePositionAdmission; simp [h20, h16])
+    (unfold validatePositionAdmission immobileGate; simp [h20, h16, h00])
 
 theorem fallMessage296_iff (damage : Nat) : fallMessage296 damage = true ↔ 0 < damage := by
   unfold fallMessage296
@@ -261,25 +275,33 @@ theorem undergroundSnapZ_iff (canCheck : Bool) (previousZ targetZ floorZ : Nat) 
   unfold undergroundSnapZ fallThroughTolerance
   by_cases hc : canCheck = true
   · have hnc : (!canCheck) = false := by simp [hc]
-    simp only [hnc, if_false]
+    rw [if_neg (by simp [hnc])]
     by_cases h1 : targetZ ≥ previousZ
-    · simp [h1]
+    · rw [if_pos h1]
+      have hlt : ¬ targetZ < previousZ := by omega
+      simp [hc, hlt]
     · have h1' : targetZ < previousZ := by omega
-      simp only [h1, if_false]
+      rw [if_neg h1]
       by_cases h2 : floorZ - targetZ ≤ 100
-      · simp [h2]
+      · rw [if_pos h2]
+        have hng : ¬ 100 < floorZ - targetZ := by omega
+        simp [hc, h1', hng]
       · have h2' : 100 < floorZ - targetZ := by omega
-        simp only [h2, if_false]
+        rw [if_neg h2]
         by_cases h3 : floorZ - previousZ > 100
-        · simp [h3]
+        · rw [if_pos h3]
+          have hng : ¬ floorZ - previousZ ≤ 100 := by omega
+          simp [hc, h1', h2', hng]
         · have h3' : floorZ - previousZ ≤ 100 := by omega
-          simp only [h3, if_false]
-          constructor
-          · intro _; exact ⟨hc, h1', h2', h3'⟩
-          · intro _; rfl
+          rw [if_neg h3]
+          simp [hc, h1', h2', h3']
   · have hc' : canCheck = false := by cases canCheck <;> simp_all
     have hnc : (!canCheck) = true := by simp [hc']
-    simp [hnc]
+    rw [if_pos (by simp [hnc])]
+    have hne : ¬ (canCheck = true ∧ targetZ < previousZ ∧ 100 < floorZ - targetZ ∧
+        floorZ - previousZ ≤ 100) := by
+      intro h; rw [hc'] at h; simp at h
+    exact ⟨(fun h => by cases h), (fun h => absurd h hne)⟩
 
 /-! ### StopMove tolerance -/
 
@@ -301,14 +323,11 @@ theorem stopMoveJs_relay_only : stopMoveJsUpdatesPosition = false := rfl
 /-! ### Destination normalization -/
 
 private theorem rat_floor_int_cast_m (k : Int) : Rat.floor ((k : Int) : Rat) = k := by
-  have h1 : (k : Rat) ≤ Rat.floor ((k : Int) : Rat) :=
-    Rat.le_floor_iff.mpr (by grind)
-  have h2 : Rat.floor ((k : Int) : Rat) < k + 1 := by
-    apply Rat.floor_lt_iff.mpr
-    have hadd := Rat.intCast_add k 1
+  apply rat_floor_eq_of_bounds (k := k)
+  · exact Rat.le_refl
+  · have hadd := Rat.intCast_add k 1
     rw [hadd]
     grind
-  omega
 
 theorem truncRat_int (k : Int) : truncRat ((k : Int) : Rat) = k := by
   unfold truncRat
@@ -326,19 +345,23 @@ theorem truncRat_int (k : Int) : truncRat ((k : Int) : Rat) = k := by
 
 theorem truncRat_known :
     truncRat 0 = 0 ∧ truncRat 1 = 1 ∧ truncRat (-1) = -1 ∧
-      truncRat (0.9 : Rat) = 0 ∧ truncRat (1.9 : Rat) = 1 ∧
-      truncRat (-0.9 : Rat) = 0 ∧ truncRat (-1.9 : Rat) = -1 := by
+      truncRat ((9 : Rat) / 10) = 0 ∧ truncRat ((19 : Rat) / 10) = 1 ∧
+      truncRat ((-9 : Rat) / 10) = 0 ∧ truncRat ((-19 : Rat) / 10) = -1 := by
   refine ⟨truncRat_int 0, truncRat_int 1, truncRat_int (-1), ?_, ?_, ?_, ?_⟩
   · unfold truncRat; rw [if_pos (by grind)]
     exact rat_floor_eq_of_bounds (k := 0) (by grind) (by grind)
   · unfold truncRat; rw [if_pos (by grind)]
     exact rat_floor_eq_of_bounds (k := 1) (by grind) (by grind)
   · unfold truncRat; rw [if_neg (by grind)]
-    have h : -((0.9 : Rat)) = (-9 / 10 : Rat) := by grind
-    rw [h]; exact rat_floor_eq_of_bounds (k := 0) (by grind) (by grind)
+    have h : -(((-9 : Rat)) / 10) = ((9 : Rat) / 10) := by grind
+    rw [h]
+    have hf : Rat.floor (((9 : Rat) / 10)) = 0 := rat_floor_eq_of_bounds (k := 0) (by grind) (by grind)
+    rw [hf]; simp
   · unfold truncRat; rw [if_neg (by grind)]
-    have h : -((-1.9 : Rat)) = (19 / 10 : Rat) := by grind
-    rw [h]; exact rat_floor_eq_of_bounds (k := 1) (by grind) (by grind)
+    have h : -(((-19 : Rat)) / 10) = ((19 : Rat) / 10) := by grind
+    rw [h]
+    have hf : Rat.floor (((19 : Rat) / 10)) = 1 := rat_floor_eq_of_bounds (k := 1) (by grind) (by grind)
+    rw [hf]
 
 theorem destinationZ_eq (dstZ size : Int) : destinationZ dstZ size = dstZ + size := rfl
 
@@ -346,36 +369,128 @@ theorem destinationZ_eq_truncRat (dstZ size : Int) :
     destinationZ dstZ size = truncRat (((dstZ + size : Int) : Rat)) := by
   rw [destinationZ_eq, truncRat_int]
 
-theorem destinationSnapAllowed_iff (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
-    (flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight : Bool) :
+theorem destinationSnapAllowed_false_of_flying (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
+    (stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight : Bool) :
     destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
-        flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight = true ↔
-      flying = false ∧ stateWater = false ∧ inWater = false ∧ boat = false ∧
-        ¬ (9900 * 9900 < (toX - fromX) * (toX - fromX) + (toY - fromY) * (toY - fromY)) ∧
-        hasGeoFrom = true ∧ hasGeoTo = true ∧
-        ¬ (64 < Int.natAbs (startCellZ - fromZ)) ∧
-        ¬ (64 < Int.natAbs (endCellZ - (dstZ + size))) ∧
-        endCellZ ≠ dstZ + size ∧ canWalkStraight = true := by
+      true stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight = false := by
+  unfold destinationSnapAllowed
+  simp
+
+theorem destinationSnapAllowed_false_of_water (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
+    (flying inWater boat hasGeoFrom hasGeoTo canWalkStraight : Bool) :
+    destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
+      flying true inWater boat hasGeoFrom hasGeoTo canWalkStraight = false := by
+  unfold destinationSnapAllowed
+  simp
+
+theorem destinationSnapAllowed_false_of_inWater (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
+    (flying stateWater boat hasGeoFrom hasGeoTo canWalkStraight : Bool) :
+    destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
+      flying stateWater true boat hasGeoFrom hasGeoTo canWalkStraight = false := by
+  unfold destinationSnapAllowed
+  simp
+
+theorem destinationSnapAllowed_false_of_boat (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
+    (flying stateWater inWater hasGeoFrom hasGeoTo canWalkStraight : Bool) :
+    destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
+      flying stateWater inWater true hasGeoFrom hasGeoTo canWalkStraight = false := by
+  unfold destinationSnapAllowed
+  simp
+
+theorem destinationSnapAllowed_false_of_far (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
+    (flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight : Bool)
+    (h : 9900 * 9900 < (toX - fromX) * (toX - fromX) + (toY - fromY) * (toY - fromY)) :
+    destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
+      flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight = false := by
   unfold destinationSnapAllowed destinationZ
-  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', Bool.or_eq_true]
-  constructor
-  · rintro ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩
-    refine ⟨?_, ?_, ?_, ?_, h2, h3, h4, h5, h6, h7, h8, h9⟩
-    · cases flying <;> cases stateWater <;> cases inWater <;> cases boat <;> simp_all
-    · cases flying <;> cases stateWater <;> cases inWater <;> cases boat <;> simp_all
-    · cases flying <;> cases stateWater <;> cases inWater <;> cases boat <;> simp_all
-    · cases flying <;> cases stateWater <;> cases inWater <;> cases boat <;> simp_all
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
-    refine ⟨⟨⟨⟨⟨⟨⟨⟨?_, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩, h11⟩, h12⟩
-    cases flying <;> cases stateWater <;> cases inWater <;> cases boat <;> simp_all
+  have hd : decide (¬ (9900 * 9900 < (toX - fromX) * (toX - fromX) +
+      (toY - fromY) * (toY - fromY))) = false := by
+    rw [decide_eq_false_iff_not]; omega
+  simp only [hd, Bool.and_false, Bool.false_and]
+
+theorem destinationSnapAllowed_false_of_missing_geo_from (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
+    (flying stateWater inWater boat hasGeoTo canWalkStraight : Bool) :
+    destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
+      flying stateWater inWater boat false hasGeoTo canWalkStraight = false := by
+  unfold destinationSnapAllowed
+  simp
+
+theorem destinationSnapAllowed_false_of_missing_geo_to (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
+    (flying stateWater inWater boat hasGeoFrom canWalkStraight : Bool) :
+    destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
+      flying stateWater inWater boat hasGeoFrom false canWalkStraight = false := by
+  unfold destinationSnapAllowed
+  simp
+
+theorem destinationSnapAllowed_false_of_start_height (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
+    (flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight : Bool)
+    (h : 64 < Int.natAbs (startCellZ - fromZ)) :
+    destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
+      flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight = false := by
+  unfold destinationSnapAllowed destinationZ
+  have hd : decide (¬ (64 < Int.natAbs (startCellZ - fromZ))) = false := by
+    rw [decide_eq_false_iff_not]; omega
+  simp only [hd, Bool.and_false, Bool.false_and]
+
+theorem destinationSnapAllowed_false_of_end_height (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
+    (flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight : Bool)
+    (h : 64 < Int.natAbs (endCellZ - (dstZ + size))) :
+    destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
+      flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight = false := by
+  unfold destinationSnapAllowed destinationZ
+  have hd : decide (¬ (64 < Int.natAbs (endCellZ - (dstZ + size)))) = false := by
+    rw [decide_eq_false_iff_not]; omega
+  simp only [hd, Bool.and_false, Bool.false_and]
+
+theorem destinationSnapAllowed_false_of_equal_end (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
+    (flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight : Bool)
+    (h : endCellZ = dstZ + size) :
+    destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
+      flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight = false := by
+  unfold destinationSnapAllowed destinationZ
+  have hd : decide (endCellZ ≠ dstZ + size) = false := by
+    rw [decide_eq_false_iff_not]; omega
+  simp only [hd, Bool.and_false, Bool.false_and]
+
+theorem destinationSnapAllowed_false_of_not_straight (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
+    (flying stateWater inWater boat hasGeoFrom hasGeoTo : Bool) :
+    destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
+      flying stateWater inWater boat hasGeoFrom hasGeoTo false = false := by
+  unfold destinationSnapAllowed
+  simp
+
+theorem destinationSnapAllowed_true_of (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
+    (flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight : Bool)
+    (h1 : flying = false) (h2 : stateWater = false) (h3 : inWater = false) (h4 : boat = false)
+    (h5 : ¬ (9900 * 9900 < (toX - fromX) * (toX - fromX) + (toY - fromY) * (toY - fromY)))
+    (h6 : hasGeoFrom = true) (h7 : hasGeoTo = true)
+    (h8 : ¬ (64 < Int.natAbs (startCellZ - fromZ)))
+    (h9 : ¬ (64 < Int.natAbs (endCellZ - (dstZ + size))))
+    (h10 : endCellZ ≠ dstZ + size) (h11 : canWalkStraight = true) :
+    destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
+      flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight = true := by
+  unfold destinationSnapAllowed destinationZ
+  have hb : (!(flying || stateWater || inWater || boat)) = true := by
+    simp [h1, h2, h3, h4]
+  have d5 : decide (¬ (9900 * 9900 < (toX - fromX) * (toX - fromX) +
+      (toY - fromY) * (toY - fromY))) = true := decide_eq_true h5
+  have d8 : decide (¬ (64 < Int.natAbs (startCellZ - fromZ))) = true := decide_eq_true h8
+  have d9 : decide (¬ (64 < Int.natAbs (endCellZ - (dstZ + size)))) = true := decide_eq_true h9
+  have d10 : decide (endCellZ ≠ dstZ + size) = true := decide_eq_true h10
+  simp only [hb, d5, h6, h7, d8, d9, d10, h11, Bool.and_true]
 
 theorem playerMoveDestination_z (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
     (flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight : Bool) :
     (playerMoveDestination fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
         flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight).1 =
       (if destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
-          flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight then endCellZ
-        else dstZ + size) := rfl
+          flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight = true
+        then endCellZ else dstZ + size) := by
+  unfold playerMoveDestination
+  by_cases h : destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
+      flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight = true
+  · simp only [if_pos h]
+  · simp only [if_neg h]; rfl
 
 theorem playerMoveDestination_snap_flag (fromX fromY fromZ toX toY dstZ size startCellZ endCellZ : Int)
     (flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight : Bool) :
@@ -386,12 +501,14 @@ theorem playerMoveDestination_snap_flag (fromX fromY fromZ toX toY dstZ size sta
   unfold playerMoveDestination
   by_cases h : destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
       flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight = true
-  · rw [if_pos h, if_pos h]
+  · simp only [if_pos h]; exact h.symm
   · have h' : destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
         flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight = false := by
-      cases destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
-        flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight <;> simp_all
-    rw [if_neg h, if_neg (by simp [h'])]
+      cases hval : destinationSnapAllowed fromX fromY fromZ toX toY dstZ size startCellZ endCellZ
+        flying stateWater inWater boat hasGeoFrom hasGeoTo canWalkStraight with
+      | false => rfl
+      | true => exact absurd hval h
+    simp only [if_neg h]; exact h'.symm
 
 theorem playerMoveDestination_known :
     playerMoveDestination 0 0 (-3200) 100 0 (-3200) 0 (-3200) (-3200) false false false false true true true = (-3200, false) ∧
@@ -447,7 +564,7 @@ theorem rustRound_known :
     have h : -(-1/2 : Rat) + 1/2 = 1 := by grind
     rw [h]
     have hf : Rat.floor (1 : Rat) = 1 := rat_floor_eq_of_bounds (k := 1) (by grind) (by grind)
-    rw [hf]; rfl
+    rw [hf]
   · unfold rustRound
     have hp : (0 : Rat) ≤ 1/2 := by grind
     rw [if_pos hp]
@@ -460,7 +577,7 @@ theorem rustRound_known :
     have h : -(-3/2 : Rat) + 1/2 = 2 := by grind
     rw [h]
     have hf : Rat.floor (2 : Rat) = 2 := rat_floor_eq_of_bounds (k := 2) (by grind) (by grind)
-    rw [hf]; rfl
+    rw [hf]
 
 theorem wrap16_range (raw : Int) : wrap16 raw < 65536 := by
   unfold wrap16
@@ -505,10 +622,18 @@ theorem movementHeading_known :
       movementHeading 0 (-1) ((-16384 : Int) : Rat) 0 = 49152 ∧
       movementHeading 0 0 ((12345 : Int) : Rat) 1234 = 1234 := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · rw [movementHeading_nonzero] <;> [exact headingFromQ_known.1; decide]
-  · rw [movementHeading_nonzero] <;> [exact headingFromQ_known.2.1; decide]
-  · rw [movementHeading_nonzero] <;> [exact headingFromQ_known.2.2.1; decide]
-  · rw [movementHeading_nonzero] <;> [exact headingFromQ_known.2.2.2.1; decide]
+  · unfold movementHeading
+    rw [if_neg (by decide)]
+    exact headingFromQ_known.1
+  · unfold movementHeading
+    rw [if_neg (by decide)]
+    exact headingFromQ_known.2.1
+  · unfold movementHeading
+    rw [if_neg (by decide)]
+    exact headingFromQ_known.2.2.1
+  · unfold movementHeading
+    rw [if_neg (by decide)]
+    exact headingFromQ_known.2.2.2.1
   · exact movementHeading_zero_fallback _ _
 
 end C4Spec.Proofs.Movement
