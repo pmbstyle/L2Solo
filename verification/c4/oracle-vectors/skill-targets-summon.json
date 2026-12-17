@@ -1,0 +1,2455 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "skill.area_and_party_targets",
+    "skill.aggro_effects",
+    "skill.recall_escape",
+    "skill.npc_skill_execution",
+    "summon.servitor_lifecycle",
+    "summon.pet_cubic"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison",
+      "data_scan"
+    ],
+    "citationIds": [
+      "l2solo-js-active-skills-data",
+      "l2solo-js-attack",
+      "l2solo-js-c4-skill-effects",
+      "l2solo-js-c4-skill-rules",
+      "l2solo-js-cubic-control",
+      "l2solo-js-npc-skills",
+      "l2solo-js-pet-runtime",
+      "l2solo-js-skill-rules-data",
+      "l2solo-js-summon-control"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "hits-area-area",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sourceTarget": "area"
+      },
+      "expected": {
+        "hitsArea": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "hits-area-front_area",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sourceTarget": "front_area"
+      },
+      "expected": {
+        "hitsArea": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "hits-area-aura",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sourceTarget": "aura"
+      },
+      "expected": {
+        "hitsArea": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "hits-area-self",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sourceTarget": "self"
+      },
+      "expected": {
+        "hitsArea": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "hits-area-party",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sourceTarget": "party"
+      },
+      "expected": {
+        "hitsArea": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "hits-area-ally",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sourceTarget": "ally"
+      },
+      "expected": {
+        "hitsArea": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "hits-area-corpse_ally",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sourceTarget": "corpse_ally"
+      },
+      "expected": {
+        "hitsArea": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "hits-area-target",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sourceTarget": "target"
+      },
+      "expected": {
+        "hitsArea": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "hits-area-enemy",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "boolean",
+      "inputs": {
+        "sourceTarget": "enemy"
+      },
+      "expected": {
+        "hitsArea": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "targets-area-radius-100",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "area",
+        "radius": 100,
+        "caster": {
+          "x": 0,
+          "y": 0
+        },
+        "actors": [
+          {
+            "id": 1,
+            "x": 0,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 2,
+            "x": 100,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 3,
+            "x": 900,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 4,
+            "x": 0,
+            "y": 0,
+            "party": true,
+            "alive": false
+          },
+          {
+            "id": 10,
+            "x": 50,
+            "y": 0,
+            "enemy": true,
+            "alive": true
+          },
+          {
+            "id": 11,
+            "x": 500,
+            "y": 0,
+            "enemy": true,
+            "alive": true
+          }
+        ]
+      },
+      "expected": {
+        "targets": [
+          10
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "targets-area-radius-600",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "area",
+        "radius": 600,
+        "caster": {
+          "x": 0,
+          "y": 0
+        },
+        "actors": [
+          {
+            "id": 1,
+            "x": 0,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 2,
+            "x": 100,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 3,
+            "x": 900,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 4,
+            "x": 0,
+            "y": 0,
+            "party": true,
+            "alive": false
+          },
+          {
+            "id": 10,
+            "x": 50,
+            "y": 0,
+            "enemy": true,
+            "alive": true
+          },
+          {
+            "id": 11,
+            "x": 500,
+            "y": 0,
+            "enemy": true,
+            "alive": true
+          }
+        ]
+      },
+      "expected": {
+        "targets": [
+          10,
+          11
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "targets-party-radius-200",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "party",
+        "radius": 200,
+        "caster": {
+          "x": 0,
+          "y": 0
+        },
+        "actors": [
+          {
+            "id": 1,
+            "x": 0,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 2,
+            "x": 100,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 3,
+            "x": 900,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 4,
+            "x": 0,
+            "y": 0,
+            "party": true,
+            "alive": false
+          },
+          {
+            "id": 10,
+            "x": 50,
+            "y": 0,
+            "enemy": true,
+            "alive": true
+          },
+          {
+            "id": 11,
+            "x": 500,
+            "y": 0,
+            "enemy": true,
+            "alive": true
+          }
+        ]
+      },
+      "expected": {
+        "targets": [
+          1,
+          2
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "targets-party-radius-0",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "party",
+        "radius": 0,
+        "caster": {
+          "x": 0,
+          "y": 0
+        },
+        "actors": [
+          {
+            "id": 1,
+            "x": 0,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 2,
+            "x": 100,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 3,
+            "x": 900,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 4,
+            "x": 0,
+            "y": 0,
+            "party": true,
+            "alive": false
+          },
+          {
+            "id": 10,
+            "x": 50,
+            "y": 0,
+            "enemy": true,
+            "alive": true
+          },
+          {
+            "id": 11,
+            "x": 500,
+            "y": 0,
+            "enemy": true,
+            "alive": true
+          }
+        ]
+      },
+      "expected": {
+        "targets": [
+          1,
+          2,
+          3
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "targets-front-area-100",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "front_area",
+        "radius": 100,
+        "caster": {
+          "x": 0,
+          "y": 0,
+          "heading": 0
+        },
+        "actors": [
+          {
+            "id": 1,
+            "x": 0,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 2,
+            "x": 100,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 3,
+            "x": 900,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 4,
+            "x": 0,
+            "y": 0,
+            "party": true,
+            "alive": false
+          },
+          {
+            "id": 10,
+            "x": 50,
+            "y": 0,
+            "enemy": true,
+            "alive": true
+          },
+          {
+            "id": 11,
+            "x": 500,
+            "y": 0,
+            "enemy": true,
+            "alive": true
+          }
+        ]
+      },
+      "expected": {
+        "targets": [
+          10
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "targets-front-area-behind-caster",
+      "ruleId": "skill.area_and_party_targets",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "front_area",
+        "radius": 100,
+        "caster": {
+          "x": 0,
+          "y": 0,
+          "heading": 3.141592653589793
+        },
+        "actors": [
+          {
+            "id": 1,
+            "x": 0,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 2,
+            "x": 100,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 3,
+            "x": 900,
+            "y": 0,
+            "party": true,
+            "alive": true
+          },
+          {
+            "id": 4,
+            "x": 0,
+            "y": 0,
+            "party": true,
+            "alive": false
+          },
+          {
+            "id": 10,
+            "x": 50,
+            "y": 0,
+            "enemy": true,
+            "alive": true
+          },
+          {
+            "id": 11,
+            "x": 500,
+            "y": 0,
+            "enemy": true,
+            "alive": true
+          }
+        ]
+      },
+      "expected": {
+        "targets": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "aggro-hate-10-1",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "integer",
+      "inputs": {
+        "points": 10,
+        "npcLevel": 1
+      },
+      "expected": {
+        "hate": 187
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "aggro-hate-100-20",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "integer",
+      "inputs": {
+        "points": 100,
+        "npcLevel": 20
+      },
+      "expected": {
+        "hate": 555
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "aggro-hate-150-43",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "integer",
+      "inputs": {
+        "points": 150,
+        "npcLevel": 43
+      },
+      "expected": {
+        "hate": 450
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "aggro-hate-500-78",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "integer",
+      "inputs": {
+        "points": 500,
+        "npcLevel": 78
+      },
+      "expected": {
+        "hate": 882
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "aggro-hate-0-20",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "integer",
+      "inputs": {
+        "points": 0,
+        "npcLevel": 20
+      },
+      "expected": {
+        "hate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "provokes-enemy-effect",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "boolean",
+      "inputs": {
+        "target": "enemy",
+        "sourceTarget": "target",
+        "skillType": "effect"
+      },
+      "expected": {
+        "provokesNpc": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "provokes-enemy-aggro-remove",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "boolean",
+      "inputs": {
+        "target": "enemy",
+        "sourceTarget": "target",
+        "skillType": "aggroRemove"
+      },
+      "expected": {
+        "provokesNpc": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "provokes-enemy-aggro-reduce",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "boolean",
+      "inputs": {
+        "target": "enemy",
+        "sourceTarget": "target",
+        "skillType": "aggroReduce"
+      },
+      "expected": {
+        "provokesNpc": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "provokes-enemy-aggro-reduce-char",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "boolean",
+      "inputs": {
+        "target": "enemy",
+        "sourceTarget": "target",
+        "skillType": "aggroReduceChar"
+      },
+      "expected": {
+        "provokesNpc": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "provokes-enemy-blow",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "boolean",
+      "inputs": {
+        "target": "enemy",
+        "sourceTarget": "target",
+        "skillType": "blow"
+      },
+      "expected": {
+        "provokesNpc": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "provokes-self-effect",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "boolean",
+      "inputs": {
+        "target": "self",
+        "sourceTarget": "self",
+        "skillType": "effect"
+      },
+      "expected": {
+        "provokesNpc": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "provokes-party-ally",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "boolean",
+      "inputs": {
+        "target": "ally",
+        "sourceTarget": "party",
+        "skillType": "effect"
+      },
+      "expected": {
+        "provokesNpc": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "aggro-reduce-reduce-50",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "integer",
+      "inputs": {
+        "current": 120,
+        "reduce": 50
+      },
+      "expected": {
+        "aggroAfter": 70
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "aggro-reduce-reduce-to-zero",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "integer",
+      "inputs": {
+        "current": 40,
+        "reduce": 100
+      },
+      "expected": {
+        "aggroAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "aggro-reduce-reduce-zero-removes-all",
+      "ruleId": "skill.aggro_effects",
+      "arithmetic": "integer",
+      "inputs": {
+        "current": 40,
+        "reduce": 0
+      },
+      "expected": {
+        "aggroAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "recall-town",
+      "ruleId": "skill.recall_escape",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "teleportWhereType": "Town",
+        "state": {
+          "hasSession": true,
+          "alive": true,
+          "karma": 0
+        }
+      },
+      "expected": {
+        "allowed": true,
+        "destination": "town",
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "recall-town-karma-pk-point",
+      "ruleId": "skill.recall_escape",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "teleportWhereType": "Town",
+        "state": {
+          "hasSession": true,
+          "alive": true,
+          "karma": 100
+        }
+      },
+      "expected": {
+        "allowed": true,
+        "destination": "pk_point",
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "recall-clan-hall",
+      "ruleId": "skill.recall_escape",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "teleportWhereType": "ClanHall",
+        "state": {
+          "hasSession": true,
+          "alive": true,
+          "hasClanHall": true
+        }
+      },
+      "expected": {
+        "allowed": true,
+        "destination": "clan_hall",
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "recall-clan-hall-fallback",
+      "ruleId": "skill.recall_escape",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "teleportWhereType": "ClanHall",
+        "state": {
+          "hasSession": true,
+          "alive": true,
+          "hasClanHall": false
+        }
+      },
+      "expected": {
+        "allowed": true,
+        "destination": "town",
+        "reason": "no_clan_hall_fallback"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "recall-castle",
+      "ruleId": "skill.recall_escape",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "teleportWhereType": "Castle",
+        "state": {
+          "hasSession": true,
+          "alive": true,
+          "hasCastle": true
+        }
+      },
+      "expected": {
+        "allowed": true,
+        "destination": "castle",
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "recall-castle-fallback",
+      "ruleId": "skill.recall_escape",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "teleportWhereType": "Castle",
+        "state": {
+          "hasSession": true,
+          "alive": true,
+          "hasCastle": false
+        }
+      },
+      "expected": {
+        "allowed": true,
+        "destination": "town",
+        "reason": "no_castle_fallback"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "recall-dead",
+      "ruleId": "skill.recall_escape",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "teleportWhereType": "Town",
+        "state": {
+          "hasSession": true,
+          "alive": false
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "destination": null,
+        "reason": "dead"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "recall-private-store",
+      "ruleId": "skill.recall_escape",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "teleportWhereType": "Town",
+        "state": {
+          "hasSession": true,
+          "alive": true,
+          "privateStore": true
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "destination": null,
+        "reason": "private_store"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "recall-olympiad",
+      "ruleId": "skill.recall_escape",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "teleportWhereType": "Town",
+        "state": {
+          "hasSession": true,
+          "alive": true,
+          "olympiad": true
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "destination": null,
+        "reason": "olympiad"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "recall-no-session",
+      "ruleId": "skill.recall_escape",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "teleportWhereType": "Town",
+        "state": {
+          "hasSession": false
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "destination": null,
+        "reason": "no_session"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "recall-invalid-where",
+      "ruleId": "skill.recall_escape",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "teleportWhereType": "Dungeon",
+        "state": {
+          "hasSession": true,
+          "alive": true
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "destination": null,
+        "reason": "teleport_where"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "npc-skill-data-audit",
+      "ruleId": "skill.npc_skill_execution",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "audit": "data/Npcs/Skills"
+      },
+      "expected": {
+        "fileCount": 74,
+        "bindingCount": 9627,
+        "uniqueNpcIds": 2316,
+        "skillDefCount": 51,
+        "skillDefIds": [
+          4001,
+          4002,
+          4017,
+          4018,
+          4019,
+          4025,
+          4026,
+          4027,
+          4028,
+          4029,
+          4030,
+          4031,
+          4032,
+          4033,
+          4034,
+          4035,
+          4036,
+          4037,
+          4038,
+          4039,
+          4040,
+          4046,
+          4047,
+          4065,
+          4066,
+          4067,
+          4068,
+          4069,
+          4151,
+          4152,
+          4153,
+          4155,
+          4156,
+          4157,
+          4158,
+          4160,
+          4247,
+          4248,
+          4249,
+          4250,
+          4252,
+          4253,
+          4254,
+          4260,
+          4261,
+          4708,
+          4709,
+          4710,
+          4711,
+          4712,
+          4713
+        ]
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "npc-caster-land-example",
+      "ruleId": "skill.npc_skill_execution",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseChance": 80,
+        "magic": true,
+        "mAtk": 180,
+        "mDef": 120,
+        "attackerLevel": 40,
+        "targetLevel": 43,
+        "magicLevel": 40,
+        "effect": "poison",
+        "trait": "poison",
+        "targetBaseStat": 43
+      },
+      "expected": {
+        "chance": 66.20208353606105
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "summon-skill-data-audit",
+      "ruleId": "summon.servitor_lifecycle",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "audit": "skill_rules_data summon entries"
+      },
+      "expected": {
+        "summonCount": 35,
+        "summonSkillIds": [
+          10,
+          13,
+          22,
+          25,
+          33,
+          67,
+          278,
+          283,
+          299,
+          301,
+          1111,
+          1128,
+          1129,
+          1154,
+          1225,
+          1226,
+          1227,
+          1228,
+          1276,
+          1277,
+          1278,
+          1279,
+          1280,
+          1281,
+          1328,
+          1329,
+          1330,
+          1331,
+          1332,
+          1333,
+          1334,
+          4338,
+          7030,
+          7031,
+          7032
+        ]
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "summon-item-cost-1111",
+      "ruleId": "summon.servitor_lifecycle",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "skillId": 1111
+      },
+      "expected": {
+        "name": "Summon Kat the Cat",
+        "levelCount": 18,
+        "firstLevel": {
+          "mp": 39,
+          "itemId": 1458,
+          "itemCount": 3,
+          "power": 1
+        }
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "summon-item-cost-1129",
+      "ruleId": "summon.servitor_lifecycle",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "skillId": 1129
+      },
+      "expected": {
+        "name": "Summon Reanimated Man",
+        "levelCount": 7,
+        "firstLevel": {
+          "mp": 78,
+          "itemId": 1459,
+          "itemCount": 2,
+          "power": 1
+        }
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "summon-item-cost-1276",
+      "ruleId": "summon.servitor_lifecycle",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "skillId": 1276
+      },
+      "expected": {
+        "name": "Summon Kai the Cat",
+        "levelCount": 14,
+        "firstLevel": {
+          "mp": 70,
+          "itemId": 1459,
+          "itemCount": 1,
+          "power": 1
+        }
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "summon-item-cost-1277",
+      "ruleId": "summon.servitor_lifecycle",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "skillId": 1277
+      },
+      "expected": {
+        "name": "Summon Unicorn Merrow",
+        "levelCount": 14,
+        "firstLevel": {
+          "mp": 70,
+          "itemId": 1459,
+          "itemCount": 1,
+          "power": 1
+        }
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "summon-item-cost-1278",
+      "ruleId": "summon.servitor_lifecycle",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "skillId": 1278
+      },
+      "expected": {
+        "name": "Summon Soulless",
+        "levelCount": 14,
+        "firstLevel": {
+          "mp": 70,
+          "itemId": 1459,
+          "itemCount": 1,
+          "power": 1
+        }
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "summon-item-cost-1334",
+      "ruleId": "summon.servitor_lifecycle",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "skillId": 1334
+      },
+      "expected": {
+        "name": "Summon Cursed Man",
+        "levelCount": 7,
+        "firstLevel": {
+          "mp": 103,
+          "itemId": 1459,
+          "itemCount": 1,
+          "power": 1
+        }
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "summon-action-map",
+      "ruleId": "summon.servitor_lifecycle",
+      "arithmetic": "integer",
+      "inputs": {
+        "actions": [
+          "follow",
+          "stop",
+          "move",
+          "unsummon",
+          "attack",
+          "summon-skill"
+        ]
+      },
+      "expected": {
+        "follow": [
+          15,
+          21
+        ],
+        "stop": [
+          17,
+          23
+        ],
+        "move": 52,
+        "unsummon": [
+          53,
+          54
+        ],
+        "attackMode": "not-portable",
+        "summonSkillActionRange": [
+          32,
+          48,
+          1000,
+          1017
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "cubic-slots-0",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer",
+      "inputs": {
+        "mastery143Level": 0
+      },
+      "expected": {
+        "slots": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "cubic-slots-1",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer",
+      "inputs": {
+        "mastery143Level": 1
+      },
+      "expected": {
+        "slots": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "cubic-slots-2",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer",
+      "inputs": {
+        "mastery143Level": 2
+      },
+      "expected": {
+        "slots": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "cubic-slots-3",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer",
+      "inputs": {
+        "mastery143Level": 3
+      },
+      "expected": {
+        "slots": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "cubic-slots-5",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer",
+      "inputs": {
+        "mastery143Level": 5
+      },
+      "expected": {
+        "slots": 6
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "cubic-skill-table-audit",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "audit": "CubicControl.CubicSkills"
+      },
+      "expected": {
+        "table": {
+          "1": [
+            {
+              "id": 4049,
+              "name": "Cubic Drain",
+              "powers": [
+                26,
+                31,
+                36,
+                41,
+                45,
+                48,
+                51,
+                54
+              ]
+            }
+          ],
+          "2": [
+            {
+              "id": 4050,
+              "name": "Cubic Drain",
+              "powers": [
+                29,
+                33,
+                39,
+                43,
+                46,
+                50,
+                53
+              ]
+            }
+          ],
+          "3": [
+            {
+              "id": 4051,
+              "name": "Cubic Heal",
+              "powers": [
+                201,
+                241,
+                281,
+                314,
+                339,
+                361,
+                382
+              ]
+            }
+          ],
+          "4": [
+            {
+              "id": 4052,
+              "name": "Poison",
+              "buff": 30000,
+              "powers": [
+                70,
+                70,
+                70,
+                70,
+                70,
+                70
+              ]
+            }
+          ],
+          "5": [
+            {
+              "id": 4053,
+              "name": "Decrease P. Atk.",
+              "buff": 120000,
+              "powers": [
+                80,
+                80,
+                80,
+                80,
+                80,
+                80,
+                80,
+                80
+              ]
+            },
+            {
+              "id": 4054,
+              "name": "Decrease P. Def.",
+              "buff": 120000,
+              "powers": [
+                80,
+                80,
+                80,
+                80,
+                80,
+                80,
+                80,
+                80
+              ]
+            },
+            {
+              "id": 4055,
+              "name": "Decrease Atk. Spd.",
+              "buff": 120000,
+              "powers": [
+                80,
+                80,
+                80,
+                80,
+                80,
+                80,
+                80,
+                80
+              ]
+            }
+          ],
+          "6": [
+            {
+              "id": 4164,
+              "name": "Paralysis",
+              "buff": 120000,
+              "powers": [
+                15,
+                15,
+                15,
+                15,
+                15,
+                15,
+                15,
+                15,
+                15
+              ]
+            }
+          ],
+          "7": [
+            {
+              "id": 4165,
+              "name": "Icy Air",
+              "buff": 15000,
+              "powers": [
+                77,
+                77,
+                77,
+                94,
+                94,
+                108,
+                108,
+                118,
+                118
+              ]
+            }
+          ],
+          "8": [
+            {
+              "id": 4166,
+              "name": "Shock",
+              "buff": 9000,
+              "powers": [
+                80,
+                80,
+                80,
+                80,
+                80,
+                80,
+                80,
+                80,
+                80
+              ]
+            }
+          ]
+        },
+        "cubicSkillIds": [
+          4049,
+          4050,
+          4051,
+          4052,
+          4053,
+          4054,
+          4055,
+          4164,
+          4165,
+          4166
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "pet-stats-data-audit",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "audit": "data/Pets/c4-stats.json"
+      },
+      "expected": {
+        "rowCount": 972,
+        "firstRow": {
+          "npcId": 12077,
+          "level": 1,
+          "exp": 0,
+          "maxHp": 31,
+          "maxMp": 25,
+          "pAtk": 2,
+          "pDef": 11,
+          "mAtk": 1,
+          "mDef": 8,
+          "accur": 38,
+          "evasion": 33,
+          "critical": 40,
+          "run": 137,
+          "atkSpd": 282,
+          "castSpd": 257,
+          "maxFeed": 248,
+          "feedBattle": 2,
+          "feedNormal": 2,
+          "revHp": 2,
+          "revMp": 1
+        }
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "pet-item-2046",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "selfId": 2046
+      },
+      "expected": {
+        "mapping": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "pet-item-2048",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "selfId": 2048
+      },
+      "expected": {
+        "mapping": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "pet-item-2063",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "selfId": 2063
+      },
+      "expected": {
+        "mapping": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "pet-item-2101",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "selfId": 2101
+      },
+      "expected": {
+        "mapping": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "pet-item-2102",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "selfId": 2102
+      },
+      "expected": {
+        "mapping": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "pet-item-2180",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "selfId": 2180
+      },
+      "expected": {
+        "mapping": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "pet-item-2188",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "selfId": 2188
+      },
+      "expected": {
+        "mapping": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "pet-item-2189",
+      "ruleId": "summon.pet_cubic",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "selfId": 2189
+      },
+      "expected": {
+        "mapping": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-rules",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-npc-skills",
+          "l2solo-js-summon-control",
+          "l2solo-js-cubic-control",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    }
+  ]
+}

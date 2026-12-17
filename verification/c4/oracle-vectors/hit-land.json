@@ -1,0 +1,5118 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "hit.physical",
+    "hit.attack_timing",
+    "hit.shield_block",
+    "hit.blow_land",
+    "magic.success_rate",
+    "magic.resist_outcome",
+    "hit.effect_land",
+    "hit.lethal_strike",
+    "hit.cast_break"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-attack",
+      "l2solo-js-c4-skill-effects",
+      "l2solo-js-cold-combat-profile",
+      "l2solo-js-formulas",
+      "l2solo-js-game-time",
+      "l2solo-js-hit-rules",
+      "lisvus-formulas-combat"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "hit-neutral",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "rawPermille": 800,
+        "modifier": 100,
+        "chance": 0.8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-behind",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": true,
+          "front": false,
+          "night": false
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "rawPermille": 880,
+        "modifier": 110,
+        "chance": 0.88
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-side",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": false,
+          "night": false
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "rawPermille": 840,
+        "modifier": 105,
+        "chance": 0.84
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-front-low-z",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": -60
+      },
+      "expected": {
+        "rawPermille": 776,
+        "modifier": 97,
+        "chance": 0.776
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-front-high-z",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 60
+      },
+      "expected": {
+        "rawPermille": 824,
+        "modifier": 103,
+        "chance": 0.824
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-night-behind-high-z",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": true,
+          "front": false,
+          "night": true
+        },
+        "zDiff": 60
+      },
+      "expected": {
+        "rawPermille": 824,
+        "modifier": 103,
+        "chance": 0.824
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-acc-high",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 200,
+        "evasion": 0,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "rawPermille": 4800,
+        "modifier": 100,
+        "chance": 0.98
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-eva-high",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 0,
+        "evasion": 500,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "rawPermille": -9200,
+        "modifier": 100,
+        "chance": 0.2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-z-boundary-50",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 50
+      },
+      "expected": {
+        "rawPermille": 800,
+        "modifier": 100,
+        "chance": 0.8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-z-boundary-51",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 51
+      },
+      "expected": {
+        "rawPermille": 824,
+        "modifier": 103,
+        "chance": 0.824
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-z-boundary-51-neg",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": -51
+      },
+      "expected": {
+        "rawPermille": 776,
+        "modifier": 97,
+        "chance": 0.776
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-roll-hit-0.719",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 0,
+        "roll": 0.719
+      },
+      "expected": {
+        "chance": 0.8,
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-roll-hit-0.72",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 0,
+        "roll": 0.72
+      },
+      "expected": {
+        "chance": 0.8,
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hit-roll-miss-0.721",
+      "ruleId": "hit.physical",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 0,
+        "roll": 0.721
+      },
+      "expected": {
+        "chance": 0.8,
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-0",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "melee",
+        "atkSpd": 0
+      },
+      "expected": {
+        "cycleMs": 2700,
+        "drawMs": 1738.8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-1",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "melee",
+        "atkSpd": 1
+      },
+      "expected": {
+        "cycleMs": 2700,
+        "drawMs": 1738.8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-2",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "melee",
+        "atkSpd": 2
+      },
+      "expected": {
+        "cycleMs": 235000,
+        "drawMs": 151340
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-100",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "melee",
+        "atkSpd": 100
+      },
+      "expected": {
+        "cycleMs": 4700,
+        "drawMs": 3026.8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-278",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "melee",
+        "atkSpd": 278
+      },
+      "expected": {
+        "cycleMs": 1690.6474820143885,
+        "drawMs": 1088.7769784172663
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-333",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "melee",
+        "atkSpd": 333
+      },
+      "expected": {
+        "cycleMs": 1411.4114114114113,
+        "drawMs": 908.9489489489489
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-1000",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "melee",
+        "atkSpd": 1000
+      },
+      "expected": {
+        "cycleMs": 470,
+        "drawMs": 302.68
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "bow-0-1500-1",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "bow",
+        "atkSpd": 0,
+        "reuseDelay": 1500,
+        "reuseModifier": 1
+      },
+      "expected": {
+        "drawMs": 2700,
+        "reuseMs": 2700,
+        "cycleMs": 5400
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "bow-1-1500-1",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "bow",
+        "atkSpd": 1,
+        "reuseDelay": 1500,
+        "reuseModifier": 1
+      },
+      "expected": {
+        "drawMs": 2700,
+        "reuseMs": 2700,
+        "cycleMs": 5400
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "bow-2-1500-1",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "bow",
+        "atkSpd": 2,
+        "reuseDelay": 1500,
+        "reuseModifier": 1
+      },
+      "expected": {
+        "drawMs": 258750,
+        "reuseMs": 258750,
+        "cycleMs": 517500
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "bow-278-1500-1",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "bow",
+        "atkSpd": 278,
+        "reuseDelay": 1500,
+        "reuseModifier": 1
+      },
+      "expected": {
+        "drawMs": 1861.5107913669065,
+        "reuseMs": 1861.5107913669065,
+        "cycleMs": 3723.021582733813
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "bow-333-1500-1",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "bow",
+        "atkSpd": 333,
+        "reuseDelay": 1500,
+        "reuseModifier": 1
+      },
+      "expected": {
+        "drawMs": 1554.054054054054,
+        "reuseMs": 1554.054054054054,
+        "cycleMs": 3108.108108108108
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "bow-500-1500-1",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "bow",
+        "atkSpd": 500,
+        "reuseDelay": 1500,
+        "reuseModifier": 1
+      },
+      "expected": {
+        "drawMs": 1035,
+        "reuseMs": 1035,
+        "cycleMs": 2070
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "bow-345-1200-1.5",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "bow",
+        "atkSpd": 345,
+        "reuseDelay": 1200,
+        "reuseModifier": 1.5
+      },
+      "expected": {
+        "drawMs": 1500,
+        "reuseMs": 1800,
+        "cycleMs": 3300
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "bow-345-1500-0.5",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "bow",
+        "atkSpd": 345,
+        "reuseDelay": 1500,
+        "reuseModifier": 0.5
+      },
+      "expected": {
+        "drawMs": 1500,
+        "reuseMs": 750,
+        "cycleMs": 2250
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "skill-hit-1000-333-p-n-dy",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "skillHit",
+        "baseHitTime": 1000,
+        "speed": 333,
+        "magic": false,
+        "spiritshot": false,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 999.9999999999999
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "skill-hit-1000-333-m-n-dy",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "skillHit",
+        "baseHitTime": 1000,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": false,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 999.9999999999999
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "skill-hit-1000-333-m-s-dy",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "skillHit",
+        "baseHitTime": 1000,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": true,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 699
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "skill-hit-400-333-p-n-dy",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "skillHit",
+        "baseHitTime": 400,
+        "speed": 333,
+        "magic": false,
+        "spiritshot": false,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 400
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "skill-hit-400-333-m-s-dy",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "skillHit",
+        "baseHitTime": 400,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": true,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 280
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "skill-hit-400-333-p-n-st",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "skillHit",
+        "baseHitTime": 400,
+        "speed": 333,
+        "magic": false,
+        "spiritshot": false,
+        "staticHitTime": true
+      },
+      "expected": {
+        "hitTime": 400
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "skill-hit-500-500-m-n-dy",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "skillHit",
+        "baseHitTime": 500,
+        "speed": 500,
+        "magic": true,
+        "spiritshot": false,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 500
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mp-9-1-1",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "mpCost",
+        "baseMp": 9,
+        "mpMul": 1,
+        "mpRate": 1
+      },
+      "expected": {
+        "mpCost": 9
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mp-10.5-1-1",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "mpCost",
+        "baseMp": 10.5,
+        "mpMul": 1,
+        "mpRate": 1
+      },
+      "expected": {
+        "mpCost": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mp-10-1.2-1",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "mpCost",
+        "baseMp": 10,
+        "mpMul": 1.2,
+        "mpRate": 1
+      },
+      "expected": {
+        "mpCost": 12
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mp-10-1-0.5",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "mpCost",
+        "baseMp": 10,
+        "mpMul": 1,
+        "mpRate": 0.5
+      },
+      "expected": {
+        "mpCost": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mp-0-1-1",
+      "ruleId": "hit.attack_timing",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "mpCost",
+        "baseMp": 0,
+        "mpMul": 1,
+        "mpRate": 1
+      },
+      "expected": {
+        "mpCost": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-0-20-f-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": true,
+        "bow": true
+      },
+      "expected": {
+        "rate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-0-20-f-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": true,
+        "bow": false
+      },
+      "expected": {
+        "rate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-0-20-b-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": false,
+        "bow": true
+      },
+      "expected": {
+        "rate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-0-20-b-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": false,
+        "bow": false
+      },
+      "expected": {
+        "rate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-5-20-f-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": true,
+        "bow": true
+      },
+      "expected": {
+        "rate": 6.565
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-5-20-f-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": true,
+        "bow": false
+      },
+      "expected": {
+        "rate": 5.05
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-5-20-b-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": false,
+        "bow": true
+      },
+      "expected": {
+        "rate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-5-20-b-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": false,
+        "bow": false
+      },
+      "expected": {
+        "rate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-20-20-f-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": true
+      },
+      "expected": {
+        "rate": 26.26
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-20-20-f-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": false
+      },
+      "expected": {
+        "rate": 20.2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-20-20-b-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": false,
+        "bow": true
+      },
+      "expected": {
+        "rate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-20-20-b-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": false,
+        "bow": false
+      },
+      "expected": {
+        "rate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-40-20-f-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": true,
+        "bow": true
+      },
+      "expected": {
+        "rate": 52.52
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-40-20-f-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": true,
+        "bow": false
+      },
+      "expected": {
+        "rate": 40.4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-40-20-b-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": false,
+        "bow": true
+      },
+      "expected": {
+        "rate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-block-rate-40-20-b-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": false,
+        "bow": false
+      },
+      "expected": {
+        "rate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-0-20-f-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": true,
+        "bow": true,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0,
+        "succeed": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-0-20-f-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0,
+        "succeed": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-0-20-b-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": false,
+        "bow": true,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0,
+        "succeed": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-0-20-b-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": false,
+        "bow": false,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0,
+        "succeed": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-5-20-f-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": true,
+        "bow": true,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0.05,
+        "succeed": 0.0623675
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-5-20-f-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0.05,
+        "succeed": 0.047975
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-5-20-b-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": false,
+        "bow": true,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0,
+        "succeed": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-5-20-b-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": false,
+        "bow": false,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0,
+        "succeed": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-20-20-f-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": true,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0.05,
+        "succeed": 0.24947
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-20-20-f-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0.05,
+        "succeed": 0.1919
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-20-20-b-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": false,
+        "bow": true,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0,
+        "succeed": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-20-20-b-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": false,
+        "bow": false,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0,
+        "succeed": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-40-20-f-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": true,
+        "bow": true,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0.05,
+        "succeed": 0.49894
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-40-20-f-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0.05,
+        "succeed": 0.3838
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-40-20-b-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": false,
+        "bow": true,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0,
+        "succeed": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-chances-40-20-b-melee",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": false,
+        "bow": false,
+        "perfectBlockRate": 5
+      },
+      "expected": {
+        "perfect": 0,
+        "succeed": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-outcome-perfect-first-roll",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "boolean",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "perfectBlockRate": 5,
+        "rolls": [
+          0.96,
+          0
+        ]
+      },
+      "expected": {
+        "outcome": "perfect"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-outcome-succeed-second-roll",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "boolean",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "perfectBlockRate": 5,
+        "rolls": [
+          0.94,
+          0.1
+        ]
+      },
+      "expected": {
+        "outcome": "succeed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-outcome-fail-second-roll",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "boolean",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "perfectBlockRate": 5,
+        "rolls": [
+          0.94,
+          0.5
+        ]
+      },
+      "expected": {
+        "outcome": "failed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-outcome-not-facing-fails",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "boolean",
+      "inputs": {
+        "shieldRate": 80,
+        "dex": 30,
+        "facing": false,
+        "bow": false,
+        "perfectBlockRate": 5,
+        "rolls": [
+          0.99,
+          0
+        ]
+      },
+      "expected": {
+        "outcome": "failed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-outcome-bow-rate-x1.3",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "boolean",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": true,
+        "perfectBlockRate": 5,
+        "rolls": [
+          0.94,
+          0.2
+        ]
+      },
+      "expected": {
+        "outcome": "succeed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "shield-outcome-dex-boundary-clamp",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "boolean",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 99,
+        "facing": true,
+        "bow": false,
+        "perfectBlockRate": 5,
+        "rolls": [
+          0.94,
+          0.8
+        ]
+      },
+      "expected": {
+        "outcome": "failed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-none-behind",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 0,
+        "dex": 20,
+        "rateMul": 1,
+        "behind": true,
+        "front": false
+      },
+      "expected": {
+        "chance": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-none-front",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 0,
+        "dex": 20,
+        "rateMul": 1,
+        "behind": false,
+        "front": true
+      },
+      "expected": {
+        "chance": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-behind-only-behind",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 8,
+        "dex": 20,
+        "rateMul": 1,
+        "behind": true,
+        "front": false
+      },
+      "expected": {
+        "chance": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-behind-only-front",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 8,
+        "dex": 20,
+        "rateMul": 1,
+        "behind": false,
+        "front": true
+      },
+      "expected": {
+        "chance": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-crit-behind",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 16,
+        "dex": 20,
+        "rateMul": 1,
+        "behind": true,
+        "front": false
+      },
+      "expected": {
+        "chance": 70
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-crit-side",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 16,
+        "dex": 20,
+        "rateMul": 1,
+        "behind": false,
+        "front": false
+      },
+      "expected": {
+        "chance": 60
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-crit-front",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 16,
+        "dex": 20,
+        "rateMul": 1,
+        "behind": false,
+        "front": true
+      },
+      "expected": {
+        "chance": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-crit-both-behind",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 24,
+        "dex": 20,
+        "rateMul": 1,
+        "behind": true,
+        "front": false
+      },
+      "expected": {
+        "chance": 70
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-crit-both-side",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 24,
+        "dex": 20,
+        "rateMul": 1,
+        "behind": false,
+        "front": false
+      },
+      "expected": {
+        "chance": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-dex30-behind",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 16,
+        "dex": 30,
+        "rateMul": 1,
+        "behind": true,
+        "front": false
+      },
+      "expected": {
+        "chance": 77
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-dex30-side",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 16,
+        "dex": 30,
+        "rateMul": 1,
+        "behind": false,
+        "front": false
+      },
+      "expected": {
+        "chance": 66
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-dex30-front",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 16,
+        "dex": 30,
+        "rateMul": 1,
+        "behind": false,
+        "front": true
+      },
+      "expected": {
+        "chance": 55.00000000000001
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-dex10-behind",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 16,
+        "dex": 10,
+        "rateMul": 1,
+        "behind": true,
+        "front": false
+      },
+      "expected": {
+        "chance": 63
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-dexfocus-mul1.5",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 16,
+        "dex": 30,
+        "rateMul": 1.5,
+        "behind": true,
+        "front": false
+      },
+      "expected": {
+        "chance": 115.5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-skill-344-none",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64",
+      "inputs": {
+        "condition": 0,
+        "dex": 20,
+        "rateMul": 1,
+        "behind": false,
+        "front": false
+      },
+      "expected": {
+        "chance": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-roll-none-auto-lands",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "condition": 0,
+        "dex": 20,
+        "rateMul": 1,
+        "behind": false,
+        "front": true,
+        "roll": 0.999
+      },
+      "expected": {
+        "chance": 100,
+        "lands": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-roll-behind-roll-0.69",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "condition": 8,
+        "dex": 20,
+        "rateMul": 1,
+        "behind": true,
+        "front": false,
+        "roll": 0.69
+      },
+      "expected": {
+        "chance": 100,
+        "lands": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-roll-behind-roll-0.70",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "condition": 8,
+        "dex": 20,
+        "rateMul": 1,
+        "behind": true,
+        "front": false,
+        "roll": 0.7
+      },
+      "expected": {
+        "chance": 100,
+        "lands": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-roll-crit-roll-0.77",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "condition": 16,
+        "dex": 30,
+        "rateMul": 1,
+        "behind": true,
+        "front": false,
+        "roll": 0.769
+      },
+      "expected": {
+        "chance": 77,
+        "lands": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-roll-crit-roll-0.771",
+      "ruleId": "hit.blow_land",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "condition": 16,
+        "dex": 30,
+        "rateMul": 1,
+        "behind": true,
+        "front": false,
+        "roll": 0.771
+      },
+      "expected": {
+        "chance": 77,
+        "lands": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-50-50-0-0",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 50,
+        "magicLevel": 0,
+        "levelDepend": 0
+      },
+      "expected": {
+        "chance": 99
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-50-55-0-0",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 55,
+        "magicLevel": 0,
+        "levelDepend": 0
+      },
+      "expected": {
+        "chance": 96.28707
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-50-60-0-0",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 60,
+        "magicLevel": 0,
+        "levelDepend": 0
+      },
+      "expected": {
+        "chance": 86.2141508151
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-50-45-0-0",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 45,
+        "magicLevel": 0,
+        "levelDepend": 0
+      },
+      "expected": {
+        "chance": 99
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-50-50-60-0",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 50,
+        "magicLevel": 60,
+        "levelDepend": 0
+      },
+      "expected": {
+        "chance": 99
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-50-60-60-1",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 60,
+        "magicLevel": 60,
+        "levelDepend": 1
+      },
+      "expected": {
+        "chance": 99
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-50-50-0-2",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 50,
+        "magicLevel": 0,
+        "levelDepend": 2
+      },
+      "expected": {
+        "chance": 99
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-1-78-0-0",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 1,
+        "targetLevel": 78,
+        "magicLevel": 0,
+        "levelDepend": 0
+      },
+      "expected": {
+        "chance": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "spoil-threshold-10-10-0",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "integer",
+      "inputs": {
+        "attackerLevel": 10,
+        "targetLevel": 10,
+        "magicLevel": 0
+      },
+      "expected": {
+        "threshold": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "spoil-threshold-10-20-0",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "integer",
+      "inputs": {
+        "attackerLevel": 10,
+        "targetLevel": 20,
+        "magicLevel": 0
+      },
+      "expected": {
+        "threshold": 1379
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "spoil-threshold-10-40-0",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "integer",
+      "inputs": {
+        "attackerLevel": 10,
+        "targetLevel": 40,
+        "magicLevel": 0
+      },
+      "expected": {
+        "threshold": 262000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "spoil-threshold-10-60-0",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "integer",
+      "inputs": {
+        "attackerLevel": 10,
+        "targetLevel": 60,
+        "magicLevel": 0
+      },
+      "expected": {
+        "threshold": 49792922
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "spoil-threshold-10-78-0",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "integer",
+      "inputs": {
+        "attackerLevel": 10,
+        "targetLevel": 78,
+        "magicLevel": 0
+      },
+      "expected": {
+        "threshold": 5599483340
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-roll-roll-pass",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 50,
+        "magicLevel": 0,
+        "levelDepend": 0,
+        "roll": 0.1
+      },
+      "expected": {
+        "chance": 99,
+        "success": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-roll-roll-fail",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 50,
+        "magicLevel": 0,
+        "levelDepend": 0,
+        "roll": 0.99
+      },
+      "expected": {
+        "chance": 99,
+        "success": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-roll-roll-boundary",
+      "ruleId": "magic.success_rate",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 50,
+        "magicLevel": 0,
+        "levelDepend": 0,
+        "roll": 0.99
+      },
+      "expected": {
+        "chance": 99,
+        "success": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-full-roll1",
+      "ruleId": "magic.resist_outcome",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 50,
+        "magicLevel": 0,
+        "levelDepend": 0,
+        "roll1": 0.1,
+        "roll2": 0.9
+      },
+      "expected": {
+        "outcome": "full"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-half-roll2",
+      "ruleId": "magic.resist_outcome",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 55,
+        "magicLevel": 0,
+        "levelDepend": 0,
+        "roll1": 0.99,
+        "roll2": 0.1
+      },
+      "expected": {
+        "outcome": "half"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-resisted-both",
+      "ruleId": "magic.resist_outcome",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 55,
+        "magicLevel": 0,
+        "levelDepend": 0,
+        "roll1": 0.99,
+        "roll2": 0.99
+      },
+      "expected": {
+        "outcome": "resisted"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-diff-10-auto-resist",
+      "ruleId": "magic.resist_outcome",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 60,
+        "magicLevel": 0,
+        "levelDepend": 0,
+        "roll1": 0.99,
+        "roll2": 0.01
+      },
+      "expected": {
+        "outcome": "resisted"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-diff-9-half-possible",
+      "ruleId": "magic.resist_outcome",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 59,
+        "magicLevel": 0,
+        "levelDepend": 0,
+        "roll1": 0.99,
+        "roll2": 0.01
+      },
+      "expected": {
+        "outcome": "half"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-magic-level-60-full",
+      "ruleId": "magic.resist_outcome",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 60,
+        "magicLevel": 60,
+        "levelDepend": 0,
+        "roll1": 0.1,
+        "roll2": 0.9
+      },
+      "expected": {
+        "outcome": "full"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-level-depend-2",
+      "ruleId": "magic.resist_outcome",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 50,
+        "targetLevel": 52,
+        "magicLevel": 0,
+        "levelDepend": 2,
+        "roll1": 0.99,
+        "roll2": 0.1
+      },
+      "expected": {
+        "outcome": "full"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-damage-half-round-down",
+      "ruleId": "magic.resist_outcome",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "damage": 101,
+        "outcome": "half"
+      },
+      "expected": {
+        "damage": 51
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-damage-half-round-up",
+      "ruleId": "magic.resist_outcome",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "damage": 103,
+        "outcome": "half"
+      },
+      "expected": {
+        "damage": 52
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-damage-resisted-zero",
+      "ruleId": "magic.resist_outcome",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "damage": 100,
+        "outcome": "resisted"
+      },
+      "expected": {
+        "damage": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-base-no-modifiers",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "effect": "stun",
+        "trait": "shock",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 91.98365770880702
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-con-43",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 50,
+        "effect": "stun",
+        "trait": "shock",
+        "targetBaseStat": 43
+      },
+      "expected": {
+        "chance": 38.63701353212201
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-men-43",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "effect": "poison",
+        "trait": "poison",
+        "targetBaseStat": 43
+      },
+      "expected": {
+        "chance": 63.48728358458319
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-wit-43",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "effect": "sleep",
+        "trait": "sleep",
+        "targetBaseStat": 43
+      },
+      "expected": {
+        "chance": 20.621823306778882
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-magic-ratio",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "magic": true,
+        "mAtk": 200,
+        "mDef": 100,
+        "effect": "stun",
+        "trait": "shock",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 99
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-shot-soulshot",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 50,
+        "soulshot": true,
+        "effect": "stun",
+        "trait": "shock",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 76.6530480906725
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-shot-spiritshot",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 50,
+        "magic": true,
+        "mAtk": 100,
+        "mDef": 100,
+        "spiritshot": true,
+        "effect": "stun",
+        "trait": "shock",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 76.6530480906725
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-shot-blessed",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 50,
+        "magic": true,
+        "mAtk": 100,
+        "mDef": 100,
+        "blessedSpiritshot": true,
+        "effect": "stun",
+        "trait": "shock",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 86.23467910200657
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-level-delta-3",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "attackerLevel": 40,
+        "targetLevel": 43,
+        "effect": "stun",
+        "trait": "shock",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 88.44582472000674
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-level-delta-4",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "attackerLevel": 40,
+        "targetLevel": 44,
+        "effect": "stun",
+        "trait": "shock",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 70.75665977600539
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-level-delta-10",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "attackerLevel": 40,
+        "targetLevel": 50,
+        "effect": "stun",
+        "trait": "shock",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 44.22291236000337
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-level-delta-20",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "attackerLevel": 40,
+        "targetLevel": 60,
+        "effect": "stun",
+        "trait": "shock",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 4.422291236000337
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-level-70-doubling",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "attackerLevel": 70,
+        "targetLevel": 74,
+        "effect": "stun",
+        "trait": "shock",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 53.067494832004044
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-resist-50",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "effect": "stun",
+        "trait": "shock",
+        "resistModifier": 0.5,
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 45.99182885440351
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-immune-zero",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "effect": "stun",
+        "trait": "shock",
+        "resistModifier": 0,
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-vuln-1.5",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "effect": "stun",
+        "trait": "shock",
+        "resistModifier": 1.5,
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 99
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-paralyze-default-leveldepend-1",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "attackerLevel": 40,
+        "targetLevel": 43,
+        "effect": "paralyze",
+        "trait": "paralyze",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 80
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-fear-default-leveldepend-1",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "attackerLevel": 40,
+        "targetLevel": 43,
+        "effect": "fear",
+        "trait": "fear",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 71.63711186250191
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-explicit-zero-leveldepend",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "attackerLevel": 40,
+        "targetLevel": 60,
+        "levelDepend": 0,
+        "effect": "stun",
+        "trait": "shock",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 88.44582472000674
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-magic-level-60-delta",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "magicLevel": 60,
+        "attackerLevel": 50,
+        "targetLevel": 55,
+        "effect": "stun",
+        "trait": "shock",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 91.98365770880702
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-unmapped-trait",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseChance": 80,
+        "effect": "confusion",
+        "trait": "confusion",
+        "targetBaseStat": 20
+      },
+      "expected": {
+        "chance": 83.2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-stat-stun-con",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "integer",
+      "inputs": {
+        "effectTrait": "shock",
+        "effect": "stun"
+      },
+      "expected": {
+        "resistStatCode": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-stat-bleed-con",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "integer",
+      "inputs": {
+        "effectTrait": "bleed",
+        "effect": "bleed"
+      },
+      "expected": {
+        "resistStatCode": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-stat-poison-men",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "integer",
+      "inputs": {
+        "effectTrait": "poison",
+        "effect": "poison"
+      },
+      "expected": {
+        "resistStatCode": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-stat-fear-men",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "integer",
+      "inputs": {
+        "effectTrait": "fear",
+        "effect": "fear"
+      },
+      "expected": {
+        "resistStatCode": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-stat-sleep-wit",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "integer",
+      "inputs": {
+        "effectTrait": "sleep",
+        "effect": "sleep"
+      },
+      "expected": {
+        "resistStatCode": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-stat-root-wit",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "integer",
+      "inputs": {
+        "effectTrait": "root",
+        "effect": "root"
+      },
+      "expected": {
+        "resistStatCode": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "resist-stat-unknown-none",
+      "ruleId": "hit.effect_land",
+      "arithmetic": "integer",
+      "inputs": {
+        "effectTrait": "confusion",
+        "effect": "confusion"
+      },
+      "expected": {
+        "resistStatCode": 255
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-chance-10-10-0",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 10,
+        "targetLevel": 10,
+        "magicLevel": 0
+      },
+      "expected": {
+        "chancePct": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-chance-20-10-0",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 20,
+        "targetLevel": 10,
+        "magicLevel": 0
+      },
+      "expected": {
+        "chancePct": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-chance-10-20-0",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 10,
+        "targetLevel": 20,
+        "magicLevel": 0
+      },
+      "expected": {
+        "chancePct": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-chance-40-20-20",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 40,
+        "targetLevel": 20,
+        "magicLevel": 20
+      },
+      "expected": {
+        "chancePct": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-chance-40-20-0",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 40,
+        "targetLevel": 20,
+        "magicLevel": 0
+      },
+      "expected": {
+        "chancePct": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-chance-70-60-60",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 70,
+        "targetLevel": 60,
+        "magicLevel": 60
+      },
+      "expected": {
+        "chancePct": 2.3333333333333335
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-chance-70-60-50",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 70,
+        "targetLevel": 60,
+        "magicLevel": 50
+      },
+      "expected": {
+        "chancePct": 2.3333333333333335
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-chance-70-60-40",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 70,
+        "targetLevel": 60,
+        "magicLevel": 40
+      },
+      "expected": {
+        "chancePct": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-band-magic-band--3",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 40,
+        "targetLevel": 48,
+        "magicLevel": 60
+      },
+      "expected": {
+        "chancePct": 1.6666666666666667
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-band-magic-band--4",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 40,
+        "targetLevel": 49,
+        "magicLevel": 60
+      },
+      "expected": {
+        "chancePct": 1.6326530612244898
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-band-magic-band--9",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 40,
+        "targetLevel": 54,
+        "magicLevel": 60
+      },
+      "expected": {
+        "chancePct": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-band-magic-band--10",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 40,
+        "targetLevel": 55,
+        "magicLevel": 60
+      },
+      "expected": {
+        "chancePct": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-band-zero-magic",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64",
+      "inputs": {
+        "attackerLevel": 10,
+        "targetLevel": 10,
+        "magicLevel": 0
+      },
+      "expected": {
+        "chancePct": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-outcome-sourceformula-hit",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "sourceFormula": true,
+        "attackerLevel": 40,
+        "targetLevel": 48,
+        "magicLevel": 60,
+        "maxHp": 1000,
+        "hp": 500,
+        "roll": 0.01
+      },
+      "expected": {
+        "outcome": {
+          "kind": "lethal",
+          "hp": 1
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-outcome-sourceformula-miss",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "sourceFormula": true,
+        "attackerLevel": 10,
+        "targetLevel": 10,
+        "magicLevel": 0,
+        "maxHp": 1000,
+        "hp": 500,
+        "roll": 0.99
+      },
+      "expected": {
+        "outcome": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-outcome-guarded-rejected",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "sourceFormula": true,
+        "attackerLevel": 40,
+        "targetLevel": 48,
+        "magicLevel": 60,
+        "maxHp": 1000,
+        "hp": 500,
+        "roll": 0.01,
+        "guarded": true
+      },
+      "expected": {
+        "outcome": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-outcome-hp1-guard",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "sourceFormula": true,
+        "attackerLevel": 40,
+        "targetLevel": 48,
+        "magicLevel": 60,
+        "maxHp": 1000,
+        "hp": 1,
+        "roll": 0.01
+      },
+      "expected": {
+        "outcome": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-outcome-maxhp1-guard",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "sourceFormula": true,
+        "attackerLevel": 40,
+        "targetLevel": 48,
+        "magicLevel": 60,
+        "maxHp": 1,
+        "hp": 1,
+        "roll": 0.01
+      },
+      "expected": {
+        "outcome": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-outcome-kill-chance",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "attackerLevel": 40,
+        "targetLevel": 40,
+        "magicLevel": 0,
+        "maxHp": 1000,
+        "hp": 500,
+        "killChance": 50,
+        "halfKillChance": 0,
+        "roll": 0.4
+      },
+      "expected": {
+        "outcome": {
+          "kind": "kill",
+          "hp": 1
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-outcome-half-chance-odd",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "attackerLevel": 40,
+        "targetLevel": 40,
+        "magicLevel": 0,
+        "maxHp": 1001,
+        "hp": 500,
+        "killChance": 0,
+        "halfKillChance": 60,
+        "roll": 0.5
+      },
+      "expected": {
+        "outcome": {
+          "kind": "half",
+          "hp": 500
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-outcome-half-chance-even",
+      "ruleId": "hit.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "attackerLevel": 40,
+        "targetLevel": 40,
+        "magicLevel": 0,
+        "maxHp": 1000,
+        "hp": 500,
+        "killChance": 0,
+        "halfKillChance": 60,
+        "roll": 0.5
+      },
+      "expected": {
+        "outcome": {
+          "kind": "half",
+          "hp": 500
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-d0-men20",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 0,
+        "men": 20,
+        "cancelAdd": 0
+      },
+      "expected": {
+        "chancePct": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-d1-men20",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 1,
+        "men": 20,
+        "cancelAdd": 0
+      },
+      "expected": {
+        "chancePct": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-d100-men20",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 100,
+        "men": 20,
+        "cancelAdd": 0
+      },
+      "expected": {
+        "chancePct": 29.055512754639892
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-d1000-men20",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 1000,
+        "men": 20,
+        "cancelAdd": 0
+      },
+      "expected": {
+        "chancePct": 99
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-d1-men10",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 1,
+        "men": 10,
+        "cancelAdd": 0
+      },
+      "expected": {
+        "chancePct": 7.605551275463974
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-d1-men30",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 1,
+        "men": 30,
+        "cancelAdd": 0
+      },
+      "expected": {
+        "chancePct": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-cancel--20",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 100,
+        "men": 20,
+        "cancelAdd": -20
+      },
+      "expected": {
+        "chancePct": 9.055512754639892
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-cancel-5",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 100,
+        "men": 20,
+        "cancelAdd": 5
+      },
+      "expected": {
+        "chancePct": 34.05551275463989
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-men99-clamp1",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 0,
+        "men": 99,
+        "cancelAdd": -100
+      },
+      "expected": {
+        "chancePct": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-men1-high",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64",
+      "inputs": {
+        "damage": 10000,
+        "men": 1,
+        "cancelAdd": 100
+      },
+      "expected": {
+        "chancePct": 99
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-roll-hit-below",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "damage": 100,
+        "men": 20,
+        "cancelAdd": 0,
+        "roll": 0.1
+      },
+      "expected": {
+        "chancePct": 29.055512754639892,
+        "breaks": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-break-roll-hit-above",
+      "ruleId": "hit.cast_break",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "damage": 100,
+        "men": 20,
+        "cancelAdd": 0,
+        "roll": 0.99
+      },
+      "expected": {
+        "chancePct": 29.055512754639892,
+        "breaks": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat"
+        ]
+      }
+    }
+  ]
+}

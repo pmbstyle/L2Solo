@@ -2,15 +2,15 @@
 
 > Generated from `coverage-matrix.json` by `verification/c4/check-coverage.py --write`. Do not hand-edit; `--check` fails when this file is out of sync.
 
-Schema version: 1 - Generated: 2026-12-17 - Registry: `rule-registry.json` - Matrix base commit: `0267a8382f01c9025a647d13de94530a68c5382f`
+Schema version: 1 - Generated: 2026-12-17 - Registry: `rule-registry.json` - Matrix base commit: `3513a83b7f37917aa89710a9e68d69fa02c81992`
 
-Scope: C4 reference model coverage across domains D1-D8 on the D2/D6/D7/D1/D8 coverage stack 0267a8382 plus the D4 world/actor and D5 PvP/karma/arena/party/command-channel coverage pass: D2 complete across the 40 discovery proposals (A-I), D6 social/events (54 rules) and D7 quests/NPC/content (34 rules), D1+D8 completion (51 D1 rules, 3 D8 rules), D4 world/actor (43 in-scope rules, 7 area rows and 3 out-of-scope rows) and D5 PvP/karma/arena/party/command-channel (20 rules, 6 area rows). geodata.virtual_obstacles and prototype.bot_planner_wish_boundary are recorded as out-of-scope implementation boundaries; runtime gaps remain open/partial with issues.
+Scope: C4 reference model coverage across domains D1-D8 on the D2/D6/D7/D1/D8 coverage stack 0267a8382 plus the D4 world/actor and D5 PvP/karma/arena/party/command-channel coverage pass: D2 complete across the 40 discovery proposals (A-I), D6 social/events (54 rules) and D7 quests/NPC/content (34 rules), D1+D8 completion (51 D1 rules, 3 D8 rules), D4 world/actor (43 in-scope rules, 7 area rows and 3 out-of-scope rows) and D5 PvP/karma/arena/party/command-channel (20 rules, 6 area rows). geodata.virtual_obstacles and prototype.bot_planner_wish_boundary are recorded as out-of-scope implementation boundaries; runtime gaps remain open/partial with issues.; D3 full-coverage pass (71 D3 rules including the existing D3a/D3b rules, 11 refreshed D3 area rows, 11 new oracle-vector files, C4Spec/Requirements and D3 C4Spec/Enchant stat-scaling proofs) is stacked on this head
 
 ## Summary
 
-- Rows: **317**
-- Registry rules mapped: **256**
-- Open-gap rows: **81**
+- Rows: **377**
+- Registry rules mapped: **316**
+- Open-gap rows: **99**
 - Data-verified rows: **27**
 - Out-of-scope boundaries: **12**
 - Domains present: **8/8**
@@ -22,25 +22,25 @@ Scope: C4 reference model coverage across domains D1-D8 on the D2/D6/D7/D1/D8 co
 | --- | --- | --- | --- | --- | --- | --- |
 | D1 | Progression & rewards | 57 | 51 | 6 | 0 | 0 |
 | D2 | Economy / inventory / trade / items | 46 | 40 | 9 | 2 | 0 |
-| D3 | Combat / stats / skills / effects / enchant | 22 | 11 | 11 | 0 | 0 |
+| D3 | Combat / stats / skills / effects / enchant | 82 | 71 | 29 | 0 | 0 |
 | D4 | World / actor rules | 53 | 43 | 19 | 0 | 3 |
 | D5 | PvP / karma / PK, party / raid | 26 | 20 | 12 | 1 | 0 |
 | D6 | Social / events | 62 | 54 | 13 | 4 | 2 |
 | D7 | Quests / NPC / content rules | 39 | 34 | 11 | 16 | 1 |
 | D8 | Data & cross-cutting | 12 | 3 | 0 | 4 | 6 |
-| **Total** | | **317** | **256** | **81** | **27** | **12** |
+| **Total** | | **377** | **316** | **99** | **27** | **12** |
 
 ### Rows by classification
 
 | Classification | Rows | Definition |
 | --- | --- | --- |
-| `proven` | 12 | Lean 4 theorems prove the rule model and the rule is classified proven; requires a Lean module and non-empty theorem evidence. |
+| `proven` | 14 | Lean 4 theorems prove the rule model and the rule is classified proven; requires a Lean module and non-empty theorem evidence. |
 | `refined` | 0 | A Lean refinement theorem links an extracted Rust implementation to the proven model; requires Lean module/theorems plus refinement module/theorems. |
-| `tested-only` | 155 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
-| `modeled-invariant` | 30 | The rule or invariant is expressed as a Lean model without a full behavioural proof. |
+| `tested-only` | 193 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
+| `modeled-invariant` | 32 | The rule or invariant is expressed as a clean-room Lean model (C4Spec) whose model properties are proven, while the runtime path remains tested-only/open with no Aeneas refinement or Rust consumer; this is a model-scope claim, not a runtime-proven/refined claim. |
 | `data-verified` | 27 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
 | `out-of-scope` | 12 | Implementation/platform boundary intentionally excluded from the C4 reference/Lean model; requires an explicit reason. |
-| `open-gap` | 81 | Not yet modelled/registered or a known open gap; requires a concrete plan and, where known, an issue. |
+| `open-gap` | 99 | Not yet modelled/registered or a known open gap; requires a concrete plan and, where known, an issue. |
 
 ### Status vocabulary for Lean, refinement and gap fields
 
@@ -48,7 +48,7 @@ Scope: C4 reference model coverage across domains D1-D8 on the D2/D6/D7/D1/D8 co
 | --- | --- | --- |
 | leanStatus | `proven` | Lean definitions and proofs are build/audit clean in the named module. |
 | leanStatus | `proven-component` | A verified component is proven (for example level resolution/award capping) while the data table itself is reference-compared. |
-| leanStatus | `modeled-invariant` | Lean model/invariant exists without a full proof. |
+| leanStatus | `modeled-invariant` | Clean-room Lean model/invariant exists with proven model properties but no Aeneas refinement or runtime consumer; runtime behaviour remains tested-only/open. |
 | leanStatus | `not-modeled` | No Lean model yet. |
 | leanStatus | `not-applicable` | Out-of-scope boundary or non-Lean process control; no Lean model applies. |
 | refinementStatus | `proven` | A refinement theorem links the extracted Rust implementation to the proven model. |
@@ -2337,18 +2337,18 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 
 | Area | Rows |
 | --- | --- |
-| Stats, modifiers and caps | `D3.stats-modifiers-caps`, `stats.effect_stat_keys` |
-| Hit, critical, land and resist | `D3.hit-crit-land-resist`, `hit.night`, `crit.physical`, `crit.physical_skill`, `crit.magic` |
-| Physical, magic, blow and overhit damage | `D3.physical-magic-blow-overhit`, `damage.target_modifiers` |
-| Skills, effects and summons | `D3.skills-effects-summons` |
-| Soulshots and spiritshots | `D3.soulshots-spiritshots`, `shot.item_grade_compatibility`, `shot.loading_consumption`, `shot.damage_heal_multipliers` |
-| HP/MP/CP regeneration | `D3.regen` |
-| Weight penalty | `D3.weight-penalty` |
-| Weapons, armor and Special Abilities | `D3.weapons-armor-sa` |
-| Enchant and upgrade rules | `D3.enchant-upgrade` |
+| Stats, modifiers and caps | `D3.stats-modifiers-caps`, `stats.effect_stat_keys`, `stats.base_stat_tables`, `stats.base_stat_composition`, `stats.hard_caps`, `stats.attack_defense_formulas`, `stats.accuracy_evasion_crit_speed`, `stats.vitals_and_load`, `stats.conditional_stat_gating`, `stats.situational_stat_multipliers` |
+| Hit, critical, land and resist | `D3.hit-crit-land-resist`, `hit.night`, `crit.physical`, `crit.physical_skill`, `crit.magic`, `hit.physical`, `hit.attack_timing`, `hit.shield_block`, `hit.blow_land`, `magic.success_rate`, `magic.resist_outcome`, `hit.effect_land`, `hit.lethal_strike`, `hit.cast_break` |
+| Physical, magic, blow and overhit damage | `D3.physical-magic-blow-overhit`, `damage.target_modifiers`, `damage.physical_formula`, `damage.physical_skill_resolution`, `damage.blow_formula`, `damage.magic_formula`, `damage.reflection`, `damage.life_steal`, `damage.overhit_capture`, `damage.rounding_and_minimum` |
+| Skills, effects and summons | `D3.skills-effects-summons`, `skill.cast_timeline`, `skill.area_and_party_targets`, `skill.heal`, `skill.mana_restore`, `skill.cp_and_balance`, `skill.hot_mana_hot`, `skill.item_skill_use`, `skill.cleanse_cancel_bane`, `skill.aggro_effects`, `skill.recall_escape`, `skill.lethal_strike`, `skill.toggle_lifecycle`, `skill.npc_skill_execution`, `summon.servitor_lifecycle`, `summon.pet_cubic`, `effect.stack_displacement`, `effect.buff_slot_limits`, `effect.expiry_persistence`, `effect.periodic_ticks`, `effect.impairment_gates`, `effect.damage_reflection` |
+| Soulshots and spiritshots | `D3.soulshots-spiritshots`, `shot.item_grade_compatibility`, `shot.loading_consumption`, `shot.damage_heal_multipliers`, `shot.cost_modifiers` |
+| HP/MP/CP regeneration | `D3.regen`, `regen.tick_formula`, `regen.posture_residence` |
+| Weight penalty | `D3.weight-penalty`, `weight.penalty_grade_and_effects` |
+| Weapons, armor and Special Abilities | `D3.weapons-armor-sa`, `sa.weapon_passives`, `sa.weapon_procs`, `sa.attack_angle`, `sets.armor_set_bonus` |
+| Enchant and upgrade rules | `D3.enchant-upgrade`, `enchant.stat_scaling` |
 | PvP damage | `D3.pvp-damage`, `pvp.damage_multiplier` |
 | Strong Type NPC combat max HP | `npc.strong_type_max_hp` |
-| Bitfields, requirements and bv_decide candidates | `D3.bitfields-requirements` |
+| Bitfields, requirements and bv_decide candidates | `D3.bitfields-requirements`, `req.gear_requirements`, `req.bitmask_evaluator`, `req.condition_flags`, `skillreq.weapon_mask_and_weapons_allowed`, `skillreq.conditions_and_reagents` |
 
 #### Rows
 
@@ -2356,26 +2356,86 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `D3.stats-modifiers-caps` | - | Stats, modifiers and caps | open-gap | yes | not-modeled | none | - | partial | lead | [#330](https://github.com/TON14/L2Solo/issues/330) |
 | `stats.effect_stat_keys` | `stats.effect_stat_keys` | Stats, modifiers and caps | tested-only | yes | not-modeled | none | 2 | partial | m4-combat-crit | [#330](https://github.com/TON14/L2Solo/issues/330) |
-| `D3.hit-crit-land-resist` | - | Hit, critical, land and resist | open-gap | yes | not-modeled | none | - | planned | lead | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `D3.hit-crit-land-resist` | - | Hit, critical, land and resist | open-gap | yes | not-modeled | none | - | partial | lead | [#330](https://github.com/TON14/L2Solo/issues/330) |
 | `hit.night` | `hit.night` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | closed | m4-combat-crit | [#330](https://github.com/TON14/L2Solo/issues/330) |
 | `crit.physical` | `crit.physical` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | m4-combat-crit | [#330](https://github.com/TON14/L2Solo/issues/330) |
 | `crit.physical_skill` | `crit.physical_skill` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | m4-combat-crit | [#293](https://github.com/TON14/L2Solo/issues/293) |
 | `crit.magic` | `crit.magic` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | m4-combat-crit | [#330](https://github.com/TON14/L2Solo/issues/330) |
 | `D3.physical-magic-blow-overhit` | - | Physical, magic, blow and overhit damage | open-gap | yes | not-modeled | none | - | partial | lead | [#330](https://github.com/TON14/L2Solo/issues/330) |
-| `D3.skills-effects-summons` | - | Skills, effects and summons | open-gap | yes | not-modeled | none | - | planned | lead | [#293](https://github.com/TON14/L2Solo/issues/293) |
-| `D3.soulshots-spiritshots` | - | Soulshots and spiritshots | open-gap | yes | not-modeled | none | - | open | d3b-shots | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `D3.skills-effects-summons` | - | Skills, effects and summons | open-gap | yes | not-modeled | none | - | partial | lead | [#331](https://github.com/TON14/L2Solo/issues/331) |
+| `D3.soulshots-spiritshots` | - | Soulshots and spiritshots | open-gap | yes | not-modeled | none | - | partial | d3b-shots | [#331](https://github.com/TON14/L2Solo/issues/331) |
 | `shot.item_grade_compatibility` | `shot.item_grade_compatibility` | Soulshots and spiritshots | tested-only | yes | proven | none | 1 | closed | d3b-shots | [#331](https://github.com/TON14/L2Solo/issues/331) |
 | `shot.loading_consumption` | `shot.loading_consumption` | Soulshots and spiritshots | tested-only | yes | proven | none | 1 | partial | d3b-shots | [#331](https://github.com/TON14/L2Solo/issues/331) |
 | `shot.damage_heal_multipliers` | `shot.damage_heal_multipliers` | Soulshots and spiritshots | tested-only | yes | proven | none | 1 | partial | d3b-shots | [#331](https://github.com/TON14/L2Solo/issues/331) |
-| `D3.regen` | - | HP/MP/CP regeneration | open-gap | yes | not-modeled | none | - | planned | lead | [#297](https://github.com/TON14/L2Solo/issues/297) |
-| `D3.weight-penalty` | - | Weight penalty | open-gap | yes | not-modeled | none | - | planned | lead | [#287](https://github.com/TON14/L2Solo/issues/287) |
-| `D3.weapons-armor-sa` | - | Weapons, armor and Special Abilities | open-gap | yes | not-modeled | none | - | planned | lead | - |
-| `D3.enchant-upgrade` | - | Enchant and upgrade rules | open-gap | yes | not-modeled | none | - | planned | lead | [#321](https://github.com/TON14/L2Solo/issues/321) |
-| `D3.pvp-damage` | - | PvP damage | open-gap | yes | not-modeled | none | - | partial | lead | - |
+| `D3.regen` | - | HP/MP/CP regeneration | open-gap | yes | not-modeled | none | - | partial | lead | [#297](https://github.com/TON14/L2Solo/issues/297) |
+| `D3.weight-penalty` | - | Weight penalty | open-gap | yes | not-modeled | none | - | partial | lead | [#331](https://github.com/TON14/L2Solo/issues/331) |
+| `D3.weapons-armor-sa` | - | Weapons, armor and Special Abilities | open-gap | yes | not-modeled | none | - | partial | lead | [#329](https://github.com/TON14/L2Solo/issues/329) |
+| `D3.enchant-upgrade` | - | Enchant and upgrade rules | open-gap | yes | not-modeled | none | - | partial | lead | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `D3.pvp-damage` | - | PvP damage | open-gap | yes | not-modeled | none | - | partial | lead | [#332](https://github.com/TON14/L2Solo/issues/332) |
 | `npc.strong_type_max_hp` | `npc.strong_type_max_hp` | Strong Type NPC combat max HP | tested-only | yes | proven | none | 1 | closed | m4-npc | - |
-| `D3.bitfields-requirements` | - | Bitfields, requirements and bv_decide candidates | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D3.bitfields-requirements` | - | Bitfields, requirements and bv_decide candidates | open-gap | yes | not-modeled | none | - | partial | lead | [#346](https://github.com/TON14/L2Solo/issues/346) |
 | `damage.target_modifiers` | `damage.target_modifiers` | Physical, magic, blow and overhit damage | tested-only | yes | not-modeled | none | 1 | partial | m4-target | [#330](https://github.com/TON14/L2Solo/issues/330) |
 | `pvp.damage_multiplier` | `pvp.damage_multiplier` | PvP damage | tested-only | yes | not-modeled | none | 1 | partial | m4-target | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `stats.base_stat_tables` | `stats.base_stat_tables` | Stats, modifiers and caps | tested-only | yes | proven-component | none | 1 | partial | cov-d3 | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `stats.base_stat_composition` | `stats.base_stat_composition` | Stats, modifiers and caps | tested-only | yes | proven-component | none | 1 | partial | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `stats.hard_caps` | `stats.hard_caps` | Stats, modifiers and caps | proven | yes | proven | none | 1 | partial | cov-d3 | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `stats.attack_defense_formulas` | `stats.attack_defense_formulas` | Stats, modifiers and caps | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `stats.accuracy_evasion_crit_speed` | `stats.accuracy_evasion_crit_speed` | Stats, modifiers and caps | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `stats.vitals_and_load` | `stats.vitals_and_load` | Stats, modifiers and caps | tested-only | yes | proven-component | none | 1 | partial | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `stats.conditional_stat_gating` | `stats.conditional_stat_gating` | Stats, modifiers and caps | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `stats.situational_stat_multipliers` | `stats.situational_stat_multipliers` | Stats, modifiers and caps | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `hit.physical` | `hit.physical` | Hit, critical, land and resist | tested-only | yes | proven-component | none | 1 | partial | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `hit.attack_timing` | `hit.attack_timing` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | closed | cov-d3 | - |
+| `hit.shield_block` | `hit.shield_block` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `hit.blow_land` | `hit.blow_land` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `magic.success_rate` | `magic.success_rate` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `magic.resist_outcome` | `magic.resist_outcome` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `hit.effect_land` | `hit.effect_land` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `hit.lethal_strike` | `hit.lethal_strike` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `hit.cast_break` | `hit.cast_break` | Hit, critical, land and resist | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#345](https://github.com/TON14/L2Solo/issues/345) |
+| `damage.physical_formula` | `damage.physical_formula` | Physical, magic, blow and overhit damage | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `damage.physical_skill_resolution` | `damage.physical_skill_resolution` | Physical, magic, blow and overhit damage | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `damage.blow_formula` | `damage.blow_formula` | Physical, magic, blow and overhit damage | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `damage.magic_formula` | `damage.magic_formula` | Physical, magic, blow and overhit damage | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `damage.reflection` | `damage.reflection` | Physical, magic, blow and overhit damage | open-gap | yes | proven-component | none | 1 | open | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `damage.life_steal` | `damage.life_steal` | Physical, magic, blow and overhit damage | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `damage.overhit_capture` | `damage.overhit_capture` | Physical, magic, blow and overhit damage | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#361](https://github.com/TON14/L2Solo/issues/361) |
+| `damage.rounding_and_minimum` | `damage.rounding_and_minimum` | Physical, magic, blow and overhit damage | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `req.gear_requirements` | `req.gear_requirements` | Bitfields, requirements and bv_decide candidates | tested-only | yes | proven-component | none | 1 | partial | cov-d3 | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `req.bitmask_evaluator` | `req.bitmask_evaluator` | Bitfields, requirements and bv_decide candidates | modeled-invariant | yes | proven | none | 1 | open | cov-d3 | [#346](https://github.com/TON14/L2Solo/issues/346) |
+| `req.condition_flags` | `req.condition_flags` | Bitfields, requirements and bv_decide candidates | tested-only | yes | proven | none | 1 | partial | cov-d3 | [#346](https://github.com/TON14/L2Solo/issues/346) |
+| `skill.cast_timeline` | `skill.cast_timeline` | Skills, effects and summons | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `skill.area_and_party_targets` | `skill.area_and_party_targets` | Skills, effects and summons | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#331](https://github.com/TON14/L2Solo/issues/331) |
+| `skill.heal` | `skill.heal` | Skills, effects and summons | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#331](https://github.com/TON14/L2Solo/issues/331) |
+| `skill.mana_restore` | `skill.mana_restore` | Skills, effects and summons | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#331](https://github.com/TON14/L2Solo/issues/331) |
+| `skill.cp_and_balance` | `skill.cp_and_balance` | Skills, effects and summons | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#331](https://github.com/TON14/L2Solo/issues/331) |
+| `skill.hot_mana_hot` | `skill.hot_mana_hot` | Skills, effects and summons | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#331](https://github.com/TON14/L2Solo/issues/331) |
+| `skill.item_skill_use` | `skill.item_skill_use` | Skills, effects and summons | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#331](https://github.com/TON14/L2Solo/issues/331) |
+| `skill.cleanse_cancel_bane` | `skill.cleanse_cancel_bane` | Skills, effects and summons | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#331](https://github.com/TON14/L2Solo/issues/331) |
+| `skill.aggro_effects` | `skill.aggro_effects` | Skills, effects and summons | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#331](https://github.com/TON14/L2Solo/issues/331) |
+| `skill.recall_escape` | `skill.recall_escape` | Skills, effects and summons | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#331](https://github.com/TON14/L2Solo/issues/331) |
+| `skill.lethal_strike` | `skill.lethal_strike` | Skills, effects and summons | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `skill.toggle_lifecycle` | `skill.toggle_lifecycle` | Skills, effects and summons | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `skill.npc_skill_execution` | `skill.npc_skill_execution` | Skills, effects and summons | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#343](https://github.com/TON14/L2Solo/issues/343) |
+| `summon.servitor_lifecycle` | `summon.servitor_lifecycle` | Skills, effects and summons | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#344](https://github.com/TON14/L2Solo/issues/344) |
+| `summon.pet_cubic` | `summon.pet_cubic` | Skills, effects and summons | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#344](https://github.com/TON14/L2Solo/issues/344) |
+| `effect.stack_displacement` | `effect.stack_displacement` | Skills, effects and summons | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `effect.buff_slot_limits` | `effect.buff_slot_limits` | Skills, effects and summons | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `effect.expiry_persistence` | `effect.expiry_persistence` | Skills, effects and summons | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `effect.periodic_ticks` | `effect.periodic_ticks` | Skills, effects and summons | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `effect.impairment_gates` | `effect.impairment_gates` | Skills, effects and summons | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `effect.damage_reflection` | `effect.damage_reflection` | Skills, effects and summons | open-gap | yes | proven-component | none | 1 | open | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `shot.cost_modifiers` | `shot.cost_modifiers` | Soulshots and spiritshots | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#329](https://github.com/TON14/L2Solo/issues/329) |
+| `regen.tick_formula` | `regen.tick_formula` | HP/MP/CP regeneration | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#297](https://github.com/TON14/L2Solo/issues/297) |
+| `regen.posture_residence` | `regen.posture_residence` | HP/MP/CP regeneration | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#297](https://github.com/TON14/L2Solo/issues/297) |
+| `weight.penalty_grade_and_effects` | `weight.penalty_grade_and_effects` | Weight penalty | proven | yes | proven | none | 1 | partial | cov-d3 | [#331](https://github.com/TON14/L2Solo/issues/331) |
+| `sa.weapon_passives` | `sa.weapon_passives` | Weapons, armor and Special Abilities | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#329](https://github.com/TON14/L2Solo/issues/329) |
+| `sa.weapon_procs` | `sa.weapon_procs` | Weapons, armor and Special Abilities | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#329](https://github.com/TON14/L2Solo/issues/329) |
+| `sa.attack_angle` | `sa.attack_angle` | Weapons, armor and Special Abilities | open-gap | yes | not-modeled | none | 1 | open | cov-d3 | [#329](https://github.com/TON14/L2Solo/issues/329) |
+| `sets.armor_set_bonus` | `sets.armor_set_bonus` | Weapons, armor and Special Abilities | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `enchant.stat_scaling` | `enchant.stat_scaling` | Enchant and upgrade rules | modeled-invariant | yes | proven | none | 1 | partial | cov-d3 | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `skillreq.weapon_mask_and_weapons_allowed` | `skillreq.weapon_mask_and_weapons_allowed` | Bitfields, requirements and bv_decide candidates | tested-only | yes | proven-component | none | 1 | partial | cov-d3 | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `skillreq.conditions_and_reagents` | `skillreq.conditions_and_reagents` | Bitfields, requirements and bv_decide candidates | tested-only | yes | not-modeled | none | 1 | partial | cov-d3 | [#293](https://github.com/TON14/L2Solo/issues/293) |
 
 #### Row details
 
@@ -2384,20 +2444,21 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Stats, modifiers and caps
 - In scope: yes
-- Formula: stat = base + modifiers; conditional stat application; caps/clamps for combat stats. Registered subsets: crit keys (hit-crit.json) and target/PvP/race/undead/vulnerability/resist keys (damage-modifiers.json); full stat tables/caps remain open.
-- Model: Planned: compose the proven stat models with C4 rule-level stat/cap definitions. stats.effect_stat_keys is registered as tested-only for the crit and target/PvP subsets.
+- Formula: D3a stats rules registered: stats.base_stat_tables, stats.base_stat_composition, stats.hard_caps, stats.attack_defense_formulas, stats.accuracy_evasion_crit_speed, stats.vitals_and_load, stats.effect_stat_keys, stats.conditional_stat_gating, stats.situational_stat_multipliers. Base tables (594 entries + clamp edges), derived P.Atk/M.Atk/P.Def/M.Def/accuracy/evasion/crit/speed, vitals/load, effect stat key accumulation and conditional/situational gating are pinned by stats-base.json; hard caps are proven in C4Lean.
+- Model: C4Lean proves five cap helpers; StatLean proves effective-base/vital/magic-crit/positive/non-negative clamps (proven components attached to the stat rules); f64 formulas, stat tables and gating are tested-only via oracle vectors. C4Spec/Stats models are a future addition.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-stat-core + l2-hot-combat-core; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-c4-rules-native`, `l2solo-js-formulas`, `l2solo-js-effect-stats`, `l2solo-data-class-vitals`, `lisvus-basestats-xml`, `lisvus-basestats-wit`, `l2solo-rust-c4-rules-verified`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: none - Per-rule vectors live in oracle-vectors/stats-base.json, damage-modifiers.json and hit-crit.json; no separate area-level vectors.
 - Rust implementation: l2-stat-core, l2-hot-combat-core (EffectStatModifiers/PlayerCombatStats) and l2-server stat_sources/effects/packets/combat/skills/bot paths; crit and target/PvP keys wired in this slice.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/Generics/CalculateStats.js, src/GameServer/Actor/CharacterStatus.js, src/GameServer/Effects/EffectStats.js
-- Data audit: hit-crit.json audits the crit modifier keys and sources; damage-modifiers.json audits the target/PvP/race/undead/vulnerability/resist keys, armor-set/equipment/skill-rule key domain and loaded NPC passives; full C4 stat tables/caps remain planned.
-- Gap status: `partial` - Crit and target/PvP stat-key subsets are closed by stats.effect_stat_keys (hit-crit.json + damage-modifiers.json audits and runtime tests); flat item key mCritRate on items 6657/6616 (skills 3557/3595), the unconsumed resist accumulator and the wider stat-key domain remain open (issue 330).
+- Data audit: stats-base.json migrated 626 canonical C4 base-stat table cases, 40 cap cases, and composition/derived/vital/gating/situational vectors; stats.effect_stat_keys retains damage-modifiers.json/hit-crit.json key audits. All 11 stats/effect-key rules have per-rule oracle vectors.
+- Gap status: `partial` - Tables, caps, derived stats and gating are registered and vector-pinned; hard caps proven. Residuals: behind-target situational stats never apply at runtime (stats.situational_stat_multipliers open, issue 330); full key coverage / passive-equipment target snapshot gaps under issue 330; l2-stat-core eval path unwired (issue 346).
 - Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
-- Plan: Crit keys (pCritDamageMul/Add, mCritRateMul/Add) and target/PvP/race/undead/weapon+element vulnerability/resist keys are wired and audited in stats.effect_stat_keys (hit-crit.json + damage-modifiers.json); remaining work: full C4 stat tables/composition/caps, conditional and situational gating, and the still-dropped keys (flat mCritRate, absorbDam/absorbDamMul, shieldDefAngle, atkReuseMul, reflectSkill*, cancelAdd, breathAdd/gainHpMul, valakasVuln/valakasPhysDmg and trait effect vulnerabilities) plus the unconsumed resist accumulator. Cross-link issues 330, 293, 287 and 297.
+- Cross domains: D8
+- Plan: Close stats.situational_stat_multipliers wiring; add a data-coverage test that every stat key in active/passive/equipment/SA data reaches the stat engine; retire or correct the l2-stat-core wiring claims (issue 346); add C4Spec/Stats models for integer/rational invariants where tractable.
 
 ##### `stats.effect_stat_keys` - Effect stat keys accumulated from effect/equipment sources (crit and target/PvP/race/undead/vulnerability/resist subsets)
 
@@ -2423,20 +2484,21 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Hit, critical, land and resist
 - In scope: yes
-- Formula: TBD: hit/critical/land/resist probability and bounds (accuracy, evasion, level difference, modifiers)
-- Model: Planned: integer/rational probability and bound model.
+- Formula: D3a hit/crit/land rules registered: hit.physical, hit.night, hit.attack_timing, hit.shield_block, crit.physical, crit.physical_skill, crit.magic, hit.blow_land, magic.success_rate, magic.resist_outcome, hit.effect_land, hit.lethal_strike, hit.cast_break. Hit chance context, melee/bow/skill attack timing, shield block/perfect block, crit rate/roll/damage (melee, physical skill/blow, magic), blow land, magic success/resist decisions, effect land, lethal chance/guards and cast-break chance are pinned by hit-crit.json (existing) and hit-land.json.
+- Model: CombatLean proves the [200,980] hit clamp and melee reflection split (proven components); f64 hit/crit/land/resist/chance formulas and RNG rolls are tested-only; C4Spec/Combat and Requirements models are planned for integer/rational invariants (blow-land table, lethal bands, clamp bounds).
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-hot-combat-core / l2-combat-verified; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-hit-rules`, `l2solo-js-attack`, `l2solo-js-formulas`, `l2solo-js-game-time`, `l2solo-js-c4-skill-effects`, `l2solo-js-skill-rules-data`, `l2solo-js-c4-skill-rules`, `lisvus-formulas-combat`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: none - Per-rule vectors live in oracle-vectors/hit-crit.json and hit-land.json; no separate area-level vectors.
 - Rust implementation: l2-hot-combat-core (hit_chance/position_context/crit helpers) and l2-combat-verified; crit/night paths wired in this slice.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Combat/HitRules.js, src/GameServer/Actor/Attack.js, src/GameServer/Actor/Generics/AttackExec.js, src/GameServer/Actor/Generics/ReceivedHit.js
-- Data audit: hit-crit.json audits the BaseCritRate/mCritRateMul/crit-stat-key data; hit/land/resist data audits beyond these remain planned.
-- Gap status: `planned` - Night hit penalty and the physical/skill/magic crit modifier wiring are closed in this slice; hit/crit residuals (situational crit, shield landing, effect land/resist, magic resist/lethal/cast-break) remain open under issue 330 and issue 293.
+- Data audit: hit-crit.json carries night/crit vectors and data audits; hit-land.json adds hit-context, attack-timing, shield, blow-land, magic success/resist, effect-land, lethal and cast-break vectors with effective-land mapping census. All 13 rules have per-rule vectors.
+- Gap status: `partial` - Hit/attack timing, night, crit branches and base shield/blow formulas are implemented and vector-pinned. Open gaps: physical-skill/NPC shields and shieldDefAngle (issue 330), effect-land save-stat mapping/order and target-data parity (issues 330/343), magic-resist and blow-land canonical decisions R-D3a-2/5/6, cast-break unimplemented (issue 345), lethal hot application under issue 293, cold/matchup hit-context simplification.
 - Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
-- Plan: hit.night and the physical crit rules (crit.physical, crit.physical_skill, crit.magic) are registered with vectors and runtime tests; remaining work: hit.physical context/is_facing head=0 edge and cold-bot/expected-hit context policy, situational behind-target crit stats, shield block/perfect-block semantics, physical-skill shields, effect land/resist save-stat mapping/sources, and magic resist/lethal/cast-break rules. Cross-link issues 330, 293 and 287.
+- Cross domains: D4, D8
+- Plan: Resolve R-D3a-1..6 canonical decisions; wire shieldDefAngle/NPC shields/physical-skill shields; fix effect-land save mapping and NPC/bot target stats; implement cast-break (issue 345) and hot lethal application (issue 293); add runtime tests for the hit-land matrix and C4Spec/Combat integer invariants.
 
 ##### `hit.night` - Night hit-chance penalty (-10%) in hot combat position context
 
@@ -2519,62 +2581,63 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Physical, magic, blow and overhit damage
 - In scope: yes
-- Formula: physical/magic/blow/overhit damage formulas and caps. Registered subset: target weapon/element/race/undead modifiers (damage.target_modifiers); full formula/cap model remains open.
-- Model: Planned: integer/rational damage formula and cap model; damage.target_modifiers is registered as tested-only with matrix/data vectors and runtime tests.
+- Formula: D3a damage rules registered: damage.physical_formula, damage.physical_skill_resolution, damage.blow_formula, damage.magic_formula, damage.target_modifiers, damage.reflection, damage.life_steal, damage.overhit_capture, damage.rounding_and_minimum, pvp.damage_multiplier. Melee/blow/magic formulas, physical-skill resolution, target/PvP modifiers, reflection split, life steal, overhit capture and rounding/minimum semantics are pinned by damage-formulas.json (plus existing damage-modifiers.json for target/PvP).
+- Model: CombatLean proves the melee reflection split (proven component, runtime unwired); f64 damage formulas, rounding and RNG pipelines are tested-only; C4Spec/Combat model for integer rounding/reflection is a candidate. Overhit bonus math stays proven in C4Spec/Rewards under D1 exp.overhit_bonus.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-hot-combat-core / l2-combat-verified; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-formulas`, `l2solo-js-hit-rules`, `l2solo-js-attack`, `l2solo-js-c4-weapon-sa`, `l2solo-js-overhit`, `l2solo-js-c4-skill-effects`, `lisvus-formulas-combat`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: none - Per-rule vectors live in oracle-vectors/damage-formulas.json and damage-modifiers.json; no separate area-level vectors.
 - Rust implementation: l2-hot-combat-core and l2-combat-verified damage paths; crit modifiers and Critical Anger wired in this slice; target/PvP/race/undead modifiers wired via damage_modifiers and melee/skill/blow/bot call sites.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Combat/HitRules.js, src/GameServer/Actor/Attack.js, src/GameServer/Actor/Generics/AttackExec.js, src/GameServer/Skills/C4SkillRules.js
-- Data audit: hit-crit.json audits crit modifier sources; damage-modifiers.json audits target modifier matrix, loaded-NPC passives and runtime vectors; full C4 damage constants/SA contributions and overhit data audits remain planned.
-- Gap status: `partial` - Crit damage modifiers, Critical Anger and target/PvP/race/undead/weapon+element damage modifiers are wired; shield/reflect/absorb/situational modifiers, cold expected-damage parity and NPC-melee runtime coverage remain open under issue 330/293.
+- Data audit: damage-formulas.json migrates and extends QA melee/blow/magic vectors plus physical-skill, reflection, life-steal, overhit-capture and rounding cases; target/PvP vectors remain in damage-modifiers.json. All 10 rules have per-rule vectors.
+- Gap status: `partial` - Target/PvP/race/undead/weapon/element modifiers, crit stats, Critical Anger, shots and overhit capture are wired; formulas and overhit/rounding are vector-pinned. Open gaps: melee reflection callers pass 0 and reflected damage is unwired (damage.reflection, issue 330); life steal absent on hot (damage.life_steal, issue 330); physical-skill shields and NPC shield data (damage.physical_skill_resolution/hit.shield_block, issue 330); R-D3a-3 spread and R-D3a-4 min-damage decisions; blow/skill hit packet parity; cold expected-damage parity.
 - Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
-- Cross domains: D1
-- Plan: Physical/blow/magic formulas, crit modifiers, and target/PvP/race/undead/weapon+element modifiers are wired (crit.*, pvp.damage_multiplier, damage.target_modifiers); remaining work: shield/NPC shield/shieldDefAngle handling in physical skills, melee reflection/absorb, non-blow physical-skill shield/perfect-block, overhit edge rails, situational crit/behind multipliers, cold expected-damage parity, and reference divergences R-D3a-1..5. Cross-link issues 330, 293, 288 and 287.
+- Cross domains: D1, D5
+- Plan: Resolve R-D3a-3/R-D3a-4; wire melee reflection and absorbDam/life steal with HP/death guards; add shields to generic physical skill resolution; add runtime tests for reflection/absorb, physical skill crit and shield; keep D1 exp.overhit_bonus authoritative for overhit reward math and fix the no-eligible-participant party stale-context edge (issue 361); resolve the pDef/mDef<=0 native-guard vs raw-JS edge divergence in the same docs.
 
 ##### `D3.skills-effects-summons` - Skills, effects and summons
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Skills, effects and summons
 - In scope: yes
-- Formula: TBD: skill effect timing, land/DoT/CC, buff/debuff state, summon/servitor combat and requirements
-- Model: Planned: rule-level effect state and timing model.
+- Formula: D3b skill/effect/summon rules registered: skill.cast_timeline, skill.area_and_party_targets, skill.heal, skill.mana_restore, skill.cp_and_balance, skill.hot_mana_hot, skill.item_skill_use, skill.cleanse_cancel_bane, skill.aggro_effects, skill.recall_escape, skill.lethal_strike, skill.toggle_lifecycle, skill.npc_skill_execution, summon.servitor_lifecycle, summon.pet_cubic, effect.stack_displacement, effect.buff_slot_limits, effect.expiry_persistence, effect.periodic_ticks, effect.impairment_gates, effect.damage_reflection. Cast timeline, heal/mana/CP/hot branches, item-skill catalog, cleanse/cancel/bane, aggro/recall, lethal application, toggle lifecycle, NPC execution, servitor/pet/cubic lifecycle, effect stacking/slots/persistence/periodic/impairment/reflection are pinned by skill-restore.json, skill-targets-summon.json and effects.json.
+- Model: f64 formulas, state machines and data-driven dispatch are tested-only via per-rule vectors and existing runtime tests; CombatLean melee reflection split is a proven component; clean-room C4Spec/Effects (stack/slot/impairment/tick schedule) and C4Spec requirement/charge models are planned; no rule is proven/refined for runtime behaviour.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-skills-core / l2-hot-combat-core; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-c4-skill-effects`, `l2solo-js-active-skills-data`, `l2solo-js-skill-rules-data`, `l2solo-js-effect-store`, `l2solo-js-effect-ticker`, `l2solo-js-effect-restrictions`, `l2solo-js-toggle-skills`, `l2solo-js-c4-skill-rules`, `l2solo-js-summon-control`, `l2solo-js-cubic-control`, `l2solo-js-item-skills-data`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: none - Per-rule vectors live in oracle-vectors/skill-restore.json, skill-targets-summon.json and effects.json; no separate area-level vectors.
 - Rust implementation: Discovery target: crates/l2-skills-core, l2-hot-combat-core and l2-server skill paths; issue 293 hot-skill gaps.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Skills/C4SkillRules.js, src/GameServer/Skills/C4SkillEffects.js, src/GameServer/Effects/BuffCatalog.js, src/GameServer/Effects/EffectStore.js, src/GameServer/Actor/Generics/SkillExec.js, src/GameServer/Npc/NpcSkills.js, src/GameServer/Npc/SummonControl.js
-- Data audit: Planned: audit C4 skill/effect data and durations/requirements.
-- Gap status: `planned`
-- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
-- Cross domains: D4
-- Plan: Inventory skill effect timing, land/DoT/CC, buff/debuff state, summon/servitor combat rules and requirements; issue 293 lists hot-skill gaps (player heal/fear/confusion, DoT persistence); add invariant models and vectors.
+- Data audit: skill-restore.json pins skill/heal/mana/CP/hot/item-skill/cleanse/lethal/toggle cases; skill-targets-summon.json pins area/party/aggro/recall/NPC/summon/cubic data audits; effects.json pins stack/slot/persistence/periodic/impairment/reflection cases. Data census covers 986 rule entries, 431 item-skill entries, 9627 NPC skill bindings across 2316 NPC ids, 51 NPC skill defs and 23 switch toggle entries.
+- Gap status: `partial` - Implemented and vector-pinned: cast timeline, toggle lifecycle, cleanse, hot/mana-hot engine, effect stacking/slots/impairment/periodic engine, servitor follow/move/unsummon and packets, buff/conditional persistence. Open/partial: heal/mana/CP/item-skill dispatch (issues 331/293), area/party/aggro/recall/NPC active skills (issues 331/343), pet/cubic/summon actions (issue 344), cancel/bane (issue 331), cast-break (issue 345), lethal hot application (issue 293), DoT persistence/CP/Fake Death routing (issue 293), reflection skill/application (issues 330/331), magic-level resist decisions.
+- Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
+- Cross domains: D4, D5
+- Plan: Land vertical slices with vectors/tests: item/heal dispatch, effect-engine persistence/CP routing, area/party fanout, NPC active skills (issue 343), summon/pet/cubic split (issue 344), cancel/bane, reflection; add C4Spec/Effects and requirement/charge models; keep RUNNING items in issues 331/293/343/344/345 in sync.
 
 ##### `D3.soulshots-spiritshots` - Soulshots and spiritshots residual gaps (cost modifiers, heal boost and non-player shots)
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Soulshots and spiritshots
 - In scope: yes
-- Formula: Residual D3b gaps: weapon SA Cheap Shot/Miser shot-cost RNG modifiers; heal x1.3/x1.5 application in hot heal execution (S2); pet/NPC and cold-bot shot supply accounting. Implemented S1 catalog/compatibility, load/consume state machine and combat multipliers are registered as shot.* rules.
-- Model: Residual shot cost-modifier and non-player shot models; C4Spec/Shots.lean proves the implemented catalog, compatibility, load/consume and multiplier models.
+- Formula: D3b shot rules registered: shot.item_grade_compatibility, shot.loading_consumption, shot.damage_heal_multipliers and shot.cost_modifiers. Catalog/compatibility, load/first-charge/discharge state machine, damage/heal/cast-time/effect-land multipliers and Cheap Shot/Miser cost modifiers are pinned by shots.json (153 vectors: 134 prior plus 19 cost-modifier vectors).
+- Model: C4Spec/Shots.lean proves the integer/rational catalog, compatibility, action selection, weapon cost, load/consume state machine, grade flags and multipliers (18+7 theorems); runtime rank/data lookup, JSON item mutation, packets and f64 cast/damage arithmetic are tested-only. cost_modifiers is tested-only/data-audit (no Lean model).
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-server hot combat/skills + cold combat shot supply (residual); row owner: d3b-shots
-- Public citations: `l2solo-js-attack`, `l2solo-js-auto-soulshot`, `l2solo-js-backpack`, `l2solo-js-c4-skill-effects`, `l2solo-js-formulas`, `l2solo-js-hit-rules`, `l2solo-js-response-index`, `l2solo-js-shot-stock`, `lisvus-formulas-combat`
+- Public citations: `l2solo-js-attack`, `l2solo-js-auto-soulshot`, `l2solo-js-backpack`, `l2solo-js-c4-beginner-shots`, `l2solo-js-c4-skill-effects`, `l2solo-js-c4-weapon-sa`, `l2solo-js-weapon-sa-data`, `l2solo-js-formulas`, `l2solo-js-hit-rules`, `l2solo-js-response-index`, `l2solo-js-shot-stock`, `lisvus-formulas-combat`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - The implemented shot.* S1 slice is pinned by oracle-vectors/shots.json (134 vectors). The residual cost-modifier, heal-execution and non-player shot gaps have no vectors yet; add them with the B4/S2/issue 293 follow-ups.
+- Oracle vectors: none - Per-rule vectors live in oracle-vectors/shots.json; no separate area-level vectors.
 - Rust implementation: Residual: l2-server weapon_sa cheapShot/miser loader and shot cost RNG use, hot heal execution (S2), pet/NPC and cold shot supply; the S1 hot shot paths are registered under the three shot.* rules.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Items/C4WeaponSA.js, src/GameServer/Actor/Attack.js, src/GameServer/Skills/C4SkillEffects.js, src/GameServer/Inventory/ShotStock.js, src/GameServer/Bot/Population/ColdCombatProfile.js, src/GameServer/Cold/ShotConsumption.js
-- Data audit: Planned: weapon_sa.json cheapShot(6)/miser(5) cost data, heal skill shot-boost data and cold shot supply plans; the 862-weapon etc.soulshot/etc.spiritshot audit is in oracle-vectors/shots.json.
-- Gap status: `open`
-- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
-- Plan: Implement weapon SA Cheap Shot/Miser cost modifiers as shot.cost_modifiers (B4, issue 331), hot heal x1.3/x1.5 execution in S2 (issue 293 item 1), and pet/NPC/cold-bot shot supply accounting (issue 293 D3b-15); add vectors/tests and register residual rules.
+- Data audit: shots.json includes 862-weapon per-action count/rank audit and vectors for grade tables, compatibility, action selection, load/consume, melee/blow/magic/heal/effect-land/cast-time multipliers; cost_modifiers adds weapon_sa cheapShot(6)/miser(5) audit and chance/clamp/expected-MP vectors.
+- Gap status: `partial` - Hot player shot loading/consumption, first charge, manual shot UseItem, attack/cast reload and discharge, damage/heal/cast-time/effect-land multipliers and grade flags are implemented and vector/test covered. Remaining: shot.cost_modifiers (Cheap Shot/Miser) is unimplemented (issue 329); heal x1.3/x1.5 hot execution awaits skill.heal (issue 331); pet/NPC and cold-bot shot supply (issue 293 D3b-15); Miser/Cheap Shot data fields ignored by loader.
+- Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
+- Cross domains: D2
+- Plan: Implement shot.cost_modifiers (issue 329) and heal-shot execution with the heal slice (issue 331); add pet/NPC/cold-bot shot-supply accounting decisions (issue 293 D3b-15); keep C4Spec/Shots proofs and shots.json hashes green.
 
 ##### `shot.item_grade_compatibility` - C4 shot grade tables, weapon compatibility and action shot selection
 
@@ -2638,102 +2701,105 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: HP/MP/CP regeneration
 - In scope: yes
-- Formula: TBD: HP/MP/CP regen tick formulas (revitalize/level/CON-MEN/effects/grade/weight, sit/stand, hall/castle multipliers)
-- Model: Planned: integer/rational regen tick and bound model.
+- Formula: D3b regen rules registered: regen.tick_formula and regen.posture_residence. Revitalize base x levelMod x CON/MEN modifier x reg multipliers/adds, CP reusing HP base/CON, posture 1.5/0.7/1.1, NPC 1.0 unscaled template regen and residence recovery add-on are pinned by regen.json.
+- Model: f64/table regen formula and posture multipliers are tested-only via regen.json; C4Spec/Regen rational model is planned; no Lean theorem yet.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-stat-core / l2-server regen paths; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-automation`, `l2solo-js-formulas`, `l2solo-data-revitalize`, `l2solo-data-class-vitals`, `l2solo-js-toggle-skills`, `l2solo-js-npc`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: none - Per-rule vectors live in oracle-vectors/regen.json; no separate area-level vectors.
 - Rust implementation: Discovery target: l2-stat-core and l2-server regen tick paths; issue 297 hall/castle recovery residual.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/Generics/Posture.js, src/GameServer/Automation.js, src/GameServer/Actor/CharacterStatus.js
-- Data audit: Planned: audit C4 regen constants and stat multipliers.
-- Gap status: `planned`
+- Data audit: regen.json pins revitalize levels 1/2/20/40/78 and invalid/out-of-range levels, CON/MEN 1..99, reg mul/add, weight multipliers, posture multipliers, residence add-on formula and cap/stop cases; source data/Templates/Revitalize and class-vitals.
+- Gap status: `partial` - Hot per-second regen, posture multipliers and NPC unscaled template regen are implemented and tested; vectors pin the formula and table. Residuals: hall/castle recovery multipliers absent (#297 item 1); is_relaxing dead-code consumer (#297); continuous /3 integration vs JS 3-second tick cadence; sit/stand packet superset (#297 item 2); weight grade duplicate feeds regen multipliers (issue 331).
 - Issue: [#297](https://github.com/TON14/L2Solo/issues/297)
-- Plan: Model regen tick formulas and bounds; issue 297 tracks hall/castle recovery multipliers and tick residuals; add vectors and register rule ids.
+- Cross domains: D2, D4
+- Plan: Add C4Spec/Regen rational model and vectors for levels/CON/MEN/reg/weight/posture; wire hall/castle recovery when residence runtime exists; test partial-tick/LOD cadence; close #297 residuals where applicable.
 
 ##### `D3.weight-penalty` - Weight penalty
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Weight penalty
 - In scope: yes
-- Formula: TBD: weight/load thresholds and effects on movement/attack speed and regen
-- Model: Planned: threshold and multiplier invariant model.
+- Formula: D3b weight rule registered: weight.penalty_grade_and_effects. C4 thresholds (50/66.67/80/100%), proven runSpdPct [100,100,50,50,0] (grade 4 is the movement block), wireRunSpdPct [100,100,50,50,50] (runSpdMul 0.5 for grades 2-4), regenPct [100,50,50,10,10], combat block from grade 3 and move block at grade 4 are pinned by weight-penalty.json; load/max-load projection and capacity guards remain D2.
+- Model: C4Lean proves all six weight-penalty grade/effect/block theorems (weight_penalty_grade_spec, thresholds, run_spd_pct, regen_pct, blocks_combat, blocks_move); f64 load/max-load arithmetic and the runtime grade wrapper are tested-only.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-stat-core / l2-items-core; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-weight-penalty`, `l2solo-js-inventory-limits`, `l2solo-js-cold-combat-profile`, `l2solo-js-formulas`, `l2solo-rust-c4-rules-verified`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: none - Per-rule vectors live in oracle-vectors/weight-penalty.json; no separate area-level vectors.
 - Rust implementation: Discovery target: l2-stat-core and l2-server weight/load paths (weight penalty landed under issue 268).
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Items/C4WeightPenalty.js, src/GameServer/Inventory/InventoryLimits.js, src/GameServer/Actor/Generics/CalculateStats.js
-- Data audit: Planned: audit weight/load thresholds and multipliers.
-- Gap status: `planned`
-- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
-- Plan: Model weight/load penalty thresholds and effects; issue 297 records weight edge coverage; add vectors and register rule ids.
+- Data audit: weight-penalty.json migrates 22 QA weightPenalty cases + 12 caps cases and adds fractional thresholds, zero/overflow load and wire-vs-block vectors; effect table audited.
+- Gap status: `partial` - Proven integer core and effect tables are wired for regen/block helpers; runtime grade computation still uses the f64 duplicate l2_bot_party_core::party_loot_pvp::weight_penalty_grade rather than the proven l2_c4_rules_verified helper, and stat_sources duplicates block helpers (D3b-9, issue 331/287); COVERAGE 6.3 overstates single-source wiring. Wire runSpd 0.5 vs Lv4 immobile block (R-D3b-2) must remain separate. D2 owns load/max-load and capacity guards.
+- Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
+- Cross domains: D2
+- Plan: Replace the runtime grade duplicate with the proven core plus an explicit f64 wrapper or add equivalence tests over fractional/boundary inputs; keep wire vs block run speed distinct; add fractional/maxLoad 0/overflow vectors; update COVERAGE wording and cross-link D2 capacity guards and issue 287.
 
 ##### `D3.weapons-armor-sa` - Weapons, armor and Special Abilities
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Weapons, armor and Special Abilities
 - In scope: yes
-- Formula: TBD: weapon/armor stats and Special Ability data/formula interactions
-- Model: Planned: data-invariant and stat/formula model for weapon, armor and Special Ability interactions.
+- Formula: D3b SA/set rules registered: sa.weapon_passives, sa.weapon_procs, sa.attack_angle and sets.armor_set_bonus. Weapon SA passive/conditional stats, HP Drain correction, active procs/drains/anger, attackAngle, armor-set activation/skill stats/shield pairing/conditional weapon bonuses are pinned by sa-sets-enchant.json.
+- Model: Data-driven SA/armor-set models are tested-only via vectors/data audits; no Lean model; proc runtime and attack-angle/fanout are absent (issues 329), while passive SA stats and armor sets are wired with residual stat-key gaps.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-world-data / l2-items-core / l2-stat-core; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-c4-weapon-sa`, `l2solo-js-weapon-sa-data`, `l2solo-js-attack`, `l2solo-js-c4-armor-sets`, `l2solo-js-armor-sets-data`, `l2solo-js-equipment-skills-data`, `l2solo-js-skill-requirements`, `l2solo-js-effect-stats`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: none - Per-rule vectors live in oracle-vectors/sa-sets-enchant.json; no separate area-level vectors.
 - Rust implementation: Discovery target: l2-world-data, l2-items-core and l2-stat-core weapon/armor/SA paths.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Items/C4WeaponSA.js, src/GameServer/Items/C4ArmorSets.js, src/GameServer/Items/C4WeaponSAExchange.js, src/GameServer/Items/WeaponSAService.js
-- Data audit: Planned: audit C4 weapon/armor/SA tables against public references.
-- Gap status: `planned`
-- Issue: none
-- Cross domains: D8
-- Plan: Audit C4 weapon/armor stats and Special Ability data against public C4 item data; add data-invariant and formula vectors; cross-link D2 item data invariants and D8 tables.
+- Data audit: sa-sets-enchant.json audits 443 weapons, 215 passive links, 62 inline-stat rows, 77 conditional rows, 36 procs, 49 oncrit, 55 oncast, 6 cheapShot, 5 miser, 7 attackAngle entries, 45 armor sets and representative activation/proc/HP-drain cases.
+- Gap status: `partial` - Passive SA stats/conditionals and armor-set activation are implemented/tested; data audits and vectors added. Open: all SA active procs/critical drain/HP-drain/Critical Anger data (sa.weapon_procs, issue 329); attackAngle/polearm fanout (sa.attack_angle, issue 329); absorbDam/behind-target keys dropped by EffectStatModifiers (issue 330); HP Drain 6584 absorbDam correction missing; full 443-row/45-set public data audit remains.
+- Issue: [#329](https://github.com/TON14/L2Solo/issues/329)
+- Cross domains: D2, D8
+- Plan: Implement SA proc runner/cost/angle (issue 329), add HP Drain 6584 correction and absorbDam/stat-key support (issue 330), audit SA/armor-set catalogs against public C4 data, add equip/unequip/HP-crossing runtime tests and vectors; cross-link D2 item taxonomy and D3a stats.
 
 ##### `D3.enchant-upgrade` - Enchant and upgrade rules
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Enchant and upgrade rules
 - In scope: yes
-- Formula: TBD: enchant success/failure, safe/max enchant, grade and over-enchant consequences
-- Model: Planned: enchant state and outcome invariant model.
+- Formula: D3b enchant scaling rule registered as enchant.stat_scaling (weapon P.Atk/M.Atk steps and grade/class tables, armor/accessory P.Def/M.Def steps, weapon class/magic-weapon classification, UserInfo application); D2 owns enchant.valid_target/chance_and_safe/outcome_and_break/crystal_yield. Scaling is pinned by sa-sets-enchant.json.
+- Model: C4Spec/Enchant.lean proves the integer scaling model (known values, zero-level, i32 saturation, level monotonicity; 18 new theorems) and 302 migrated QA cases plus classification/integration vectors pin runtime behavior; no refinement theorem links C4Spec/Enchant to l2-c4-rules-verified yet. D2 enchant chance/safe/outcome rules are out of this area.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-server enchant paths and l2-items-core; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-c4-enchant-rules`, `l2solo-js-c4-rules-native`, `l2solo-js-formulas`, `l2solo-rust-c4-rules-verified`, `l2solo-rust-c4-rules-core`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: none - Per-rule vectors live in oracle-vectors/sa-sets-enchant.json; D2 enchant chance/safe/outcome vectors remain owned by D2.
 - Rust implementation: Discovery target: l2-server enchant paths and l2-items-core.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Enchant.js, src/GameServer/EnchantLimits.js, src/GameServer/Items/C4EnchantRules.js, src/GameServer/Items/C4EnchantScrolls.js
-- Data audit: Planned: audit enchant scroll/item data and success-rate rules.
-- Gap status: `planned` - Pre-cutover [Enchant] config options (weaponChance/mageWeaponChance/armorChance/accessoryChance, blessed/crystal chances, maxWeapon/maxArmor/maxAccessory, safeMax/safeMaxFull) are silently ignored by the native runtime: config.rs never parses the section and on_enchant_item uses EnchantConfig::default (D2-13, issue 321). Enchant rule registration/vectors and the pure enchant rules remain open in this D3 area.
-- Issue: [#321](https://github.com/TON14/L2Solo/issues/321)
-- Plan: Model enchant success/failure, safe/max enchant and over-enchant consequences (item destruction, blessed scrolls) from C4 rules and pre-cutover JS; register rule ids and data-audit vectors; parse [Enchant] config into EnchantConfig and pass it at runtime entry (D2-13, issue 321); note any hot-server gaps.
+- Data audit: sa-sets-enchant.json migrates 216 P.Atk + 72 M.Atk + 12 armor scaling cases and adds weapon-class/magic-weapon/enchant_stat_bonus vectors plus 219 magic-weapon-id audit; D2 enchant item data remains under D2 audits.
+- Gap status: `partial` - Enchant stat scaling and classification are implemented and wired into UserInfo/CharInfo stats; vectors added. Residuals: C4Spec/Enchant is not yet linked by an Aeneas/refinement theorem to l2-c4-rules-verified; negative levels and weapon-class/magic-weapon classification are tested-only; full 219-id magic weapon list and data kinds/slots audit; D2's [Enchant] config options (chances/max/safe) remain issue 321 and out of D3 scope.
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Cross domains: D2
+- Plan: Add a refinement/equivalence bridge from C4Spec/Enchant to l2-c4-rules-verified; add packet integration tests and full magic-id/kind audit; cross-link D2 H1-H4 and issue 321.
 
 ##### `D3.pvp-damage` - PvP damage rules
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: PvP damage
 - In scope: yes
-- Formula: PvP damage multiplier = attacker pvpPhysDmg (melee/bow), pvpPhysSkillsDmg (physical skills/blows) or pvpMagicalDmg (magic skills/drains) when attacker and target are both playable; no blanket PvP damage halving. Residual PvP defence/flags/relations to be mapped.
-- Model: pvp.damage_multiplier is registered as a tested-only rule with 20 oracle vectors (19 formula/id cases + source audit), cross-checked against real C4WeaponSA.pvpMultiplier; PvP defence/flags/relations and CP absorption remain planned.
+- Formula: D3a PvP damage multiplier registered as pvp.damage_multiplier: attacker pvpPhysDmg (melee/bow), pvpPhysSkillsDmg (physical skills/blows) or pvpMagicalDmg (magic skills/drains) when attacker and target are both playable; no blanket PvP damage halving. PvP flags/karma/relations and CP absorption remain D5; kill tallies D1.
+- Model: f64 PvP multiplier and playable classification tested-only; proven melee reflection split is adjacent but unwired on hot; PvP defence/flags/relations remain planned/D5.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-hot-combat-core / l2-server PvP paths; row owner: lead
-- Public citations: none - PvP multiplier citations are recorded on pvp.damage_multiplier; residual PvP defence/flags/relations citations are pending.
+- Public citations: `l2solo-js-c4-weapon-sa`, `l2solo-js-attack`, `l2solo-js-weapon-sa-data`, `lisvus-formulas-combat`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: none - Per-rule vectors live in oracle-vectors/damage-modifiers.json; PvP defence/flags have no vectors until D5 models them.
 - Rust implementation: Registered pvp.damage_multiplier: l2-hot-combat-core::damage_modifiers::pvp_multiplier + l2-server game_server::damage_modifiers and hot melee/skill/blow/bot call sites; residual PvP defence/flags/relations paths unmapped.
 - JS reference: Registered reference: src/GameServer/Items/C4WeaponSA.js pvpMultiplier, src/GameServer/Actor/Attack.js prepareMeleeHit/prepareSkillDamage, src/GameServer/Actor/Generics/ReceivedHit.js; residual PvP flag/relation sources (PvpAggression.js, ArenaCombatRules.js) unmapped.
-- Data audit: Registered: damage-modifiers.json carries 19 PvP formula/id vectors plus a source audit (48 weapon SAs with pvp* 1.05, 68 equipment item skill occurrences each, 1 skill-rule pvpMagicalDmg); residual PvP defence configuration and relation/flag rules have no audit yet.
-- Gap status: `partial` - pvp.damage_multiplier is registered (20 vectors incl. source audit); PvP defence/halving policy, flags/karma/relations, CP absorption (D5) and kill tallies (D1) remain open.
-- Issue: none
-- Cross domains: D5
-- Plan: Registered pvp.damage_multiplier (playable-vs-playable pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg channels; 20 vectors in damage-modifiers.json cross-checked against C4WeaponSA.pvpMultiplier and the 48-weapon/68-occurrence source audit). Remaining open: PvP defence/halving-policy analysis (Lisvus vs Mobius differences), PvP flag/karma/relation legality and CP absorption (D5), and kill tallies (D1); no blanket C4 PvP damage halving is claimed.
+- Data audit: damage-modifiers.json has 19 PvP formula/id vectors and a source audit (48 weapon SAs with pvp* 1.05, 68 equipment-item-skill occurrences each, 1 skill-rule pvpMagicalDmg); runtime tests cover player/bot melee+magic 1.05x and player-vs-NPC 1.0.
+- Gap status: `partial` - Playable-vs-playable PvP multipliers are wired on player melee, physical/magic skills/drains, blows, charge-spender and bot melee/magic; NPC attackers/targets never receive a multiplier and no blanket reduction exists. Residual: player-vs-player combat target legality, PvP defence/halving policy, flags/karma/relations, CP absorption (D5) and kill tallies (D1); summons/pets playable classification.
+- Issue: [#332](https://github.com/TON14/L2Solo/issues/332)
+- Cross domains: D1, D5
+- Plan: Keep pvp.damage_multiplier tested-only with vectors; track PvP flags/karma/relations/CP and PvP defence policy under D5 (issue 332), kill tallies under D1 pvp.kill_tally, and summons/pets playable classification when the hot summon slice lands.
 
 ##### `npc.strong_type_max_hp` - Strong Type maxHpMul scales NPC combat max HP
 
@@ -2760,21 +2826,21 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Bitfields, requirements and bv_decide candidates
 - In scope: yes
-- Formula: TBD: bitfield/flag predicates and skill/equipment requirement checks
-- Model: Planned: boolean/bitvector models suitable for Lean bv_decide; candidate list to be documented.
+- Formula: D3a req.* and D3b skillreq.* rules registered: req.gear_requirements, req.bitmask_evaluator, req.condition_flags, skillreq.weapon_mask_and_weapons_allowed, skillreq.conditions_and_reagents. Weapon mask mapping (4/8/16/32/64/256/512/1024/2048/16384 + shield 1<<20), 7-flag bitmask evaluator, condition flags and active requirement order/charges/reagents are pinned by requirements.json and skillreq.json.
+- Model: C4Spec/Requirements.lean (26 new theorems, 601 total C4Spec theorems) models and proves the seven-flag bitmask evaluator, condition-flag truth table, weapon-mask mapping and shield-bit composition; StatLean retains the two original extracted bitmask properties. Runtime gating and hot ConditionDef wiring are tested-only via requirements.json/skillreq.json; the RuleGuard bitmask evaluator remains unwired (issue 346).
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-stat-core / l2-skills-core; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: `l2solo-js-weapon-mask`, `l2solo-js-skill-requirements`, `l2solo-js-skill-item-requirements`, `l2solo-js-charge-lifecycle`, `l2solo-js-toggle-skills`, `l2solo-js-attack`, `l2solo-js-c4-skill-rules`, `l2solo-js-skill-rules-data`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: none - Per-rule vectors live in oracle-vectors/requirements.json and skillreq.json; no separate area-level vectors.
 - Rust implementation: Discovery target: flag/requirement checks in l2-stat-core, l2-skills-core and l2-server.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Skills/SkillRequirements.js, src/GameServer/Skills/SkillItemRequirements.js, src/GameServer/Skills/WeaponMask.js, src/GameServer/Actor/Generics/CalculateStats.js
-- Data audit: Planned: audit bitfield/flag definitions from C4 data.
-- Gap status: `planned`
-- Issue: none
+- Data audit: requirements.json carries gear-gating matrix, 7-flag bitmask truth table and condition truth table; skillreq.json carries full 12-kind x 2-slot x shield mask matrix, weaponsAllowed pairs, failure-message/order matrix, charge lifecycle, createItem and reagent-consumption cases; data census: 109 RequiresDef rows, 79 weapons_allowed rows, 127 passives.
+- Gap status: `partial` - Mask computation, active/toggle/passive gear gating, requirement order/messages, charge/reagent/createItem rules are implemented and vector-pinned; residuals: requirements_bitmask_holds is unwired and models a different interface (issue 346); full bitmask equivalence/bv_decide proof pending; passive gating ignores weapons_allowed/item_kind (unused by current data); active condition gaps for clanLeader/siegeAttacker/elementalSeeds/night (issue 293 item 8); RequiresDef.condition/condition_value unconsumed except blow land; shield == false semantics unverified.
+- Issue: [#346](https://github.com/TON14/L2Solo/issues/346)
 - Cross domains: D8
-- Plan: Identify bitfield/flag predicates and skill/equipment requirement checks suitable for Lean bv_decide or boolean models; document candidate set and invariants; register rule ids where C4 semantics are defined.
+- Plan: Decide wire-vs-retire for requirements_bitmask_holds (issue 346) and add a refinement/equivalence bridge if retained; audit data condition/weapon fields; complete active condition parity under issue 293 item 8; test all weapon-kind requirements and 2H-blunt/shield edges against the C4Spec model.
 
 ##### `damage.target_modifiers` - Target weapon/element vulnerability, undead and race damage modifiers in hot hits
 
@@ -2813,6 +2879,1234 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Data audit: damage-modifiers.json: 19 PvP formula/id vectors (playable-channel matrix for melee/skill/magic x attacker/target playable combinations, id-threshold cases at 1,999,999/2,000,000/2,100,000, identity control with no blanket halving, stacked Focus SA and missing-stat default) plus one PvP source audit vector (20 PvP vectors total), cross-checked against real C4WeaponSA.pvpMultiplier with stubbed EffectStats; data audit: 48 weapon SAs carry all three PvP stats 1.05 (ids listed; 6602/6607/4831 examples), equipment item skill data has 68 occurrences of each PvP stat and skill rules carry 1 pvpMagicalDmg. Runtime tests pin player melee+magic vs bot 1.05x and bot melee+magic vs player 1.05x; player-vs-NPC runtime stays 1.0 and NPC-attacker gating is covered by pure helper vectors and code inspection.
 - Gap status: `partial` - Playable-vs-playable PvP multipliers are wired on player melee, player physical/magic skills and drains, blow, charge-spender and bot melee/magic; NPC attackers and NPC targets never receive the multiplier and no blanket reduction exists. Summon/pet playable classification, PvP defence/flags/karma/relations and CP absorption (D5) and kill tallies (D1) are out of this slice; cross-link https://github.com/TON14/L2Solo/issues/293.
 - Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+
+##### `stats.base_stat_tables` - C4 STR/DEX/CON/INT/WIT/MEN base-stat bonus tables and index clamp
+
+- Rule mapping: registry rule `stats.base_stat_tables`
+- Area: Stats, modifiers and caps
+- In scope: yes
+- Formula: idx = clamp(trunc(value), 1, 99); pct = table[statKind][idx] (unknown statKind -> 0); mod = (100 + pct) / 100; non-finite or <=1 value uses index 1, >=99 uses index 99
+- Model: Integer percent table with clamped index (Proven component: clamp_base_stat_index_spec) and f64 multiplier; table values are reference-data tested-only.
+- C4 authority: C4 canonical base-stat tables (l2hub C4 stat tables and Lisvus baseStats.xml/BaseStats.java) > pre-cutover L2Solo JS C4RulesNative.baseStatMod and Formulas.calcBaseMod
+- Semantic owner: l2-c4-rules-verified base-stat tables and clamp + l2-c4-rules-core base_stat_mod; row owner: cov-d3
+- Public citations: `l2solo-js-c4-rules-native`, `l2solo-js-formulas`, `lisvus-basestats-xml`, `lisvus-basestats-wit`, `l2solo-rust-c4-rules-verified`
+- Lean: module `crates/l2-c4-rules-lean/C4Lean/Proofs.lean`; status `proven-component`; theorems `C4Lean.Proofs.clamp_base_stat_index_spec`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/stats-base.json`
+- Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::base_stat_bonus_pct`, `crates/l2-c4-rules-verified/src/lib.rs::clamp_base_stat_index`, `crates/l2-c4-rules-core/src/lib.rs::base_stat_mod`, `crates/l2-c4-rules-core/src/lib.rs::base_stat_mod_f64`; runtime: `crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects`, `crates/l2-server/src/data_loader.rs::vitals_for_stats`, `crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/C4RulesNative.js`; symbols `calcBaseMod`, `baseStatMod`, `STAT_STR`, `STAT_DEX`, `STAT_CON`, `STAT_INT`, `STAT_WIT`, `STAT_MEN`
+- Data audit: oracle-vectors/stats-base.json base-stat entries: 626 vectors migrated from the canonical C4 baseStatBonus fixture (594 entries for STR/DEX/CON/INT/WIT/MEN values 1..99, 24 out-of-range clamp cases for -5/0/100/250 and 8 unknown-kind 6/255 cases); expected percent offsets are canonical C4 reference data, not computed by Rust; cross-checked against pre-cutover Formulas.calcBaseMod for sampled values.
+- Gap status: `partial` - Tables and clamp are wired through l2-c4-rules-verified/l2-c4-rules-core into hot stats. The 594 table entries are pinned by migrated canonical C4 reference vectors; an independent public l2hub/Lisvus XML re-audit of every entry remains a data-audit follow-up (quality, not a known runtime mismatch). Tracked under issue 287.
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Plan: Re-verify the 594 entries against public l2hub/Lisvus baseStats XML when available and record the source anchor in the data audit; keep clamp proof and table vectors green (tracked in issue 287).
+
+##### `stats.base_stat_composition` - Effective base-stat composition from class base plus add/mul sources
+
+- Rule mapping: registry rule `stats.base_stat_composition`
+- Area: Stats, modifiers and caps
+- In scope: yes
+- Formula: eff = max(1, round_half_up((base + add) * mul)); add = sum of additive sources; mul = product of multiplicative sources; non-finite add -> 0, mul -> 1; floor at 1 (and i32 max clamp in the pure helper)
+- Model: f64 composition tested-only via oracle vectors; the >=1 effective-stat floor is proven in StatLean.
+- C4 authority: pre-cutover L2Solo JS EffectStats.baseStat and CalculateStats collectives > C4 client stat model > l2-stat-core evaluation reference
+- Semantic owner: l2-hot-combat-core apply_base_stat_mod + l2-server stat_sources effect/equipment accumulation; row owner: cov-d3
+- Public citations: `l2solo-js-effect-stats`, `l2solo-js-skill-rules-data`, `l2solo-js-equipment-skills-data`, `l2solo-rust-c4-rules-verified`
+- Lean: module `crates/l2-stat-lean/StatLean/Proofs.lean`; status `proven-component`; theorems `StatLean.Proofs.clamp_effective_base_stat_spec`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/stats-base.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/effects.rs::apply_base_stat_mod`, `crates/l2-c4-rules-core/src/lib.rs::base_stat_mod_f64`; runtime: `crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects`, `crates/l2-server/src/game_server/stat_sources.rs::compute_stat_additions`, `crates/l2-server/src/game_server/stat_sources.rs::apply_semantic_stats`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Effects/EffectStats.js`, `src/GameServer/Actor/Generics/CalculateStats.js`; symbols `baseStat`, `resolveSnapshot`, `add`, `multiplier`
+- Data audit: oracle-vectors/stats-base.json base-stat composition vectors: base+add*mul cases across 6 stats, rounding ties (x.5), floor-to-1, add 0 and mul 1 identity controls; derived from EffectStats.baseStat semantics. Source data counts for stat keys are recorded under stats.effect_stat_keys.
+- Gap status: `partial` - Hot composition is wired through apply_base_stat_mod and stat_sources. The 68-stat l2-stat-core evaluation path is not used by hot; a full data audit that every stat key emitted by active/passive/equipment data reaches the composition is tracked with stats.effect_stat_keys and issue 330.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+
+##### `stats.hard_caps` - C4 hard stat caps and clamps for crit, attack speed, cast speed, run speed and base-stat index
+
+- Rule mapping: registry rule `stats.hard_caps`
+- Area: Stats, modifiers and caps
+- In scope: yes
+- Formula: clampCritRate(v) = clamp(v, 0, 500); clampPatkSpd(v) = clamp(v, 1, 1500); clampCastSpd(v) = clamp(v, 1, 1999); clampRunSpd(v) = clamp(v, 0, 250); clampBaseStatIndex(i) = clamp(i, 1, 99)
+- Model: Integer clamp model proven in C4Lean; oracle vectors pin the C4 boundaries and are wired through the C4 helper functions.
+- C4 authority: C4/Lisvus stat caps and pre-cutover L2Solo JS C4RulesNative/CalculateStats clamps
+- Semantic owner: l2-c4-rules-verified cap helpers + l2-hot-combat-core stat computation; row owner: cov-d3
+- Public citations: `l2solo-js-c4-rules-native`, `l2solo-js-formulas`, `l2solo-js-attack`, `l2solo-rust-c4-rules-verified`
+- Lean: module `crates/l2-c4-rules-lean/C4Lean/Proofs.lean`; status `proven`; theorems `C4Lean.Proofs.clamp_crit_rate_spec`, `C4Lean.Proofs.clamp_patk_spd_spec`, `C4Lean.Proofs.clamp_cast_spd_spec`, `C4Lean.Proofs.clamp_run_spd_spec`, `C4Lean.Proofs.clamp_base_stat_index_spec`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/stats-base.json`
+- Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::clamp_crit_rate`, `crates/l2-c4-rules-verified/src/lib.rs::clamp_patk_spd`, `crates/l2-c4-rules-verified/src/lib.rs::clamp_cast_spd`, `crates/l2-c4-rules-verified/src/lib.rs::clamp_run_spd`, `crates/l2-c4-rules-verified/src/lib.rs::clamp_base_stat_index`; runtime: `crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects`, `crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Generics/CalculateStats.js`, `src/GameServer/C4RulesNative.js`, `src/GameServer/Formulas.js`; symbols `clampCritRate`, `clampPatkSpd`, `clampCastSpd`, `clampRunSpd`, `clampBaseStatIndex`, `magicCriticalRate`
+- Data audit: oracle-vectors/stats-base.json cap vectors: 40 C4 clamp cases (crit 0/1/499/500/501 and negatives; P.AtkSpd 0/1/1500/1501; CastSpd 0/1/1999/2000; run speed 0/1/250/251; base-stat index 0/1/99/100) migrated from the canonical C4 caps fixture; expected values are C4 caps, not Rust output.
+- Gap status: `partial` - Proofs cover the cap helper functions, not the hot call sites. Hot calls clamp_patk_spd/clamp_cast_spd/clamp_run_spd; crit uses an inline clamp with the same bounds; magic-crit cap [0,300] and base-stat/vital clamps are covered by StatLean and used in the base-stat/vital rules. eval_formula_power (unwired) omits several caps and is not the canonical stat engine. Tracked under issue 287 (proof/call-site expansion) and issue 346 (unwired l2-stat-core path).
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+
+##### `stats.attack_defense_formulas` - Derived combat stats: P.Atk, M.Atk, P.Def and M.Def formulas and rounding order
+
+- Rule mapping: registry rule `stats.attack_defense_formulas`
+- Area: Stats, modifiers and caps
+- In scope: yes
+- Formula: levelMod = (level+89)/100; pAtk = round(round(levelMod*STRmod*wpnPAtk)*pAtkMul)+pAtkAdd; mAtk = round(levelMod^2*INTmod^2*wpnMAtk*mAtkMul)+mAtkAdd; pDef = round(round(levelMod*(armorPDef+4))*pDefMul)+pDefAdd; mDef = round(levelMod*MENmod*armorMDef*mDefMul)+mDefAdd
+- Model: No Lean model for f64 derived-stat arithmetic and rounding order; pinned by oracle vectors and hot runtime tests.
+- C4 authority: C4/Lisvus class stat formulas > pre-cutover L2Solo JS Formulas.calcPAtk/calcMAtk/calcPDef/calcMDef and CalculateStats
+- Semantic owner: l2-hot-combat-core derived-stat helpers and compute_player_combat_stats_with_effects; row owner: cov-d3
+- Public citations: `l2solo-js-formulas`, `l2solo-js-attack`, `l2solo-js-effect-stats`, `l2solo-data-class-vitals`, `l2solo-rust-c4-rules-core`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/stats-base.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::calc_level_mod`, `crates/l2-hot-combat-core/src/lib.rs::calc_p_atk`, `crates/l2-hot-combat-core/src/lib.rs::calc_p_def`, `crates/l2-hot-combat-core/src/lib.rs::calc_m_def`, `crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects`; runtime: `crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context`, `crates/l2-server/src/game_server/stat_sources.rs::compute_stat_additions`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Actor/Generics/CalculateStats.js`, `data/Templates/class-vitals.json`; symbols `calcLevelMod`, `calcPAtk`, `calcMAtk`, `calcPDef`, `calcMDef`, `setCollectiveTotal`
+- Data audit: oracle-vectors/stats-base.json derived-stat vectors: representative class/level/weapon/armor matrix across levels 1/20/40/78, STR/DEX/CON/INT/WIT/MEN values, weapon vs template P.Atk/M.Atk, empty-slot armor defaults, pAtk/mAtk/pDef/mDef mul/add sources and rounding ties; reference formula implemented independently in the generator from the pre-cutover Formulas/CalculateStats rules.
+- Gap status: `partial` - Hot ordering matches pre-cutover CalculateStats for player P.Atk/M.Atk/P.Def/M.Def and is pinned by vectors/tests. The unwired l2-stat-core eval_numbers_pass/eval_formula_power use a different rounding order and no caps; they are not the canonical stat engine and are tracked under issue 346.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Plan: Add a RED-to-GREEN parity test between hot compute_player_combat_stats_with_effects and the pre-cutover JS CalculateStats fixture; decide whether to retire or fix the unwired l2-stat-core eval path (issue 346).
+
+##### `stats.accuracy_evasion_crit_speed` - Accuracy, evasion, collective critical, attack speed, cast speed and movement speed formulas
+
+- Rule mapping: registry rule `stats.accuracy_evasion_crit_speed`
+- Area: Stats, modifiers and caps
+- In scope: yes
+- Formula: accur = sqrt(DEX)*6 + level + wpnAccur + pAccuracyCombatAdd; evasion = round((sqrt(DEX)*6 + level + armorEvasion + pEvasionRateAdd) * pEvasionMul); crit = clamp(DEXmod*wpnCrit*pCritRateMul + pCritRateAdd, 0, 500); atkSpd = clamp(round(round(DEXmod*wpnAtkSpd)*pAtkSpdMul), 1, 1500); castSpd = clamp(round(333*WITmod*castSpdMul), 1, 1999); speed = clamp(round((DEXmod*baseSpd + runSpdAdd)*runSpdMul), 0, 250)
+- Model: f64 formulas tested-only; cap bounds are proven via the C4Lean clamp helpers (stats.hard_caps).
+- C4 authority: Lisvus calcHitMiss/getEvasionRate/getCriticalHit/getPAtkSpd/getMAtkSpd and C4 class stat formulas > pre-cutover L2Solo JS Formulas and CalculateStats
+- Semantic owner: l2-hot-combat-core accuracy/evasion/crit/speed helpers + l2-server stat_sources/packets; row owner: cov-d3
+- Public citations: `l2solo-js-formulas`, `l2solo-js-attack`, `l2solo-js-c4-rules-native`, `l2solo-rust-c4-rules-verified`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/stats-base.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::calc_accur`, `crates/l2-hot-combat-core/src/lib.rs::calc_evasion`, `crates/l2-hot-combat-core/src/lib.rs::calc_critical`, `crates/l2-hot-combat-core/src/lib.rs::calc_atk_spd`, `crates/l2-hot-combat-core/src/lib.rs::calc_cast_spd`, `crates/l2-hot-combat-core/src/lib.rs::calc_speed`, `crates/l2-hot-combat-core/src/lib.rs::npc_collective_accur`, `crates/l2-hot-combat-core/src/lib.rs::npc_collective_evasion`; runtime: `crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects`, `crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Actor/Generics/CalculateStats.js`, `src/GameServer/C4RulesNative.js`; symbols `calcAccur`, `calcEvasion`, `calcCritical`, `calcAtkSpd`, `calcCastSpd`, `calcSpeed`, `magicCriticalRate`
+- Data audit: oracle-vectors/stats-base.json accuracy/evasion/crit/speed vectors: DEX/WIT 1/20/30/40/99, level 1/40/78, weapon accuracy/atk speed/crit sources, add/mul sources, cap boundaries and rounding ties; independent reference formulas from pre-cutover Formulas/CalculateStats.
+- Gap status: `partial` - Hot computes the six collectives and applies the C4 caps; vectors pin accuracy/evasion/crit/atkSpd/castSpd/speed formulas and cap boundaries. Residual: hot crit is computed unrounded (matching JS wire truncation), and the magic-crit WIT weapon gate is checked in crit.magic; the unwired eval_formula_power omits caps and is tracked in issue 346.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+
+##### `stats.vitals_and_load` - Player max HP/MP/CP and carrying capacity from class vitals and CON/MEN
+
+- Rule mapping: registry rule `stats.vitals_and_load`
+- Area: Stats, modifiers and caps
+- In scope: yes
+- Formula: hp = max(1, baseHp[class][level] * CONmod) * maxHpMul + maxHpAdd; mp = max(1, (baseMp * MENmod + armorBonusMp) * maxMpMul + maxMpAdd); cp = max(0, baseCp * CONmod) * maxCpMul + maxCpAdd; maxLoad = CONmod * 69000 * maxLoadMul + maxLoadAdd; vital index = clamp(level,1,tableLen)-1
+- Model: f64 vital/load formulas tested-only; class-vital index bounds are proven in StatLean (clamp_vital_index_spec).
+- C4 authority: pre-cutover L2Solo JS Formulas.calcHp/calcMp/calcCp/calcMaxLoad and CalculateStats > C4 class-vitals data
+- Semantic owner: l2-server data_loader vitals_for_stats/max_load_for_con + stat_sources effective_max_hp + packets UserInfo; row owner: cov-d3
+- Public citations: `l2solo-js-formulas`, `l2solo-js-effect-stats`, `l2solo-data-class-vitals`, `l2solo-js-npc`, `l2solo-rust-c4-rules-core`
+- Lean: module `crates/l2-stat-lean/StatLean/Proofs.lean`; status `proven-component`; theorems `StatLean.Proofs.clamp_vital_index_spec`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/stats-base.json`
+- Rust implementation: pureCore: `crates/l2-server/src/data_loader.rs::vitals_for_stats`, `crates/l2-server/src/data_loader.rs::max_load_for_con`, `crates/l2-stat-verified/src/lib.rs::clamp_vital_index`; runtime: `crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context`, `crates/l2-server/src/game_server/stat_sources.rs::effective_max_hp`, `crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_grade_for`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Actor/Generics/CalculateStats.js`, `data/Templates/class-vitals.json`; symbols `calcHp`, `calcMp`, `calcCp`, `calcMaxLoad`, `classVital`
+- Data audit: oracle-vectors/stats-base.json vital/load vectors: levels 0/1/20/40/78/999 across representative classes (Human Fighter 0, Mystic 10, Dwarf 53), CON/MEN 1/20/43/99, maxHp/Mp/Cp/Load add/mul sources, armor bonus MP, empty-slot defaults and the max(1)/max(0) floors; reference formula implemented independently from class-vitals data and pre-cutover Formulas.
+- Gap status: `partial` - Vitals and max load are computed from C4 class-vitals data and effective CON/MEN on the hot path; Strong Type NPC max HP is handled by npc.strong_type_max_hp and effect-adjusted NPC/summon stats by npc_effect_adjusted. Residual: the l2-stat-core evaluation path (which also computes vitals/load) is unwired, and NPC effect-adjusted max HP beyond Strong Type is not modeled; tracked with issue 346/330.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+
+##### `stats.conditional_stat_gating` - Passive and conditional stat gating by gear requirements and situation conditions
+
+- Rule mapping: registry rule `stats.conditional_stat_gating`
+- Area: Stats, modifiers and caps
+- In scope: yes
+- Formula: apply block iff gear requirements hold (weaponKind in list / armorKind / armorSetKind / excluded sets / shield / weaponsAllowed mask) and situation condition holds (hp/maxHp*100 <= threshold, isNight, seated, moving, walking; other flags as supported); HP% uses effective max HP from active buffs/sets; all required terms ANDed
+- Model: Boolean gating tested-only; the full bitmask functional spec lives in req.bitmask_evaluator and the condition-flag model in req.condition_flags.
+- C4 authority: pre-cutover L2Solo JS SkillRequirements.requirementsMet/conditionMet/passiveStats and C4 skill data > Lisvus worn-mask/requirement handling
+- Semantic owner: l2-server stat_sources passive/conditional requirement evaluation + l2-skills-core ConditionDef/RequiresDef; row owner: cov-d3
+- Public citations: `l2solo-js-skill-requirements`, `l2solo-js-effect-stats`, `l2solo-js-skill-rules-data`, `l2solo-js-toggle-skills`, `l2solo-js-c4-armor-sets`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/stats-base.json`
+- Rust implementation: pureCore: `crates/l2-skills-core/src/skill_rules.rs::resolve_rule`; runtime: `crates/l2-server/src/game_server/stat_sources.rs::passive_requires_met`, `crates/l2-server/src/game_server/stat_sources.rs::cond_stat_requires_met`, `crates/l2-server/src/game_server/stat_sources.rs::passive_condition_met`, `crates/l2-server/src/game_server/stat_sources.rs::cond_stat_condition_met`, `crates/l2-server/src/game_server/stat_sources.rs::hp_condition_holds`, `crates/l2-server/src/game_server/stat_sources.rs::worn_set_kind`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/SkillRequirements.js`, `src/GameServer/Effects/EffectStats.js`, `src/GameServer/Items/C4ArmorSets.js`, `crates/l2-skills-core/src/skill_rules.rs`; symbols `requirementsMet`, `conditionMet`, `passiveStats`, `wornSetKind`, `weaponKinds`, `armorKinds`, `armorSetKind`, `excludedArmorSetKinds`, `shield`
+- Data audit: oracle-vectors/stats-base.json gating vectors: truth table over weapon-kind match/mismatch, armor-kind, armor-set and excluded-set, shield, HP% at thresholds (strict > vs <=), night, moving/walking/seated, and combined requirements; data audit counts of passive condition/requirement fields come from the embedded skill rule table.
+- Gap status: `partial` - Hot evaluates the fields used by current data (weapon kinds, armor kind/set, excluded sets, shield, HP%, night, moving/walking/seated). Passive data has no weapons_allowed/item_kind uses; hot passive_condition_met does not evaluate actorStanding/clanLeader/siegeAttacker/elementalSeeds; active-cast conditions live in skillreq.conditions_and_reagents (issue 293 item 8). The l2-stat-core RuleGuard/bitmask model is unwired (issue 346).
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+- Plan: Extend condition coverage only when data needs it; align active/toggle gating with skillreq.*; decide wire-vs-retire for the RuleGuard bitmask model (issue 346).
+
+##### `stats.situational_stat_multipliers` - Behind-target and positioning situational stat blocks and multipliers
+
+- Rule mapping: registry rule `stats.situational_stat_multipliers`
+- Area: Stats, modifiers and caps
+- In scope: yes
+- Formula: situational block applies when position matches (behind/front/side) and its weapon-kind/condition requirements hold; effective stat = base/add/mul accumulation with situational additive and multiplicative terms applied; crit rate = collectiveCrit * pCritRateMul + pCritRateAdd (situational terms included at hit time)
+- Model: Boolean position + f64 multipliers tested-only; no Lean model for geometric facing or hit-time situational application.
+- C4 authority: pre-cutover L2Solo JS Attack.fetchSituationalCriticalRate/targetPosition, C4EquipmentItemSkills.situationalStats and EffectStats.situationalMultiplier > C4 behind-target SA data
+- Semantic owner: l2-items-core equipment_skills situational evaluation + l2-hot-combat-core position helpers + l2-server stat_sources/attack call sites; row owner: cov-d3
+- Public citations: `l2solo-js-attack`, `l2solo-js-effect-stats`, `l2solo-js-equipment-skills-data`, `l2solo-js-c4-weapon-sa`, `l2solo-js-skill-rules-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/stats-base.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/equipment_skills.rs::situational_stats_for_items`, `crates/l2-items-core/src/equipment_skills.rs::condition_matches`, `crates/l2-hot-combat-core/src/lib.rs::is_behind_target`, `crates/l2-hot-combat-core/src/lib.rs::is_facing`; runtime: `crates/l2-server/src/game_server/stat_sources.rs::compute_stat_additions`, `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Attack.js`, `src/GameServer/Items/C4EquipmentItemSkills.js`, `src/GameServer/Effects/EffectStats.js`; symbols `fetchSituationalCriticalRate`, `targetPosition`, `isBehindTarget`, `isFacing`, `situationalStats`, `situationalMultiplier`
+- Data audit: oracle-vectors/stats-base.json positional vectors: behind/front/side matches for representative behind-target SA/equipment entries (pCritRateMul 1.37-1.71, pCritRateAdd 220), non-matching weapon kinds and combined base+situational crit rate; source data audit counts 15 behind-target equipment entries from equipment_skills_data.rs and the skill rule SituationalStats rows.
+- Gap status: `open` - Confirmed runtime gap (G-D3a-9): stat_sources passes behind_target: None, so the 15 behind-target equipment/SA entries never match, and melee/skill attack paths never apply situational pCritRateMul/pCritDamageMul; only the pure evaluator and facing helpers exist. Tracked in issue 330, cross-link issue 293 (situational Dagger Focus 356/357 residual).
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Cross domains: D4
+- Plan: Pass behind_target/position into StatSituation/EvalContext (or evaluate situational stats at hit time), apply situational pCritRateMul/pCritDamageMul in melee and physical-skill critical calculation, add Back Blow SA behind-vs-front runtime tests and stats-base.json vectors; decide zero-heading facing parity with JS.
+
+##### `hit.physical` - Physical hit chance formula with position, elevation and night context
+
+- Rule mapping: registry rule `hit.physical`
+- Area: Hit, critical, land and resist
+- In scope: yes
+- Formula: rawPermille = (80 + 2*(accuracy - evasion)) * 10 * modifier / 100; modifier = 100 + zTerm + positionTerm + nightTerm; chance = clamp(rawPermille, 200, 980) / 1000; hit = chance >= rng
+- Model: f64 hit formula and RNG tested-only; the integer clamp is proven in CombatLean.
+- C4 authority: Lisvus Formulas.calcHitMiss and L2Character.getHitMissConditionBonus (z +/-50, behind +10, side +5, night -10) > pre-cutover L2Solo JS Formulas.hitChance/Attack.positionContext/GameTime.isNight
+- Semantic owner: l2-hot-combat-core position_context/hit_chance + hot melee/NPC/bot position context (night wiring registered as hit.night); row owner: cov-d3
+- Public citations: `l2solo-js-hit-rules`, `l2solo-js-attack`, `l2solo-js-formulas`, `l2solo-js-game-time`, `l2solo-js-cold-combat-profile`, `lisvus-formulas-combat`
+- Lean: module `crates/l2-combat-lean/CombatLean/Proofs.lean`; status `proven-component`; theorems `CombatLean.Proofs.clamp_hit_chance_spec`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/hit-land.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::position_context`, `crates/l2-hot-combat-core/src/lib.rs::hit_chance`, `crates/l2-hot-combat-core/src/lib.rs::is_facing`, `crates/l2-hot-combat-core/src/lib.rs::is_behind_target`, `crates/l2-cold-world-core/src/hit_rules.rs::hit_chance`, `crates/l2-cold-world-core/src/hit_rules.rs::hit_succeeds`; runtime: `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`, `crates/l2-server/src/game_server/stat_sources.rs::is_game_night_now`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/World/GameTime.js`, `src/GameServer/Combat/HitRules.js`; symbols `hitChance`, `calcHitChance`, `positionContext`, `isFacing`, `isBehindTarget`, `isNight`
+- Data audit: oracle-vectors/hit-land.json hit.physical vectors: context matrix over z -60/0/+60, behind/side/front, day/night, accuracy/evasion extremes, clamp boundaries 200/980 and roll boundaries; independent reference formula cross-checked against pre-cutover Formulas.hitChance. Night-specific cases remain in hit-crit.json.
+- Gap status: `partial` - Base hit formula and position/night context are wired in hot player/NPC/bot melee; night penalty is separately registered and closed as hit.night. Residuals: cold-bot hit_chance ignores position/night and expected-hit/matchup uses context-free chance; JS treats falsy head as facing while hot is_facing computes heading 0; hot NPC-melee night/context test is inspection-only. Tracked under issue 330 and hit.night.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Plan: Decide cold-bot/matchup context policy, add a head=0 facing boundary case, and keep runtime position-context tests for player/NPC/bot melee.
+
+##### `hit.attack_timing` - Melee/bow attack draw and cycle timing, skill hit time and reuse timing
+
+- Rule mapping: registry rule `hit.attack_timing`
+- Area: Hit, critical, land and resist
+- In scope: yes
+- Formula: meleeCycle(rate) = rate<2 ? 2700 : 470000/rate; draw = meleeCycle*0.644; bowDraw = 1500*345/rate; bowReuse = reuseDelay*reuseModifier*345/rate; bowCycle = draw+reuse; skillHit = static ? base : ((base/speed)*333), magic&&spiritshot ? floor(hit*0.70), base>=500 ? max(500,hit); reuseMs = floor((baseReuse*333/speed) * (magic&&spiritshot ? 0.70 : 1)); mpCost = floor(baseMp*mpMul*mpRateMul + 1e-9)
+- Model: f64 timing formulas tested-only via oracle vectors; no Lean theorem for division/rounding timing.
+- C4 authority: Lisvus Formulas.calcPAtkSpd/calcMAtkSpd and L2Character.doCast > pre-cutover L2Solo JS Formulas attack-time and cast-time helpers
+- Semantic owner: l2-hot-combat-core attack/attack_times and cast/reuse/MP helpers + hot combat/skills callers; row owner: cov-d3
+- Public citations: `l2solo-js-formulas`, `l2solo-js-attack`, `l2solo-js-skill-exec`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/hit-land.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::attack_times`, `crates/l2-hot-combat-core/src/lib.rs::calc_remote_atk_time`, `crates/l2-hot-combat-core/src/lib.rs::calc_skill_hit_time`, `crates/l2-hot-combat-core/src/lib.rs::calc_skill_reuse_ms`, `crates/l2-hot-combat-core/src/lib.rs::calc_skill_mp_cost`, `crates/l2-cold-world-core/src/hit_rules.rs::calc_melee_atk_time`, `crates/l2-cold-world-core/src/hit_rules.rs::calc_bow_cycle_ms`, `crates/l2-cold-world-core/src/hit_rules.rs::normal_attack_ms`, `crates/l2-cold-world-core/src/hit_rules.rs::calc_skill_hit_time`; runtime: `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`, `crates/l2-server/src/game_server/skills.rs::begin_skill_cast`, `crates/l2-server/src/game_server/skills.rs::tick_player_skill_cast`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Actor/Generics/SkillExec.js`; symbols `calcMeleeAtkTime`, `calcBowAttackTimes`, `attackTimes`, `normalAttackMs`, `calcRemoteAtkTime`, `calcSkillHitTime`, `calcSkillReuse`
+- Data audit: oracle-vectors/hit-land.json attack-timing vectors: melee attack speeds 0/1/2/100/278/333/1000, bow cases with rate<2 and reuseDelay/reuseModifier variants, skill hit-time static/spiritshot/min-500 and MP-cost/reuse rounding ties; migrated and extended from the pre-cutover Formulas reference and QA attackTimes fixture.
+- Gap status: `closed` - Melee and bow draw/cycle timings and skill hit/reuse/MP timings are implemented in hot and pinned by vectors; skill cooldown persistence lives in skills_list and is covered under skill.cast_timeline. Runtime packet-timing parity tests are lighter than the formula vectors; no known formula mismatch.
+- Issue: none
+
+##### `hit.shield_block` - Shield block rate, facing angle, perfect block and shield P.Def contribution
+
+- Rule mapping: registry rule `hit.shield_block`
+- Area: Hit, critical, land and resist
+- In scope: yes
+- Formula: if shieldRate<=0 or !facing -> 0; rate = shieldRate * DEX_mod(clamp(DEX,0,99)) * (bow ? 1.3 : 1); facingAngle = target.shieldDefAngle > 0 ? target.shieldDefAngle : 120; JS outcomes: if rate<=0 failed; else perfect if (100-5) < rng*100; else succeed if rate > rng*100; else failed; perfect block deals 1; succeed adds shieldPDef to P.Def
+- Model: f64 shield rate and RNG outcomes tested-only; no Lean theorem for shield semantics.
+- C4 authority: Lisvus Formulas.calcShldUse and calcPhysDam/calcBlowDamage shield blocks > pre-cutover L2Solo JS Formulas shield helpers and Attack defender view
+- Semantic owner: l2-hot-combat-core shield_block_rate/roll_shield_use and resolve_melee_hit + l2-server melee/blow/skill defense callers; row owner: cov-d3
+- Public citations: `l2solo-js-formulas`, `l2solo-js-attack`, `l2solo-js-hit-rules`, `l2solo-js-c4-armor-sets`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/hit-land.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::shield_block_rate`, `crates/l2-hot-combat-core/src/lib.rs::roll_shield_use`, `crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit`, `crates/l2-cold-world-core/src/hit_rules.rs::shield_block_rate`, `crates/l2-cold-world-core/src/hit_rules.rs::shield_chances`, `crates/l2-cold-world-core/src/hit_rules.rs::roll_shield_use`; runtime: `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`, `crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage`, `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Combat/HitRules.js`; symbols `shieldBlockRate`, `shieldChances`, `rollShieldUse`, `fetchShieldRate`, `fetchShieldPDef`, `isShieldFacing`, `defenderView`, `DEFAULT_SHIELD_RATE`, `DEFAULT_SHIELD_DEFENCE_ANGLE`
+- Data audit: oracle-vectors/hit-land.json shield vectors: rate 0/20/80, DEX 10/20/30/99/0, facing true/false, bow false/true, perfect-block chance 5% outcome boundaries (0.94/0.95/0.96), shield P.Def add and perfect block=1, plus NPC default-rate case; cross-checked against pre-cutover Formulas.shieldBlockRate/shieldChances; data audit notes 198 loaded NPC templates with shield equipment in the discovery census.
+- Gap status: `partial` - Melee and blow shield rolls are wired (rate, DEX clamp, bow x1.3, facing, perfect block=1) and pinned by vectors. Confirmed gaps: generic physical skills skip shield/perfect block (G-D3a-5); hot NPC defenders get shield_rate 0 and no shield P.Def (G-D3a-6); shieldDefAngle stats (skills 316/318 = 360) are ignored because hot callers pass the fixed 120 default (G-D3a-7); shield block uses inline DEX clamp; R-D3a-1 perfect-block semantics differ between JS and Lisvus. Tracked under issue 330 and the shield slice.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Plan: Decide R-D3a-1 canonical perfect-block semantics; carry NPC shield rate/P.Def from template equipment; read shieldDefAngle from the target stat snapshot at all facing call sites; use shield in generic physical skill resolution; add runtime tests for shield facing 360, bow x1.3, perfect block=1, sDefMul/rShldMul and canonical outcome vectors.
+
+##### `hit.blow_land` - Blow land chance from condition bits, position, DEX and blowRateMul
+
+- Rule mapping: registry rule `hit.blow_land`
+- Area: Hit, critical, land and resist
+- In scope: yes
+- Formula: cond = skill.requires.condition; if (cond & 0x8) != 0 and !behind -> 0; if (cond & 0x10) == 0 -> 100; base = behind?70 : front?50 : 60; chance = max(0, base * (1 + (DEX-20)/100) * blowRateMul); land = (cond & 0x10)==0 or chance >= rng*100
+- Model: f64 chance and RNG tested-only; no Lean theorem for the blow land table.
+- C4 authority: pre-cutover L2Solo JS HitRules.blowLandChance/blowLands and Attack position table > Lisvus Formulas.calcBlow (open decision R-D3a-6)
+- Semantic owner: l2-hot-combat-core blow_land_chance/blow_lands + l2-server blow_skills apply_blow_damage; row owner: cov-d3
+- Public citations: `l2solo-js-hit-rules`, `l2solo-js-attack`, `l2solo-js-skill-rules-data`, `l2solo-js-cold-combat-profile`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/hit-land.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::blow_land_chance`, `crates/l2-hot-combat-core/src/lib.rs::blow_lands`, `crates/l2-cold-world-core/src/hit_rules.rs::blow_land_chance`, `crates/l2-cold-world-core/src/hit_rules.rs::blow_lands`; runtime: `crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage`, `crates/l2-server/src/game_server/blow_skills.rs::resolve_blow_target`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Combat/HitRules.js`, `src/GameServer/Actor/Attack.js`, `crates/l2-skills-core/src/skill_rules_data.rs`; symbols `blowLandChance`, `blowLands`, `COND_BEHIND`, `COND_CRIT`, `targetPosition`, `isBehindTarget`
+- Data audit: oracle-vectors/hit-land.json blow-land vectors: condition none/behind/crit/both across behind/side/front, DEX 10/20/30/40, blowRateMul 1/1.5, roll boundaries and skill examples (344 none, 16/30 behind+crit); data audit lists the 6 skills with blowChance 50/70 and the condition bits 16/8/16/16/none/none from the embedded rule table.
+- Gap status: `partial` - Hot blow land uses the condition/position/DEX/blowRateMul table and is vector-pinned. Residuals: R-D3a-6 blow-chance authority (Lisvus handler chance vs JS table; data blowChance 50/70 is unused by JS); situational Dagger Focus 356/357 blowRateMul applies only the flat 355 value (#293 item 7); head=0 facing edge; hot apply_blow_damage hit packet differs from JS (ConsoleText vs Attack flags) to verify.
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+- Plan: Resolve R-D3a-6 against a public C4/Lisvus handler source; add runtime blow-land tests and packets parity; wire situational Dagger Focus blowRateMul under issue 293.
+
+##### `magic.success_rate` - Magic-level failure threshold and [1,99] success rate for magic-level resist and Spoil
+
+- Rule mapping: registry rule `magic.success_rate`
+- Area: Hit, critical, land and resist
+- In scope: yes
+- Formula: effMagic = magicLevel > 0 ? magicLevel : attackerLevel; diff = targetLevel - (effMagic + levelDepend); failRate = diff > 0 ? min(1.3^diff * 100, 9900) : 100; chance = clamp(100 - failRate/100, 1, 99); success if chance >= rng1*100; spoil threshold = round(1.3^(targetLevel-effMagic) * 100); spoil success iff floor(rng*10000) > threshold
+- Model: f64 powf formula tested-only; the adjacent [100,9900] centi-percent clamp is proven in CombatLean (clamp_magic_success_spec) but not used by the f64 runtime.
+- C4 authority: Lisvus Formulas.calcMagicSuccess > pre-cutover L2Solo JS Formulas magic failure/success helpers and Spoil chance
+- Semantic owner: l2-c4-rules-core calc_magic_success_rate + l2-hot-combat-core resolve_magic_skill_hit + l2-server spoil/skills callers; row owner: cov-d3
+- Public citations: `l2solo-js-formulas`, `l2solo-js-hit-rules`, `l2solo-js-c4-skill-effects`, `l2solo-js-skill-rules-data`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/hit-land.json`
+- Rust implementation: pureCore: `crates/l2-c4-rules-core/src/lib.rs::calc_magic_success_rate`, `crates/l2-cold-world-core/src/hit_rules.rs::magic_level_chance`, `crates/l2-cold-world-core/src/hit_rules.rs::magic_level_lands`, `crates/l2-cold-world-core/src/rewards.rs::calc_spoil_magic_success`; runtime: `crates/l2-hot-combat-core/src/lib.rs::resolve_magic_skill_hit`, `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`, `crates/l2-server/src/game_server/spoil_sweep.rs::land_spoil`, `crates/l2-server/src/game_server/spoil_sweep.rs::try_spoil_crush`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Combat/HitRules.js`, `src/GameServer/Skills/C4SkillEffects.js`; symbols `magicFailureThreshold`, `calcMagicSuccessRate`, `calcMagicSuccess`, `spoilSuccessChance`, `magicLevelChance`, `magicLevelLands`, `magicLevelOutcome`
+- Data audit: oracle-vectors/hit-land.json magic-success vectors: diff -20..+20, magicLevel 0 vs explicit, levelDepend 0/1/2, failRate cap 9900, chance clamp 1/99, spoil threshold ties and roll boundaries; independent reference formula from pre-cutover Formulas.
+- Gap status: `partial` - The 1.3^diff failure formula and spoil threshold are implemented in l2-c4-rules-core/cold/hot and pinned by vectors. Residual decisions: R-D3a-5 levelDepend inclusion (Lisvus calcMagicSuccess ignores it; JS/native include it); the proven clamp_magic_success_centipct helper is not called by the f64 runtime; spoil success is exercised through the shared path; no runtime packet tests for resisted/half outcomes.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Plan: Resolve R-D3a-5 canonical levelDepend handling; add magic-success/resist vectors and runtime tests for resisted/half damage, spoil success parity and clamp boundaries; cross-link D2 spoil.chance_and_amount.
+
+##### `magic.resist_outcome` - Magic-level FULL/HALF/RESISTED outcome and half-damage scaling
+
+- Rule mapping: registry rule `magic.resist_outcome`
+- Area: Hit, critical, land and resist
+- In scope: yes
+- Formula: full if chance >= roll1*100; else if targetLevel - attackerLevel > 9 -> resisted; else half if chance >= roll2*100 else resisted; damage: FULL = round(base*modifier); HALF = max(1, round(base*modifier*0.5)); RESISTED = 0 (JS/native) or 1 (Lisvus)
+- Model: f64/RNG decision tree tested-only; no Lean theorem for the outcome ordering or half-damage rounding.
+- C4 authority: pre-cutover L2Solo JS HitRules magic-level outcome and C4SkillEffects > Lisvus calcMagicDam (reference divergence R-D3a-2)
+- Semantic owner: l2-hot-combat-core resolve_magic_skill_hit + l2-c4-rules-core magic_resist_outcome + hot skill/bot magic callers; row owner: cov-d3
+- Public citations: `l2solo-js-hit-rules`, `l2solo-js-c4-skill-effects`, `l2solo-js-formulas`, `l2solo-js-attack`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/hit-land.json`
+- Rust implementation: pureCore: `crates/l2-c4-rules-core/src/lib.rs::magic_resist_outcome`, `crates/l2-hot-combat-core/src/lib.rs::resolve_magic_skill_hit`, `crates/l2-cold-world-core/src/hit_rules.rs::magic_skill`; runtime: `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Combat/HitRules.js`, `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/Formulas.js`; symbols `rollsMagicLevel`, `magicLevelOutcome`, `magicLevelLands`, `resolveMagicLevelOutcome`, `magicDamageScale`
+- Data audit: oracle-vectors/hit-land.json magic-resist vectors: level-difference matrix (+9/+10), magicLevel 0/set, levelDepend 0/1/2, roll1/roll2 boundary combinations, FULL/HALF/RESISTED with half rounding (0.5/1.5 ties and min 1), crit-with-half cases; independent reference formula from pre-cutover JS.
+- Gap status: `partial` - JS/native outcome tree (FULL/HALF/RESISTED with +9 level rule and min-1 half damage) is implemented in l2-c4-rules-core, hot resolve_magic_skill_hit and bot magic; vectors pin the decision tree and damage scaling. Residual: R-D3a-2 full-resist damage 0 vs 1, half-resist magic-crit ordering (JS/native crit-then-half vs Lisvus crit-only-on-success) and no runtime packet tests for resisted/half messages.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Plan: Decide R-D3a-2 canonical full/half damage and crit ordering; add runtime tests for resisted/half damage and packet order; keep JS/native parity until the decision lands.
+
+##### `hit.effect_land` - Offensive skill effect land chance with save-stat, magic, shot, level and trait-resist modifiers
+
+- Rule mapping: registry rule `hit.effect_land`
+- Area: Hit, critical, land and resist
+- In scope: yes
+- Formula: rate = baseLandRate; if magic: rate *= (mAtk/mDef)^0.2; shotMod = blessed ? 200 : (soulshot||spiritshot ? 150 : 100); rate = rate > 10000/(100+shotMod) ? 100 - (100-rate)*100/shotMod : rate*shotMod/100; level multiplier from delta with 70+ doubling and -20/-3 bands; rate *= max(0, 2-sqrt(statMod(saveStat))) * max(0,1-resist/100) * max(0,vuln); clamp [1,99]; land = chance >= rng*100
+- Model: f64 effect-land formula tested-only; integer stat/clamp/trait-selection components are candidates for C4Spec modeling but no theorem is claimed here.
+- C4 authority: Lisvus Formulas.calcSkillSuccess/calcSkillStatModifier/calcSkillVulnerability > pre-cutover L2Solo JS HitRules effect-land helpers and C4RulesNative.calcSkillEffectSuccessRate
+- Semantic owner: l2-c4-rules-core debuff_stat_resist_multiplier/debuff_resist_stat_code/resolve_effect_level_depend/calc_skill_effect_success_rate + l2-server effects roll_effect_land and target/caster land info; row owner: cov-d3
+- Public citations: `l2solo-js-hit-rules`, `l2solo-js-formulas`, `l2solo-js-c4-skill-effects`, `l2solo-js-skill-rules-data`, `l2solo-js-effect-stats`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/hit-land.json`
+- Rust implementation: pureCore: `crates/l2-c4-rules-core/src/lib.rs::debuff_stat_resist_multiplier`, `crates/l2-c4-rules-core/src/lib.rs::debuff_resist_stat_code`, `crates/l2-c4-rules-core/src/lib.rs::resolve_effect_level_depend`, `crates/l2-c4-rules-core/src/lib.rs::calc_skill_effect_success_rate`, `crates/l2-cold-world-core/src/hit_rules.rs::effect_land_chance`, `crates/l2-cold-world-core/src/hit_rules.rs::trait_resist_modifier`; runtime: `crates/l2-server/src/game_server/effects.rs::roll_effect_land`, `crates/l2-server/src/game_server/effects.rs::effect_target_land_info`, `crates/l2-server/src/game_server/effects.rs::caster_land_stats`, `crates/l2-server/src/game_server/effects.rs::trait_resist_modifier_for`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Combat/HitRules.js`, `src/GameServer/Formulas.js`, `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/C4RulesNative.js`, `src/GameServer/Effects/EffectStats.js`; symbols `effectLandChance`, `resistStats`, `traitResistModifier`, `debuffResistStat`, `calcSkillEffectSuccessRate`, `resistEffect`
+- Data audit: oracle-vectors/hit-land.json effect-land vectors: base chance, magic mAtk/mDef^0.2, shot 100/150/200 transformation, level bands (-20/-3/+3/70+ doubling), CON/MEN/WIT 1/20/43/99, trait resist/vulnerability, immunity 0, clamp 1/99 and the explicit levelDepend=0 edge; data audit of the embedded rule table counts 193 debuff entries with save-stat mapping 41 CON / 33 MEN / 26 WIT / 93 none (verified from trait/effect tokens; 6 entries lack BaseLandRate).
+- Gap status: `partial` - Formula helpers and effect-land roll are implemented with save-stat, magic, shot, level and trait-resist terms and pinned by vectors. Confirmed residuals (G-D3a-11): save-stat token map lands 93 of 193 debuff entries on no-stat at the baseline; order is stat+trait then clamp vs Lisvus stat before clamp then trait; hot target stats come from active effects only (passive/equipment CON/MEN/WIT and resist/vuln ignored); hot NPC target uses unmodified template M.Def and bot targets use fixed 20/20/20/trait 1.0; caster stats resolve players only (NPC caster would auto-land); default BaseLandRate is unwrap_or(100) vs JS 80/50/40 for 6 entries; NPC-sourced effects and synth levelDepend=0 edge (R-D3b-1). Tracked under issue 330 and issue 343.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Cross domains: D4
+- Plan: Decide canonical save-stat mapping/order (R-D3a-6), fix BaseLandRate defaults and the 6 entries, include passive/equipment stat and resist sources in the target snapshot, fix NPC effective M.Def/bot target stats/NPC caster stats (issue 343), add full land-matrix runtime tests for the vectors, and cross-link skill.effect application/effect rules.
+
+##### `hit.lethal_strike` - Lethal-strike chance formula, guards and 1-HP/half-HP outcome model
+
+- Rule mapping: registry rule `hit.lethal_strike`
+- Area: Hit, critical, land and resist
+- In scope: yes
+- Formula: magicLevel <= 0 -> 2*atk/tgt; else delta = floor((magicLevel+atk)/2)-1-tgt; delta >= -3 -> 2*atk/tgt; delta >= -9 -> -3*trunc(2/delta); else 2/15; guarded/maxHp<=1/hp<=1 -> none; sourceFormula roll chance > rng*100 leaves 1 HP; killChance -> 1 HP; halfKillChance -> max(1, floor(maxHp/2))
+- Model: f64 chance with integer bands tested-only; the chance formula is not Lean-proven.
+- C4 authority: pre-cutover L2Solo JS Formulas.calcLethalStrikeChance/HitRules.lethalStrike and C4SkillEffects.applyLethal > cold helper parity
+- Semantic owner: l2-cold-world-core calc_lethal_strike_chance/lethal_strike + l2-skills-core LethalDef (hot application owned by skill.lethal_strike); row owner: cov-d3
+- Public citations: `l2solo-js-formulas`, `l2solo-js-hit-rules`, `l2solo-js-c4-skill-effects`, `l2solo-js-skill-rules-data`, `l2solo-js-active-skills-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/hit-land.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/hit_rules.rs::calc_lethal_strike_chance`, `crates/l2-cold-world-core/src/hit_rules.rs::lethal_strike`; runtime: `crates/l2-cold-world-core/src/fight_loop.rs::run_solo_fight`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Combat/HitRules.js`, `src/GameServer/Skills/C4SkillEffects.js`; symbols `calcLethalStrikeChance`, `lethalStrike`, `applyLethal`, `forceLethalVitals`
+- Data audit: oracle-vectors/hit-land.json lethal vectors: magicLevel 0, delta bands -3/-4/-9/-10, exact attacker/target ratios, middle-band zero, maxHp/hp guards, guarded target and explicit kill/half chances; 8 QA lethalStrikeChance cases migrated and extended; data audit lists Lethal Blow 344 / Lethal Shot 343 LethalDef entries in the embedded rule table.
+- Gap status: `partial` - Chance formula, band logic and guards are implemented in the cold helper and pinned by vectors. Hot blow/damage paths never roll lethal (tracked in skill.lethal_strike and issue 293 item 5); cold fight has no production hot caller; boundary comparison is chance > rng*100 for sourceFormula vs JS native/hot differences to confirm.
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+- Plan: Move/share the lethal chance helper for hot use, implement hot lethal application under skill.lethal_strike (issue 293), and add runtime tests for Lethal Blow 344 / Lethal Shot 343 bands and guarded targets.
+
+##### `hit.cast_break` - Incoming-damage attack cancel (cast-break) chance and guards
+
+- Rule mapping: registry rule `hit.cast_break`
+- Area: Hit, critical, land and resist
+- In scope: yes
+- Formula: chance = clamp(15 + sqrt(13*max(0,damage)) - ((MENmod*100) - 100) + cancelAdd, 1, 99); break if rng*100 < chance; no break for raid bosses/invulnerable or when no cast/bow attack is active; JS applies to magic casts only
+- Model: f64 sqrt formula pinned by oracle vectors; no Lean model for the formula and no runtime implementation yet.
+- C4 authority: Lisvus L2Character.breakCast/Formulas.calcAtkBreak > pre-cutover L2Solo JS Formulas.calcCastBreakChance and Attack.tryBreakCast
+- Semantic owner: No hot implementation; planned l2-c4-rules-core/l2-hot-combat-core helper with D3b cast interruption; row owner: cov-d3
+- Public citations: `l2solo-js-formulas`, `l2solo-js-attack`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/hit-land.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Actor/Attack.js`; symbols `calcCastBreakChance`, `tryBreakCast`, `abortCast`
+- Data audit: oracle-vectors/hit-land.json cast-break vectors: damage 0/1/100/1000, MEN 10/20/30/43, cancelAdd -20/0/5, clamp endpoints 1/99 and roll boundaries; reference formula from pre-cutover Formulas.calcCastBreakChance. No runtime data audit exists because the feature is absent.
+- Gap status: `open` - Confirmed gap: no cast-break formula or interruption hook exists in native hot; active casts tick to completion under damage, and cancelAdd is not carried by EffectStatModifiers. JS only interrupts magic casts, while control/mute interruption already exists in effects.rs for the D3b slice. Tracked in issue 345 and cross-linked to issue 330/293/331.
+- Issue: [#345](https://github.com/TON14/L2Solo/issues/345)
+- Cross domains: D4
+- Plan: Add a pure calc_cast_break_chance helper and oracle vectors (damage 0/1/100, MEN 10/20/30, cancelAdd, clamp 1/99); wire the break roll into incoming damage application for casting/bow-attacking targets through the shared cast-abort helper; add deterministic tests; decide the bow-cancel config default and whether physical casts can break.
+
+##### `damage.physical_formula` - Normal melee/charge physical damage formula with spread, critical branch and shots
+
+- Rule mapping: registry rule `damage.physical_formula`
+- Area: Physical, magic, blow and overhit damage
+- In scope: yes
+- Formula: pDef' = (pDef <= 0 or non-finite) ? 1 : pDef; variation = floor(rng*(2*pAtkRnd+1)) - pAtkRnd; spread = 1 + variation/100; base = pAtk*(soulshot?2:1) + max(0, skillPower); noncrit = 70*base/pDef'; crit = 2*max(0,critMul)*(70*base/pDef') + critAdd*70/pDef'; raw = damage*spread; result = round(raw) (JS/native max 0; C4 min 1 for positive; pre-cutover JS calcMeleeDamage uses raw pDef without the guard)
+- Model: f64 formula and spread tested-only; no Lean theorem.
+- C4 authority: Lisvus Formulas.calcPhysDam > pre-cutover L2Solo JS Formulas.calcMeleeDamage/calcPhysicalDamage and HitRules.melee parity reference
+- Semantic owner: l2-hot-combat-core calc_melee_damage/resolve_melee_hit + l2-cold-world-core hit_rules calc_melee_damage/melee + hot melee/skill/charge callers; row owner: cov-d3
+- Public citations: `l2solo-js-formulas`, `l2solo-js-hit-rules`, `l2solo-js-attack`, `l2solo-js-c4-weapon-sa`, `l2solo-js-weapon-sa-data`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/damage-formulas.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage`, `crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit`, `crates/l2-cold-world-core/src/hit_rules.rs::calc_melee_damage`, `crates/l2-cold-world-core/src/hit_rules.rs::melee_inner`, `crates/l2-cold-world-core/src/hit_rules.rs::melee`; runtime: `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`, `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`, `crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Combat/HitRules.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Items/C4WeaponSA.js`; symbols `calcMeleeDamage`, `calcPhysicalDamage`, `melee`, `prepareMeleeHit`, `prepareNpcMeleeHit`
+- Data audit: oracle-vectors/damage-formulas.json physical-formula vectors: non-crit/crit, soulshot x2, critMul/critAdd variations, spread rolls 0/0.25/0.5/0.75/1, pDef 0/negative/non-finite handling (pDef-edge vectors labeled as native-guard expectations: pDef<=0/non-finite -> 1, whereas raw JS divides without a guard), skillPower min-0, rounding ties and min-damage edge; 10 QA meleeDamage cases migrated and extended; cross-checked against pre-cutover Formulas.calcMeleeDamage for the shared domain.
+- Gap status: `partial` - Hot melee/NPC/bot physical damage uses the JS-shaped formula with crit damage stats, Critical Anger, target/PvP modifiers and soulshot flags wired by the stacked slices; the native/hot pDef<=0/non-finite->1 guard is pinned by the pDef-edge vectors (pre-cutover JS divides by raw pDef; JS-vs-native divergence recorded). Vectors pin non-crit/crit/spread/soulshot cases. Residual reference decisions: R-D3a-3 spread model (JS pAtkRnd symmetric vs Lisvus 0..10% vs Mobius multiplier) and R-D3a-4 minimum damage (JS/native 0 vs Lisvus 1 for positive hits); hot NPC melee Critical Anger is not applied (crit.physical gapNotes); no dedicated runtime test of spread/min edges.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Plan: Decide R-D3a-3 spread and R-D3a-4 min-damage policy; add boundary vectors for min damage, spread ties and critMul/critAdd; keep runtime tests for Vicious Stance/Ring of Baium/SA Critical Damage.
+
+##### `damage.physical_skill_resolution` - Physical skill hit resolution: shield roll, formula choice, modifiers, skill crit and rounding
+
+- Rule mapping: registry rule `damage.physical_skill_resolution`
+- Area: Physical, magic, blow and overhit damage
+- In scope: yes
+- Formula: shield = roll_shield_use(defender, facing, bow); if perfect -> damage 1, critical false; pDef' = (pDef + (succeed ? shieldPDef : 0)) <= 0 or non-finite ? 1 : pDef + (succeed ? shieldPDef : 0); base = blow ? calcBlowDamage(pAtk,pAtkRnd,pDef',power_skill?) : calcMeleeDamage(pAtk,pAtkRnd,pDef',{skillPower:power}); modified = round(base * targetModifier * pvpMultiplier); skillCritRate = baseCritRate>0 ? baseCritRate*10*STRmod(max(1,round(STR))) : 0; critical = skillCritRate > rng*1000; damage = critical ? modified*2 : modified
+- Model: f64 resolution pipeline tested-only; no Lean theorem for the pipeline.
+- C4 authority: pre-cutover L2Solo JS HitRules.physicalSkill and Attack.prepareSkillDamage > cold hit_rules.rs::physical_skill parity; Lisvus calcPhysDam/calcBlowDamage
+- Semantic owner: l2-server skills compute_skill_damage/apply_skill_damage + blow_skills + l2-hot-combat-core physical skill helpers and l2-cold-world-core physical_skill; row owner: cov-d3
+- Public citations: `l2solo-js-hit-rules`, `l2solo-js-attack`, `l2solo-js-c4-skill-effects`, `l2solo-js-skill-rules-data`, `l2solo-js-c4-weapon-sa`, `l2solo-js-formulas`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/damage-formulas.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/hit_rules.rs::physical_skill`, `crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit`, `crates/l2-hot-combat-core/src/lib.rs::physical_skill_crit_rate`, `crates/l2-hot-combat-core/src/lib.rs::roll_physical_skill_crit`; runtime: `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`, `crates/l2-server/src/game_server/skills.rs::apply_skill_damage`, `crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage`, `crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Combat/HitRules.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Skills/C4SkillEffects.js`, `crates/l2-skills-core/src/skill_rules_data.rs`; symbols `physicalSkill`, `prepareSkillDamage`
+- Data audit: oracle-vectors/damage-formulas.json physical-skill resolution vectors: shield failed/succeed/perfect-block, non-blow vs blow formula choice, power add, target modifier and PvP multiplier, skill crit on/off with post-round doubling, rounded damage examples; cross-checked against pre-cutover HitRules.physicalSkill.
+- Gap status: `partial` - Hot physical skill and blow paths roll BaseCritRate skill crits, apply crit-damage stats, target/PvP modifiers and soulshot flags; vectors pin the resolution pipeline. Residual: generic non-blow physical skills skip the shield/perfect-block roll and shield P.Def (G-D3a-5); skill_target_defense exposes no shield data; hot hit/miss packets differ from JS Attack flags for blows; R-D3a-3/R-D3a-4 apply. Tracked under issue 330 and issue 293.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Plan: Add shield/perfect-block to generic physical skill resolution (cross-link shield slice), expose target shield data in skill_target_defense, add runtime tests for skill 347/361 crit and physical skill vs shield, and align blow hit packets with JS/C4 flags.
+
+##### `damage.blow_formula` - Blow damage formula with critical-damage stats, power, P.Def and random spread
+
+- Rule mapping: registry rule `damage.blow_formula`
+- Area: Physical, magic, blow and overhit damage
+- In scope: yes
+- Formula: base = pAtk*(soulshot?2:1) + power; damage = max(0,critMul)*base + critAdd*6.5; raw = 70*damage/max(1,pDef) + max(0,pAtkRnd)*clamp(rng,0,1); modified = round(raw * targetModifier * pvpMultiplier); perfect block -> 1
+- Model: f64 formula tested-only; no Lean theorem.
+- C4 authority: Lisvus Formulas.calcBlowDamage > pre-cutover L2Solo JS Formulas.calcBlowDamage and HitRules blow branch
+- Semantic owner: l2-hot-combat-core calc_blow_damage + l2-cold-world-core calc_blow_damage + l2-server blow_skills; row owner: cov-d3
+- Public citations: `l2solo-js-formulas`, `l2solo-js-hit-rules`, `l2solo-js-attack`, `l2solo-js-c4-skill-effects`, `l2solo-js-skill-rules-data`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/damage-formulas.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::calc_blow_damage`, `crates/l2-cold-world-core/src/hit_rules.rs::calc_blow_damage`, `crates/l2-hot-combat-core/src/lib.rs::blow_land_chance`, `crates/l2-hot-combat-core/src/lib.rs::blow_lands`; runtime: `crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage`, `crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Combat/HitRules.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Skills/C4SkillEffects.js`; symbols `calcBlowDamage`, `physicalSkill`, `prepareSkillDamage`
+- Data audit: oracle-vectors/damage-formulas.json blow vectors: power 0/50/200, crit 1/0, soulshot, critMul 1.5, critAdd 100/857, spread 0/0.5/1, pDef 0/50 (pDef-zero vector labeled as shared JS/native guard max(1,pDef)), rounding; 5 QA blowDamage cases migrated and extended; cross-checked against pre-cutover Formulas.calcBlowDamage.
+- Gap status: `partial` - Hot blow formula and crit-damage stats are wired with target/PvP modifiers, dagger vulnerability and soulshot flags; vectors pin formula/crit/spread. Residual: R-D3a-3 spread, R-D3a-4 min damage, no current blow skill BaseCritRate (code path supports it), NPC shield data and blow hit packet flags (ConsoleText vs Attack) to verify; Mobius constants are non-canonical. Tracked under issue 293 and issue 330.
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+- Plan: Decide R-D3a-3/R-D3a-4; verify blow hit packets and NPC shield; add runtime tests for Dagger Focus blowRateMul and blow skill crit data if added; cross-link D3b sa.weapon_passives/shot.*.
+
+##### `damage.magic_formula` - Magic damage formula with spiritshot/blessed M.Atk multipliers, mcrit x4 and resist scaling
+
+- Rule mapping: registry rule `damage.magic_formula`
+- Area: Physical, magic, blow and overhit damage
+- In scope: yes
+- Formula: boosted = mAtk * (blessedSpiritshot ? 4 : (spiritshot ? 2 : 1)); raw = 91 * sqrt(boosted) * max(0,power) / max(1,mDef); if magicCritical raw *= 4; modified = round(raw * targetModifier * pvpMultiplier); outcome FULL -> modified; HALF -> max(1, round(modified*0.5)); RESISTED -> 0 (JS/native) / 1 (Lisvus)
+- Model: f64 sqrt formula tested-only; no Lean theorem for the magic damage path or resist ordering.
+- C4 authority: Lisvus Formulas.calcMagicDam > pre-cutover L2Solo JS Formulas.calcMagicDamage, HitRules.magicSkill and Attack.prepareSkillDamage
+- Semantic owner: l2-hot-combat-core calc_magic_damage/resolve_magic_skill_hit + cold calc_magic_damage/magic_skill + hot skill/bot magic callers; row owner: cov-d3
+- Public citations: `l2solo-js-formulas`, `l2solo-js-hit-rules`, `l2solo-js-attack`, `l2solo-js-c4-skill-effects`, `l2solo-js-skill-rules-data`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/damage-formulas.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::calc_magic_damage`, `crates/l2-hot-combat-core/src/lib.rs::resolve_magic_skill_hit`, `crates/l2-cold-world-core/src/hit_rules.rs::calc_magic_damage`, `crates/l2-cold-world-core/src/hit_rules.rs::magic_skill`; runtime: `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Combat/HitRules.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Skills/C4SkillEffects.js`; symbols `calcMagicDamage`, `magicSkill`, `prepareSkillDamage`
+- Data audit: oracle-vectors/damage-formulas.json magic vectors: base 91*sqrt(mAtk)*power/mDef, spiritshot x2, blessed x4, mcrit x4, mDef min 1 (mDef-zero/negative vectors labeled as native-guard expectations: mDef<=0/non-finite -> 1, whereas raw JS divides without a guard), target element/PvP multiplier, half-resist min 1 and FULL/HALF/RESISTED outcomes; 6 QA magicDamage cases migrated and extended; cross-checked against pre-cutover Formulas.calcMagicDamage for the shared domain.
+- Gap status: `partial` - Hot magic damage applies spiritshot/blessed shots, x4 mcrit with mCritRateMul/Add, target element/PvP modifiers and FULL/HALF/RESISTED scaling; vectors pin damage/multipliers. Residual reference decisions R-D3a-2 (resisted 0 vs 1, half-resist mcrit ordering) and R-D3a-5 (magic-level levelDepend); magic full/half runtime packet ordering tests remain in the resist slice.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Plan: Decide R-D3a-2/R-D3a-5; add element/PvP/mcrit vectors and runtime tests for resisted/half damage and packet order; verify every magic damage skill uses the intended resist-roll classification.
+
+##### `damage.reflection` - Melee damage reflection split, max-HP cap and reflected-damage application
+
+- Rule mapping: registry rule `damage.reflection`
+- Area: Physical, magic, blow and overhit damage
+- In scope: yes
+- Formula: redirected = (bow || pct<=0 || damage<=0) ? 0 : min(damage, floor(damage*pct/100)); reflected = min(redirected, max(0,maxHp)); out = damage - redirected; bow redirects none; out+reflected <= damage and reflected <= damage,maxHp under the proven product bound
+- Model: Integer split model proven in CombatLean (melee_reflection_split_spec); runtime application, f64 percent conversion and skill reflection are tested-only/open.
+- C4 authority: pre-cutover L2Solo JS HitRules.meleeReflection and Attack reflection application > Lisvus L2Character.onHitTimer; proven l2-combat-verified split helper
+- Semantic owner: l2-hot-combat-core resolve_melee_hit/melee_reflection_split + l2-server melee callers; D3b effect.damage_reflection owns skill reflection/runtime application; row owner: cov-d3
+- Public citations: `l2solo-js-hit-rules`, `l2solo-js-attack`, `l2solo-js-received-hit`, `l2solo-js-c4-skill-effects`, `lisvus-formulas-combat`
+- Lean: module `crates/l2-combat-lean/CombatLean/Proofs.lean`; status `proven-component`; theorems `CombatLean.Proofs.melee_reflection_split_spec`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/damage-formulas.json`
+- Rust implementation: pureCore: `crates/l2-combat-verified/src/lib.rs::melee_reflection_split`, `crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit`, `crates/l2-cold-world-core/src/hit_rules.rs::melee_reflection`; runtime: `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Combat/HitRules.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Actor/Generics/ReceivedHit.js`; symbols `meleeReflection`, `meleeDamage`, `applyReflectedDamage`
+- Data audit: oracle-vectors/damage-formulas.json reflection vectors: damage 0/1/99/100/1000, percent -5/0/9/20/100, maxHp 0/50/10000, bow true/false, conservation checks (out+reflected<=damage, reflected<=damage/maxHp); hardware data note: armor set 3551 reflectDam 5, Infinity weapons reflectSkill 10/reflectDam 9, 6 equipment reflectSkill entries at the baseline.
+- Gap status: `open` - Confirmed runtime gap (G-D3a-10): hot melee callers pass reflect_pct=0.0 and never apply reflected damage; EffectStatModifiers carries reflect_dam but MeleeDefender/attack callers do not feed it; dead/petrified guards and reflected-damage packets are absent. The proven split helper is called by resolve_melee_hit but with zero percent. Cold fight_loop models reflect_dam. Tracked under issue 330; skill reflection/skill-reflection chance owned by D3b effect.damage_reflection.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Cross domains: D5
+- Plan: Wire defender reflectDam/reflect_pct from the stat snapshot into hot melee (player, NPC, bot), apply reflected damage to the attacker with dead/petrified and HP-floor guards and correct packets, add runtime tests with armor set 3551/Infinity weapon reflect values and oracle vectors for the split; cross-link D3b effect.damage_reflection and D5 PvP reflection kills.
+
+##### `damage.life_steal` - Life-steal heal from absorbDam on normal melee hits
+
+- Rule mapping: registry rule `damage.life_steal`
+- Area: Physical, magic, blow and overhit damage
+- In scope: yes
+- Formula: heal = max(0, min(max(0, maxHp - hp), floor(percent/100 * max(0, hpDamage)))); percent<=0 -> 0; applied after HP damage on non-bow normal melee, capped at missing HP; cannot revive
+- Model: f64 floor/min formula tested-only; no Lean theorem.
+- C4 authority: pre-cutover L2Solo JS HitRules.absorbedHp and Attack.applyDamageAbsorb > C4/Lisvus on-hit absorbDam behavior > cold absorbed_hp helper
+- Semantic owner: l2-cold-world-core hit_rules::absorbed_hp + fight_loop (cold); hot runtime absent; D3b sa.weapon_passives/effect owns absorbDam sources; row owner: cov-d3
+- Public citations: `l2solo-js-hit-rules`, `l2solo-js-attack`, `l2solo-js-c4-weapon-sa`, `l2solo-js-weapon-sa-data`, `l2solo-js-c4-skill-effects`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/damage-formulas.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/hit_rules.rs::absorbed_hp`; runtime: `crates/l2-cold-world-core/src/fight_loop.rs::run_solo_fight`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Combat/HitRules.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Items/C4WeaponSA.js`; symbols `absorbedHp`, `applyDamageAbsorb`, `recoverHp`
+- Data audit: oracle-vectors/damage-formulas.json life-steal vectors: percent 0/-5/3/9/10/100, hpDamage 0/1/100, missing HP 0/20/1000, overkill/CP-excluded HP damage, max(0) floor; 5 QA drainHeal cases are the distinct skill-drain rule (D3b); data audit lists the 2 weapon-SA absorbDam sources, 4 skill-rule occurrences and 2 equipment-skill occurrences from the discovery census.
+- Gap status: `open` - Confirmed runtime gap (G-D3a-10): hot has no life-steal application and absorbDam is dropped by EffectStatModifiers; only the cold absorbed_hp helper and cold bot fight loop use it. HP Drain SA 6584/6591/6598 are 3% melee drain not critical procs; skill drain (D3b skill/effect) is a different rule. Tracked under issue 330 and issue 329 (SA HP Drain), cross-link issue 293.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Cross domains: D5
+- Plan: Add absorbDam/absorbDamMul to the hot stat-key domain, apply absorbed_hp after HP damage on non-bow normal melee for players and hot bots/NPCs with StatusUpdate, and add runtime tests for SA HP Drain 6584/6591/6598 and Vampiric Rage values; cross-link D3b sa.weapon_passives and the HP-drain proc slice.
+
+##### `damage.overhit_capture` - Overhit damage capture context for kill rewards
+
+- Rule mapping: registry rule `damage.overhit_capture`
+- Area: Physical, magic, blow and overhit damage
+- In scope: yes
+- Formula: if overHit and finalDamage > hpBefore: context = {attackerId, targetId, overhitDamage: finalDamage - hpBefore, targetMaxHp: max(1,maxHp)}; else clear; kill consumes context iff attackerId matches; bonus side = min(1/4, overhitDamage/targetMaxHp) (D1)
+- Model: State-machine capture modeled by oracle vectors and runtime tests; no Lean model for capture (C4Spec/Rewards overhitBonus is the D1 reward-side proof).
+- C4 authority: pre-cutover L2Solo JS OverhitReward capture/consume/clear > existing Rust OverhitInput/kill rewards; D1 owns the bonus ratio
+- Semantic owner: l2-server combat.rs apply_damage_inner/overhit_context + progression.rs take_overhit_input; D1 owns exp.overhit_bonus; row owner: cov-d3
+- Public citations: `l2solo-js-overhit`, `l2solo-js-attack`, `l2solo-js-c4-skill-effects`, `l2solo-js-npc-died`, `l2solo-js-npc-rewards`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/damage-formulas.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/rewards.rs::OverhitInput`; runtime: `crates/l2-server/src/game_server/combat.rs::apply_damage_inner`, `crates/l2-server/src/game_server/combat.rs::apply_damage_with_stats_overhit`, `crates/l2-server/src/game_server/progression.rs::take_overhit_input`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Progression/OverhitReward.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/Actor/Generics/NpcDied.js`; symbols `resolveContext`, `capture`, `consume`, `clear`, `overHit`
+- Data audit: oracle-vectors/damage-formulas.json overhit-capture vectors: overhit vs non-overhit, non-kill hit clearing context, attacker mismatch not consuming, targetMaxHp denominator with Strong Type NPC values (794 3186, 784 640), zero/negative HP before hit, and bonus-ratio examples cross-linked to D1; runtime tests cover overhit kill SystemMessage/consume and stale-context clearing.
+- Gap status: `partial` - Hot overhit capture/consume/clear is implemented in combat.rs/progression.rs and covered by runtime tests for overhit kill, non-overhit clearing and stale context; targetMaxHp uses the scaled Strong Type max HP after the npc.strong_type_max_hp fix. Residual: party kill/timeout paths may leave a context when no eligible participant consumes it (G-06, issue 361); JS excludes summon/pet attackers and requires encounterId/attackerId matching while hot stores attacker id only; capture relies on caller cast.over_hit and does not re-check semantic.overHit. D1 owns the bonus ratio and vectors exp-overhit.json.
+- Issue: [#361](https://github.com/TON14/L2Solo/issues/361)
+- Cross domains: D1
+- Plan: Keep D1 bonus math authoritative; add capture vectors/party edge tests under issue 361, decide encounterId identity for summons/pets, and ensure the context is always cleared on no-eligible-participant party kills.
+
+##### `damage.rounding_and_minimum` - Damage rounding, minimum-damage floors and perfect-block/half-resist edge semantics
+
+- Rule mapping: registry rule `damage.rounding_and_minimum`
+- Area: Physical, magic, blow and overhit damage
+- In scope: yes
+- Formula: rounded = js_round_half_up(raw) for non-negative raw; physical/blow: native max(0, rounded) vs C4 max(1, rounded) for positive raw; perfect block = 1; magic full resist: 0 (JS/native) vs 1 (Lisvus); half resist = max(1, round(raw*0.5)); reflection redirect = floor(damage*percent/100); non-finite inputs are treated as 0/1 per formula
+- Model: f64 rounding and integer floors tested-only; no Lean theorem for rounding.
+- C4 authority: Lisvus calcPhysDam/calcBlowDamage/calcMagicDam (min 1, failure 1) > pre-cutover L2Solo JS Math.round and js_round parity; Mobius secondary
+- Semantic owner: l2-hot-combat-core js_round/resolve_melee_hit + l2-cold-world-core rng::js_round and hit_rules + l2-server damage callers; row owner: cov-d3
+- Public citations: `l2solo-js-formulas`, `l2solo-js-hit-rules`, `l2solo-js-attack`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/damage-formulas.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/rng.rs::js_round`, `crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit`, `crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage`, `crates/l2-hot-combat-core/src/lib.rs::calc_blow_damage`, `crates/l2-hot-combat-core/src/lib.rs::calc_magic_damage`; runtime: `crates/l2-server/src/game_server/combat.rs::apply_damage_inner`, `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`, `crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Combat/HitRules.js`, `src/GameServer/Actor/Attack.js`; symbols `calcMeleeDamage`, `calcBlowDamage`, `calcMagicDamage`, `melee`, `physicalSkill`, `magicSkill`
+- Data audit: oracle-vectors/damage-formulas.json rounding vectors: raw 0.4/0.49/0.5/0.51/0.6/1.5/2.5/negative/non-finite, perfect block 1, magic half 0.5/1.5 ties and min 1, reflection floor cases, overhit pre-clamp damage; cross-checked against pre-cutover JS Math.round semantics.
+- Gap status: `partial` - Hot uses JS half-up rounding and max(0) floors across melee/skill/blow/magic; vectors pin rounding ties, perfect block=1, half-resist min 1 and min-damage edges. Residual reference decision R-D3a-4: Lisvus floors positive physical/blow at 1 and magic failure at 1, while JS/native allow 0; the choice must be recorded in the registry before changing any formula.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Plan: Decide R-D3a-4 min-damage policy and document it; add boundary vectors for 0/1 min damage, perfect block=1 and half-resist; apply consistently to melee/blow/magic when resolved.
+
+##### `req.gear_requirements` - Gear requirement gating for skills: weapon masks, armor kinds/sets, shield, charges and conditions
+
+- Rule mapping: registry rule `req.gear_requirements`
+- Area: Bitfields, requirements and bv_decide candidates
+- In scope: yes
+- Formula: pass iff every required term holds: weapon mask term ((gearMask & weaponsAllowed) != 0) when weaponsAllowed != 0; shield term (hasShield or itemKind == shield); charges >= required; reagent stack >= count; condition terms (standing/HP%/night/clan/siege/seeds as implemented); passive gear terms: weaponKinds membership, armorKind, armorSetKind, excludedArmorSetKinds, shield
+- Model: C4Spec/Requirements.lean proves the weapon-mask mapping and shield-bit composition (proven component); the gating truth table and runtime integration are tested-only via requirements.json, and the full bitmask model is under req.bitmask_evaluator.
+- C4 authority: pre-cutover L2Solo JS SkillRequirements.requirementsMet, WeaponMask and Attack/ToggleSkills gating > C4 skill/gear requirement data; Lisvus secondary
+- Semantic owner: l2-skills-core weapon_mask + l2-server skill_requirements/stat_sources gear gating; row owner: cov-d3
+- Public citations: `l2solo-js-skill-requirements`, `l2solo-js-weapon-mask`, `l2solo-js-toggle-skills`, `l2solo-js-c4-skill-rules`, `l2solo-js-skill-rules-data`, `l2solo-js-attack`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Requirements.lean`; status `proven-component`; theorems `C4Spec.Proofs.Requirements.weaponMask_known_values`, `C4Spec.Proofs.Requirements.shieldMask_eq`, `C4Spec.Proofs.Requirements.weaponType_blunt_slot14`, `C4Spec.Proofs.Requirements.weaponType_blunt_other_slot`, `C4Spec.Proofs.Requirements.weaponType_sword_slot14`, `C4Spec.Proofs.Requirements.computeWeaponMask_known_values`, `C4Spec.Proofs.Requirements.computeWeaponMask_shield_bit`, `C4Spec.Proofs.Requirements.computeWeaponMask_no_shield`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/requirements.json`
+- Rust implementation: pureCore: `crates/l2-skills-core/src/weapon_mask.rs::mask_for_kind`, `crates/l2-skills-core/src/weapon_mask.rs::weapon_type`, `crates/l2-skills-core/src/weapon_mask.rs::compute_weapon_mask`; runtime: `crates/l2-server/src/game_server/skill_requirements.rs::requirement_failure_text`, `crates/l2-server/src/game_server/skill_requirements.rs::active_skill_requirement_failure`, `crates/l2-server/src/game_server/skill_requirements.rs::toggle_requirements_met`, `crates/l2-server/src/game_server/stat_sources.rs::passive_requires_met`, `crates/l2-server/src/game_server/stat_sources.rs::cond_stat_requires_met`, `crates/l2-server/src/game_server/stat_sources.rs::worn_set_kind`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/SkillRequirements.js`, `src/GameServer/Skills/WeaponMask.js`, `src/GameServer/Skills/ToggleSkills.js`, `src/GameServer/Actor/Attack.js`; symbols `requirementsMet`, `conditionMet`, `weaponMaskFor`, `weaponType`, `matchesRequirements`, `rejectSkillUseCondition`, `MASK_BY_KIND`
+- Data audit: oracle-vectors/requirements.json gear-requirement vectors: weapon mask mapping for all 10 kinds, two-handed blunt slot 14, shield bit, unknown/unarmed 0; weapon/allowed mask pairs hit/miss; shield kind and shield==false; armor kind/all/excluded/set/excluded-set; charges; reagent availability; active/toggle/passive gating truth table. Discovery census: 109 RequiresDef rows, 79 weapons_allowed rows, 127 passives with 10 weapon_kinds/4 armor_kind/11 armor_set/13 excluded_set/2 shield bindings.
+- Gap status: `partial` - Weapon-mask computation, active/toggle mask gating, shield/charge/item checks and passive gear requirements are implemented and tested; vectors pin the mask mapping and gating matrix. Residuals: hot passive_requires_met ignores weapons_allowed/item_kind (current passive data has no such fields; audit fragile); active condition gating is missing clanLeader/siegeAttacker/elementalSeeds (#293 item 8); RequiresDef.condition/condition_value is unconsumed except blow land; toggle shield semantics for shield==false not enforced; the full bitmask evaluator is unwired (req.bitmask_evaluator, issue 346).
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+- Cross domains: D8
+- Plan: Add truth-table vectors/tests for every weapons_allowed bit vs gear kind (incl. BigBlunt/shield), audit passive entries for weapons_allowed/item_kind reliance, and wire/clarify the missing active condition gates under issue 293 item 8.
+
+##### `req.bitmask_evaluator` - Passive gear requirement bitmask evaluator and wire-vs-retire decision
+
+- Rule mapping: registry rule `req.bitmask_evaluator`
+- Area: Bitfields, requirements and bv_decide candidates
+- In scope: yes
+- Formula: if req_flags == 0 -> true; else AND of: weapon?((gearWeapon & reqWeapon)!=0), armorAll?((gearArmor & reqArmorAll)==reqArmorAll), armorAny?((gearArmor & reqArmorAny)!=0), exclArmor?((gearArmor & exclArmor)==0), set?((gearSet & reqSet)!=0), exclSet?((gearSet & exclSet)==0), shield?(gearShield)
+- Model: Full seven-flag evaluator modeled and proven in C4Spec/Requirements.lean and pinned by truth-table vectors; the Rust helper remains unwired (issue 346), so runtime use is still an open gap.
+- C4 authority: C4 skill requirement bitmask semantics and pre-cutover JS SkillRequirements gear-mask model > l2-stat-core RuleGuard; C4Spec/Requirements clean-room spec
+- Semantic owner: l2-stat-verified requirements_bitmask_holds + l2-stat-core RuleGuard (currently unwired); hot gating uses RequiresDef in stat_sources; row owner: cov-d3
+- Public citations: `l2solo-js-skill-requirements`, `l2solo-js-effect-stats`, `l2solo-js-cold-combat-profile`, `l2solo-rust-c4-rules-core`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Requirements.lean`; status `proven`; theorems `C4Spec.Proofs.Requirements.bitmask_zero_true`, `C4Spec.Proofs.Requirements.bitmask_flagWeapon_iff`, `C4Spec.Proofs.Requirements.bitmask_flagArmorAll_iff`, `C4Spec.Proofs.Requirements.bitmask_flagArmorAny_iff`, `C4Spec.Proofs.Requirements.bitmask_flagExclArmor_iff`, `C4Spec.Proofs.Requirements.bitmask_flagSet_iff`, `C4Spec.Proofs.Requirements.bitmask_flagExclSet_iff`, `C4Spec.Proofs.Requirements.bitmask_shield_required`, `C4Spec.Proofs.Requirements.bitmask_weapon_and_shield`, `C4Spec.Proofs.Requirements.bitmask_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/requirements.json`
+- Rust implementation: pureCore: `crates/l2-stat-verified/src/lib.rs::requirements_bitmask_holds`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/SkillRequirements.js`, `src/GameServer/Effects/EffectStats.js`, `src/GameServer/Bot/Population/ColdCombatProfile.js`; symbols `requirementsMet`, `weaponKinds`, `armorKinds`, `armorSetKind`, `excludedArmorSetKinds`, `shield`
+- Data audit: oracle-vectors/requirements.json bitmask truth-table vectors: zero flags, each flag alone on pass/fail, combined flags, all-ones gear, weapon kind match, armor-all/any/exclusions, set/exclude-set and shield cases; expected results computed from the documented linear evaluator independently of Rust. No runtime data audit because the helper is unwired; hot passive data census is under req.gear_requirements.
+- Gap status: `open` - Confirmed dead/unwired path: requirements_bitmask_holds has no hot caller; l2-stat-core consumes it only through its unwired PassiveSpec evaluation; hot passive gear gating uses RequiresDef in stat_sources. The bitmask interface differs from hot gating. Tracked in issue 346 (wire-vs-retire and verification-claims alignment) and cross-linked to issue 330/287.
+- Issue: [#346](https://github.com/TON14/L2Solo/issues/346)
+- Cross domains: D8
+- Plan: Decide wire-vs-retire (issue 346): if retained, wire the C4Spec-verified bitmask semantics into hot gating (or generate gear bits from RequiresDef) and add a refinement/equivalence bridge; if retired, remove/quarantine the dead path and correct COVERAGE wiring claims. Keep the C4Spec model and truth-table vectors green either way.
+
+##### `req.condition_flags` - Situation and condition flags for HP%, night, seated, moving/walking gating
+
+- Rule mapping: registry rule `req.condition_flags`
+- Area: Bitfields, requirements and bv_decide candidates
+- In scope: yes
+- Formula: HP% condition holds iff max_hp > 0 && hp*100 <= max_hp*threshold; seated/night/moving/walking match the respective situation boolean; COND_ALWAYS_FALSE never holds; predicate = AND of all set condition bits; watched masks report inspected bits
+- Model: Condition-flag truth table proven in C4Spec/Requirements.lean; hot ConditionDef/CondStatConditionDef wiring is tested-only and the RuleGuard/watched-mask path is unwired.
+- C4 authority: pre-cutover L2Solo JS SkillRequirements.conditionMet and C4 skill condition data > hot ConditionDef semantics; l2-stat-core RuleGuard (unwired)
+- Semantic owner: l2-server stat_sources condition evaluation (ConditionDef/CondStatConditionDef) + l2-stat-core RuleGuard (unwired); row owner: cov-d3
+- Public citations: `l2solo-js-skill-requirements`, `l2solo-js-effect-stats`, `l2solo-js-skill-rules-data`, `l2solo-js-toggle-skills`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Requirements.lean`; status `proven`; theorems `C4Spec.Proofs.Requirements.condition_zero_true`, `C4Spec.Proofs.Requirements.condition_always_false`, `C4Spec.Proofs.Requirements.condition_seated_true`, `C4Spec.Proofs.Requirements.condition_seated_false`, `C4Spec.Proofs.Requirements.condition_night_true`, `C4Spec.Proofs.Requirements.condition_moving_true`, `C4Spec.Proofs.Requirements.condition_hp_at_most`, `C4Spec.Proofs.Requirements.condition_combined_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/requirements.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/stat_sources.rs::passive_condition_met`, `crates/l2-server/src/game_server/stat_sources.rs::cond_stat_condition_met`, `crates/l2-server/src/game_server/stat_sources.rs::hp_condition_holds`, `crates/l2-server/src/game_server/stat_sources.rs::hp_percent_at_most`, `crates/l2-server/src/game_server/stat_sources.rs::non_hp_passive_condition_met`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/SkillRequirements.js`, `src/GameServer/Effects/EffectStats.js`, `crates/l2-skills-core/src/skill_rules.rs`; symbols `conditionMet`, `resolveSnapshot`
+- Data audit: oracle-vectors/requirements.json condition vectors: HP 0/1/maxHp with thresholds 0/10/50/100, maxHp 0/null/NaN, seated/night/moving/walking true/false combinations, always-false, watched-bit selection; source data audit counts condition fields in the embedded rule table. No runtime data mismatch reported for current passive conditions.
+- Gap status: `partial` - Hot condition evaluation is wired for HP% (using effective max HP), night, moving/walking/seated; vectors pin the truth table. Residuals: hot passive_condition_met does not handle actorStanding/clanLeader/siegeAttacker/elementalSeeds; cond_stat_condition_met covers HP/moving/walking/seated; active cast conditions are under skillreq.conditions_and_reagents; the RuleGuard bitmask/watched-mask model is unwired and differs structurally from ConditionDef (issue 346).
+- Issue: [#346](https://github.com/TON14/L2Solo/issues/346)
+- Cross domains: D8
+- Plan: Decide the RuleGuard wire-vs-retire/unify path (issue 346); audit every condition flag used by passive/cond-stat data and add missing active gates (clanLeader/siegeAttacker/elementalSeeds/night, issue 293 item 8); cross-link skillreq.conditions_and_reagents and issue 297.
+
+##### `skill.cast_timeline` - Skill cast timeline: hit time, spiritshot cast cut, reuse, MP cost and cooldown persistence
+
+- Rule mapping: registry rule `skill.cast_timeline`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: hitTime = static ? base : (base/speed)*333; magic && spiritshot -> floor(hitTime*0.70); base>=500 -> max(500,hitTime); coolTime = staticReuse ? baseReuse : floor((baseReuse/speed)*333); magic && spiritshot -> floor(coolTime*0.70); mpCost = floor(baseMp*mpMul*mpRateMul + 1e-9)
+- Model: f64 cast/reuse/MP formulas tested-only; integer min-500 and cooldown persistence are pinned by vectors/tests.
+- C4 authority: C4/Lisvus L2Character.doCast and pre-cutover L2Solo JS Formulas cast/reuse helpers
+- Semantic owner: l2-hot-combat-core cast/reuse/MP helpers + l2-server skills begin/tick cast and skills_list cooldown persistence; row owner: cov-d3
+- Public citations: `l2solo-js-formulas`, `l2solo-js-attack`, `l2solo-js-skill-exec`, `l2solo-js-active-skills-data`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-restore.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::calc_remote_atk_time`, `crates/l2-hot-combat-core/src/lib.rs::calc_skill_hit_time`, `crates/l2-hot-combat-core/src/lib.rs::calc_skill_reuse_ms`, `crates/l2-hot-combat-core/src/lib.rs::calc_skill_mp_cost`; runtime: `crates/l2-server/src/game_server/skills.rs::begin_skill_cast`, `crates/l2-server/src/game_server/skills.rs::tick_player_skill_cast`, `crates/l2-server/src/game_server/skills_list.rs::serialize_skill_cooldowns`, `crates/l2-server/src/game_server/skills_list.rs::restore_skill_cooldowns`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Actor/Generics/SkillExec.js`, `data/Skills/Active/active.json`; symbols `calcRemoteAtkTime`, `calcSkillHitTime`, `calcSkillReuse`, `calcSkillMpCost`, `beginRemoteCast`, `calculatedSkillHitTime`, `calculatedSkillCoolTime`
+- Data audit: oracle-vectors/skill-restore.json cast-timeline vectors: static/non-static base hit times, base 499/500/501 min-500, magic+spiritshot 0.70 floor, cast speeds 100/333/500/1000, reuse and MP cost rounding ties; 7 QA attackTimes skillHitTime cases migrated and extended; data audit list of representative active skill MP/hit/reuse rows.
+- Gap status: `partial` - Hit time, spiritshot x0.70 cast cut, reuse, MP cost and cooldown persistence are implemented and vector/test covered; spiritshot hit time is wired by the D3b hot shot slice. Residuals: damage-triggered cast-break/interruption is absent (hit.cast_break, issue 345); queued skill/move after cast and magic launch thresholds are not explicitly vector-covered; skill rule-table provenance remains a data-audit item (R-D3b-7). Tracked under issue 293 (hot-skill follow-ups), cross-link issue 345 for cast-break.
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+- Plan: Keep cast-time vectors updated when shot flags change; add runtime tests for queued post-cast actions and launch thresholds; cross-link hit.cast_break (issue 345) for damage interruption; tracked in issue 293.
+
+##### `skill.area_and_party_targets` - Area, party, ally, clan and aura skill target resolution
+
+- Rule mapping: registry rule `skill.area_and_party_targets`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: targets = resolveSkillTargets(sourceTarget, targetKind, radius, caster, primary, world): party/ally/clan list membership within radius; area/front_area/aura spatial fanout with distance2d <= radius and front 120-degree cone; corpse explosion centers on corpse; enemy-only constraints for area/aura; dedupe targets
+- Model: Geometric target-resolution rules pinned by vectors; no Lean model for spatial sets; runtime fanout absent.
+- C4 authority: C4 skill target/area rules > pre-cutover L2Solo JS Attack.resolveSkillTargets and C4SkillRules.hitsArea
+- Semantic owner: l2-skills-core hits_area + planned l2-server cast target list; currently hot collapses self-centered skills to the caster and applies to one target; row owner: cov-d3
+- Public citations: `l2solo-js-attack`, `l2solo-js-c4-skill-rules`, `l2solo-js-skill-exec`, `l2solo-js-active-skills-data`, `l2solo-js-skill-rules-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-targets-summon.json`
+- Rust implementation: pureCore: `crates/l2-skills-core/src/skill_rules.rs::hits_area`, `crates/l2-skills-core/src/skill_rules.rs::provokes_npc`; runtime: `crates/l2-server/src/game_server/skills.rs::is_self_centered_skill`, `crates/l2-server/src/game_server/skills.rs::target_is_valid`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Attack.js`, `src/GameServer/Skills/C4SkillRules.js`, `src/GameServer/Actor/Generics/SkillExec.js`, `crates/l2-skills-core/src/skill_rules.rs`; symbols `resolveSkillTargets`, `fetchSkillTargetsInRadius`, `uniqueSkillTargets`, `isValidSkillTarget`, `hitsArea`
+- Data audit: oracle-vectors/skill-targets-summon.json area/party predicate and representative data vectors: hits_area truth table for area/front_area/aura/self/party/ally; target-set examples and radius/facing boundaries; discovery census: area 37, front_area 3, aura 52, party 51, ally 13 entries in the embedded rule table (e.g., Sonic Storm 7, Sonic Buster 9, Whirlwind 36, Corpse Burst 1155, Song of Earth 264, Dance of Warrior 271).
+- Gap status: `open` - Confirmed gap (D3b-4): hot is_self_centered_skill collapses self/party/ally/corpse_ally/aura to the player and effects.rs applies to one target; radius/effect_range/source_target are not consumed by hot cast execution; hits_area is used only by the bot skill selector. Party heals/buffs and enemy AoE currently hit only caster/primary. Tracked in issue 331 (area/party fanout) and cross-linked D4/D5.
+- Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
+- Cross domains: D4, D5
+- Plan: Introduce a CastTargets list in PlayerActiveCast; implement enemy area/front_area/aura fanout first (Sonic Storm 7, Sonic Buster 9, Whirlwind 36, Corpse Burst 1155), then party/ally/clan resolution after D5 party runtime; add target-selection vectors (hits_area, facing, radius, party/ally/corpse cases) and runtime tests with 2+ mobs and party members; cross-link issue 296/D4/D5.
+
+##### `skill.heal` - Immediate heal branches: heal, healPercent, healStatic, healCleanse and healHot
+
+- Rule mapping: registry rule `skill.heal`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: healAmount = round(healPower * (blessed?3/2 : spiritshot?13/10 : 1) * gainHpMul) when magic and shotBoostsHeal(type), else round(healPower * gainHpMul); healPercent = round(maxHp * healPower / 100); healStatic = round(healPower * shotMul) ignoring gainHpMul; newHp = min(maxHp, hp + amount); healCleanse = heal + cleanse; healHot = heal + HoT effect
+- Model: Exact rational multipliers and clamp pinned by vectors; no Lean theorem for the runtime heal path.
+- C4 authority: C4/Lisvus Formulas.calcHealAmount and Heal/HealPercent handlers > pre-cutover L2Solo JS C4SkillEffects heal branches; Mobius sqrt(M.Atk) is non-canonical
+- Semantic owner: l2-cold-world-core hit_rules::calc_heal_amount (cold only) + planned hot skill/effect heal dispatch; l2-skills-core shot_boosts_heal (unused); row owner: cov-d3
+- Public citations: `l2solo-js-c4-skill-effects`, `l2solo-js-formulas`, `l2solo-js-active-skills-data`, `l2solo-js-skill-rules-data`, `l2solo-js-backpack`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-restore.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/hit_rules.rs::calc_heal_amount`, `crates/l2-skills-core/src/skill_rules.rs::shot_boosts_heal`; runtime: `crates/l2-cold-world-core/src/fight_loop.rs::run_solo_fight`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/Formulas.js`, `src/GameServer/Actor/Backpack.js`, `data/Skills/Active/active.json`; symbols `applyHeal`, `applyHealPercent`, `calcHealAmount`, `shotBoostsHeal`, `useSkillItem`
+- Data audit: oracle-vectors/skill-restore.json heal vectors: power 0/1/100, spiritshot x1.3, blessed x1.5, both flags -> x1.5, zero/negative -> 0, gainHpMul 1/1.2/2, round ties, healPercent 5/10/50%, healStatic ignoring gainHpMul, maxHp clamp and missing-HP cap; 6 QA healAmount cases migrated and extended. Data census: heal 24, healPercent 9, healStatic 2, healCleanse 1 rule entries; no healHot entry in current data.
+- Gap status: `open` - Confirmed gap (D3b-2): hot has no heal/healPercent/healStatic/healCleanse/healHot branch (is_effect_skill_type covers only effect|damageEffect|hot|manaHot|healHot; healCleanse applies cleanse but no heal); potions and heal scrolls are rejected by on_use_item. Only the cold calc_heal_amount helper and QA healAmount vectors exist. Tracked in issue 331 and issue 293 item 1.
+- Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
+- Cross domains: D2
+- Plan: Expose a shared calc_heal_amount helper for hot/cold; implement heal, healPercent, healStatic, healCleanse and healHot branches in skills/effects with Dead/cap/gainHpMul/shot-boost handling; add oracle vectors for multipliers, gainHpMul, rounding, healPercent/healStatic, caps and zero/negative; add runtime tests for self/friendly heal and potion heal; cross-link D2 consumables and D1 giveSp/resurrection.
+
+##### `skill.mana_restore` - Mana recharge, mana heal and mana-heal-percent formulas with level-difference penalty
+
+- Rule mapping: registry rule `skill.mana_restore`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: manaRecharge: amount = power + gainMp; if targetLevel - casterLevel > 5 && amount > 0: amount -= (targetLevel-casterLevel)*(amount/20); amount = max(0, amount); min(maxMp, mp+amount); manaHeal: round(power) clamped; manaHealPercent: round(maxMp * pct/100) clamped
+- Model: Rational/f64 formula pinned by vectors; no Lean theorem and no runtime implementation.
+- C4 authority: C4/Lisvus MANARECHARGE handler > pre-cutover L2Solo JS Formulas.calcManaRechargeAmount and C4SkillEffects mana restore branches
+- Semantic owner: No hot handler; planned shared restore dispatch with skill.heal; formulas pinned by vectors; row owner: cov-d3
+- Public citations: `l2solo-js-formulas`, `l2solo-js-c4-skill-effects`, `l2solo-js-active-skills-data`, `l2solo-js-skill-rules-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-restore.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Skills/C4SkillEffects.js`, `data/Skills/Active/active.json`; symbols `calcManaRechargeAmount`, `applyManaRecharge`, `applyManaHeal`, `applyManaHealPercent`
+- Data audit: oracle-vectors/skill-restore.json mana-restore vectors: power 0/50/200, gainMp 0/20/100, levelDiff 0/5/6/10/-3, amount clamp 0 and max MP clamp, rounding ties, manaHeal and manaHealPercent examples; data census lists manaRecharge 3 entries (1013, 1126, 4025) and manaHeal 2 entries (1157, 2005).
+- Gap status: `open` - Confirmed gap (D3b-2): no manaRecharge/manaHeal/manaHealPercent handler exists on hot; only skill rule data and item-skill catalog entries exist. Issue 192 documents Master Recharge 4025 restoring 0 MP at high owner levels (template/data gap) and must be handled separately from the missing handler. Tracked in issue 331, cross-link issue 192.
+- Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
+- Plan: Implement mana restore branches sharing the heal dispatch; add vectors for power/gainMp/levelDiff 5/6 boundaries, rounding, max-MP clamp, manaHeal/manaHealPercent; add Recharge/Mana potion runtime tests; cross-link issue 192 for missing summon templates and Master Recharge data.
+
+##### `skill.cp_and_balance` - CP heal, CP damage and party balance-life formulas
+
+- Rule mapping: registry rule `skill.cp_and_balance`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: combatPointHeal: min(maxCp, cp + round(power)); combatPointDamage: cp = max(0, cp - min(cp, round(maxCp * pct/100))); balanceLife: avg = mean(hp/maxHp) over alive party members, member.hp = floor(maxHp*avg); giveSp (D1): sp += round(power)
+- Model: Integer/f64 percent formulas pinned by vectors; no Lean theorem and no runtime implementation.
+- C4 authority: pre-cutover L2Solo JS C4SkillEffects CP/balance/giveSp branches > C4 CP and balance skill handlers
+- Semantic owner: No hot handler; planned CP/balance branches after heal/restore; party balance depends on skill.area_and_party_targets/D5; row owner: cov-d3
+- Public citations: `l2solo-js-c4-skill-effects`, `l2solo-js-active-skills-data`, `l2solo-js-skill-rules-data`, `l2solo-js-attack`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-restore.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/C4SkillEffects.js`, `data/Skills/Active/active.json`, `src/GameServer/Actor/Attack.js`; symbols `applyCombatPointHeal`, `applyCombatPointDamage`, `applyBalanceLife`, `applyGiveSp`
+- Data audit: oracle-vectors/skill-restore.json CP/balance vectors: power 0/50/150/999, maxCp 100/1000, currentCp 0/50/1000, cpDamagePercent 0/10/150, balance-life member sets (0/1/2/3 members with mixed HP ratios, dead excluded, floor rounding); data census: combatPointHeal 3 (1305/1306/2166), combatPointDamage 1, balanceLife 1 (1335), giveSp 1 (2167, D1).
+- Gap status: `open` - Confirmed gap (D3b-2): no combatPointHeal/combatPointDamage/balanceLife handler exists on hot; CP potion item 2166 is rejected by on_use_item; balanceLife additionally needs party/ally target resolution (skill.area_and_party_targets). giveSp/Scroll of SP 2167 belongs to D1 sp.give_sp_skill and is only cross-linked. Tracked in issue 331.
+- Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
+- Cross domains: D5
+- Plan: Implement CP heal/damage after the heal/restore dispatch and wire item 2166; implement balanceLife after party/ally resolution; add vectors for CP heal/damage rounding/caps and mean-HP balance; coordinate giveSp with D1; cross-link D5 party.
+
+##### `skill.hot_mana_hot` - HoT and mana-HoT periodic effect applications and tick schedules
+
+- Rule mapping: registry rule `skill.hot_mana_hot`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: tick = {count, intervalMs, amount}; amount = levelArray[level-1] ?? fixedAmount ?? skillPower; each interval while remaining>0: heal/mana += amount, clamp to max; next_at += intervalMs; final tick due at expiry; stop at death
+- Model: Integer tick schedule + f64 amount tested-only; no Lean theorem for the tick engine.
+- C4 authority: pre-cutover L2Solo JS C4SkillEffects HOT/MANA_HOT and EffectTicker hot/mana-tick handling > C4 regeneration effect data
+- Semantic owner: l2-server effects build_periodic_tick/build_effect_from_semantic/tick_effects + effects apply_skill_effect_to_target (self/primary target); row owner: cov-d3
+- Public citations: `l2solo-js-c4-skill-effects`, `l2solo-js-effect-ticker`, `l2solo-js-active-skills-data`, `l2solo-js-skill-rules-data`, `l2solo-js-skill-exec`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-restore.json`
+- Rust implementation: pureCore: `crates/l2-skills-core/src/skill_rules.rs::resolve_rule`; runtime: `crates/l2-server/src/game_server/effects.rs::build_periodic_tick`, `crates/l2-server/src/game_server/effects.rs::build_effect_from_semantic`, `crates/l2-server/src/game_server/effects.rs::tick_effects`, `crates/l2-server/src/game_server/effects.rs::apply_skill_effect_to_target`, `crates/l2-server/src/game_server/skills.rs::handle_skill_use_request`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/Effects/EffectTicker.js`, `data/Skills/Active/active.json`, `data/Skills/Switch/switch.json`; symbols `applyHot`, `applyManaHot`, `HOT`, `MANA_HOT`
+- Data audit: oracle-vectors/skill-restore.json hot/mana-hot vectors: tick counts/intervals/amounts from representative skills/items (Chant of Life 1229, Heart of Paagrio 1256, potions 2001/2002/2031/2032/2037, mana drug 2003, NPC 4210/4784-4788), level-array/fixed/power fallback, expiry boundary and final tick, cap at max HP/MP; source: embedded rule table and pre-cutover effect lifetime fixture values. Data census: hot 13, manaHot 1, healHot 0 entries.
+- Gap status: `partial` - The periodic hot/mana_hot engine exists and works for self/primary targets (shared with DoT ticks); vectors pin tick count/interval/amount from skill/item data and the JS fixture. Residuals: party/ally fanout is collapsed to self (skill.area_and_party_targets, issue 331); potion reachability is missing (skill.item_skill_use); tick state persistence and player DoT CP/Fake Death routing are issue 293 items 3/4/10; healHot immediate part is R-D3b-6.
+- Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
+- Plan: Add party/ally targeting and item-skill reachability, pin tick amount/interval/count vectors for 1229/1256/2001/2002/2003/2031/2032/2037/4097/4210/4784-4788, add runtime tests for HoT/manaHot self and party and final tick at expiry; cross-link effect.periodic_ticks and issue 293.
+
+##### `skill.item_skill_use` - Consumable and scroll item-skill dispatch through UseItem
+
+- Rule mapping: registry rule `skill.item_skill_use`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: resolve(selfId) -> ItemSkillDef {skillId, level, consume, handler, teleport, foodFor, grade}; if item count >= required: execute skill effect; on success consume item(s) and refresh ItemsList/UserInfo; on failure/rejected target: ActionFailed and no consumption; shot items use the manual-shot load path; recipes/enchant scrolls keep their existing handlers
+- Model: Catalog mapping and handler semantics pinned by vectors; no Lean theorem and no runtime dispatch for consumable item skills.
+- C4 authority: pre-cutover L2Solo JS Backpack.useItem/useSkillItem and C4ItemSkills.resolve > C4 item-skill behavior
+- Semantic owner: l2-items-core item_skills catalog + l2-server items on_use_item dispatch (currently only wearables, shots, recipe, enchant scrolls); row owner: cov-d3
+- Public citations: `l2solo-js-backpack`, `l2solo-js-c4-item-skills`, `l2solo-js-c4-skill-effects`, `l2solo-js-item-skills-data`, `l2solo-js-active-skills-data`, `l2solo-js-received-hit`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-restore.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/item_skills.rs::resolve`; runtime: `crates/l2-server/src/game_server/items.rs::on_use_item`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Backpack.js`, `src/GameServer/Items/C4ItemSkills.js`, `src/GameServer/Skills/C4SkillEffects.js`, `crates/l2-items-core/src/item_skills.rs`; symbols `useItem`, `useSkillItem`, `buildItemSkill`, `resolve`
+- Data audit: oracle-vectors/skill-restore.json item-skill vectors: catalog lookups across representative selfIds (potions 2001/2002/2003/2031/2032/2037, escape scrolls 2013/2036/2040/2041/2099, SP scroll 2167, resurrection items 2014/2049/2062, recipe/enchant/utility), missing-item null, teleport/consume/handler fields; plus potion outcome vectors. Data census: 431 item-skill entries in item_skills.rs; items.rs negative-control test confirms potion UseItem ActionFailed today.
+- Gap status: `open` - Confirmed gap (D3b-2): the 431-entry item-skill catalog has zero runtime callers; on_use_item handles wearables, shots (manual load wired by the D3b shot slice), recipe, enchant scroll and record items, and rejects potions/scrolls with ActionFailed (potion negative-control test). Tracked in issue 331, cross-link issue 293 item 1 and D1 giveSp/issue 192. Item eligibility/count/consumption rules remain D2-owned.
+- Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
+- Cross domains: D2, D1
+- Plan: Implement the item-skill path in on_use_item starting with potions (2001/2002/2003/2031/2032/2037), escape scrolls (2013/2036/2040/2041/2099), SP scroll (2167, D1), then pet/utility items; tests for consume-on-success, no-consume-on-failure, stack counts and refresh packets; vectors for catalog mappings and potion heal/HoT outcomes; update item_skills.rs test; cross-link D2/D1.
+
+##### `skill.cleanse_cancel_bane` - Cleanse, Cancel, Negate and Bane effect-removal rules
+
+- Rule mapping: registry rule `skill.cleanse_cancel_bane`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: cleanse: remove each effect where (entry.skillId ? effect.id == skillId : effect.key == category || effect.category == category) and level <= maxLevel; no dispellable filter. cancel dispatch: if negateStats present -> negate: for each effect (buffs+debuffs), skip dispellable==false; typeMatches(negateType/category in negateStats, or STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE); powerOk = negatePower<=0 || !magicLevel || magicLevel/10 <= negatePower; remove matching, no maxCancelled, no RNG. else -> cancel: for each buff (includeDebuffs=false), skip dispellable==false, stop when maxCancelled>0 && removed>=maxCancelled; rate=max(25,min(75,150/(1+level))); remove iff rng*100<rate; no magicLevel/negatePower gate. bane: for each buff (debuffs excluded), skip dispellable==false, matching stackFamily; rate=max(40,min(95,180/(1+level))); remove iff rng*100<rate
+- Model: Selection/rate rules pinned by vectors; no Lean theorem for the cancellation state machine. Native cleanse removes non-dispellable effects too (JS parity); C4/Lisvus removability differences are recorded as a reference divergence.
+- C4 authority: pre-cutover L2Solo JS C4SkillEffects.applyCleanse/applyCancel/applyNegate/applyBane and EffectStore removal helpers (and native apply_skill_cleanse parity) > C4/Lisvus effect-removal handlers (reference divergence recorded)
+- Semantic owner: l2-server skills apply_skill_cleanse + planned cancel/negate/bane branches in skills/effects; EffectStore-like removal helpers; row owner: cov-d3
+- Public citations: `l2solo-js-c4-skill-effects`, `l2solo-js-effect-store`, `l2solo-js-effect-restrictions`, `l2solo-js-skill-rules-data`, `l2solo-js-active-skills-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-restore.json`
+- Rust implementation: pureCore: `crates/l2-skills-core/src/skill_rules.rs::resolve_rule`; runtime: `crates/l2-server/src/game_server/skills.rs::apply_skill_cleanse`, `crates/l2-server/src/game_server/skills.rs::handle_skill_use_request`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/Effects/EffectStore.js`, `data/Skills/Active/active.json`; symbols `applyCleanse`, `applyNegate`, `applyCancel`, `applyBane`, `removeByCategory`, `removeBySkillId`
+- Data audit: oracle-vectors/skill-restore.json cleanse/cancel/bane vectors: cleanse matching by category/key and skill-id, max-level cap, per-level cap, non-dispellable effect removed (no dispellable filter), non-matching preserved; cancel buff-only traversal with rate clamp 25/50/75 at levels 1/2/6, maxCancelled 0=unlimited and N limit, dispellable:false/debuff skipped, magicLevel/negatePower ignored, land-fail no removal; negate type matches (BUFF, STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), negatePower 0/6/9 gate, dispellable:false skipped, maxCancelled ignored, land-fail no removal; bane rate at levels 0/1/2/5/10 -> 95/90/60/40 clamp, family matching, buffs-only and dispellable:false skipped; data census: RuleAttr::Cleanse 16 entries = 15 SkillType cleanse + 1 healCleanse; cancel 3 entries; bane 4 entries.
+- Gap status: `partial` - Cleanse selection is implemented and tested (category/key or skill-id match, max-level and per-level caps, no dispellable filter matching JS removeByCategory/removeBySkillId and native apply_skill_cleanse; non-dispellable effects are removed too). Cancel (3 rule entries: 342, 1056, 4094) and Bane (4 rule entries) have no hot branches and are excluded from is_effect_skill_type, so such casts execute no effect branch. Vectors pin cleanse removal of non-dispellable effects, JS cancel buff-only rate/maxCancelled behavior, JS negate type/power matching (342/4094 style) and bane rate boundaries; C4/Lisvus dispellable/cancel differences are recorded in knownDivergences. Tracked in issue 331, cross-link D5 cancel semantics.
+- Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
+- Cross domains: D5
+- Plan: Implement cancel/bane branches in skills/effects following the pinned JS/native split (applyNegate when negateStats is present; applyCancel buff-only per-effect rate clamp 25..75 with maxCancelled; bane buff-only family rate clamp 40..95) with land/reflect and selection rules; add runtime tests for cleanse (including non-dispellable removal), cancel maxCancelled/rate boundaries, negate type/power matching, bane family/rate and dispellable:false skips; resolve the C4/Lisvus dispellable/cancel divergence with a documented canonical decision; keep vectors in sync; coordinate reflect/cancel PvP semantics with D5.
+
+##### `skill.aggro_effects` - Aggro/hate skill effects: aggro points, damage, remove, reduce and turn-back
+
+- Rule mapping: registry rule `skill.aggro_effects`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: hate = floor(150 * aggroPoints / (npcLevel + 7)); aggroDamage adds max(0,power) hate; aggroRemove clears aggro/combat after land roll; aggroReduce subtracts max(0,power) (or current aggro); aggroReduceChar removes actor from target aggro and optionally turns target toward actor (turnBack); provokesNpc classifies NpcAttacked triggers
+- Model: Hate formula and skill classification pinned by vectors; no Lean model and no hot hate model, which is D4-owned.
+- C4 authority: C4/Lisvus aggro/hate skill handlers > pre-cutover L2Solo JS C4SkillEffects aggro branches and HitRules.provokesNpc
+- Semantic owner: l2-skills-core provokes_npc (pure) + planned l2-server aggro skill branches; D4 owns NPC hate/targeting model; row owner: cov-d3
+- Public citations: `l2solo-js-c4-skill-effects`, `l2solo-js-hit-rules`, `l2solo-js-c4-skill-rules`, `l2solo-js-active-skills-data`, `l2solo-js-skill-rules-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-targets-summon.json`
+- Rust implementation: pureCore: `crates/l2-skills-core/src/skill_rules.rs::provokes_npc`; runtime: `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/Combat/HitRules.js`, `src/GameServer/Skills/C4SkillRules.js`, `data/Skills/Active/active.json`; symbols `applyAggroPoints`, `provokesNpc`, `turnBack`
+- Data audit: oracle-vectors/skill-targets-summon.json aggro vectors: hate formula for points 10/100/150/500 and NPC levels 1/20/43/78, integer floor boundaries (e.g., 150*150/(level+7)); aggro damage/remove/reduce semantics; provokesNpc truth table by target/sourceTarget/skillType. Data census: 18 aggro* rule entries at discovery; NPC hate list absent on hot.
+- Gap status: `open` - Confirmed gap (D3b-2/D3b-12): all aggro skill types (18 rule entries) and aggroPoints application are absent; hot NPCs keep no hate list (combat.rs comment), so even with branches there is no target-selection model to consume them. provokes_npc has no runtime caller. Primarily D4 scope; D3b owns the skill-side classification/formula. Tracked in issue 331 and cross-link issue 296/D4.
+- Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
+- Cross domains: D4
+- Plan: Coordinate with D4 when a hate list lands; implement aggro skill branches and use provokes_npc; add vectors for hate = floor(150*points/(level+7)) and class/selection cases; tests for Aggression/Provoke/Veil/Trick/Bluff; cross-link issue 296. Do not create a rival aggro model in D3b.
+
+##### `skill.recall_escape` - Recall and escape skills/scrolls: target gates and teleport destination selection
+
+- Rule mapping: registry rule `skill.recall_escape`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: gates: session exists && target alive && !privateStore && !olympiad && teleportWhereType in {Town, ClanHall, Castle}; destination = ClanHall ? clanHallCoords : Castle ? castleCoords : townRestartCoords(region,karma); followCompanions unless castle; clear loaded shot; scroll item -> consume on success
+- Model: Destination/gate rules pinned by vectors; no Lean model and no runtime recall branch; teleport coordinate tables are D4-owned.
+- C4 authority: C4/Lisvus MapRegionTable/TeleportToLocation > pre-cutover L2Solo JS C4SkillEffects.applyRecall and Backpack teleport item skills; D4 owns destination tables
+- Semantic owner: No hot recall branch; planned eskill/item-skill dispatch to D4 teleport destinations; destination tables are D4-owned; row owner: cov-d3
+- Public citations: `l2solo-js-c4-skill-effects`, `l2solo-js-backpack`, `l2solo-js-c4-item-skills`, `l2solo-js-item-skills-data`, `l2solo-js-active-skills-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-targets-summon.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/Actor/Backpack.js`, `src/GameServer/Items/C4ItemSkills.js`, `data/Skills/Active/active.json`; symbols `applyRecall`, `recalled`, `useSkillItem`, `teleport`
+- Data audit: oracle-vectors/skill-targets-summon.json recall/escape vectors: teleportWhereType Town/ClanHall/Castle selection, blocked-state gates (dead/private store/olympiad), karma PK-point destination selection, scroll item->teleport mapping examples; data census: 11 recall rule entries and 9+ escape scroll item-skill entries.
+- Gap status: `open` - Confirmed gap (D3b-2/D3b-12 for recall): hot has no recall branch (is_effect_skill_type excludes recall) and escape scrolls are rejected by on_use_item; destination selection is D4 scope. Teleport destinations for town/restart exist under D4 rules, but clan-hall/castle destinations are D6/D4. Tracked in issue 331, cross-link D4/D2.
+- Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
+- Cross domains: D4
+- Plan: Wire escape scrolls through skill.item_skill_use to D4 town/restart destination; then implement skills 1050/1255 (party recall requires D5 party); tests for Town/ClanHall/Castle selection, karma PK point, blocked states and item consumption; vectors for destination selection; cross-link D4 and D2.
+
+##### `skill.lethal_strike` - Hot lethal-strike application: Lethal Blow/Shot i_death outcome and 1 HP/1 CP/residual caps
+
+- Rule mapping: registry rule `skill.lethal_strike`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: after landed hit: if semantic.lethal: maxHp<=1 or hp<=1 -> no proc; sourceFormula && guarded -> no proc; sourceFormula: roll calcLethalStrikeChance > rng*100 -> target hp=1, cp=1; else killChance > 0 && killChance >= rng*100 -> hp=1; else halfKillChance > 0 && halfKillChance >= rng*100 -> hp=max(1,floor(maxHp/2)); adjust hit damage so final HP is the strike HP
+- Model: Application outcomes pinned by vectors; no Lean model for the lethal application branch and no hot consumer.
+- C4 authority: pre-cutover L2Solo JS HitRules.lethalStrike, C4SkillEffects.applyLethal and Attack.forceLethalVitals > cold hit_rules lethal_strike
+- Semantic owner: l2-server blow_skills/skills hot landing (currently absent) + l2-cold-world-core lethal helper/fight loop; D3a hit.lethal_strike owns chance formula; row owner: cov-d3
+- Public citations: `l2solo-js-hit-rules`, `l2solo-js-c4-skill-effects`, `l2solo-js-attack`, `l2solo-js-skill-rules-data`, `l2solo-js-active-skills-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-restore.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/hit_rules.rs::lethal_strike`; runtime: `crates/l2-cold-world-core/src/fight_loop.rs::run_solo_fight`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Combat/HitRules.js`, `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/Actor/Attack.js`, `crates/l2-skills-core/src/skill_rules_data.rs`; symbols `lethalStrike`, `applyLethal`, `prepareSkillDamage`, `forceLethalVitals`
+- Data audit: oracle-vectors/skill-restore.json lethal-application vectors: Lethal Blow/Shot sourceFormula outcomes to 1 HP/1 CP, guarded target no-proc, maxHp<=1/hp<=1 guards, killChance -> 1 HP, halfKillChance -> floor(maxHp/2) (odd/even maxHp), damage adjustment examples; source data: LethalDef entries for skills 343/344 in the embedded rule table and active.json; 8 QA lethalStrikeChance cases remain chance-only under hit.lethal_strike.
+- Gap status: `open` - Confirmed gap (D3b-8, issue 293 item 5): hot blow/skill landing never reads semantic.lethal; cold hit_rules::lethal_strike and fight_loop implement the outcome, and cold has no production hot caller. Guarded target classification (raid/boss/door/siege flag), 1 HP/1 CP force and damage adjustment need hot tests. Tracked in issue 293 and cross-link issue 330.
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+- Plan: Wire semantic.lethal into hot blow/damage landing using a shared lethal_strike helper; add guarded-target and 1 HP/1 CP outcome vectors and runtime tests for Lethal Blow 344 and Lethal Shot 343; cross-link D3a hit.lethal_strike and D5 PvP context.
+
+##### `skill.toggle_lifecycle` - Toggle skill activation, upkeep drains, stop conditions and Fake Death/Relax state
+
+- Rule mapping: registry rule `skill.toggle_lifecycle`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: activation: alive && toggle_requirements_met && !(stopAtFullHp && hp>=maxHp) && !fakeDead && MP >= initialCost && target not busy; upkeep: mpDrain = toggleMpPerLevel ? ((level-1)/7.5)*toggleMpConsume*(interval/1000) : toggleMpConsume; hpDrain = toggleHpConsume; stop if (requiresSeated && !seated) || (stopAtFullHp && hp>=maxHp) || mp < mpDrain || hp - hpDrain <= 1; deactivate: remove effect/state, stop Fake Death, send ActionFailed on blocked deactivation
+- Model: Toggle state and drain arithmetic tested-only via vectors/tests; no Lean model for toggle lifecycle.
+- C4 authority: pre-cutover L2Solo JS ToggleSkills.js, EffectTicker drains and C4 toggle skill data
+- Semantic owner: l2-server toggle_skills handle/activate/deactivate/tick + skill_requirements toggle gating + effects toggle state; row owner: cov-d3
+- Public citations: `l2solo-js-toggle-skills`, `l2solo-js-effect-ticker`, `l2solo-js-switch-skills-data`, `l2solo-js-active-skills-data`, `l2solo-js-effect-restrictions`, `l2solo-js-c4-skill-effects`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-restore.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/toggle_skills.rs::handle_toggle_request`, `crates/l2-server/src/game_server/toggle_skills.rs::activate_toggle`, `crates/l2-server/src/game_server/toggle_skills.rs::deactivate_toggle`, `crates/l2-server/src/game_server/toggle_skills.rs::tick_toggle_state`, `crates/l2-server/src/game_server/toggle_skills.rs::is_relaxing`, `crates/l2-server/src/game_server/toggle_skills.rs::is_fake_dead`, `crates/l2-server/src/game_server/toggle_skills.rs::is_silent_moving`, `crates/l2-server/src/game_server/skill_requirements.rs::toggle_requirements_met`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/ToggleSkills.js`, `src/GameServer/Effects/EffectTicker.js`, `data/Skills/Switch/switch.json`, `src/GameServer/Effects/EffectRestrictions.js`; symbols `matchesRequirements`, `activateToggle`, `deactivateToggle`, `startFakeDeath`, `stopFakeDeath`, `isRelaxing`
+- Data audit: oracle-vectors/skill-restore.json toggle vectors: toggle effect stats and drains at levels 1/8/15/40/78, 3000 ms interval, per-level drain formula ties, stopAtFullHp/requiresSeated/MP-insufficient/HP-floor-1 stop cases, toggle requirement shield/dual-fist cases, charge expiry; data census: 23 entries in data/Skills/Switch/switch.json; existing runtime tests cover relax drain, mute/control, Fake Death toggle-off and logout drop.
+- Gap status: `partial` - Toggle activation, requirements, upkeep drains, stop conditions, Fake Death/Relax/Silent Move state, equipment sync and logout drop are implemented and covered by combat_skills_tests; vectors pin toggle stats/drains/stop conditions. Residuals: is_relaxing is dead-code/exported for the seated-regen consumer (#297); Fake Death vs periodic DoT/CP routing is issue 293 items 9/10; no C4 oracle vectors or Lean model; relax/rest toggle behavior needs the seated regen path.
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+- Cross domains: D4
+- Plan: Add C4Spec/toggle drain model and oracle vectors (levels, intervals, stop conditions, charge expiry); wire is_relaxing/seated regen (#297); add runtime tests for drain rounding and all stop conditions; cross-link effect.impairment_gates and effect.periodic_ticks.
+
+##### `skill.npc_skill_execution` - NPC active skill execution and NPC-caster effect dispatch
+
+- Rule mapping: registry rule `skill.npc_skill_execution`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: NPC cast: select skill by D4 AI schedule -> resolve target -> cast timeline -> effect/damage dispatch with NPC caster stats (level, mAtk, mDef, CON/MEN/WIT, castSpd) -> land roll against player effective stats/resists -> apply packets; passive NPC skills contribute multipliers (e.g., strongTypeMaxHp) to template/actor stats
+- Model: NPC skill dispatch rules pinned by vectors/data; no Lean model and no hot NPC active-skill runner.
+- C4 authority: pre-cutover L2Solo JS NpcSkills combat/passive selection and C4SkillEffects shared dispatch > C4 NPC skill data; D4 owns AI scheduling
+- Semantic owner: No hot NPC active-skill runner; D3b owns skill-side dispatch/effect landing; D4 owns AI selection/targeting; passive NPC multipliers feed stats/max HP; row owner: cov-d3
+- Public citations: `l2solo-js-npc-skills`, `l2solo-js-npc-skills-data`, `l2solo-js-c4-skill-effects`, `l2solo-js-active-skills-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-targets-summon.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`, `crates/l2-server/src/game_server/effects.rs::caster_land_stats`, `crates/l2-server/src/game_server/effects.rs::effect_target_land_info`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Npc/NpcSkills.js`, `src/GameServer/Skills/C4SkillEffects.js`, `data/Npcs/Skills`, `data/Skills/Active/active.json`; symbols `combatSkillsFor`, `passiveSkillsFor`, `forNpc`, `maxHpMultiplierFor`
+- Data audit: oracle-vectors/skill-targets-summon.json NPC-caster vectors: NPC skill data audit list (representative combat/passive bindings from data/Npcs/Skills), caster/target stat inputs for a poison/stun land example, and expected land result with fixed stats; discovery census notes 584+ NPC Strong Type bindings and 109 RequiresDef/other skill data; full NPC combat-skill data audit remains D7/D3b work.
+- Gap status: `open` - Confirmed gap (D3b-12): hot NPCs cannot cast active skills; combat.rs NPC retaliation is melee only. caster_land_stats resolves players only (an NPC/summon caster would auto-land), effective NPC target M.Def is not used, and bot target stats are fixed. Strong Type passive max HP is handled by npc.strong_type_max_hp. Tracked in issue 343, cross-link issue 316 (closed out-of-scope note), issue 191 (Cursed Man), issue 192 (Master Recharge), issue 331 and D4.
+- Issue: [#343](https://github.com/TON14/L2Solo/issues/343)
+- Cross domains: D4
+- Plan: Coordinate with D4 AI scheduling; extend effect-land caster/target stat resolution to NPC/summon casters and effective target stats; start with one mob effect family (poison/stun) and add deterministic effect-land/damage tests and vectors before raid skills; cross-link NPC skill data audits and issue 343.
+
+##### `summon.servitor_lifecycle` - Servitor summon lifecycle: validation, placement, control actions, lifetime and packets
+
+- Rule mapping: registry rule `summon.servitor_lifecycle`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: validate(caster, skill, level): template exists && no active summon && item_cost available && !cubic; on landing consume item and place summon near owner with ownerId/name/skillId/lifetime; control actions map (follow/stop/idle/move/attack/summon-skill 0x20-0x30/1000-1017/unsummon) -> state change; 1s lifetime tick expires; 500ms follow tick moves toward owner within 80 units; death/expiry cleanup consumes corpse/item rules
+- Model: Lifecycle state/timeline pinned by vectors and golden packet tests; no Lean model for the summon state machine (C4Lean servitor_exp_penalty_spec is D1's reward rule).
+- C4 authority: pre-cutover L2Solo JS SummonControl and C4SkillEffects applySummon/placeSummon > C4 summon skill data
+- Semantic owner: l2-server summon.rs validate/place/action/tick lifecycle + skills summon cast path; D4 owns AI, D1 owns pet reward shares and EXP penalty; row owner: cov-d3
+- Public citations: `l2solo-js-summon-control`, `l2solo-js-c4-skill-effects`, `l2solo-js-npc-skills`, `l2solo-js-active-skills-data`, `l2solo-js-skill-rules-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-targets-summon.json`
+- Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::servitor_exp_penalty_pct`; runtime: `crates/l2-server/src/game_server/summon.rs::validate_summon_use`, `crates/l2-server/src/game_server/summon.rs::place_summon`, `crates/l2-server/src/game_server/summon.rs::on_action_use`, `crates/l2-server/src/game_server/summon.rs::tick_summons`, `crates/l2-server/src/game_server/summon.rs::unsummon_by_id`, `crates/l2-server/src/game_server/summon.rs::consume_npc_corpse`, `crates/l2-server/src/game_server/skills.rs::handle_skill_use_request`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Npc/SummonControl.js`, `src/GameServer/Skills/C4SkillEffects.js`, `data/Skills/Active/active.json`; symbols `applySummon`, `placeSummon`, `validateSummonUse`, `follow`, `unsummon`
+- Data audit: oracle-vectors/skill-targets-summon.json servitor vectors: summon skill data audit (template npcId, item cost, lifetime/consume fields for representative summon skills), follow/expiry timeline examples and action-code mapping; data source data/Skills/Active/active.json and NPC templates; discovery census of summon skill entries 25/283/1129/1334 etc. and D1 servitor EXP penalty table.
+- Gap status: `partial` - Servitor validation, item consumption on landing, placement, follow/move/unsummon, lifetime expiry and PetInfo/PetStatus packets are implemented with golden/TCP tests. Residuals: Attack mode is never set; SummonSkillActions (0x20-0x30, 1000-1017) are not ported; cubics rejected (summon.pet_cubic); pet feeding/revive absent; D1 servitor_exp_penalty_pct is proven but not wired into kill rewards (issue 322); periodic item consumption schedule and lifetime/item-cost vectors are missing or only partially covered. Tracked in issue 344 and cross-link issue 322/D1.
+- Issue: [#344](https://github.com/TON14/L2Solo/issues/344)
+- Cross domains: D1, D4
+- Plan: Keep the implemented follow/move/unsummon lifecycle stable; add Attack mode, summon skill actions, lifetime/consume-schedule tests and vectors for summon data (lifetimes, item costs, actions); wire servitor EXP penalty in kill rewards with D1 (issue 322); cross-link pet/cubic split.
+
+##### `summon.pet_cubic` - Pet and cubic summoning, control, feed/revive and cubic skill timers
+
+- Rule mapping: registry rule `summon.pet_cubic`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: cubic: slots = max(1, mastery143Level + 1); cubic skills table 1..8; action timer 10-15s; expiry removes cubic. pet: applySummon pet path; feed/hunger tick; pet inventory/gear; death/revive with D1 pet rules; owner share/reward shares D1-owned
+- Model: Data/lifecycle rules pinned by vectors; no Lean model and no native pet/cubic implementation.
+- C4 authority: pre-cutover L2Solo JS CubicControl, SummonControl and PetRuntime > C4 pet/cubic skill and item data
+- Semantic owner: No native pet/cubic domain; D3b owns entity/skill lifecycle, D1 owns pet reward shares, D2 owns pet items/locked guards; row owner: cov-d3
+- Public citations: `l2solo-js-cubic-control`, `l2solo-js-summon-control`, `l2solo-js-pet-runtime`, `l2solo-js-pet-rules`, `l2solo-js-c4-skill-effects`, `l2solo-js-pet-stats-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skill-targets-summon.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/summon.rs::validate_summon_use`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/CubicControl.js`, `src/GameServer/Npc/SummonControl.js`, `src/GameServer/Pets/PetRuntime.js`, `data/Pets/c4-stats.json`; symbols `CubicSkills`, `slotCount`, `onTick`, `cubicFor`, `revive`, `die`
+- Data audit: oracle-vectors/skill-targets-summon.json pet/cubic vectors: cubic slot count from mastery 143 levels 0..5, CubicSkills table entries 1..8, action timer 10-15s and expiry, pet stats rows from data/Pets/c4-stats.json, pet item ids and feed item mapping (2048/2063/2101/2102/2180/2188/2189); source pre-cutover CubicControl/SummonControl/PetRuntime and data/Pets.
+- Gap status: `open` - Confirmed feature gap (A17): native has no pet domain; cubic summoning is rejected by validate_summon_use; pet attack/use/deposit/withdraw/rename requests are absent; PetInfo cubic fields are always empty. Pet reward shares/servitor penalty are D1 (issue 322); bot companions are #291; Kat/Unicorn templates are #192. Tracked in issue 344, cross-link issue 322 and D1/D2.
+- Issue: [#344](https://github.com/TON14/L2Solo/issues/344)
+- Cross domains: D1, D2
+- Plan: Decide M4/M5 scope; if in scope, begin with cubic summoning/slot count/action table (small state machine, data from CubicControl), then pet feed/revive after D1 pet rules; else keep explicit feature-gap rows/issue; add data vectors for cubic slots/skills/action timers and pet stats; no speculative fixes.
+
+##### `effect.stack_displacement` - Effect stack displacement and stack-order resolution (CancelLesserEffect)
+
+- Rule mapping: registry rule `effect.stack_displacement`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: if family: if any existing same-family order > new.order -> blocked; if new debuff && existing same-family order == new.order -> blocked; else remove all same-family members; if no family: same key; debuff blocked if existing.level >= new.level; non-debuff blocked if existing.level > new.level; else replace; stackOrder = explicit ?? familyStat ?? level; HP_REGEN_UP ids {1044,2139,4326}
+- Model: Integer/rational stack state transition pinned by vectors; no Lean theorem yet (planned C4Spec/Effects state model and Aeneas extraction).
+- C4 authority: C4/Lisvus CharEffectList stack types/order and CancelLesserEffect > pre-cutover L2Solo JS EffectStore/C4SkillRules stack model
+- Semantic owner: l2-hot-combat-core resolve_effect_stack_order/check_effect_displacement + l2-server effects apply_to_store/build_effect_from_semantic; row owner: cov-d3
+- Public citations: `l2solo-js-effect-store`, `l2solo-js-c4-skill-rules`, `l2solo-js-effect-stats`, `l2solo-js-skill-rules-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/effects.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/effects.rs::resolve_effect_stack_order`, `crates/l2-hot-combat-core/src/effects.rs::check_effect_displacement`; runtime: `crates/l2-server/src/game_server/effects.rs::apply_to_store`, `crates/l2-server/src/game_server/effects.rs::build_effect_from_semantic`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Effects/EffectStore.js`, `src/GameServer/Skills/C4SkillRules.js`, `src/GameServer/Effects/EffectStats.js`; symbols `displacedBy`, `resolveStackOrder`, `normalize`, `apply`
+- Data audit: oracle-vectors/effects.json stack vectors: same-family higher/equal/lower order, debuff vs buff equal-order rules, no-family same-key level rules, HP_REGEN_UP ids 1044/2139/4326, family-stat stack order (SpeedUp/pAtk/pDef/pAtkSpeedUp/mAtkSpeedUp/mAtk), explicit order and level fallback, displacement sequences; source: pre-cutover EffectStore/C4SkillRules stack semantics; data census of stack families in the embedded rule table.
+- Gap status: `partial` - Stack family ordering, equal-order debuff block, level blocking and HP_REGEN_UP resolution are implemented in l2-hot-combat-core and consumed by apply_to_store, with existing unit tests. No C4 oracle vectors or C4Spec/Lean model yet; stack_order_from_stats in l2-skills-core is unused (runtime uses resolve_effect_stack_order); effect refresh packets follow runtime behavior. Tracked for C4Spec/Effects and vectors under issue 287/288.
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Cross domains: D8
+- Plan: Add C4Spec/Effects stack-displacement model and proofs; add vectors for family order/equal-debuff block/level blocks/HP_REGEN_UP/explicit order/sequence; cross-link effect.buff_slot_limits/effect.expiry_persistence; tracked in issue 287.
+
+##### `effect.buff_slot_limits` - Buff/debuff slot limits, ordered eviction and packet effect limits
+
+- Rule mapping: registry rule `effect.buff_slot_limits`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: countedBuff(e) = !debuff && !itemPassive && !toggle && family not in {hp_recover, life_force_orc}; allowed = max(0, 20 - max(0, debuffCount - 10)); if counted > allowed evict orderedCommonBuffs[0..excess] (order by sequence; special/debuff groups after common); packet list = last capacity entries (circular overwrite)
+- Model: Integer count/ordering/bitmask model pinned by vectors; no Lean theorem yet (planned C4Spec/Effects slot-count and eviction proofs).
+- C4 authority: C4/Lisvus CharEffectList slot limits and buff/debuff priority > pre-cutover L2Solo JS EffectStore slot/eviction/packet-limit model
+- Semantic owner: l2-hot-combat-core included_in_buff_count/ordered_effect_indices/select_slot_evictions/limit_packet_effects + l2-server effects packet assembly; row owner: cov-d3
+- Public citations: `l2solo-js-effect-store`, `l2solo-js-effect-ticker`, `l2solo-js-skill-rules-data`, `l2solo-js-c4-skill-rules`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/effects.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/effects.rs::included_in_buff_count`, `crates/l2-hot-combat-core/src/effects.rs::ordered_effect_indices`, `crates/l2-hot-combat-core/src/effects.rs::select_slot_evictions`, `crates/l2-hot-combat-core/src/effects.rs::limit_packet_effects`, `crates/l2-hot-combat-core/src/effects.rs::abnormal_mask_for_key`; runtime: `crates/l2-server/src/game_server/effects.rs::apply_to_store`, `crates/l2-server/src/game_server/effects.rs::collect_packet_effect_triples`, `crates/l2-server/src/game_server/effects.rs::compute_abnormal_mask`, `crates/l2-server/src/game_server/effects.rs::build_abnormal_status_update_packet`, `crates/l2-server/src/game_server/effects.rs::build_short_buff_status_update_packet`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Effects/EffectStore.js`, `src/GameServer/Effects/BuffCatalog.js`, `src/GameServer/Effects/EffectTicker.js`; symbols `BUFF_LIMIT`, `DEBUFF_RESERVED_SLOTS`, `enforceSlotLimits`, `orderedEffects`, `includedInBuffCount`, `limitPacketEffects`
+- Data audit: oracle-vectors/effects.json slot vectors: 0..25 counted buffs with 0..15 debuffs, item passive/toggle/hp_recover/life_force_orc exclusions, ordered eviction with mixed sequence/category, packet limit circular overwrite, abnormal mask mapping for 8 families and unknown key, short-buff/4361-4366 ordering; source pre-cutover EffectStore/BuffCatalog semantics.
+- Gap status: `partial` - 20-buff/10-reserved-debuff limits, excluded classes (debuffs/item passives/toggles/hp_recover/life_force_orc), ordered eviction and packet limits are implemented in l2-hot-combat-core/effects.rs and tested; vectors pin eviction sequences, excluded categories and abnormal masks. No C4Spec/Lean slot model yet; packet circular overwrite behavior and short-buff overlay should get explicit parity tests; C4 buff catalog data is embedded in the rule table rather than an external data file. Tracked for C4Spec/Effects and parity tests under issue 287.
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Cross domains: D8
+- Plan: Add C4Spec/Effects slot-count/eviction theorems and Aeneas or direct proofs where feasible; add vectors for eviction sequences, excluded categories, packet circular limits and abnormal masks; add runtime tests for 20-buff cap with 10+ debuffs and short-buff overlay; cross-link effect.stack_displacement/effect.expiry_persistence.
+
+##### `effect.expiry_persistence` - Effect expiry, logout persistence schema and restore behavior
+
+- Rule mapping: registry rule `effect.expiry_persistence`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: persist buff iff !toggle && kind==Buff && !expired; serialize key/id/level/type/name/category/stackFamily/stackOrder/dispellable/stats/conditionalStats/expiresAt/sequence; restore: parse, filter expiresAt>now (or none), re-apply stack displacement, set periodic slots None; expiry: prune when expiresAt<=now and refresh stats/packets
+- Model: Persistence schema and expiry rules pinned by vectors; no Lean model for serialization.
+- C4 authority: pre-cutover L2Solo JS EnterWorld/CharacterStatus effect persistence and EffectStore/EffectTicker expiry > L2Solo documented persistence policy
+- Semantic owner: l2-server effects serialize_effects_json/restore_effects_from_json/prune_expired + persistence characters.effects and enter-world/session save paths; row owner: cov-d3
+- Public citations: `l2solo-js-effect-store`, `l2solo-js-effect-ticker`, `l2solo-js-skill-rules-data`, `l2solo-js-c4-skill-effects`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/effects.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/effects.rs::prune_expired`, `crates/l2-server/src/game_server/effects.rs::serialize_effects_json`, `crates/l2-server/src/game_server/effects.rs::restore_effects_from_json`, `crates/l2-server/src/game_server/effects.rs::refresh_player_after_effect_change`, `crates/l2-server/src/game_server/effects.rs::tick_effects`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Effects/EffectStore.js`, `src/GameServer/Effects/EffectTicker.js`, `src/GameServer/Actor/Generics/EnterWorld.js`, `src/GameServer/Actor/CharacterStatus.js`; symbols `normalize`, `apply`, `prune`, `scheduleExpiry`, `restoreEffects`
+- Data audit: oracle-vectors/effects.json persistence/expiry vectors: serialized buff schema fields, conditional/bool stats round-trip, expired-effect filtering, expiry boundary expiresAt<=now, prune ordering, sequence restore and stack re-application, expiry packet/refresh triggers; no C4 reference vector exists for the L2Solo persistence schema itself, so these vectors pin the documented policy. Existing runtime tests cover self-buff persist/expire and conditional-stat Bison persistence.
+- Gap status: `partial` - Expiry pruning, buff persistence/restore, conditional/bool stats round-trip and sequence/stack re-application are implemented and tested; vectors pin the schema and expiry boundaries. Confirmed D3b-5 gaps: DoT/HoT/mana tick state is lost on relogin and debuffs/toggles are not persisted (toggle logout drop matches JS; debuff persistence policy needs a decision). docs/testing/c4-regression-matrix.md wording overstates DoT round-trip; fix with the slice. Tracked in issue 293 items 3/4/10 and issue 331.
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+- Plan: Decide debuff and periodic-tick persistence policy; if persisting, add remaining/next-tick/expires fields to schema and restore, plus tests for relogin with active buff+DoT/HoT and expiry while offline; if not persisting, encode the explicit policy in vectors/docs; correct regression-matrix wording; cross-link issue 293 items 3/4/10.
+
+##### `effect.periodic_ticks` - Periodic DoT/HoT/mana-dot/mana-hot tick schedule, 1-HP floor and player damage routing
+
+- Rule mapping: registry rule `effect.periodic_ticks`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: tick = {intervalMs, remaining, amount, nextAtMs}; each due tick: apply amount; remaining--; nextAt += intervalMs; stalled tick fires once; dot: taken = kills ? amount : max(0, min(amount, hp-1)); hot/manaHot: clamped to max; player DoT JS: CP shield first for playable attackers, receivedHit/death routing; stop at death/expiry
+- Model: Integer tick schedule and f64 amounts tested-only; no Lean theorem (C4Spec/Effects tick-schedule model is planned).
+- C4 authority: C4/Lisvus periodic effect handlers > pre-cutover L2Solo JS EffectTicker tick scheduling and ReceivedHit routing
+- Semantic owner: l2-server effects build_periodic_tick/collect+apply periodic/tick_effects + cold hit_rules::dot_tick_damage; player damage routing shared with D5 CP; row owner: cov-d3
+- Public citations: `l2solo-js-effect-ticker`, `l2solo-js-received-hit`, `l2solo-js-c4-skill-effects`, `l2solo-js-formulas`, `l2solo-js-skill-rules-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/effects.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/hit_rules.rs::dot_tick_damage`, `crates/l2-skills-core/src/skill_rules.rs::resolve_rule`; runtime: `crates/l2-server/src/game_server/effects.rs::build_periodic_tick`, `crates/l2-server/src/game_server/effects.rs::tick_effects`, `crates/l2-server/src/game_server/effects.rs::collect_player_periodic_events`, `crates/l2-server/src/game_server/effects.rs::apply_player_periodic_events`, `crates/l2-server/src/game_server/effects.rs::collect_npc_periodic_events`, `crates/l2-server/src/game_server/effects.rs::apply_npc_periodic_events`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Effects/EffectTicker.js`, `src/GameServer/Actor/Generics/ReceivedHit.js`, `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/Formulas.js`; symbols `applyDot`, `applyHot`, `applyManaDot`, `applyManaHot`, `applyHealthDot`, `applyDamage`, `receivedHit`, `dotTickDamage`
+- Data audit: oracle-vectors/effects.json periodic vectors: tick counts/intervals/amounts from representative DoT/HoT/mana skills and potions (Inferno, Poison 4035, Bleed 4188, Life Chant 4210, Chant of Life 1229, potions 2001/2002/2003/2031/2032/2037), level-array/fixed/power fallback, stalled-tick once, final tick at expiry, 1-HP floor and kills flag, player sleep wake vs NPC sleep non-wake; source pre-cutover c4_effect_lifetimes fixture and rule table.
+- Gap status: `partial` - Periodic DoT/HoT/mana/toggle tick engine is implemented and tested for basic self/NPC cases (poison DoT 1-HP floor and expiry, stun suspension); vectors pin tick schedule/count/amount and 1-HP floor. Confirmed D3b-5/D3b-6 gaps: periodic state not persisted across relogin; player DoT bypasses CP absorption, receivedHit and Fake Death gating and can never kill (JS routes character DoT through receivedHit with kills forwarding); kill flag (Poison of Death) needs verification in data; DO NOT claim item 10's wording that current path matches C4/JS CP routing. Tracked in issue 293 items 3/4/10 and issue 331.
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+- Cross domains: D5
+- Plan: Route player DoT through a shared CP-aware/received-hit damage application honoring Fake Death and kill semantics (coordinate D3a/D5); persist debuffs and periodic state per policy; add kills flag/data audit; add runtime tests for CP absorption, Fake Death + DoT and Poison of Death; pin tick vectors; cross-link effect.expiry_persistence and issue 331.
+
+##### `effect.impairment_gates` - Effect-driven action impairment gates and abnormal status masks
+
+- Rule mapping: registry rule `effect.impairment_gates`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: disabled = any effect key/category in {stun,sleep,paralyze,fear} or bool stunned; afraid=fear; confused=confusion; rooted=root; silenced=silence; physicalMuted=bool physicalMute; magicMuted=bool magicMute; immobile=bool/nonzero immobile; canAttack=!disabled; canMove=!(disabled||rooted||immobile); canCast(magic)=!(disabled||silenced)&&(magic?!magicMuted:!physicalMuted); canBasic=!disabled; abnormalMask = OR of family bits
+- Model: Boolean predicates and bit masks pinned by vectors; no Lean theorem yet (planned C4Spec/Effects impairment model and Aeneas).
+- C4 authority: C4/Lisvus EffectRestrictions gates and effect types > pre-cutover L2Solo JS EffectRestrictions, EffectStore masks and ToggleSkills
+- Semantic owner: l2-hot-combat-core abnormal_mask_for_key/EffectImpairments/can_* + l2-server effects compute_impairments/player_impairments/npc_impairments/interrupts and skill/combat gates; row owner: cov-d3
+- Public citations: `l2solo-js-effect-restrictions`, `l2solo-js-effect-store`, `l2solo-js-toggle-skills`, `l2solo-js-effect-ticker`, `l2solo-js-skill-rules-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/effects.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/effects.rs::abnormal_mask_for_key`, `crates/l2-hot-combat-core/src/effects.rs::can_attack`, `crates/l2-hot-combat-core/src/effects.rs::can_move`, `crates/l2-hot-combat-core/src/effects.rs::can_cast`, `crates/l2-hot-combat-core/src/effects.rs::can_use_basic_action`; runtime: `crates/l2-server/src/game_server/effects.rs::compute_abnormal_mask`, `crates/l2-server/src/game_server/effects.rs::compute_impairments`, `crates/l2-server/src/game_server/effects.rs::player_impairments`, `crates/l2-server/src/game_server/effects.rs::npc_impairments`, `crates/l2-server/src/game_server/effects.rs::basic_action_blocked`, `crates/l2-server/src/game_server/effects.rs::interrupt_player_on_effect`, `crates/l2-server/src/game_server/effects.rs::interrupt_npc_on_effect`, `crates/l2-server/src/game_server/skills.rs::handle_skill_use_request`, `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Effects/EffectRestrictions.js`, `src/GameServer/Effects/EffectStore.js`, `src/GameServer/Skills/ToggleSkills.js`; symbols `canMove`, `canAttack`, `canCast`, `canUseBasicAction`, `startFakeDeath`, `stopFakeDeath`
+- Data audit: oracle-vectors/effects.json impairment vectors: abnormal mask for 8 families + unknown, each effect key/category -> impairment flags (stun/sleep/paralyze/fear/confusion/root/silence/physicalMute/magicMute/immobile/slow), canAttack/canMove/canCast(physical/magic)/canUseBasicAction combinations, physicalMute-vs-autoattack split, sleep wake (player vs NPC) and Fake Death gates; source pre-cutover EffectRestrictions/EffectStore.
+- Gap status: `partial` - Abnormal masks, impairment predicates, physical/magic mute separation, cast interruption, sleep wake rules and Fake Death gating are implemented and covered by hot/combat_skills tests; vectors pin mask mapping and impairment flags. Residuals: fear/confusion flee/attack-redirect movement is not modeled (#293 item 1); petrification is in the abnormal mask but not the disabled list in both JS and Rust (matches JS; verify C4); is_relaxing consumer is #297; DoT sleep rules. No C4 vectors/Lean yet; strong C4Spec/Effects candidate.
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+- Cross domains: D4, D8
+- Plan: Add C4Spec/Effects abnormal-mask/impairment predicates and proofs; add vectors for mask/impairment mapping and sleep wake; implement/decide fear/confusion movement (#293 item 1); verify petrification disabled semantics against C4; cross-link effect.periodic_ticks and toggle Fake Death.
+
+##### `effect.damage_reflection` - Skill reflection and runtime reflection application for melee and skill damage
+
+- Rule mapping: registry rule `effect.damage_reflection`
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: melee: reflected = min(max_hp, floor(damage*reflectDam/100)); attacker takes reflected (non-bow normal melee only; dead/petrified guards); skill: reflectsSkill = reflectSkillMagic/Physic > rng*100; if reflected, redirect effectTarget/cancel/damage to caster except raid boss; refresh attacker HP/packets
+- Model: Proven integer melee split (CombatLean); runtime application, f64 percent conversion and skill reflection are open/tested-only.
+- C4 authority: C4/Lisvus DmgShield/reflect damage and reflectSkill effect stats > pre-cutover L2Solo JS ReceivedHit/C4SkillEffects reflection; CombatLean split helper
+- Semantic owner: l2-server combat.rs melee callers + skills/effects skill-reflection path (absent); split helper shared with D3a damage.reflection; row owner: cov-d3
+- Public citations: `l2solo-js-received-hit`, `l2solo-js-c4-skill-effects`, `l2solo-js-attack`, `l2solo-js-equipment-skills-data`, `l2solo-js-c4-armor-sets`, `lisvus-formulas-combat`
+- Lean: module `crates/l2-combat-lean/CombatLean/Proofs.lean`; status `proven-component`; theorems `CombatLean.Proofs.melee_reflection_split_spec`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/effects.json`
+- Rust implementation: pureCore: `crates/l2-combat-verified/src/lib.rs::melee_reflection_split`, `crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit`, `crates/l2-cold-world-core/src/hit_rules.rs::melee_reflection`; runtime: `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`, `crates/l2-server/src/game_server/effects.rs::apply_skill_effect_to_target`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Generics/ReceivedHit.js`, `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/Actor/Attack.js`, `crates/l2-items-core/src/equipment_skills_data.rs`; symbols `receivedHit`, `reflectsSkill`, `effectTarget`, `applyReflectedDamage`
+- Data audit: oracle-vectors/effects.json reflection vectors: split cases (damage 0/1/99/100/1000, percent -5/0/9/20/100, maxHp 0/50/10000, bow true/false), skill reflection chance boundaries 0/0.1/0.99/1 with reflectSkillMagic/Physic 10 and raid-boss guard; data census: 3 equipment reflectSkill entries (e.g., Infinity weapons 3582/3583/3585/3587/3591), armor set 3551 reflectDam 5, 6 equipment reflectSkill occurrences and cold mob_reflect_dam=20 test.
+- Gap status: `open` - Confirmed runtime gap (G-D3b-7): hot melee callers pass reflect_pct=0 and never apply reflected damage; reflectDam is populated in EffectStatModifiers but unused by hit resolution; reflectSkillMagic/Physic entries are never read and there is no reflectsSkill/effectTarget branch in skills/effects. Cold fight_loop models reflect_dam. Split helper is shared with D3a damage.reflection and proven; runtime application and skill reflection are missing. Tracked in issue 330/331 and D3a damage.reflection.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Cross domains: D5
+- Plan: Feed defender reflectDam into MeleeDefender.reflect_pct and apply reflected damage to the attacker with HP/death refs, dead/petrified guards and packets; implement reflectsSkill for offensive skills and reflected effect targets (except raid bosses); add vectors for split and skill-reflection chance and runtime tests with armor set 3551/Infinity weapons; cross-link D3a damage.reflection and D5 PvP.
+
+##### `shot.cost_modifiers` - Weapon SA Cheap Shot bow MP cost and Miser soulshot count modifiers
+
+- Rule mapping: registry rule `shot.cost_modifiers`
+- Area: Soulshots and spiritshots
+- In scope: yes
+- Formula: cheapShot: if rng*100 < chance then min(normalBowMp, mp) else normalBowMp; expectedBowMp = mp - (chance/100)*(mp - min(mp, mpCost)); miser: if rng*100 < chance then min(normalShots, count) else normalShots; no modifier when cost/fields absent or rng miss
+- Model: Integer cost + chance roll pinned by vectors; no Lean model and no runtime consumer.
+- C4 authority: pre-cutover L2Solo JS C4WeaponSA cost helpers and data/Items/weapon_sa.json > C4 item/SA cost data
+- Semantic owner: l2-server data_loader WeaponSaDef/load_weapon_sa (cost fields absent) + hot bow MP/soulshot cost callers (absent); row owner: cov-d3
+- Public citations: `l2solo-js-c4-weapon-sa`, `l2solo-js-weapon-sa-data`, `l2solo-js-attack`, `l2solo-js-backpack`, `l2solo-js-shot-stock`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/shots.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::load_weapon_sa`, `crates/l2-server/src/game_server/shots.rs::try_load_shot`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Items/C4WeaponSA.js`, `data/Items/weapon_sa.json`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Actor/Backpack.js`; symbols `bowMpCost`, `expectedBowMp`, `soulshotCost`
+- Data audit: oracle-vectors/shots.json shot-cost vectors: cheapShot/miser entries from weapon_sa.json, chance boundaries 0/49.9/50/99.9/100, normal cost vs min(cost, modifier) clamps, expected-MP formula and no-field default; data audit lists 6 cheapShot and 5 miser entries in data/Items/weapon_sa.json; loader currently ignores both fields.
+- Gap status: `open` - Confirmed gap (D3b-3/D3b-1, issue 329): data_loader::WeaponSaDef has no cheapShot/miser fields and load_weapon_sa ignores them; hot shot consumption always charges the weapon etc.soulshot count and bow MP cost has no Cheap Shot roll; cold fight_loop has no cheap-shot/miser model. Tracked in issue 329 and cross-link shot.loading_consumption.
+- Issue: [#329](https://github.com/TON14/L2Solo/issues/329)
+- Plan: Extend WeaponSaDef/loader with cheapShot/miser; apply in hot bow MP cost and soulshot charge; add vectors for chance boundaries 0/49.9/50/99.9/100, min clamps and expected-MP formula; tests for weapon switch and no-modifier defaults; cross-link sa.weapon_procs and shot.loading_consumption.
+
+##### `regen.tick_formula` - Per-tick HP/MP/CP regeneration from the revitalize curve, CON/MEN and reg multipliers
+
+- Rule mapping: registry rule `regen.tick_formula`
+- Area: HP/MP/CP regeneration
+- In scope: yes
+- Formula: hp = max(0, revHp(level)*((level+89)/100)*CONmod(effCon)*regHpMul + regHpAdd); mp = max(0, revMp(level)*levelMod*MENmod(effMen)*regMpMul + regMpAdd); cp = max(0, revHp(level)*levelMod*CONmod(effCon)*regCpMul); perSecond = tick/3; integrate per dt and clamp to max; NPCs/summons keep template rev/3 unscaled
+- Model: Exact rational/f64 regen formula pinned by vectors; no Lean theorem (C4Spec/Regen rational model planned).
+- C4 authority: C4/Lisvus revitalize table and regen formula > pre-cutover L2Solo JS Automation/Formulas regeneration model
+- Semantic owner: l2-stat-core player_regen_tick_amounts + l2-server stat_sources player_regen_per_second + l2-hot-world-core step_vitals + packets regen fields; row owner: cov-d3
+- Public citations: `l2solo-js-automation`, `l2solo-js-formulas`, `l2solo-data-revitalize`, `l2solo-data-class-vitals`, `l2solo-js-npc`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/regen.json`
+- Rust implementation: pureCore: `crates/l2-stat-core/src/lib.rs::player_regen_tick_amounts`, `crates/l2-stat-core/src/lib.rs::regen_state_multiplier`; runtime: `crates/l2-server/src/game_server/stat_sources.rs::player_regen_per_second`, `crates/l2-hot-world-core/src/aosoa.rs::step_vitals`, `crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Automation.js`, `src/GameServer/Formulas.js`, `data/Templates/Revitalize/revitalize.json`, `data/Templates/class-vitals.json`; symbols `replenishVitalsTick`, `fetchRevHpAmount`, `fetchRevMpAmount`, `fetchRevCpAmount`, `regenStateMultiplier`
+- Data audit: oracle-vectors/regen.json regen vectors: revitalize levels 1/2/20/40/78 + out-of-range 0/99, CON/MEN 1/20/43/99, levelMod and base-stat modifier products, regHp/regMp/regCp mul/add sources, CP base, weight multipliers 0.5/0.1, zero/negative clamp; source data/Templates/Revitalize and class-vitals; independent reference formula from pre-cutover Automation/Formulas.
+- Gap status: `partial` - Revitalize curve x levelMod x CON/MEN x reg multipliers and CP reusing HP base/CON are implemented in l2-stat-core/stat_sources/hot-world; vectors pin the formula and table boundaries. Residuals: hall/castle recovery multipliers are absent (#297 item 1); hot integrates continuously (/3) vs JS 3-second ticks (cadence/partial-tick differences); NPC/summon template rev/hp is per second unscaled; is_relaxing dead-code consumer (#297); weight penalty grade runtime duplicate affects regen multipliers via the unproven helper (issue 331).
+- Issue: [#297](https://github.com/TON14/L2Solo/issues/297)
+- Cross domains: D2
+- Plan: Add C4Spec/Regen rational model and oracle vectors for levels/CON/MEN/reg adds/weight/posture; test partial ticks/LOD cadence and NPC unscaled regen; wire hall/castle recovery when residence runtime exists (#297); cross-link D2 weight and D3a stats.
+
+##### `regen.posture_residence` - Posture state multipliers, seated/moving regen context and residence recovery
+
+- Rule mapping: registry rule `regen.posture_residence`
+- Area: HP/MP/CP regeneration
+- In scope: yes
+- Formula: stateMul = seated ? 1.5 : moving ? 0.7 : 1.1 (characters) / 1.0 (NPCs/summons); effectiveRate = baseRate * stateMul * (1 + hallRegen/100 + castleRecovery/100 for HP, analogous MP); apply per dt, clamp to max; seated/moving flags drive stat rebuilds when movement-conditioned stats exist
+- Model: Posture multipliers and residence add-on pinned by vectors; no Lean theorem for posture/residence; hall/castle runtime absent.
+- C4 authority: pre-cutover L2Solo JS Automation/Formulas posture and residence regen > C4 stance/regen behavior
+- Semantic owner: l2-hot-world-core step_vitals posture multiplier + l2-server toggle_skills/stat_sources posture flags and residence recovery (absent); row owner: cov-d3
+- Public citations: `l2solo-js-automation`, `l2solo-js-formulas`, `l2solo-js-toggle-skills`, `l2solo-js-c4-skill-effects`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/regen.json`
+- Rust implementation: pureCore: `crates/l2-stat-core/src/lib.rs::regen_state_multiplier`; runtime: `crates/l2-hot-world-core/src/aosoa.rs::step_vitals`, `crates/l2-server/src/game_server/toggle_skills.rs::is_relaxing`, `crates/l2-server/src/game_server/stat_sources.rs::has_movement_conditioned_stats`, `crates/l2-server/src/game_server/stat_sources.rs::player_regen_per_second`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Automation.js`, `src/GameServer/Formulas.js`, `src/GameServer/Actor/Generics/Posture.js`, `src/GameServer/Skills/ToggleSkills.js`; symbols `replenishVitalsTick`, `regenStateMultiplier`, `fetchRegenStateMultiplier`, `isRelaxing`
+- Data audit: oracle-vectors/regen.json posture/residence vectors: seated/moving/idle state multipliers for HP/MP/CP, NPC 1.0, cap at max and stop/start boundaries, Relax toggle seated state, hall/castle recovery percent addition formula (reference-only until runtime lands), movement-conditioned stat trigger cases; source pre-cutover Automation/Formulas/Posture.
+- Gap status: `partial` - Seated 1.5 / moving 0.7 / idle 1.1 posture multipliers, NPC 1.0, Relax-as-seated regen and movement-conditioned stat rebuilds are implemented and tested; vectors pin posture values and cap/stop boundaries. Confirmed residual (#297 item 1): clan-hall/castle recovery multipliers are absent because no residence recovery runtime exists; is_relaxing is exported but has no consumer; sit/stand packet cadence is a superset of JS (#297 item 2); no C4 vectors/Lean yet.
+- Issue: [#297](https://github.com/TON14/L2Solo/issues/297)
+- Cross domains: D2, D4
+- Plan: When residence/castle runtime exists, add hall/castle HP/MP rate multipliers and tests; wire is_relaxing/seated consumer where needed; add vectors for posture and cap/stop boundaries; keep packet cadence divergence documented; cross-link D2/D4 residence models.
+
+##### `weight.penalty_grade_and_effects` - Weight Penalty (4270) load thresholds, grade effects and action blocks
+
+- Rule mapping: registry rule `weight.penalty_grade_and_effects`
+- Area: Weight penalty
+- In scope: yes
+- Formula: grade(load,maxLoad): maxLoad==0||load==0 -> 0; load>=maxLoad -> 4; 5*load>=4*maxLoad -> 3; 3*load>=2*maxLoad -> 2; 2*load>=maxLoad -> 1; else 0. effects by grade 0..4: proven runSpdPct = [100,100,50,50,0] (Lv4 movement block); wireRunSpdPct = [100,100,50,50,50] (runSpdMul 0.5 for Lv2-4; Lv4 still blocks movement); regenPct = [100,50,50,10,10]; blocksCombat = grade>=3; blocksMove = grade==4; immobile at Lv4
+- Model: Integer grade/effect/block model proven in C4Lean (6 theorems); f64 load/max-load wrapper and runtime duplicate tested-only.
+- C4 authority: C4 skill 4270 and weight penalty formula > pre-cutover L2Solo JS C4WeightPenalty and InventoryLimits; proven C4Lean weight-penalty theorems
+- Semantic owner: l2-c4-rules-verified weight penalty core + l2-server stat_sources weight helpers/guards + D2 capacity guards; row owner: cov-d3
+- Public citations: `l2solo-js-weight-penalty`, `l2solo-js-inventory-limits`, `l2solo-js-cold-combat-profile`, `l2solo-rust-c4-rules-verified`, `l2solo-js-formulas`
+- Lean: module `crates/l2-c4-rules-lean/C4Lean/Proofs.lean`; status `proven`; theorems `C4Lean.Proofs.weight_penalty_grade_spec`, `C4Lean.Proofs.weight_penalty_grade_thresholds`, `C4Lean.Proofs.weight_penalty_run_spd_pct_spec`, `C4Lean.Proofs.weight_penalty_regen_pct_spec`, `C4Lean.Proofs.weight_penalty_blocks_combat_spec`, `C4Lean.Proofs.weight_penalty_blocks_move_spec`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/weight-penalty.json`
+- Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_grade`, `crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_run_spd_pct`, `crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_regen_pct`, `crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_blocks_combat`, `crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_blocks_move`; runtime: `crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_grade_for`, `crates/l2-server/src/game_server/stat_sources.rs::apply_weight_penalty`, `crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_combat_for`, `crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_move_for`, `crates/l2-server/src/game_server/stat_sources.rs::total_item_load`, `crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_combat`, `crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_move`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Items/C4WeightPenalty.js`, `src/GameServer/Inventory/PickupCapacity.js`, `src/GameServer/Actor/Generics/CalculateStats.js`; symbols `penalty`, `effect`, `sync`, `WEIGHT_PENALTY_SKILL_ID`, `capacity`
+- Data audit: oracle-vectors/weight-penalty.json grade/effect vectors: thresholds at 0/49.9/50/66/66.66/67/79.9/80/99.9/100/101%, maxLoad 0 / load 0 / negative / very large, grade 0-4 run/regen/block tables, wire runSpd 0.5 vs move block, load and maxLoad add/mul examples (CON/CON 69000); 22 QA weightPenalty cases and 12 parity caps cases migrated and extended; source C4WeightPenalty/InventoryLimits and proven C4Lean specs.
+- Gap status: `partial` - The proven core and grade/effect tables are wired for regen percentages and combat/move blocks; grade computation in hot calls l2_bot_party_core::party_loot_pvp::weight_penalty_grade (f64 duplicate) rather than the proven l2_c4_rules_verified::weight_penalty_grade, and stat_sources also duplicates block helpers; COVERAGE 6.3 overstates single-source wiring. R-D3b-2 wire run speed 0.5 vs Lv4 immobile block must stay separate. Fractional thresholds/load projection and max_load 0/infinite edges need vectors/tests. Tracked in issue 331 and issue 287; cross-link D2 load/capacity guards.
+- Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
+- Cross domains: D2
+- Plan: Replace the runtime f64 grade duplicate with the proven core plus an explicit f64 wrapper or add equivalence tests over fractional/boundary inputs; keep wire runSpdMul 0.5 vs Lv4 immobile block distinct in vectors; add fractional/maxLoad 0/load 0/overflow vectors; update COVERAGE wording and cross-link D2 B3/capacity guards.
+
+##### `sa.weapon_passives` - Weapon Special Ability passive stats, conditional blocks and HP-drain corrections
+
+- Rule mapping: registry rule `sa.weapon_passives`
+- Area: Weapons, armor and Special Abilities
+- In scope: yes
+- Formula: for equipped item with SA: stats = merge(passiveSkillStats, inline.stats with inline override) ; apply conditionalStats blocks where actorHpPercentAtMost/maxHp <= 60% and minEnchantLevel conditions hold; HP_DRAIN set adds absorbDam 3; hasRisk = name matching Rsk; unknown/unarmed -> no SA stats
+- Model: Data-driven stat accumulation pinned by vectors; no Lean model for SA catalogs.
+- C4 authority: data/Items/weapon_sa.json and WEAPON_SA.md > pre-cutover L2Solo JS C4WeaponSA/equipment-item-skill stat model
+- Semantic owner: l2-server data_loader load_weapon_sa/WeaponSaDef + stat_sources apply_weapon_sa/apply_equipment_item_skills + l2-items-core equipment_skills; row owner: cov-d3
+- Public citations: `l2solo-js-c4-weapon-sa`, `l2solo-js-weapon-sa-data`, `l2solo-js-equipment-skills-data`, `l2solo-js-effect-stats`, `l2solo-js-skill-rules-data`, `l2solo-js-attack`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/sa-sets-enchant.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/equipment_skills.rs::situational_stats_for_items`, `crates/l2-items-core/src/equipment_skills.rs::condition_matches`; runtime: `crates/l2-server/src/data_loader.rs::load_weapon_sa`, `crates/l2-server/src/game_server/stat_sources.rs::apply_weapon_sa`, `crates/l2-server/src/game_server/stat_sources.rs::apply_equipment_item_skills`, `crates/l2-server/src/game_server/stat_sources.rs::hp_condition_thresholds_with_effects`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `data/Items/weapon_sa.json`, `src/GameServer/Items/C4WeaponSA.js`, `src/GameServer/Items/C4EquipmentItemSkills.js`, `crates/l2-items-core/src/equipment_skills_data.rs`; symbols `effect`, `hasRisk`, `definition`, `HP_DRAIN`
+- Data audit: oracle-vectors/sa-sets-enchant.json SA-passive vectors: representative weapons (e.g., 4681 Critical Anger, 4688 Critical Damage, 6584/6591/6598 HP Drain absorbDam 3, Rsk. 60% thresholds, 5604/5606, dual-sword +4), passive/inline merge override, conditional HP/enchant gating, hasRisk name match and unknown/unarmed null; data census: 443 weapons, 215 passive links, 62 inline stats, 77 conditionalStats, 2 weapon-SA absorbDam entries (+HP_DRAIN ids), 16 pCritDamageAdd weapons; source data/Items/weapon_sa.json.
+- Gap status: `partial` - Passive SA stats, inline stats, conditional HP/enchant blocks and equipment-item-skill merging are implemented and tested; vectors pin representative entries and the data census. Residuals: HP Drain correction for 6584 (adds absorbDam 3) is missing; absorbDam/absorbDamMul and other dropped stat keys do not reach EffectStatModifiers (issue 330); behind-target conditional entries never match (stats.situational_stat_multipliers, issue 330); attackAngle/proc fields are ignored (sa.weapon_procs/attack_angle, issue 329); full 443-row public data audit remains.
+- Issue: [#329](https://github.com/TON14/L2Solo/issues/329)
+- Cross domains: D2
+- Plan: Add the HP Drain 6584 absorbDam correction; ensure absorbDam and other keys reach the hot stat engine (issue 330); audit all 443 weapon_sa rows against public data; add vectors for representative SA passives and equip/unequip/HP-crossing tests; cross-link sa.weapon_procs and sets.armor_set_bonus.
+
+##### `sa.weapon_procs` - Weapon SA active critical/magic procs, HP/critical drains and Critical Anger
+
+- Rule mapping: registry rule `sa.weapon_procs`
+- Area: Weapons, armor and Special Abilities
+- In scope: yes
+- Formula: onCrit: if attack landed and critical and weapon unchanged: roll descriptor.chance; if pass: run proc skill via effect engine (damage/hit/effect); no MP/item/reuse; clear then restore shots; no recursion. criticalDrain: heal min(hpDamage, flat) capped by missing HP. HP drain: heal 3% of actual HP damage (not CP/overkill). Critical Anger: critAdd += 248 if hp>12 then hp -= 12. onCast: if cast completed: for each recipient apply descriptor (5606 30% extra magic damage power 8) with proc chance independent of effect resistance
+- Model: Data/proc outcomes pinned by vectors; no Lean model and no native proc runner.
+- C4 authority: data/Items/weapon_sa.json and WEAPON_SA.md > pre-cutover L2Solo JS C4WeaponSA onCritical/onCast/runProc and Attack integration; C4 item/SA pages
+- Semantic owner: No native proc runner; planned l2-server data_loader WeaponSaDef proc fields + combat/skills hooks; damage/PvP hooks owned by D3a; row owner: cov-d3
+- Public citations: `l2solo-js-c4-weapon-sa`, `l2solo-js-weapon-sa-data`, `l2solo-js-attack`, `l2solo-js-received-hit`, `l2solo-js-c4-skill-effects`, `l2solo-js-hit-rules`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/sa-sets-enchant.json`
+- Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::load_weapon_sa`, `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/skills.rs::tick_player_skill_cast`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `data/Items/weapon_sa.json`, `src/GameServer/Items/C4WeaponSA.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Skills/C4SkillEffects.js`; symbols `onCritical`, `onCast`, `runProc`, `procSkill`, `criticalAnger`, `recoverHp`, `HP_DRAIN`, `CRITICAL_DRAIN`
+- Data audit: oracle-vectors/sa-sets-enchant.json proc vectors: data audit of 36 procs, 49 oncrit, 55 oncast, Critical Drain map 8 entries, HP Drain ids {6584,6591,6598} absorbDam 3, Critical Anger 4681 hp 12/13 cost/add, 5606 30% power-8 damage example, 3075/3079 15s compatibility, chance boundaries; source data/Items/weapon_sa.json and WEAPON_SA.md.
+- Gap status: `open` - Confirmed high-parity-loss gap (D3b-3, issue 329): data_loader::WeaponSaDef/load_weapon_sa keeps only passive stats/conditional blocks; no Rust code reads procs/oncrit/oncast/HP drain/Critical Drain/Critical Anger; WEAPON_SA.md still documents combat behavior; JS test_weapon_sa.js is the spec. Note some sub-parts are already wired: passive Critical Anger +248 is applied in hot melee (crit.physical) and passive absorbDam stat keys are partially handled, but active procs and drains are absent. Tracked in issue 329; cross-link damage.life_steal/pvp.damage_multiplier/damage.reflection and D5.
+- Issue: [#329](https://github.com/TON14/L2Solo/issues/329)
+- Cross domains: D5
+- Plan: Extend WeaponSaDef/loader with procs/oncrit/oncast/HP and critical drain maps and Critical Anger; build a small proc runner around the existing effect/skill engines and D3a damage application; hook melee crit impact and magic cast completion; implement HP Drain/Critical Drain/Critical Anger HP floors and no-revive; tests for each proc family, chance boundaries, no-shot/no-MP/no-recursion, switch-weapon guard, 5606 fixed case and 3075/3079 compatibility; vectors for proc data and fixed cases; update WEAPON_SA.md; cross-link D3a/D5.
+
+##### `sa.attack_angle` - Weapon SA attackAngle (180 degrees) for polearm secondary-target facing
+
+- Rule mapping: registry rule `sa.attack_angle`
+- Area: Weapons, armor and Special Abilities
+- In scope: yes
+- Formula: angle = weaponSA.attackAngle ?? 120; for each candidate extra target beyond primary within range/Z limits and maxTargets = max(1, 4 + atkCountMaxAdd): if !hitMainTarget and isFacing(actor, target, angle) then include; secondary hit count/fanout applies; shieldDefAngle is separate
+- Model: SA data and facing geometry pinned by vectors; no Lean model and no runtime fanout.
+- C4 authority: pre-cutover L2Solo JS C4WeaponSA.attackAngle and Attack.resolveMeleeTargets > data/Items/weapon_sa.json attackAngle entries
+- Semantic owner: No native attackAngle/fanout; planned sa.attack_angle loader + D3a/D4 melee multi-target resolution; row owner: cov-d3
+- Public citations: `l2solo-js-c4-weapon-sa`, `l2solo-js-weapon-sa-data`, `l2solo-js-attack`, `l2solo-js-c4-armor-sets`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/sa-sets-enchant.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `data/Items/weapon_sa.json`, `src/GameServer/Items/C4WeaponSA.js`, `src/GameServer/Actor/Attack.js`; symbols `attackAngle`, `resolveMeleeTargets`, `isFacing`, `hitMainTarget`
+- Data audit: oracle-vectors/sa-sets-enchant.json attack-angle vectors: 7 attackAngle=180 entries from weapon_sa.json, default 120 for weapons without the field, 120/180 facing boundary angles and target-count examples; data census: 7 attackAngle entries in data/Items/weapon_sa.json; loader currently ignores the field.
+- Gap status: `open` - Confirmed gap (D3b-3, issue 329): weapon attackAngle is never loaded; hot melee is single-target with no polearm fanout; fixed 120/default angle is used for shield/normal facing. Low population (7 weapons) but documented in WEAPON_SA.md. Tracked in issue 329; cross-link D3a/D4 melee multi-target and shieldDefAngle. If melee fanout is D3a/D4-owned, this rule remains the SA data/angle contract.
+- Issue: [#329](https://github.com/TON14/L2Solo/issues/329)
+- Cross domains: D4
+- Plan: Include attackAngle in the SA loader; use it in polearm secondary-target facing when melee fanout lands (coordinate D3a/D4); add vectors for 180/120 and a 2-target polearm fanout test; cross-link D3a melee multi-target and skill.area_and_party_targets.
+
+##### `sets.armor_set_bonus` - Armor set activation, set skills, shield-piece bonuses and conditional weapon-kind stats
+
+- Rule mapping: registry rule `sets.armor_set_bonus`
+- Area: Weapons, armor and Special Abilities
+- In scope: yes
+- Formula: activeSet iff chest equipped and all non-zero required parts (legs/head/gloves/feet) equipped; shieldSkill applies iff set has shield piece and it is equipped; set skill stats applied with weaponKinds/using-kind conditional filters; wornSetKind = fullBody ? fullBody.kind : (chest.armorSetKind == legs.armorSetKind ? kind : mismatch); passive ids added to SkillsList when not learned
+- Model: Data/catalog activation and stat application pinned by vectors; no Lean model.
+- C4 authority: embedded C4 armor set catalog and pre-cutover L2Solo JS C4ArmorSets/SkillRequirements worn-set-kind > public C4 armor set data
+- Semantic owner: l2-items-core armor_sets active_set_indices/resolve_skill + l2-server stat_sources apply_armor_sets/apply_armor_skill/worn_set_kind + skills_list armor-set skill ids; row owner: cov-d3
+- Public citations: `l2solo-js-c4-armor-sets`, `l2solo-js-armor-sets-data`, `l2solo-js-skill-requirements`, `l2solo-js-effect-stats`, `l2solo-js-c4-skill-effects`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/sa-sets-enchant.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/armor_sets.rs::active_set_indices`, `crates/l2-items-core/src/armor_sets.rs::resolve_skill`; runtime: `crates/l2-server/src/game_server/stat_sources.rs::apply_armor_sets`, `crates/l2-server/src/game_server/stat_sources.rs::apply_armor_skill`, `crates/l2-server/src/game_server/stat_sources.rs::worn_set_kind`, `crates/l2-server/src/game_server/skills_list.rs::active_armor_set_skill_ids`, `crates/l2-server/src/game_server/skills_list.rs::armor_set_skill_ids_for_items`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Items/C4ArmorSets.js`, `crates/l2-items-core/src/armor_sets.rs`, `src/GameServer/Skills/SkillRequirements.js`, `src/GameServer/Actor/Generics/CalculateStats.js`; symbols `activeSetsFor`, `setForItem`, `skillsForSet`, `wornSetKind`, `requirementsMet`
+- Data audit: oracle-vectors/sa-sets-enchant.json armor-set vectors: all-part activation, missing-part inactive, shield-piece bonus, weapon-kind conditional bow bonus, worn-set-kind full-body vs chest+legs match/mismatch, set maxHp affecting HP% threshold, representative set stats (3551 reflectDam 5, 3538 absorbDam 3), passive skill id in SkillsList; data census 45 sets / 55 set skills from l2-items-core/src/armor_sets.rs; public data audit pending.
+- Gap status: `partial` - Armor set activation, shield-piece bonus, conditional weapon-kind stats, worn_set_kind and SkillsList passive ids are implemented and tested; vectors pin activation and conditional cases. Residuals: catalog is hardcoded in Rust (no external data file) so a full 45-set/55-skill public C4 audit is still required; absorbDam/pvp/vuln keys dropped by EffectStatModifiers affect some set stats (issue 330); no Lean model; conditional set HP thresholds feed HP% condition evaluation (tested). Tracked under issue 330 for dropped set stat keys and issue 288 for the catalog/parity audit expansion.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Plan: Audit the 45 sets/55 skills against public C4 armor-set data (parts, stats, shield skills, conditional weapon kinds); add vectors for all 45 activations/shield pairing; ensure absorbDam/pvp/vuln set stats reach the hot stat engine (issue 330); cross-link D2 item taxonomy.
+
+##### `enchant.stat_scaling` - Enchant stat bonuses for weapons and armor (P.Atk/M.Atk/P.Def/M.Def) and magic-weapon classification
+
+- Rule mapping: registry rule `enchant.stat_scaling`
+- Area: Enchant and upgrade rules
+- In scope: yes
+- Formula: stepsW = level<=0 ? 0 : level<3 ? level : 3 + (level-3)*2; patk = min(stepsW * perStepPatk(grade) * classMult(bow=2, 2H=base+1, 1H=base), i32::MAX); matk = min(stepsW * perStepMatk(grade), i32::MAX); stepsA = level<=0 ? 0 : level<3 ? level : 3 + (level-3)*3; def = min(stepsA * 2? (grade per-step), i32::MAX); class = bow / 2H / 1H or staff based on kind/slot/magic flag; magic = id in MAGIC_WEAPON_IDS or fallback patk>0 && matk>=patk*0.75
+- Model: C4Spec/Enchant.lean proves the integer scaling model (known values, zero, i32 saturation, monotonicity); runtime pure core, negative levels and classification are tested-only via sa-sets-enchant.json and the 302 migrated QA cases.
+- C4 authority: C4 enchant bonus formulas and magic-weapon classification > pre-cutover L2Solo JS C4EnchantRules/C4RulesNative scaling; D2 owns enchant target/chance/outcome/crystal
+- Semantic owner: l2-c4-rules-verified enchant bonus helpers + l2-c4-rules-core weapon_enchant_class/is_magic_weapon/enchant_stat_bonus + l2-server packets/stat_sources application; row owner: cov-d3
+- Public citations: `l2solo-js-c4-enchant-rules`, `l2solo-js-formulas`, `l2solo-js-c4-rules-native`, `l2solo-rust-c4-rules-verified`, `l2solo-rust-c4-rules-core`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Enchant.lean`; status `proven`; theorems `C4Spec.Proofs.Enchant.i32Max_eq`, `C4Spec.Proofs.Enchant.enchantSteps_known_values`, `C4Spec.Proofs.Enchant.weaponPatkPerStep_known_values`, `C4Spec.Proofs.Enchant.weaponMatkPerStep_known_values`, `C4Spec.Proofs.Enchant.weaponEnchantPatkBonus_known_values`, `C4Spec.Proofs.Enchant.weaponEnchantMatkBonus_known_values`, `C4Spec.Proofs.Enchant.armorEnchantDefBonus_known_values`, `C4Spec.Proofs.Enchant.weaponEnchantPatkBonus_zero`, `C4Spec.Proofs.Enchant.weaponEnchantMatkBonus_zero`, `C4Spec.Proofs.Enchant.armorEnchantDefBonus_zero`, `C4Spec.Proofs.Enchant.weaponEnchantPatkBonus_le_max`, `C4Spec.Proofs.Enchant.weaponEnchantMatkBonus_le_max`, `C4Spec.Proofs.Enchant.armorEnchantDefBonus_le_max`, `C4Spec.Proofs.Enchant.enchantSteps_mono_two`, `C4Spec.Proofs.Enchant.enchantSteps_mono_three`, `C4Spec.Proofs.Enchant.weaponEnchantPatkBonus_mono_level`, `C4Spec.Proofs.Enchant.weaponEnchantMatkBonus_mono_level`, `C4Spec.Proofs.Enchant.armorEnchantDefBonus_mono_level`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/sa-sets-enchant.json`
+- Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::weapon_enchant_patk_bonus`, `crates/l2-c4-rules-verified/src/lib.rs::weapon_enchant_matk_bonus`, `crates/l2-c4-rules-verified/src/lib.rs::armor_enchant_def_bonus`, `crates/l2-c4-rules-core/src/lib.rs::weapon_enchant_class`, `crates/l2-c4-rules-core/src/lib.rs::is_magic_weapon`, `crates/l2-c4-rules-core/src/lib.rs::enchant_stat_bonus`; runtime: `crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context`, `crates/l2-server/src/game_server/stat_sources.rs::compute_stat_additions`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Items/C4EnchantRules.js`, `src/GameServer/Actor/Generics/CalculateStats.js`, `src/GameServer/C4RulesNative.js`; symbols `enchantStatBonus`, `weaponEnchantClass`, `isMagicWeapon`, `weaponEnchantPatkBonus`, `weaponEnchantMatkBonus`, `armorEnchantDefBonus`
+- Data audit: oracle-vectors/sa-sets-enchant.json enchant vectors: weapon P.Atk/M.Atk for grades none/D/C/B/A/S, levels -3/0/1/2/3/4/5/10/20, classes 1H/2H/bow/staff; armor P.Def/M.Def levels; weapon_enchant_class across kinds/slots and magic flags; is_magic_weapon known IDs + fallback cases; enchant_stat_bonus integration examples; 302 QA enchantScaling cases migrated and extended; data audit counts 219 magic weapon ids.
+- Gap status: `partial` - The three bonus functions and the class/magic-weapon/enchant_stat_bonus integration are implemented and wired into UserInfo/CharInfo stat application; vectors cover the scaling tables and classification, and C4Spec/Enchant proves the integer scaling model (known values, zero, i32 saturation, monotonicity). Gaps: no refinement theorem linking C4Spec/Enchant to l2-c4-rules-verified; negative levels and weapon-class/magic-weapon classification remain tested-only; full 219-id magic weapon list and all weapon kinds/slots audit is vector-only; enchant target/chance/safe/outcome/crystal are D2 (issue 321 config gap).
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Cross domains: D2
+- Plan: Add a refinement/equivalence bridge from C4Spec/Enchant to l2-c4-rules-verified or prove the extracted functions; add packet integration tests and full magic-id/kind audit; cross-link D2 H1-H4, D2 issue 321 and D3a stats.
+
+##### `skillreq.weapon_mask_and_weapons_allowed` - Weapon mask computation and active/toggle weaponsAllowed gating
+
+- Rule mapping: registry rule `skillreq.weapon_mask_and_weapons_allowed`
+- Area: Bitfields, requirements and bv_decide candidates
+- In scope: yes
+- Formula: mask = MASK_BY_KIND[weapon_type(kind, slot)] | (hasShield ? 1<<20 : 0); weapon_type = (kind == Weapon.Blunt && slot == 14) ? Weapon.BigBlunt : kind; active: fail 'Incorrect weapon.' iff weaponsAllowed != 0 && (weaponsAllowed & gearMask) == 0; toggle: weapon-mask + shield requirements only
+- Model: C4Spec/Requirements.lean proves the weapon-mask mapping and shield-bit composition (proven component); runtime gating is tested-only via skillreq.json and full runtime equivalence remains under req.bitmask_evaluator/issue 287/346.
+- C4 authority: C4 L2WeaponType/weapon masks and skill weaponsAllowed > pre-cutover L2Solo JS WeaponMask/ToggleSkills/Attack gating
+- Semantic owner: l2-skills-core weapon_mask + l2-server skill_requirements active/toggle mask gating and GearRequirementContext; row owner: cov-d3
+- Public citations: `l2solo-js-weapon-mask`, `l2solo-js-skill-requirements`, `l2solo-js-toggle-skills`, `l2solo-js-attack`, `l2solo-js-skill-rules-data`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Requirements.lean`; status `proven-component`; theorems `C4Spec.Proofs.Requirements.weaponMask_known_values`, `C4Spec.Proofs.Requirements.shieldMask_eq`, `C4Spec.Proofs.Requirements.weaponType_blunt_slot14`, `C4Spec.Proofs.Requirements.weaponType_blunt_other_slot`, `C4Spec.Proofs.Requirements.weaponType_sword_slot14`, `C4Spec.Proofs.Requirements.computeWeaponMask_known_values`, `C4Spec.Proofs.Requirements.computeWeaponMask_shield_bit`, `C4Spec.Proofs.Requirements.computeWeaponMask_no_shield`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skillreq.json`
+- Rust implementation: pureCore: `crates/l2-skills-core/src/weapon_mask.rs::mask_for_kind`, `crates/l2-skills-core/src/weapon_mask.rs::weapon_type`, `crates/l2-skills-core/src/weapon_mask.rs::compute_weapon_mask`; runtime: `crates/l2-server/src/game_server/skill_requirements.rs::requirement_failure_text`, `crates/l2-server/src/game_server/skill_requirements.rs::active_skill_requirement_failure`, `crates/l2-server/src/game_server/skill_requirements.rs::toggle_requirements_met`, `crates/l2-server/src/game_server/stat_sources.rs::passive_requires_met`, `crates/l2-server/src/game_server/stat_sources.rs::cond_stat_requires_met`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/WeaponMask.js`, `src/GameServer/Skills/ToggleSkills.js`, `src/GameServer/Skills/SkillRequirements.js`, `src/GameServer/Actor/Attack.js`; symbols `MASK_BY_KIND`, `weaponMaskFor`, `weaponType`, `matchesRequirements`, `requirementsMet`, `skillUseConditionFailure`
+- Data audit: oracle-vectors/skillreq.json weapon-mask vectors: all 10 kinds x slot 7/14 x shield bit, raw Blunt slot 14 -> BigBlunt, unknown kind 0, weaponsAllowed mask pairs for active/toggle gating and failure message ordering; data census 109 RequiresDef rows and 79 weapons_allowed rows; cross-checked against pre-cutover WeaponMask/ToggleSkills.
+- Gap status: `partial` - Mask computation and active/toggle weaponsAllowed gating are implemented and tested; vectors pin the full mask matrix and gating pairs, and C4Spec/Requirements proves the mask mapping/shield-bit model (proven component). Residuals: runtime compute_weapon_mask is not extracted/refined to the model (bv_decide/refinement candidate); BigBlunt/shield edge cases are tested only for selected items; RequiresDef.condition/condition_value is not evaluated in active gating (used by blow land); passive gating uses a distinct field set and the bitmask evaluator is unwired (req.bitmask_evaluator, issue 346); shield == false semantics need confirmation.
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Cross domains: D8
+- Plan: Add full compute_weapon_mask and weaponsAllowed bv_decide/truth-table proofs; audit every weapon-kind requirement and passive weapons_allowed use; add tests for all mask kinds including 2H blunt and shield; cross-link D3a req.*.
+
+##### `skillreq.conditions_and_reagents` - Active cast conditions, reagent/charge requirements, createItem and charge lifecycle
+
+- Rule mapping: registry rule `skillreq.conditions_and_reagents`
+- Area: Bitfields, requirements and bv_decide candidates
+- In scope: yes
+- Formula: pre-cast checks in order: HP cost; mounted restriction; summon valid; generic reagent (if shouldConsumeSkillItems) count; createItem material count; charges >= requires.charges; weaponsAllowed mask; shield requirement; conditions (standing, HP% <= threshold, clanLeader, seeds, night, siegeAttacker); failure sends specific ActionFailed/console message and no cast; landing consumes reagent/material and produces createItem product; charges increment on use/expire after 10 min/clear on death
+- Model: Requirement/reagent/charge state rules pinned by vectors; no Lean model (C4Spec requirement/charge state machine is a planned follow-up).
+- C4 authority: pre-cutover L2Solo JS Attack.skillUseConditionFailure, SkillItemRequirements and ChargeLifecycle > C4 skill reagent/charge/condition behavior
+- Semantic owner: l2-server skill_requirements requirement_failure_text/active_skill_requirement_failure/resolve_create_item_spec/apply_create_item + skills skill_item_requirement/should_consume_skill_items + toggle gating; row owner: cov-d3
+- Public citations: `l2solo-js-attack`, `l2solo-js-skill-requirements`, `l2solo-js-skill-item-requirements`, `l2solo-js-charge-lifecycle`, `l2solo-js-toggle-skills`, `l2solo-js-c4-skill-effects`, `l2solo-js-skill-rules-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/skillreq.json`
+- Rust implementation: pureCore: `crates/l2-skills-core/src/skill_rules.rs::resolve_rule`; runtime: `crates/l2-server/src/game_server/skill_requirements.rs::requirement_failure_text`, `crates/l2-server/src/game_server/skill_requirements.rs::active_skill_requirement_failure`, `crates/l2-server/src/game_server/skill_requirements.rs::resolve_create_item_spec`, `crates/l2-server/src/game_server/skill_requirements.rs::apply_create_item`, `crates/l2-server/src/game_server/skills.rs::skill_item_requirement`, `crates/l2-server/src/game_server/skills.rs::should_consume_skill_items`, `crates/l2-server/src/game_server/toggle_skills.rs::handle_toggle_request`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Attack.js`, `src/GameServer/Skills/SkillItemRequirements.js`, `src/GameServer/Skills/ChargeLifecycle.js`, `src/GameServer/Skills/SkillRequirements.js`, `crates/l2-skills-core/src/skill_rules.rs`; symbols `skillUseConditionFailure`, `shouldConsumeSkillItems`, `chargeOnUse`, `consumeCharges`, `expireCharges`, `conditionMet`
+- Data audit: oracle-vectors/skillreq.json requirement/reagent vectors: failure matrix order/messages for HP/standing/HP%/charges/weaponsAllowed/shield/items/material; charge lifecycle +1/cap/0-uncapped/expiry/death; createItem material/product; reagent consumption triggers; source pre-cutover Attack/SkillItemRequirements/ChargeLifecycle and rule-table RequiresDef/ConditionDef fields (109 RequiresDef, 13 condition fields).
+- Gap status: `partial` - Requirement ordering/messages, reagent/createItem checks, charge lifecycle, toggle gating and landing consumption are implemented with good unit coverage; vectors pin the requirement failure matrix, charge lifecycle and createItem/reagent cases. Residuals: condition.elementalSeeds not enforced (seed effects 1285-1287 not applied; #293 item 8); clanLeader/siegeAttacker delegated to siege runtime gate; RequiresDef.condition/condition_value not evaluated in active gating; night condition not checked in requirement_failure_text (verified against JS lines pending); generic reagent consumption excludes heal/healStatic/hot per JS shouldConsumeSkillItems; createItem material checks covered.
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+- Plan: Complete parity of night/clanLeader/siegeAttacker/elementalSeeds conditions; add vectors for the full failure matrix/messages, charge expiry/death, createItem and reagent consumption; implement seeds when seed effects land; coordinate siege/clan gates with D4/D5; cross-link issue 293 item 8 and skill.toggle_lifecycle.
 
 
 ### D4 - World / actor rules

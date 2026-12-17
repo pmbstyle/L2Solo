@@ -121,26 +121,26 @@
     }
   ],
   "counts": {
-    "rules": 256,
-    "rulesWithDivergences": 170,
-    "divergences": 323,
+    "rules": 316,
+    "rulesWithDivergences": 218,
+    "divergences": 397,
     "byClassification": {
       "f64_tested_only": 26,
-      "reference_divergence": 62,
+      "reference_divergence": 83,
       "implementation_bug": 16,
       "runtime_gap": 31,
       "implementation_detail": 1,
       "tested_only": 8,
       "documented_exception": 24,
-      "simplification": 11,
-      "implementation_gap": 70,
+      "simplification": 23,
+      "implementation_gap": 109,
       "implementation_edge": 26,
       "reference_gap": 12,
       "policy": 1,
       "intentional_divergence": 1,
       "modeling_edge": 1,
       "testing_note": 5,
-      "reference_data": 1,
+      "reference_data": 3,
       "data_gap": 4,
       "documented_behavior": 3,
       "conservation_edge": 1,
@@ -5352,6 +5352,1042 @@
       ],
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/332"
+    },
+    {
+      "id": "stats.base_stat_tables#1",
+      "ruleId": "stats.base_stat_tables",
+      "domain": "D3",
+      "classification": "reference_data",
+      "severity": "low",
+      "summary": "Pre-cutover JS at 559c85a0b used float base-stat tables; the final b7df731ac reference uses integer percent tables. Existing QA vectors use DEX 20 where both tables agree; the oracle vectors pin the b7df integer table.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/stats-base.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/287"
+    },
+    {
+      "id": "stats.base_stat_composition#1",
+      "ruleId": "stats.base_stat_composition",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Hot uses EffectStatModifiers (58 handled keys at the discovery baseline) and stat_sources instead of the full 68-stat l2-stat-core accumulator; keys not known to apply_stat are silently dropped (see stats.effect_stat_keys).",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/stats-base.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "stats.vitals_and_load#1",
+      "ruleId": "stats.vitals_and_load",
+      "domain": "D3",
+      "classification": "simplification",
+      "severity": "low",
+      "summary": "Hot recomputes player max HP/MP/CP in packets/stat_sources; NPC Strong Type max HP is applied at load/spawn, and non-Strong-Type NPC effect-adjusted vitals are not modeled in the hot spawn path.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/stats-base.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "stats.situational_stat_multipliers#1",
+      "ruleId": "stats.situational_stat_multipliers",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "Hot stat_sources always passes behind_target: None and melee/skill paths ignore situational crit multipliers, so behind-target SA/equipment blocks and positional pCritRateMul/pCritDamageMul are not applied.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/stats-base.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "stats.situational_stat_multipliers#2",
+      "ruleId": "stats.situational_stat_multipliers",
+      "domain": "D3",
+      "classification": "simplification",
+      "severity": "low",
+      "summary": "Pre-cutover JS isFacing/isBehindTarget treat a target with falsy head (0) as facing, while hot is_facing computes heading 0; an edge parity difference for zero headings.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/stats-base.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "hit.physical#1",
+      "ruleId": "hit.physical",
+      "domain": "D3",
+      "classification": "simplification",
+      "severity": "low",
+      "summary": "Cold bot hit_chance and l2-matchup-core expected_hit_chance use accuracy/evasion only (no position or night context); hot melee uses the full context.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "hit.physical#2",
+      "ruleId": "hit.physical",
+      "domain": "D3",
+      "classification": "simplification",
+      "severity": "low",
+      "summary": "Pre-cutover JS isFacing treats a target with falsy head (0) as facing; hot is_facing uses heading 0, an edge parity difference.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "hit.shield_block#1",
+      "ruleId": "hit.shield_block",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "medium",
+      "summary": "R-D3a-1: pre-cutover JS rolls a 5% unconditional perfect block before the block roll (shieldChances = {perfect: .05, succeed: .95*rate/100}); Lisvus rolls block first then a 4% conditional perfect block. Existing JS/QA vectors encode JS; canonical decision required.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "hit.shield_block#2",
+      "ruleId": "hit.shield_block",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "G-D3a-5/6/7: generic physical skills skip shield and perfect block; hot NPC defenders always get shield_rate 0 and no shield P.Def; shieldDefAngle (skills 316/318 = 360 degrees) is ignored with a fixed 120-degree facing angle.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "hit.blow_land#1",
+      "ruleId": "hit.blow_land",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "medium",
+      "summary": "R-D3a-6: pre-cutover JS ignores skill blowChance and uses condition bits with 70/60/50 by position and DEX/blowRateMul; Lisvus calcBlow uses BLOW_RATE * chance * (1 + (DEX-20)/100) with a handler chance. Canonical decision required.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
+    },
+    {
+      "id": "magic.success_rate#1",
+      "ruleId": "magic.success_rate",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "medium",
+      "summary": "R-D3a-5: Lisvus calcMagicSuccess ignores levelDepend; JS/native calc_magic_success_rate includes it. Equal when levelDepend is absent/0 (most magic damage skills) but differs for skills with explicit LevelDepend.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "magic.resist_outcome#1",
+      "ruleId": "magic.resist_outcome",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "medium",
+      "summary": "R-D3a-2: Lisvus sets full-failure magic damage to 1 and applies x4 magic crit only on success; pre-cutover JS and native hot deal 0 on resisted and may roll magic crit before halving.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "hit.effect_land#1",
+      "ruleId": "hit.effect_land",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "G-D3a-11: debuff save-stat mapping drops 93 of 193 entries to no stat, fear/mute map to MEN vs Lisvus WIT, stat+resist are applied at the end before clamp vs Lisvus stat then clamp then resist, and hot target stats omit passive/equipment base stats and resist/vuln.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "hit.effect_land#2",
+      "ruleId": "hit.effect_land",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Hot target data parity: NPC targets use unmodified template M.Def, bot targets use fixed 20 baseline stats and trait resist 1.0, and caster_land_stats resolves players only (NPC/summon casters would auto-land).",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "hit.effect_land#3",
+      "ruleId": "hit.effect_land",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "low",
+      "summary": "R-D3b-1: Rust preserves an explicit finite levelDepend 0, while pre-cutover JS semantic.levelDepend || default falls back to 1/2; current data has only 1.0/2.0/3.0 so live data is unaffected.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "hit.effect_land#4",
+      "ruleId": "hit.effect_land",
+      "domain": "D3",
+      "classification": "reference_data",
+      "severity": "medium",
+      "summary": "Six debuff entries lack BaseLandRate; hot defaults to 100 while JS/C4 default is 80 (or 50 paralyze / 40 fear).",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "hit.lethal_strike#1",
+      "ruleId": "hit.lethal_strike",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Hot blow/skill paths never apply lethal; only the cold helper/fight loop rolls Lethal Blow/Shot i_death. Tracked by issue 293 item 5.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
+    },
+    {
+      "id": "hit.lethal_strike#2",
+      "ruleId": "hit.lethal_strike",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "low",
+      "summary": "The middle band delta in [-9,-3) uses Java integer division in the reference and evaluates to 0%; implementations must preserve truncation rather than f64 division.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
+    },
+    {
+      "id": "hit.cast_break#1",
+      "ruleId": "hit.cast_break",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Native hot has no cast-break chance helper or interruption-on-damage hook; cancelAdd is dropped by the current stat accumulation (issue 330).",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/345"
+    },
+    {
+      "id": "hit.cast_break#2",
+      "ruleId": "hit.cast_break",
+      "domain": "D3",
+      "classification": "simplification",
+      "severity": "low",
+      "summary": "Pre-cutover JS tryBreakCast applies only to magic casts; physical/item casts are not interrupted. Config default for cancelling bow attacks must be confirmed before porting.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/hit-land.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/345"
+    },
+    {
+      "id": "damage.physical_formula#1",
+      "ruleId": "damage.physical_formula",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "medium",
+      "summary": "R-D3a-3: JS/native use weapon pAtkRnd as a symmetric percent spread (1 +/- variation/100); Lisvus adds 0..10% of post-P.Def damage and Mobius uses a random-damage multiplier. Existing QA vectors encode JS.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "damage.physical_formula#2",
+      "ruleId": "damage.physical_formula",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "low",
+      "summary": "R-D3a-4: Lisvus physical/blow returns at least 1 for positive damage while JS/native round and floor at 0.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "damage.physical_formula#3",
+      "ruleId": "damage.physical_formula",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "low",
+      "summary": "pDef <= 0/non-finite: native/hot guards pDef to 1, while pre-cutover JS Formulas.calcMeleeDamage divides by raw pDef (Infinity/NaN). The melee-pdef-zero/negative vectors pin the native guard; no known live input reaches this edge because item/monster P.Def is positive.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "damage.physical_skill_resolution#1",
+      "ruleId": "damage.physical_skill_resolution",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "G-D3a-5: generic physical skills skip shields and perfect blocks; only blow_skills handles shields. NPC defenders also expose no shield data.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "damage.physical_skill_resolution#2",
+      "ruleId": "damage.physical_skill_resolution",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "low",
+      "summary": "R-D3a-2/R-D3a-4 affect magic and minimum damage respectively; physical-skill rounding follows JS half-up then max(0) in hot.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "damage.physical_skill_resolution#3",
+      "ruleId": "damage.physical_skill_resolution",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "low",
+      "summary": "pDef' <= 0/non-finite: native/hot guards pDef' to 1, while pre-cutover JS non-blow physicalSkill calls calcPhysicalDamage/calcMeleeDamage which divides by raw pDef (blow already uses max(1,pDef)). No current weapon/monster P.Def is non-positive; the non-blow guard is native behavior.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "damage.blow_formula#1",
+      "ruleId": "damage.blow_formula",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "medium",
+      "summary": "R-D3a-3: Mobius C4 blow constants (77/6.1 and soulshot 1.458) are H5-derived and non-canonical; pre-cutover JS and Lisvus use 70/6.5.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
+    },
+    {
+      "id": "damage.blow_formula#2",
+      "ruleId": "damage.blow_formula",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "low",
+      "summary": "R-D3a-4: minimum damage 1 (Lisvus) vs JS/native max(0).",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
+    },
+    {
+      "id": "damage.magic_formula#1",
+      "ruleId": "damage.magic_formula",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "medium",
+      "summary": "R-D3a-2: Lisvus full-failure magic damage = 1 and mcrit only in the success branch; JS/native deal 0 on resisted and may apply mcrit before halving.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "damage.magic_formula#2",
+      "ruleId": "damage.magic_formula",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "low",
+      "summary": "mDef <= 0/non-finite: native/hot guards mDef to 1, while pre-cutover JS Formulas.calcMagicDamage divides by raw mDef (Infinity/NaN). The magic-mdef-zero/negative vectors pin the native guard; no known live input reaches this edge because item/monster M.Def is positive.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "damage.reflection#1",
+      "ruleId": "damage.reflection",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "G-D3a-10: hot callers pass reflect_pct=0 and reflected damage is never applied, so the proven split property is not exercised by live data.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "damage.reflection#2",
+      "ruleId": "damage.reflection",
+      "domain": "D3",
+      "classification": "simplification",
+      "severity": "low",
+      "summary": "JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; those guards and packet semantics are not modeled on hot yet.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "damage.life_steal#1",
+      "ruleId": "damage.life_steal",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Hot has no life-steal consumer and absorbDam/absorbDamMul keys are dropped; only the cold bot fight loop applies absorbed_hp.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "damage.life_steal#2",
+      "ruleId": "damage.life_steal",
+      "domain": "D3",
+      "classification": "simplification",
+      "severity": "low",
+      "summary": "Pre-cutover JS applies life steal only to non-bow normal melee (not skills); skill HP-drain is a separate handler and must not be merged into this rule.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "damage.overhit_capture#1",
+      "ruleId": "damage.overhit_capture",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "low",
+      "summary": "JS excludes summon/pet attackers and matches an encounter/attacker context; hot records attacker id only and relies on the cast caller for overHit, with the no-eligible-participant stale-context edge tracked in issue 361.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/361"
+    },
+    {
+      "id": "damage.rounding_and_minimum#1",
+      "ruleId": "damage.rounding_and_minimum",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "medium",
+      "summary": "R-D3a-4: Lisvus returns at least 1 for positive physical/blow damage and sets full magic failure to 1; pre-cutover JS/native round and floor at 0. Low practical impact at C4 stat ranges but changes edge vectors.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/damage-formulas.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "req.gear_requirements#1",
+      "ruleId": "req.gear_requirements",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "low",
+      "summary": "Hot passive gating ignores weapons_allowed/item_kind (no current passive data uses them); active/toggle gating waits for siege/clan/seeds conditions (issue 293 item 8); RequiresDef.condition/condition_value is used only by blow land.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/requirements.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
+    },
+    {
+      "id": "req.bitmask_evaluator#1",
+      "ruleId": "req.bitmask_evaluator",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "low",
+      "summary": "The proven bitmask helper is unwired and models a different interface than hot RequiresDef gating; COVERAGE/README wiring statements should not imply hot use.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/requirements.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/346"
+    },
+    {
+      "id": "req.condition_flags#1",
+      "ruleId": "req.condition_flags",
+      "domain": "D3",
+      "classification": "simplification",
+      "severity": "low",
+      "summary": "Hot uses ConditionDef/CondStatConditionDef with direct field checks, while l2-stat-core RuleGuard uses bit flags and watched masks; the two models are not unified and RuleGuard is unwired.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/requirements.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/346"
+    },
+    {
+      "id": "skill.area_and_party_targets#1",
+      "ruleId": "skill.area_and_party_targets",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "D3b-4: hot hot collapses party/ally/aura/corpse_ally to self and never fans out area/front_area beyond the primary target; party buffs/heals and enemy AoE are wrong for players and NPCs.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-targets-summon.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "skill.area_and_party_targets#2",
+      "ruleId": "skill.area_and_party_targets",
+      "domain": "D3",
+      "classification": "simplification",
+      "severity": "low",
+      "summary": "R-D3b-8: solo-player-core currently treats party/ally target kinds as self; JS resolves party/clan/ally lists. Recorded as deliberate scope simplification until party runtime lands.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-targets-summon.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "skill.heal#1",
+      "ruleId": "skill.heal",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "low",
+      "summary": "R-D3b-3: C4/Lisvus calcHealAmount is power*1.3/1.5 with no M.Atk; Mobius C4 uses sqrt(M.Atk) from a later chronicle and is not canonical.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-restore.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "skill.heal#2",
+      "ruleId": "skill.heal",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "low",
+      "summary": "R-D3b-6: healHot is included in is_effect_skill_type for forward compatibility but no current rule entry uses it; JS HEAL_HOT would apply an immediate heal plus the periodic effect.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-restore.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "skill.mana_restore#1",
+      "ruleId": "skill.mana_restore",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "D3b-2: hot skill dispatch has no manaRecharge/manaHeal/manaHealPercent branch, so Recharge/MP-restore skills do nothing; issue 192 also notes Master Recharge 4025 data/template gaps.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-restore.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "skill.cp_and_balance#1",
+      "ruleId": "skill.cp_and_balance",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "D3b-2: combatPointHeal/combatPointDamage/balanceLife branches and CP potion use are absent on hot; balanceLife depends on missing party target fanout.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-restore.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "skill.hot_mana_hot#1",
+      "ruleId": "skill.hot_mana_hot",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Party/ally-target HoTs (Chant of Life/Heart of Paagrio) heal only the caster/primary target because target fanout is missing; potion item skills are unreachable.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-restore.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "skill.hot_mana_hot#2",
+      "ruleId": "skill.hot_mana_hot",
+      "domain": "D3",
+      "classification": "simplification",
+      "severity": "low",
+      "summary": "R-D3b-6: healHot is accepted by is_effect_skill_type but has no current rule entry; JS HEAL_HOT would also apply an immediate heal, which the native branch does not.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-restore.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "skill.item_skill_use#1",
+      "ruleId": "skill.item_skill_use",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "D3b-2: consumables, escape scrolls, SP scroll, pet food and utility items fail with ActionFailed; the 431-entry catalog is unused by hot.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-restore.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "skill.item_skill_use#2",
+      "ruleId": "skill.item_skill_use",
+      "domain": "D3",
+      "classification": "simplification",
+      "severity": "low",
+      "summary": "Manual shot load is now wired by the D3b hot shot slice; other item-skill handlers remain deferred to D2/D1 slices where noted.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-restore.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "skill.cleanse_cancel_bane#1",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "D3b-2: cancel and bane casts execute no effect branch on hot; cleanse is implemented and tested per JS/native semantics (no dispellable filter).",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-restore.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "skill.cleanse_cancel_bane#2",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "medium",
+      "summary": "C4/Lisvus effect-removal semantics vs pre-cutover JS/native: JS removeByCategory/removeBySkillId and native apply_skill_cleanse have NO dispellable check (non-dispellable matching effects are removed), while C4/Lisvus handlers can gate removal by a dispellable flag; JS cancel is split into applyNegate (negateStats present: type match + negatePower gate, no maxCancelled) and applyCancel (buff-only per-effect rate clamp(150/(1+level),25,75) with maxCancelled), which may differ from C4/Lisvus cancel rules. Vectors pin pre-cutover JS/native behavior; canonical decision belongs with the cancel/bane implementation slice.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-restore.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "skill.aggro_effects#1",
+      "ruleId": "skill.aggro_effects",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "D3b-2: aggro skill types and aggroPoints are absent, and hot NPCs keep no hate list, so aggro skills cannot affect targeting until D4 lands a hate model.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-targets-summon.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "skill.recall_escape#1",
+      "ruleId": "skill.recall_escape",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "D3b-2: recall/escape skills and scrolls are unimplemented on hot; escape scrolls fail UseItem with ActionFailed.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-targets-summon.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "skill.lethal_strike#1",
+      "ruleId": "skill.lethal_strike",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "D3b-8: hot blow/damage never applies lethal; only cold hit_rules/fight_loop implement it. Lethal Blow 344 currently deals normal blow damage on hot.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-restore.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
+    },
+    {
+      "id": "skill.npc_skill_execution#1",
+      "ruleId": "skill.npc_skill_execution",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "D3b-12: native hot NPCs execute no active skills; NPC skill data is used only for Strong Type max HP/reward multipliers.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-targets-summon.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/343"
+    },
+    {
+      "id": "skill.npc_skill_execution#2",
+      "ruleId": "skill.npc_skill_execution",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "D3b-11: effect-land target/caster data parity for NPCs/bots is incomplete (base template M.Def, fixed bot stats, player-only caster stats).",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-targets-summon.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/343"
+    },
+    {
+      "id": "summon.servitor_lifecycle#1",
+      "ruleId": "summon.servitor_lifecycle",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Servitor Attack mode and summon-specific skill actions are not ported; cubics are rejected; D1 servitor EXP penalty is proven but unwired in kill rewards.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-targets-summon.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/344"
+    },
+    {
+      "id": "summon.pet_cubic#1",
+      "ruleId": "summon.pet_cubic",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "Native runtime has no pet or cubic domain; cubic summons are rejected and pet control/feed/revive are absent. Feature gap, not a numeric formula bug.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skill-targets-summon.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/344"
+    },
+    {
+      "id": "effect.expiry_persistence#1",
+      "ruleId": "effect.expiry_persistence",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "D3b-5: debuffs, toggles and DoT/HoT/mana tick state are not persisted across relogin; regression-matrix wording claims DoT fields round-trip.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/effects.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
+    },
+    {
+      "id": "effect.periodic_ticks#1",
+      "ruleId": "effect.periodic_ticks",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "D3b-6: player periodic DoT sets HP directly and bypasses CP absorption, receivedHit, Fake Death and kill semantics; JS routes character DoT through receivedHit with kills forwarded.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/effects.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
+    },
+    {
+      "id": "effect.periodic_ticks#2",
+      "ruleId": "effect.periodic_ticks",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "D3b-5: periodic tick state is not persisted across relogin (remaining count/next tick/expires lost).",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/effects.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
+    },
+    {
+      "id": "effect.damage_reflection#1",
+      "ruleId": "effect.damage_reflection",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "G-D3b-7: hot melee passes reflect_pct=0 and reflected damage is never applied; reflectSkillMagic/Physic and reflectsSkill are unimplemented.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/effects.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "effect.damage_reflection#2",
+      "ruleId": "effect.damage_reflection",
+      "domain": "D3",
+      "classification": "simplification",
+      "severity": "low",
+      "summary": "Pre-cutover JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; skill reflection targets the caster except raid bosses.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/effects.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/330"
+    },
+    {
+      "id": "shot.cost_modifiers#1",
+      "ruleId": "shot.cost_modifiers",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "D3b-3: Cheap Shot and Miser data is ignored by the native loader and hot shot/bow cost paths; hot always consumes the weapon per-action count.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/shots.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/329"
+    },
+    {
+      "id": "regen.tick_formula#1",
+      "ruleId": "regen.tick_formula",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "low",
+      "summary": "Hall/castle recovery multipliers are absent from player regen (#297 item 1); hot integrates per-second while JS ticks every 3 seconds (cadence/partial-tick differences).",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/regen.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/297"
+    },
+    {
+      "id": "regen.posture_residence#1",
+      "ruleId": "regen.posture_residence",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "low",
+      "summary": "Hall/castle recovery multipliers are absent (#297 item 1); is_relaxing has no consumer; sit/stand sends a UserInfo/CharInfo superset of JS (#297 item 2).",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/regen.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/297"
+    },
+    {
+      "id": "weight.penalty_grade_and_effects#1",
+      "ruleId": "weight.penalty_grade_and_effects",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "low",
+      "summary": "D3b-9: hot grade computation uses an unproven f64 duplicate in l2-bot-party-core instead of the proven l2-c4-rules-verified::weight_penalty_grade; block helpers are also duplicated in stat_sources.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/weight-penalty.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "weight.penalty_grade_and_effects#2",
+      "ruleId": "weight.penalty_grade_and_effects",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "low",
+      "summary": "R-D3b-2: JS C4WeightPenalty keeps runSpdMul 0.5 for Lv2-4; the proven run_spd_pct(4)=0 encodes the Lv4 immobility block (not the wire stat). Both must be pinned separately.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/weight-penalty.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "sa.weapon_passives#1",
+      "ruleId": "sa.weapon_passives",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "medium",
+      "summary": "HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats are lost in the hot stat pipeline; active proc/angle fields are ignored.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/sa-sets-enchant.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/329"
+    },
+    {
+      "id": "sa.weapon_procs#1",
+      "ruleId": "sa.weapon_procs",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "high",
+      "summary": "D3b-3: all 36 procs, 49 oncrit and 55 oncast weapon-SA active effects are dead data in native hot; WEAPON_SA.md combat behavior is not implemented.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/sa-sets-enchant.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/329"
+    },
+    {
+      "id": "sa.weapon_procs#2",
+      "ruleId": "sa.weapon_procs",
+      "domain": "D3",
+      "classification": "reference_divergence",
+      "severity": "low",
+      "summary": "R-D3b-5: skills 3075/3079 (weapon-SA magic paralyze) use a 15s compatibility duration because public C4 sources lack an effect body/duration; treat as policy, not verified retail C4.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/sa-sets-enchant.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/329"
+    },
+    {
+      "id": "sa.attack_angle#1",
+      "ruleId": "sa.attack_angle",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "low",
+      "summary": "D3b-3: per-weapon attackAngle data is unused and polearm multi-target fanout is absent on hot; melee is single-target.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/sa-sets-enchant.json"
+      ],
+      "gapStatus": "open",
+      "issue": "https://github.com/TON14/L2Solo/issues/329"
+    },
+    {
+      "id": "enchant.stat_scaling#1",
+      "ruleId": "enchant.stat_scaling",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "low",
+      "summary": "C4Spec/Enchant proves the scaling model but no refinement theorem links it to the extracted l2-c4-rules-verified functions; classification and negative-level edges are tested-only. Runtime enchant config options (chances/max/safe) are D2 issue 321.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/sa-sets-enchant.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/287"
+    },
+    {
+      "id": "skillreq.conditions_and_reagents#1",
+      "ruleId": "skillreq.conditions_and_reagents",
+      "domain": "D3",
+      "classification": "implementation_gap",
+      "severity": "low",
+      "summary": "condition.elementalSeeds is not enforced (seed effects 1285-1287 missing); clanLeader/siegeAttacker remain siege-runtime gates; RequiresDef.condition/condition_value is unconsumed except blow land.",
+      "citations": [],
+      "canonicalOutcome": [
+        "oracle-vectors/skillreq.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     }
   ]
 }

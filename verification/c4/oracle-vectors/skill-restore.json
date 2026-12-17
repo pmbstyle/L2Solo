@@ -1,0 +1,6115 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "skill.cast_timeline",
+    "skill.heal",
+    "skill.mana_restore",
+    "skill.cp_and_balance",
+    "skill.hot_mana_hot",
+    "skill.item_skill_use",
+    "skill.cleanse_cancel_bane",
+    "skill.lethal_strike",
+    "skill.toggle_lifecycle"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_formula",
+      "data_scan"
+    ],
+    "citationIds": [
+      "l2solo-js-active-skills-data",
+      "l2solo-js-backpack",
+      "l2solo-js-c4-skill-effects",
+      "l2solo-js-charge-lifecycle",
+      "l2solo-js-effect-ticker",
+      "l2solo-js-formulas",
+      "l2solo-js-hit-rules",
+      "l2solo-js-item-skills-data",
+      "l2solo-js-skill-rules-data",
+      "l2solo-js-toggle-skills",
+      "lisvus-formulas-combat"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "cast-hit-cast-static",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseHitTime": 4000,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": false,
+        "staticHitTime": true
+      },
+      "expected": {
+        "hitTime": 4000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-hit-cast-remote",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseHitTime": 4000,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": false,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 3999.9999999999995
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-hit-cast-spiritshot-70",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseHitTime": 4000,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": true,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 2799
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-hit-cast-physical-no-cut",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseHitTime": 4000,
+        "speed": 333,
+        "magic": false,
+        "spiritshot": true,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 3999.9999999999995
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-hit-cast-min500",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseHitTime": 500,
+        "speed": 500,
+        "magic": true,
+        "spiritshot": true,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 500
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cast-hit-cast-under500",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseHitTime": 400,
+        "speed": 500,
+        "magic": true,
+        "spiritshot": true,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 186
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cool-cool-3000",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "integer",
+      "inputs": {
+        "baseCoolMs": 3000,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": false
+      },
+      "expected": {
+        "coolTime": 3000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cool-cool-3000-spiritshot",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "integer",
+      "inputs": {
+        "baseCoolMs": 3000,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": true
+      },
+      "expected": {
+        "coolTime": 2100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cool-cool-3000-physical",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "integer",
+      "inputs": {
+        "baseCoolMs": 3000,
+        "speed": 333,
+        "magic": false,
+        "spiritshot": true
+      },
+      "expected": {
+        "coolTime": 3000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cool-cool-1000-speed500",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "integer",
+      "inputs": {
+        "baseCoolMs": 1000,
+        "speed": 500,
+        "magic": true,
+        "spiritshot": false
+      },
+      "expected": {
+        "coolTime": 666
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mp-9-1-1",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseMp": 9,
+        "mpMul": 1,
+        "mpRate": 1
+      },
+      "expected": {
+        "mpCost": 9
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mp-10.5-1-1",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseMp": 10.5,
+        "mpMul": 1,
+        "mpRate": 1
+      },
+      "expected": {
+        "mpCost": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mp-10-1.2-1",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseMp": 10,
+        "mpMul": 1.2,
+        "mpRate": 1
+      },
+      "expected": {
+        "mpCost": 12
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mp-10-1-0.5",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseMp": 10,
+        "mpMul": 1,
+        "mpRate": 0.5
+      },
+      "expected": {
+        "mpCost": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mp-77-1-1",
+      "ruleId": "skill.cast_timeline",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseMp": 77,
+        "mpMul": 1,
+        "mpRate": 1
+      },
+      "expected": {
+        "mpCost": 77
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-100-n-n",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "power": 100,
+        "spiritshot": false,
+        "blessedSpiritshot": false,
+        "skillType": "heal"
+      },
+      "expected": {
+        "amount": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-100-s-n",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "power": 100,
+        "spiritshot": true,
+        "blessedSpiritshot": false,
+        "skillType": "heal"
+      },
+      "expected": {
+        "amount": 130
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-100-n-b",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "power": 100,
+        "spiritshot": false,
+        "blessedSpiritshot": true,
+        "skillType": "heal"
+      },
+      "expected": {
+        "amount": 150
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-100-s-b",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "power": 100,
+        "spiritshot": true,
+        "blessedSpiritshot": true,
+        "skillType": "heal"
+      },
+      "expected": {
+        "amount": 150
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-0-n-n",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "power": 0,
+        "spiritshot": false,
+        "blessedSpiritshot": false,
+        "skillType": "heal"
+      },
+      "expected": {
+        "amount": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal--5-n-n",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "power": -5,
+        "spiritshot": false,
+        "blessedSpiritshot": false,
+        "skillType": "heal"
+      },
+      "expected": {
+        "amount": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-gain-hp-1.2",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "power": 100,
+        "gainHpMul": 1.2
+      },
+      "expected": {
+        "amount": 120
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-gain-hp-cap",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "power": 100,
+        "gainHpMul": 2
+      },
+      "expected": {
+        "amount": 200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-tie-round",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "power": 100.5
+      },
+      "expected": {
+        "amount": 101
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-zero-power",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "power": 0
+      },
+      "expected": {
+        "amount": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-negative-power",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "power": -10
+      },
+      "expected": {
+        "amount": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-healpercent-10",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "healPercent",
+        "maxHp": 1000,
+        "pct": 10
+      },
+      "expected": {
+        "amount": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-healpercent-33",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "healPercent",
+        "maxHp": 1001,
+        "pct": 33
+      },
+      "expected": {
+        "amount": 330
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-healpercent-round",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "healPercent",
+        "maxHp": 100,
+        "pct": 2.5
+      },
+      "expected": {
+        "amount": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-heal-static-ignores-gain",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "healStatic",
+        "power": 100,
+        "gainHpMul": 1.5
+      },
+      "expected": {
+        "amount": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-heal-cleans-before",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "healCleanse",
+        "power": 80
+      },
+      "expected": {
+        "amount": 80,
+        "cleansed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-heal-clamp-to-max",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "healClamp",
+        "power": 200,
+        "hp": 950,
+        "maxHp": 1000
+      },
+      "expected": {
+        "newHp": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-heal-overshoot-clamp",
+      "ruleId": "skill.heal",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "healClamp",
+        "power": 500,
+        "hp": 900,
+        "maxHp": 1000
+      },
+      "expected": {
+        "newHp": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mana-recharge-base",
+      "ruleId": "skill.mana_restore",
+      "arithmetic": "f64",
+      "inputs": {
+        "power": 100,
+        "gainMp": 0,
+        "casterLevel": 40,
+        "targetLevel": 40
+      },
+      "expected": {
+        "amount": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mana-recharge-gain-mp",
+      "ruleId": "skill.mana_restore",
+      "arithmetic": "f64",
+      "inputs": {
+        "power": 100,
+        "gainMp": 50,
+        "casterLevel": 40,
+        "targetLevel": 40
+      },
+      "expected": {
+        "amount": 150
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mana-recharge-diff-5-no-penalty",
+      "ruleId": "skill.mana_restore",
+      "arithmetic": "f64",
+      "inputs": {
+        "power": 100,
+        "gainMp": 0,
+        "casterLevel": 40,
+        "targetLevel": 45
+      },
+      "expected": {
+        "amount": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mana-recharge-diff-6-penalty",
+      "ruleId": "skill.mana_restore",
+      "arithmetic": "f64",
+      "inputs": {
+        "power": 100,
+        "gainMp": 0,
+        "casterLevel": 40,
+        "targetLevel": 46
+      },
+      "expected": {
+        "amount": 70
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mana-recharge-diff-10-penalty",
+      "ruleId": "skill.mana_restore",
+      "arithmetic": "f64",
+      "inputs": {
+        "power": 100,
+        "gainMp": 20,
+        "casterLevel": 40,
+        "targetLevel": 50
+      },
+      "expected": {
+        "amount": 60
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mana-recharge-lower-target",
+      "ruleId": "skill.mana_restore",
+      "arithmetic": "f64",
+      "inputs": {
+        "power": 100,
+        "gainMp": 0,
+        "casterLevel": 40,
+        "targetLevel": 35
+      },
+      "expected": {
+        "amount": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mana-recharge-zero-power",
+      "ruleId": "skill.mana_restore",
+      "arithmetic": "f64",
+      "inputs": {
+        "power": 0,
+        "gainMp": 0,
+        "casterLevel": 40,
+        "targetLevel": 50
+      },
+      "expected": {
+        "amount": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mana-recharge-negative-power",
+      "ruleId": "skill.mana_restore",
+      "arithmetic": "f64",
+      "inputs": {
+        "power": -50,
+        "gainMp": 0,
+        "casterLevel": 40,
+        "targetLevel": 50
+      },
+      "expected": {
+        "amount": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mana-heal-mana-heal-percent-10",
+      "ruleId": "skill.mana_restore",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "manaHealPercent",
+        "maxMp": 500,
+        "pct": 10
+      },
+      "expected": {
+        "amount": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mana-heal-mana-heal-percent-33",
+      "ruleId": "skill.mana_restore",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "manaHealPercent",
+        "maxMp": 1000,
+        "pct": 33
+      },
+      "expected": {
+        "amount": 330
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mana-heal-mana-heal-percent-round",
+      "ruleId": "skill.mana_restore",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "manaHealPercent",
+        "maxMp": 100,
+        "pct": 2.5
+      },
+      "expected": {
+        "amount": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mana-heal-mana-heal-100",
+      "ruleId": "skill.mana_restore",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "manaHeal",
+        "power": 100,
+        "currentMp": 50,
+        "maxMp": 500
+      },
+      "expected": {
+        "amount": 150
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "mana-heal-mana-heal-cap",
+      "ruleId": "skill.mana_restore",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "manaHeal",
+        "power": 100,
+        "currentMp": 450,
+        "maxMp": 500
+      },
+      "expected": {
+        "amount": 500
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cp-heal-cp-heal-50",
+      "ruleId": "skill.cp_and_balance",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "combatPointHeal",
+        "power": 50,
+        "currentCp": 20,
+        "maxCp": 100
+      },
+      "expected": {
+        "cp": 70
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cp-heal-cp-heal-cap",
+      "ruleId": "skill.cp_and_balance",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "combatPointHeal",
+        "power": 150,
+        "currentCp": 90,
+        "maxCp": 100
+      },
+      "expected": {
+        "cp": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cp-damage-cp-damage-10",
+      "ruleId": "skill.cp_and_balance",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "combatPointDamage",
+        "currentCp": 100,
+        "maxCp": 1000,
+        "pct": 10
+      },
+      "expected": {
+        "cp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cp-damage-cp-damage-cap",
+      "ruleId": "skill.cp_and_balance",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "combatPointDamage",
+        "currentCp": 30,
+        "maxCp": 1000,
+        "pct": 10
+      },
+      "expected": {
+        "cp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cp-damage-cp-damage-zero",
+      "ruleId": "skill.cp_and_balance",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "combatPointDamage",
+        "currentCp": 100,
+        "maxCp": 1000,
+        "pct": 0
+      },
+      "expected": {
+        "cp": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "balance-balance-two-members",
+      "ruleId": "skill.cp_and_balance",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "balanceLife",
+        "members": [
+          {
+            "id": 1,
+            "hp": 100,
+            "maxHp": 200
+          },
+          {
+            "id": 2,
+            "hp": 50,
+            "maxHp": 100
+          }
+        ]
+      },
+      "expected": {
+        "average": 0.5,
+        "members": [
+          {
+            "id": 1,
+            "hp": 100
+          },
+          {
+            "id": 2,
+            "hp": 50
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "balance-balance-mixed",
+      "ruleId": "skill.cp_and_balance",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "balanceLife",
+        "members": [
+          {
+            "id": 1,
+            "hp": 100,
+            "maxHp": 200
+          },
+          {
+            "id": 2,
+            "hp": 10,
+            "maxHp": 100
+          }
+        ]
+      },
+      "expected": {
+        "average": 0.3,
+        "members": [
+          {
+            "id": 1,
+            "hp": 60
+          },
+          {
+            "id": 2,
+            "hp": 30
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "balance-balance-dead-excluded",
+      "ruleId": "skill.cp_and_balance",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "balanceLife",
+        "members": [
+          {
+            "id": 1,
+            "hp": 200,
+            "maxHp": 200
+          },
+          {
+            "id": 2,
+            "hp": 0,
+            "maxHp": 100,
+            "alive": false
+          }
+        ]
+      },
+      "expected": {
+        "average": 1,
+        "members": [
+          {
+            "id": 1,
+            "hp": 200
+          },
+          {
+            "id": 2,
+            "hp": 0
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "balance-balance-empty",
+      "ruleId": "skill.cp_and_balance",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "balanceLife",
+        "members": []
+      },
+      "expected": {
+        "average": 0,
+        "members": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hot-tick-1229",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 1229,
+        "kind": "HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 15,
+        "intervalMs": 1000,
+        "amount": null,
+        "amountByLevel": [
+          12,
+          15,
+          18,
+          23,
+          27,
+          31,
+          35,
+          39,
+          43,
+          45,
+          46,
+          48,
+          50,
+          52,
+          53,
+          55,
+          56,
+          58
+        ],
+        "amountAtLevel": 12
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hot-tick-1256",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 1256,
+        "kind": "HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 15,
+        "intervalMs": 1000,
+        "amount": null,
+        "amountByLevel": [
+          31,
+          35,
+          39,
+          43,
+          45,
+          46,
+          48,
+          50,
+          52,
+          53,
+          55,
+          56,
+          58
+        ],
+        "amountAtLevel": 31
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hot-tick-2001",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 2001,
+        "kind": "HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 3,
+        "intervalMs": 5000,
+        "amount": 2,
+        "amountByLevel": [
+          0
+        ],
+        "amountAtLevel": 2
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hot-tick-2002",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 2002,
+        "kind": "HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 4,
+        "intervalMs": 5000,
+        "amount": 1.5,
+        "amountByLevel": [
+          0
+        ],
+        "amountAtLevel": 1.5
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hot-tick-2031",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 2031,
+        "kind": "HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 7,
+        "intervalMs": 2000,
+        "amount": 16,
+        "amountByLevel": [
+          0
+        ],
+        "amountAtLevel": 16
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hot-tick-2032",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 2032,
+        "kind": "HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 7,
+        "intervalMs": 2000,
+        "amount": 48,
+        "amountByLevel": [
+          0
+        ],
+        "amountAtLevel": 48
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hot-tick-2037",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 2037,
+        "kind": "HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 7,
+        "intervalMs": 2000,
+        "amount": 100,
+        "amountByLevel": [
+          0
+        ],
+        "amountAtLevel": 100
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hot-tick-4097",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 4097,
+        "kind": "HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 5,
+        "intervalMs": 3000,
+        "amount": null,
+        "amountByLevel": [
+          7,
+          12,
+          18,
+          27,
+          37,
+          46,
+          55,
+          23,
+          32,
+          42,
+          51,
+          58
+        ],
+        "amountAtLevel": 7
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hot-tick-4210",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 4210,
+        "kind": "HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 15,
+        "intervalMs": 1000,
+        "amount": null,
+        "amountByLevel": [
+          127,
+          217,
+          345,
+          508,
+          697,
+          860,
+          942,
+          965,
+          974,
+          968,
+          951,
+          940
+        ],
+        "amountAtLevel": 127
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hot-tick-4784",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 4784,
+        "kind": "HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 15,
+        "intervalMs": 1000,
+        "amount": null,
+        "amountByLevel": [
+          118,
+          202,
+          322,
+          473,
+          667,
+          833,
+          919,
+          958,
+          974,
+          968,
+          951,
+          940
+        ],
+        "amountAtLevel": 118
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hot-tick-4785",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 4785,
+        "kind": "HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 15,
+        "intervalMs": 1000,
+        "amount": null,
+        "amountByLevel": [
+          99,
+          171,
+          272,
+          400,
+          563,
+          703,
+          776,
+          809,
+          826,
+          833,
+          832,
+          827
+        ],
+        "amountAtLevel": 99
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hot-tick-4786",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 4786,
+        "kind": "HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 15,
+        "intervalMs": 1000,
+        "amount": null,
+        "amountByLevel": [
+          53,
+          91,
+          145,
+          214,
+          301,
+          375,
+          414,
+          431,
+          439,
+          444,
+          443,
+          440
+        ],
+        "amountAtLevel": 53
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "hot-tick-4788",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 4788,
+        "kind": "HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 15,
+        "intervalMs": 1000,
+        "amount": null,
+        "amountByLevel": [
+          47,
+          80,
+          127,
+          187,
+          263,
+          329,
+          363,
+          379,
+          387,
+          390,
+          389,
+          388
+        ],
+        "amountAtLevel": 47
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "manahot-tick-2003",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "skillId": 2003,
+        "kind": "MANA_HOT",
+        "level": 1
+      },
+      "expected": {
+        "count": 4,
+        "intervalMs": 5000,
+        "amount": 1.5,
+        "amountByLevel": [
+          0
+        ],
+        "amountAtLevel": 1.5
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "tick-schedule-hot-schedule",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "hot",
+        "count": 7,
+        "intervalMs": 2000,
+        "elapsedMs": 14000,
+        "amount": 16,
+        "hp": 50,
+        "maxHp": 100,
+        "mp": 0,
+        "maxMp": 100
+      },
+      "expected": {
+        "ticksFired": 7,
+        "hp": 100,
+        "mp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "tick-schedule-hot-partial",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "hot",
+        "count": 7,
+        "intervalMs": 2000,
+        "elapsedMs": 2500,
+        "amount": 16,
+        "hp": 50,
+        "maxHp": 100,
+        "mp": 0,
+        "maxMp": 100
+      },
+      "expected": {
+        "ticksFired": 1,
+        "hp": 66,
+        "mp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "tick-schedule-manahot-schedule",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "manaHot",
+        "count": 4,
+        "intervalMs": 5000,
+        "elapsedMs": 20000,
+        "amount": 15,
+        "hp": 100,
+        "maxHp": 100,
+        "mp": 10,
+        "maxMp": 100
+      },
+      "expected": {
+        "ticksFired": 4,
+        "hp": 100,
+        "mp": 70
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "tick-schedule-hot-cap",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "hot",
+        "count": 10,
+        "intervalMs": 1000,
+        "elapsedMs": 10000,
+        "amount": 20,
+        "hp": 90,
+        "maxHp": 100,
+        "mp": 0,
+        "maxMp": 100
+      },
+      "expected": {
+        "ticksFired": 10,
+        "hp": 100,
+        "mp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "tick-schedule-hot-stalled-once-per-tick",
+      "ruleId": "skill.hot_mana_hot",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "hot",
+        "count": 3,
+        "intervalMs": 1000,
+        "elapsedMs": 100000,
+        "amount": 10,
+        "hp": 10,
+        "maxHp": 100,
+        "mp": 0,
+        "maxMp": 100
+      },
+      "expected": {
+        "ticksFired": 3,
+        "hp": 40,
+        "mp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-skill-65",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "selfId": 65
+      },
+      "expected": {
+        "selfId": 65,
+        "skillId": 2001,
+        "level": 1,
+        "consume": true,
+        "handler": null,
+        "foodFor": [],
+        "teleport": null,
+        "npcId": null,
+        "summonType": null,
+        "grade": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-skill-725",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "selfId": 725
+      },
+      "expected": {
+        "selfId": 725,
+        "skillId": 2002,
+        "level": 1,
+        "consume": true,
+        "handler": null,
+        "foodFor": [],
+        "teleport": null,
+        "npcId": null,
+        "summonType": null,
+        "grade": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-skill-726",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "selfId": 726
+      },
+      "expected": {
+        "selfId": 726,
+        "skillId": 2003,
+        "level": 1,
+        "consume": true,
+        "handler": null,
+        "foodFor": [],
+        "teleport": null,
+        "npcId": null,
+        "summonType": null,
+        "grade": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-skill-736",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "selfId": 736
+      },
+      "expected": {
+        "selfId": 736,
+        "skillId": 2013,
+        "level": 1,
+        "consume": true,
+        "handler": null,
+        "foodFor": [],
+        "teleport": null,
+        "npcId": null,
+        "summonType": null,
+        "grade": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-skill-737",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "selfId": 737
+      },
+      "expected": {
+        "selfId": 737,
+        "skillId": 2014,
+        "level": 1,
+        "consume": true,
+        "handler": null,
+        "foodFor": [],
+        "teleport": null,
+        "npcId": null,
+        "summonType": null,
+        "grade": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-skill-1060",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "selfId": 1060
+      },
+      "expected": {
+        "selfId": 1060,
+        "skillId": 2031,
+        "level": 1,
+        "consume": true,
+        "handler": null,
+        "foodFor": [],
+        "teleport": null,
+        "npcId": null,
+        "summonType": null,
+        "grade": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-skill-1061",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "selfId": 1061
+      },
+      "expected": {
+        "selfId": 1061,
+        "skillId": 2032,
+        "level": 1,
+        "consume": true,
+        "handler": null,
+        "foodFor": [],
+        "teleport": null,
+        "npcId": null,
+        "summonType": null,
+        "grade": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-skill-1062",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "selfId": 1062
+      },
+      "expected": {
+        "selfId": 1062,
+        "skillId": 2033,
+        "level": 1,
+        "consume": true,
+        "handler": null,
+        "foodFor": [],
+        "teleport": null,
+        "npcId": null,
+        "summonType": null,
+        "grade": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-skill-1538",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "selfId": 1538
+      },
+      "expected": {
+        "selfId": 1538,
+        "skillId": 2036,
+        "level": 1,
+        "consume": true,
+        "handler": null,
+        "foodFor": [],
+        "teleport": null,
+        "npcId": null,
+        "summonType": null,
+        "grade": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-skill-1539",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "selfId": 1539
+      },
+      "expected": {
+        "selfId": 1539,
+        "skillId": 2037,
+        "level": 1,
+        "consume": true,
+        "handler": null,
+        "foodFor": [],
+        "teleport": null,
+        "npcId": null,
+        "summonType": null,
+        "grade": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-skill-1540",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "selfId": 1540
+      },
+      "expected": {
+        "selfId": 1540,
+        "skillId": 2038,
+        "level": 1,
+        "consume": true,
+        "handler": null,
+        "foodFor": [],
+        "teleport": null,
+        "npcId": null,
+        "summonType": null,
+        "grade": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-skill-5587",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "selfId": 5587
+      },
+      "expected": {
+        "selfId": 5587,
+        "skillId": 2149,
+        "level": 1,
+        "consume": true,
+        "handler": null,
+        "foodFor": [],
+        "teleport": null,
+        "npcId": null,
+        "summonType": null,
+        "grade": null
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-skill-audit-totals",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "audit": "item-skills"
+      },
+      "expected": {
+        "totalEntries": 431,
+        "sampleFirst": {
+          "selfId": 65,
+          "skillId": 2001,
+          "level": 1,
+          "consume": true,
+          "handler": null,
+          "foodFor": [],
+          "teleport": null,
+          "npcId": null,
+          "summonType": null,
+          "grade": null
+        },
+        "sampleLast": {
+          "selfId": 7619,
+          "skillId": 2213,
+          "level": 21,
+          "consume": true,
+          "handler": null,
+          "foodFor": [],
+          "teleport": "skillCoords",
+          "npcId": null,
+          "summonType": null,
+          "grade": null
+        }
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-use-potion-hot-2031",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "itemId": 1060,
+        "skillId": 2031,
+        "hotTicks": 7
+      },
+      "expected": {
+        "consumed": 1,
+        "hotTickCount": 7,
+        "intervalMs": 2000,
+        "healTotal": 112
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-use-potion-fail-no-consume",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "itemId": 1060,
+        "success": false,
+        "owned": 1
+      },
+      "expected": {
+        "consumed": 0,
+        "remaining": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "item-use-potion-success-consume-one",
+      "ruleId": "skill.item_skill_use",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "itemId": 1060,
+        "success": true,
+        "owned": 1
+      },
+      "expected": {
+        "consumed": 1,
+        "remaining": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cleanse-category",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "stun",
+            "category": "stun",
+            "skillId": 100,
+            "level": 1,
+            "dispellable": true
+          },
+          {
+            "key": "poison",
+            "category": "poison",
+            "skillId": 101,
+            "level": 2,
+            "dispellable": true
+          },
+          {
+            "key": "passive_buff",
+            "category": "buff",
+            "skillId": 102,
+            "level": 5,
+            "dispellable": false
+          },
+          {
+            "key": "bleed",
+            "category": "bleed",
+            "skillId": 103,
+            "level": 3,
+            "dispellable": true
+          }
+        ],
+        "options": {
+          "category": "stun"
+        }
+      },
+      "expected": {
+        "removed": [
+          "stun"
+        ],
+        "kept": [
+          "poison",
+          "passive_buff",
+          "bleed"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cleanse-skill-id",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "stun",
+            "category": "stun",
+            "skillId": 100,
+            "level": 1,
+            "dispellable": true
+          },
+          {
+            "key": "poison",
+            "category": "poison",
+            "skillId": 101,
+            "level": 2,
+            "dispellable": true
+          },
+          {
+            "key": "passive_buff",
+            "category": "buff",
+            "skillId": 102,
+            "level": 5,
+            "dispellable": false
+          },
+          {
+            "key": "bleed",
+            "category": "bleed",
+            "skillId": 103,
+            "level": 3,
+            "dispellable": true
+          }
+        ],
+        "options": {
+          "skillId": 101
+        }
+      },
+      "expected": {
+        "removed": [
+          "poison"
+        ],
+        "kept": [
+          "stun",
+          "passive_buff",
+          "bleed"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cleanse-max-level",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "stun",
+            "category": "stun",
+            "skillId": 100,
+            "level": 1,
+            "dispellable": true
+          },
+          {
+            "key": "poison",
+            "category": "poison",
+            "skillId": 101,
+            "level": 2,
+            "dispellable": true
+          },
+          {
+            "key": "passive_buff",
+            "category": "buff",
+            "skillId": 102,
+            "level": 5,
+            "dispellable": false
+          },
+          {
+            "key": "bleed",
+            "category": "bleed",
+            "skillId": 103,
+            "level": 3,
+            "dispellable": true
+          }
+        ],
+        "options": {
+          "category": "poison",
+          "maxLevel": 1
+        }
+      },
+      "expected": {
+        "removed": [],
+        "kept": [
+          "stun",
+          "poison",
+          "passive_buff",
+          "bleed"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cleanse-removes-non-dispellable",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "stun",
+            "category": "stun",
+            "skillId": 100,
+            "level": 1,
+            "dispellable": true
+          },
+          {
+            "key": "poison",
+            "category": "poison",
+            "skillId": 101,
+            "level": 2,
+            "dispellable": true
+          },
+          {
+            "key": "passive_buff",
+            "category": "buff",
+            "skillId": 102,
+            "level": 5,
+            "dispellable": false
+          },
+          {
+            "key": "bleed",
+            "category": "bleed",
+            "skillId": 103,
+            "level": 3,
+            "dispellable": true
+          }
+        ],
+        "options": {
+          "category": "buff"
+        }
+      },
+      "expected": {
+        "removed": [
+          "passive_buff"
+        ],
+        "kept": [
+          "stun",
+          "poison",
+          "bleed"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS removeByCategory/removeBySkillId and native apply_skill_cleanse have no dispellable filter; the non-dispellable matching effect is removed."
+    },
+    {
+      "id": "cleanse-skill-id-non-dispellable",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "stun",
+            "category": "stun",
+            "skillId": 100,
+            "level": 1,
+            "dispellable": true
+          },
+          {
+            "key": "poison",
+            "category": "poison",
+            "skillId": 101,
+            "level": 2,
+            "dispellable": true
+          },
+          {
+            "key": "passive_buff",
+            "category": "buff",
+            "skillId": 102,
+            "level": 5,
+            "dispellable": false
+          },
+          {
+            "key": "bleed",
+            "category": "bleed",
+            "skillId": 103,
+            "level": 3,
+            "dispellable": true
+          }
+        ],
+        "options": {
+          "skillId": 102
+        }
+      },
+      "expected": {
+        "removed": [
+          "passive_buff"
+        ],
+        "kept": [
+          "stun",
+          "poison",
+          "bleed"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS removeByCategory/removeBySkillId and native apply_skill_cleanse have no dispellable filter; the non-dispellable matching effect is removed."
+    },
+    {
+      "id": "cleanse-max-level-inclusive",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "stun",
+            "category": "stun",
+            "skillId": 100,
+            "level": 1,
+            "dispellable": true
+          },
+          {
+            "key": "poison",
+            "category": "poison",
+            "skillId": 101,
+            "level": 2,
+            "dispellable": true
+          },
+          {
+            "key": "passive_buff",
+            "category": "buff",
+            "skillId": 102,
+            "level": 5,
+            "dispellable": false
+          },
+          {
+            "key": "bleed",
+            "category": "bleed",
+            "skillId": 103,
+            "level": 3,
+            "dispellable": true
+          }
+        ],
+        "options": {
+          "category": "bleed",
+          "maxLevel": 3
+        }
+      },
+      "expected": {
+        "removed": [
+          "bleed"
+        ],
+        "kept": [
+          "stun",
+          "poison",
+          "passive_buff"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "bane-level-0",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "shield",
+            "stackFamily": "shield",
+            "dispellable": true,
+            "debuff": false
+          },
+          {
+            "key": "mental",
+            "stackFamily": "mental",
+            "dispellable": true,
+            "debuff": false
+          },
+          {
+            "key": "debuff",
+            "stackFamily": "shield",
+            "dispellable": true,
+            "debuff": true
+          },
+          {
+            "key": "nondisp_shield",
+            "stackFamily": "shield",
+            "dispellable": false,
+            "debuff": false
+          }
+        ],
+        "family": "shield",
+        "level": 0,
+        "roll": 0.1
+      },
+      "expected": {
+        "removed": [
+          "shield"
+        ],
+        "kept": [
+          "mental",
+          "debuff",
+          "nondisp_shield"
+        ],
+        "rate": 95
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "bane-level-1",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "shield",
+            "stackFamily": "shield",
+            "dispellable": true,
+            "debuff": false
+          },
+          {
+            "key": "mental",
+            "stackFamily": "mental",
+            "dispellable": true,
+            "debuff": false
+          },
+          {
+            "key": "debuff",
+            "stackFamily": "shield",
+            "dispellable": true,
+            "debuff": true
+          },
+          {
+            "key": "nondisp_shield",
+            "stackFamily": "shield",
+            "dispellable": false,
+            "debuff": false
+          }
+        ],
+        "family": "shield",
+        "level": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "removed": [
+          "shield"
+        ],
+        "kept": [
+          "mental",
+          "debuff",
+          "nondisp_shield"
+        ],
+        "rate": 90
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "bane-level-2",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "shield",
+            "stackFamily": "shield",
+            "dispellable": true,
+            "debuff": false
+          },
+          {
+            "key": "mental",
+            "stackFamily": "mental",
+            "dispellable": true,
+            "debuff": false
+          },
+          {
+            "key": "debuff",
+            "stackFamily": "shield",
+            "dispellable": true,
+            "debuff": true
+          },
+          {
+            "key": "nondisp_shield",
+            "stackFamily": "shield",
+            "dispellable": false,
+            "debuff": false
+          }
+        ],
+        "family": "shield",
+        "level": 2,
+        "roll": 0.6
+      },
+      "expected": {
+        "removed": [],
+        "kept": [
+          "shield",
+          "mental",
+          "debuff",
+          "nondisp_shield"
+        ],
+        "rate": 60
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "bane-level-5",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "shield",
+            "stackFamily": "shield",
+            "dispellable": true,
+            "debuff": false
+          },
+          {
+            "key": "mental",
+            "stackFamily": "mental",
+            "dispellable": true,
+            "debuff": false
+          },
+          {
+            "key": "debuff",
+            "stackFamily": "shield",
+            "dispellable": true,
+            "debuff": true
+          },
+          {
+            "key": "nondisp_shield",
+            "stackFamily": "shield",
+            "dispellable": false,
+            "debuff": false
+          }
+        ],
+        "family": "shield",
+        "level": 5,
+        "roll": 0.9
+      },
+      "expected": {
+        "removed": [],
+        "kept": [
+          "shield",
+          "mental",
+          "debuff",
+          "nondisp_shield"
+        ],
+        "rate": 40
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "bane-level-10",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "shield",
+            "stackFamily": "shield",
+            "dispellable": true,
+            "debuff": false
+          },
+          {
+            "key": "mental",
+            "stackFamily": "mental",
+            "dispellable": true,
+            "debuff": false
+          },
+          {
+            "key": "debuff",
+            "stackFamily": "shield",
+            "dispellable": true,
+            "debuff": true
+          },
+          {
+            "key": "nondisp_shield",
+            "stackFamily": "shield",
+            "dispellable": false,
+            "debuff": false
+          }
+        ],
+        "family": "shield",
+        "level": 10,
+        "roll": 0.45
+      },
+      "expected": {
+        "removed": [],
+        "kept": [
+          "shield",
+          "mental",
+          "debuff",
+          "nondisp_shield"
+        ],
+        "rate": 40
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "bane-roll-fail",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "shield",
+            "stackFamily": "shield",
+            "dispellable": true,
+            "debuff": false
+          },
+          {
+            "key": "mental",
+            "stackFamily": "mental",
+            "dispellable": true,
+            "debuff": false
+          },
+          {
+            "key": "debuff",
+            "stackFamily": "shield",
+            "dispellable": true,
+            "debuff": true
+          },
+          {
+            "key": "nondisp_shield",
+            "stackFamily": "shield",
+            "dispellable": false,
+            "debuff": false
+          }
+        ],
+        "family": "shield",
+        "level": 0,
+        "roll": 0.99
+      },
+      "expected": {
+        "removed": [],
+        "kept": [
+          "shield",
+          "mental",
+          "debuff",
+          "nondisp_shield"
+        ],
+        "rate": 95
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "cancel-buff-rate-rolls",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "buff1",
+            "category": "buff",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 60,
+            "dispellable": true,
+            "debuff": false,
+            "id": 1
+          },
+          {
+            "key": "buff2",
+            "category": "buff",
+            "type": "buff",
+            "level": 2,
+            "magicLevel": 40,
+            "dispellable": true,
+            "debuff": false,
+            "id": 2
+          },
+          {
+            "key": "buff3",
+            "category": "buff",
+            "type": "buff",
+            "level": 6,
+            "magicLevel": 20,
+            "dispellable": true,
+            "debuff": false,
+            "id": 3
+          },
+          {
+            "key": "passive",
+            "category": "buff",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 10,
+            "dispellable": false,
+            "debuff": false,
+            "id": 4
+          },
+          {
+            "key": "debuff1",
+            "category": "stun",
+            "type": "debuff",
+            "level": 1,
+            "magicLevel": 30,
+            "dispellable": true,
+            "debuff": true,
+            "id": 5
+          }
+        ],
+        "options": {
+          "maxCancelled": 0,
+          "rolls": [
+            0.1,
+            0.6,
+            0.3,
+            0,
+            0
+          ]
+        }
+      },
+      "expected": {
+        "removed": [
+          "buff1"
+        ],
+        "kept": [
+          "buff2",
+          "buff3",
+          "passive",
+          "debuff1"
+        ],
+        "attempts": [
+          {
+            "key": "buff1",
+            "level": 1,
+            "rate": 75,
+            "roll": 0.1,
+            "hit": true
+          },
+          {
+            "key": "buff2",
+            "level": 2,
+            "rate": 50,
+            "roll": 0.6,
+            "hit": false
+          },
+          {
+            "key": "buff3",
+            "level": 6,
+            "rate": 25,
+            "roll": 0.3,
+            "hit": false
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyCancel (skillType cancel without negateStats): list includeBuffs=true/includeDebuffs=false, skip dispellable=false, per-effect rate clamp(150/(1+level),25,75) with rng*100<rate, maxCancelled when >0, no magicLevel/negatePower gate."
+    },
+    {
+      "id": "cancel-maxcancelled-1",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "buff1",
+            "category": "buff",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 60,
+            "dispellable": true,
+            "debuff": false,
+            "id": 1
+          },
+          {
+            "key": "buff2",
+            "category": "buff",
+            "type": "buff",
+            "level": 2,
+            "magicLevel": 40,
+            "dispellable": true,
+            "debuff": false,
+            "id": 2
+          },
+          {
+            "key": "buff3",
+            "category": "buff",
+            "type": "buff",
+            "level": 6,
+            "magicLevel": 20,
+            "dispellable": true,
+            "debuff": false,
+            "id": 3
+          },
+          {
+            "key": "passive",
+            "category": "buff",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 10,
+            "dispellable": false,
+            "debuff": false,
+            "id": 4
+          },
+          {
+            "key": "debuff1",
+            "category": "stun",
+            "type": "debuff",
+            "level": 1,
+            "magicLevel": 30,
+            "dispellable": true,
+            "debuff": true,
+            "id": 5
+          }
+        ],
+        "options": {
+          "maxCancelled": 1,
+          "rolls": [
+            0.1,
+            0.1,
+            0.1
+          ]
+        }
+      },
+      "expected": {
+        "removed": [
+          "buff1"
+        ],
+        "kept": [
+          "buff2",
+          "buff3",
+          "passive",
+          "debuff1"
+        ],
+        "attempts": [
+          {
+            "key": "buff1",
+            "level": 1,
+            "rate": 75,
+            "roll": 0.1,
+            "hit": true
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyCancel (skillType cancel without negateStats): list includeBuffs=true/includeDebuffs=false, skip dispellable=false, per-effect rate clamp(150/(1+level),25,75) with rng*100<rate, maxCancelled when >0, no magicLevel/negatePower gate."
+    },
+    {
+      "id": "cancel-maxcancelled-2-roll-fail",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "buff1",
+            "category": "buff",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 60,
+            "dispellable": true,
+            "debuff": false,
+            "id": 1
+          },
+          {
+            "key": "buff2",
+            "category": "buff",
+            "type": "buff",
+            "level": 2,
+            "magicLevel": 40,
+            "dispellable": true,
+            "debuff": false,
+            "id": 2
+          },
+          {
+            "key": "buff3",
+            "category": "buff",
+            "type": "buff",
+            "level": 6,
+            "magicLevel": 20,
+            "dispellable": true,
+            "debuff": false,
+            "id": 3
+          },
+          {
+            "key": "passive",
+            "category": "buff",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 10,
+            "dispellable": false,
+            "debuff": false,
+            "id": 4
+          },
+          {
+            "key": "debuff1",
+            "category": "stun",
+            "type": "debuff",
+            "level": 1,
+            "magicLevel": 30,
+            "dispellable": true,
+            "debuff": true,
+            "id": 5
+          }
+        ],
+        "options": {
+          "maxCancelled": 2,
+          "rolls": [
+            0.9,
+            0.1,
+            0.1
+          ]
+        }
+      },
+      "expected": {
+        "removed": [
+          "buff2",
+          "buff3"
+        ],
+        "kept": [
+          "buff1",
+          "passive",
+          "debuff1"
+        ],
+        "attempts": [
+          {
+            "key": "buff1",
+            "level": 1,
+            "rate": 75,
+            "roll": 0.9,
+            "hit": false
+          },
+          {
+            "key": "buff2",
+            "level": 2,
+            "rate": 50,
+            "roll": 0.1,
+            "hit": true
+          },
+          {
+            "key": "buff3",
+            "level": 6,
+            "rate": 25,
+            "roll": 0.1,
+            "hit": true
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyCancel (skillType cancel without negateStats): list includeBuffs=true/includeDebuffs=false, skip dispellable=false, per-effect rate clamp(150/(1+level),25,75) with rng*100<rate, maxCancelled when >0, no magicLevel/negatePower gate."
+    },
+    {
+      "id": "cancel-skip-nondispellable-and-debuff",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "buff1",
+            "category": "buff",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 60,
+            "dispellable": true,
+            "debuff": false,
+            "id": 1
+          },
+          {
+            "key": "buff2",
+            "category": "buff",
+            "type": "buff",
+            "level": 2,
+            "magicLevel": 40,
+            "dispellable": true,
+            "debuff": false,
+            "id": 2
+          },
+          {
+            "key": "buff3",
+            "category": "buff",
+            "type": "buff",
+            "level": 6,
+            "magicLevel": 20,
+            "dispellable": true,
+            "debuff": false,
+            "id": 3
+          },
+          {
+            "key": "passive",
+            "category": "buff",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 10,
+            "dispellable": false,
+            "debuff": false,
+            "id": 4
+          },
+          {
+            "key": "debuff1",
+            "category": "stun",
+            "type": "debuff",
+            "level": 1,
+            "magicLevel": 30,
+            "dispellable": true,
+            "debuff": true,
+            "id": 5
+          }
+        ],
+        "options": {
+          "maxCancelled": 0,
+          "rolls": [
+            0.99,
+            0.99,
+            0.99,
+            0.99,
+            0
+          ]
+        }
+      },
+      "expected": {
+        "removed": [],
+        "kept": [
+          "buff1",
+          "buff2",
+          "buff3",
+          "passive",
+          "debuff1"
+        ],
+        "attempts": [
+          {
+            "key": "buff1",
+            "level": 1,
+            "rate": 75,
+            "roll": 0.99,
+            "hit": false
+          },
+          {
+            "key": "buff2",
+            "level": 2,
+            "rate": 50,
+            "roll": 0.99,
+            "hit": false
+          },
+          {
+            "key": "buff3",
+            "level": 6,
+            "rate": 25,
+            "roll": 0.99,
+            "hit": false
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyCancel (skillType cancel without negateStats): list includeBuffs=true/includeDebuffs=false, skip dispellable=false, per-effect rate clamp(150/(1+level),25,75) with rng*100<rate, maxCancelled when >0, no magicLevel/negatePower gate."
+    },
+    {
+      "id": "cancel-zero-maxcancelled-unlimited",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "buff1",
+            "category": "buff",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 60,
+            "dispellable": true,
+            "debuff": false,
+            "id": 1
+          },
+          {
+            "key": "buff2",
+            "category": "buff",
+            "type": "buff",
+            "level": 2,
+            "magicLevel": 40,
+            "dispellable": true,
+            "debuff": false,
+            "id": 2
+          },
+          {
+            "key": "buff3",
+            "category": "buff",
+            "type": "buff",
+            "level": 6,
+            "magicLevel": 20,
+            "dispellable": true,
+            "debuff": false,
+            "id": 3
+          },
+          {
+            "key": "passive",
+            "category": "buff",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 10,
+            "dispellable": false,
+            "debuff": false,
+            "id": 4
+          },
+          {
+            "key": "debuff1",
+            "category": "stun",
+            "type": "debuff",
+            "level": 1,
+            "magicLevel": 30,
+            "dispellable": true,
+            "debuff": true,
+            "id": 5
+          }
+        ],
+        "options": {
+          "maxCancelled": 0,
+          "rolls": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "expected": {
+        "removed": [
+          "buff1",
+          "buff2",
+          "buff3"
+        ],
+        "kept": [
+          "passive",
+          "debuff1"
+        ],
+        "attempts": [
+          {
+            "key": "buff1",
+            "level": 1,
+            "rate": 75,
+            "roll": 0,
+            "hit": true
+          },
+          {
+            "key": "buff2",
+            "level": 2,
+            "rate": 50,
+            "roll": 0,
+            "hit": true
+          },
+          {
+            "key": "buff3",
+            "level": 6,
+            "rate": 25,
+            "roll": 0,
+            "hit": true
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyCancel (skillType cancel without negateStats): list includeBuffs=true/includeDebuffs=false, skip dispellable=false, per-effect rate clamp(150/(1+level),25,75) with rng*100<rate, maxCancelled when >0, no magicLevel/negatePower gate."
+    },
+    {
+      "id": "cancel-magiclevel-ignored",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "buff1",
+            "category": "buff",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 60,
+            "dispellable": true,
+            "debuff": false,
+            "id": 1
+          },
+          {
+            "key": "buff2",
+            "category": "buff",
+            "type": "buff",
+            "level": 2,
+            "magicLevel": 40,
+            "dispellable": true,
+            "debuff": false,
+            "id": 2
+          },
+          {
+            "key": "buff3",
+            "category": "buff",
+            "type": "buff",
+            "level": 6,
+            "magicLevel": 20,
+            "dispellable": true,
+            "debuff": false,
+            "id": 3
+          },
+          {
+            "key": "passive",
+            "category": "buff",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 10,
+            "dispellable": false,
+            "debuff": false,
+            "id": 4
+          },
+          {
+            "key": "debuff1",
+            "category": "stun",
+            "type": "debuff",
+            "level": 1,
+            "magicLevel": 30,
+            "dispellable": true,
+            "debuff": true,
+            "id": 5
+          }
+        ],
+        "options": {
+          "maxCancelled": 1,
+          "rolls": [
+            0
+          ],
+          "negatePower": 1
+        }
+      },
+      "expected": {
+        "removed": [
+          "buff1"
+        ],
+        "kept": [
+          "buff2",
+          "buff3",
+          "passive",
+          "debuff1"
+        ],
+        "attempts": [
+          {
+            "key": "buff1",
+            "level": 1,
+            "rate": 75,
+            "roll": 0,
+            "hit": true
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyCancel (skillType cancel without negateStats): list includeBuffs=true/includeDebuffs=false, skip dispellable=false, per-effect rate clamp(150/(1+level),25,75) with rng*100<rate, maxCancelled when >0, no magicLevel/negatePower gate."
+    },
+    {
+      "id": "cancel-land-fail",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "buff1",
+            "category": "buff",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 60,
+            "dispellable": true,
+            "debuff": false,
+            "id": 1
+          },
+          {
+            "key": "buff2",
+            "category": "buff",
+            "type": "buff",
+            "level": 2,
+            "magicLevel": 40,
+            "dispellable": true,
+            "debuff": false,
+            "id": 2
+          },
+          {
+            "key": "buff3",
+            "category": "buff",
+            "type": "buff",
+            "level": 6,
+            "magicLevel": 20,
+            "dispellable": true,
+            "debuff": false,
+            "id": 3
+          },
+          {
+            "key": "passive",
+            "category": "buff",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 10,
+            "dispellable": false,
+            "debuff": false,
+            "id": 4
+          },
+          {
+            "key": "debuff1",
+            "category": "stun",
+            "type": "debuff",
+            "level": 1,
+            "magicLevel": 30,
+            "dispellable": true,
+            "debuff": true,
+            "id": 5
+          }
+        ],
+        "options": {
+          "maxCancelled": 0,
+          "landed": false
+        }
+      },
+      "expected": {
+        "removed": [],
+        "kept": [
+          "buff1",
+          "buff2",
+          "buff3",
+          "passive",
+          "debuff1"
+        ],
+        "attempts": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyCancel (skillType cancel without negateStats): list includeBuffs=true/includeDebuffs=false, skip dispellable=false, per-effect rate clamp(150/(1+level),25,75) with rng*100<rate, maxCancelled when >0, no magicLevel/negatePower gate."
+    },
+    {
+      "id": "negate-stun-shock",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "pAtkUp",
+            "category": "PATK",
+            "type": "buff",
+            "level": 5,
+            "magicLevel": 60,
+            "dispellable": true
+          },
+          {
+            "key": "shock",
+            "category": "SHOCK",
+            "type": "debuff",
+            "level": 2,
+            "magicLevel": 30,
+            "dispellable": true
+          },
+          {
+            "key": "physical_mute",
+            "category": "PHYSICAL_MUTE",
+            "type": "debuff",
+            "level": 3,
+            "magicLevel": 40,
+            "dispellable": true
+          },
+          {
+            "key": "magic_mute",
+            "category": "MAGIC_MUTE",
+            "type": "debuff",
+            "level": 4,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
+            "key": "high_magic_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 4,
+            "magicLevel": 90,
+            "dispellable": true
+          },
+          {
+            "key": "passive_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 0,
+            "dispellable": false
+          },
+          {
+            "key": "no_ml_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "dispellable": true
+          }
+        ],
+        "options": {
+          "negateStats": [
+            "STUN"
+          ],
+          "negatePower": 0
+        }
+      },
+      "expected": {
+        "removed": [
+          "shock"
+        ],
+        "kept": [
+          "pAtkUp",
+          "physical_mute",
+          "magic_mute",
+          "high_magic_buff",
+          "passive_buff",
+          "no_ml_buff"
+        ],
+        "attempts": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+    },
+    {
+      "id": "negate-mute-both",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "pAtkUp",
+            "category": "PATK",
+            "type": "buff",
+            "level": 5,
+            "magicLevel": 60,
+            "dispellable": true
+          },
+          {
+            "key": "shock",
+            "category": "SHOCK",
+            "type": "debuff",
+            "level": 2,
+            "magicLevel": 30,
+            "dispellable": true
+          },
+          {
+            "key": "physical_mute",
+            "category": "PHYSICAL_MUTE",
+            "type": "debuff",
+            "level": 3,
+            "magicLevel": 40,
+            "dispellable": true
+          },
+          {
+            "key": "magic_mute",
+            "category": "MAGIC_MUTE",
+            "type": "debuff",
+            "level": 4,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
+            "key": "high_magic_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 4,
+            "magicLevel": 90,
+            "dispellable": true
+          },
+          {
+            "key": "passive_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 0,
+            "dispellable": false
+          },
+          {
+            "key": "no_ml_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "dispellable": true
+          }
+        ],
+        "options": {
+          "negateStats": [
+            "MUTE"
+          ],
+          "negatePower": 0
+        }
+      },
+      "expected": {
+        "removed": [
+          "physical_mute",
+          "magic_mute"
+        ],
+        "kept": [
+          "pAtkUp",
+          "shock",
+          "high_magic_buff",
+          "passive_buff",
+          "no_ml_buff"
+        ],
+        "attempts": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+    },
+    {
+      "id": "negate-buff-power-0-all",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "pAtkUp",
+            "category": "PATK",
+            "type": "buff",
+            "level": 5,
+            "magicLevel": 60,
+            "dispellable": true
+          },
+          {
+            "key": "shock",
+            "category": "SHOCK",
+            "type": "debuff",
+            "level": 2,
+            "magicLevel": 30,
+            "dispellable": true
+          },
+          {
+            "key": "physical_mute",
+            "category": "PHYSICAL_MUTE",
+            "type": "debuff",
+            "level": 3,
+            "magicLevel": 40,
+            "dispellable": true
+          },
+          {
+            "key": "magic_mute",
+            "category": "MAGIC_MUTE",
+            "type": "debuff",
+            "level": 4,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
+            "key": "high_magic_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 4,
+            "magicLevel": 90,
+            "dispellable": true
+          },
+          {
+            "key": "passive_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 0,
+            "dispellable": false
+          },
+          {
+            "key": "no_ml_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "dispellable": true
+          }
+        ],
+        "options": {
+          "negateStats": [
+            "BUFF"
+          ],
+          "negatePower": 0
+        }
+      },
+      "expected": {
+        "removed": [
+          "pAtkUp",
+          "high_magic_buff",
+          "no_ml_buff"
+        ],
+        "kept": [
+          "shock",
+          "physical_mute",
+          "magic_mute",
+          "passive_buff"
+        ],
+        "attempts": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+    },
+    {
+      "id": "negate-buff-power-6",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "pAtkUp",
+            "category": "PATK",
+            "type": "buff",
+            "level": 5,
+            "magicLevel": 60,
+            "dispellable": true
+          },
+          {
+            "key": "shock",
+            "category": "SHOCK",
+            "type": "debuff",
+            "level": 2,
+            "magicLevel": 30,
+            "dispellable": true
+          },
+          {
+            "key": "physical_mute",
+            "category": "PHYSICAL_MUTE",
+            "type": "debuff",
+            "level": 3,
+            "magicLevel": 40,
+            "dispellable": true
+          },
+          {
+            "key": "magic_mute",
+            "category": "MAGIC_MUTE",
+            "type": "debuff",
+            "level": 4,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
+            "key": "high_magic_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 4,
+            "magicLevel": 90,
+            "dispellable": true
+          },
+          {
+            "key": "passive_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 0,
+            "dispellable": false
+          },
+          {
+            "key": "no_ml_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "dispellable": true
+          }
+        ],
+        "options": {
+          "negateStats": [
+            "BUFF"
+          ],
+          "negatePower": 6
+        }
+      },
+      "expected": {
+        "removed": [
+          "pAtkUp",
+          "no_ml_buff"
+        ],
+        "kept": [
+          "shock",
+          "physical_mute",
+          "magic_mute",
+          "high_magic_buff",
+          "passive_buff"
+        ],
+        "attempts": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+    },
+    {
+      "id": "negate-buff-power-9",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "pAtkUp",
+            "category": "PATK",
+            "type": "buff",
+            "level": 5,
+            "magicLevel": 60,
+            "dispellable": true
+          },
+          {
+            "key": "shock",
+            "category": "SHOCK",
+            "type": "debuff",
+            "level": 2,
+            "magicLevel": 30,
+            "dispellable": true
+          },
+          {
+            "key": "physical_mute",
+            "category": "PHYSICAL_MUTE",
+            "type": "debuff",
+            "level": 3,
+            "magicLevel": 40,
+            "dispellable": true
+          },
+          {
+            "key": "magic_mute",
+            "category": "MAGIC_MUTE",
+            "type": "debuff",
+            "level": 4,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
+            "key": "high_magic_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 4,
+            "magicLevel": 90,
+            "dispellable": true
+          },
+          {
+            "key": "passive_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 0,
+            "dispellable": false
+          },
+          {
+            "key": "no_ml_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "dispellable": true
+          }
+        ],
+        "options": {
+          "negateStats": [
+            "BUFF"
+          ],
+          "negatePower": 9
+        }
+      },
+      "expected": {
+        "removed": [
+          "pAtkUp",
+          "high_magic_buff",
+          "no_ml_buff"
+        ],
+        "kept": [
+          "shock",
+          "physical_mute",
+          "magic_mute",
+          "passive_buff"
+        ],
+        "attempts": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+    },
+    {
+      "id": "negate-combined-types",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "pAtkUp",
+            "category": "PATK",
+            "type": "buff",
+            "level": 5,
+            "magicLevel": 60,
+            "dispellable": true
+          },
+          {
+            "key": "shock",
+            "category": "SHOCK",
+            "type": "debuff",
+            "level": 2,
+            "magicLevel": 30,
+            "dispellable": true
+          },
+          {
+            "key": "physical_mute",
+            "category": "PHYSICAL_MUTE",
+            "type": "debuff",
+            "level": 3,
+            "magicLevel": 40,
+            "dispellable": true
+          },
+          {
+            "key": "magic_mute",
+            "category": "MAGIC_MUTE",
+            "type": "debuff",
+            "level": 4,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
+            "key": "high_magic_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 4,
+            "magicLevel": 90,
+            "dispellable": true
+          },
+          {
+            "key": "passive_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 0,
+            "dispellable": false
+          },
+          {
+            "key": "no_ml_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "dispellable": true
+          }
+        ],
+        "options": {
+          "negateStats": [
+            "BUFF",
+            "STUN",
+            "MUTE"
+          ],
+          "negatePower": 9
+        }
+      },
+      "expected": {
+        "removed": [
+          "pAtkUp",
+          "shock",
+          "physical_mute",
+          "magic_mute",
+          "high_magic_buff",
+          "no_ml_buff"
+        ],
+        "kept": [
+          "passive_buff"
+        ],
+        "attempts": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+    },
+    {
+      "id": "negate-maxcancelled-ignored",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "pAtkUp",
+            "category": "PATK",
+            "type": "buff",
+            "level": 5,
+            "magicLevel": 60,
+            "dispellable": true
+          },
+          {
+            "key": "shock",
+            "category": "SHOCK",
+            "type": "debuff",
+            "level": 2,
+            "magicLevel": 30,
+            "dispellable": true
+          },
+          {
+            "key": "physical_mute",
+            "category": "PHYSICAL_MUTE",
+            "type": "debuff",
+            "level": 3,
+            "magicLevel": 40,
+            "dispellable": true
+          },
+          {
+            "key": "magic_mute",
+            "category": "MAGIC_MUTE",
+            "type": "debuff",
+            "level": 4,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
+            "key": "high_magic_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 4,
+            "magicLevel": 90,
+            "dispellable": true
+          },
+          {
+            "key": "passive_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 0,
+            "dispellable": false
+          },
+          {
+            "key": "no_ml_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "dispellable": true
+          }
+        ],
+        "options": {
+          "negateStats": [
+            "BUFF"
+          ],
+          "negatePower": 9,
+          "maxCancelled": 1
+        }
+      },
+      "expected": {
+        "removed": [
+          "pAtkUp",
+          "high_magic_buff",
+          "no_ml_buff"
+        ],
+        "kept": [
+          "shock",
+          "physical_mute",
+          "magic_mute",
+          "passive_buff"
+        ],
+        "attempts": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+    },
+    {
+      "id": "negate-land-fail",
+      "ruleId": "skill.cleanse_cancel_bane",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "effects": [
+          {
+            "key": "pAtkUp",
+            "category": "PATK",
+            "type": "buff",
+            "level": 5,
+            "magicLevel": 60,
+            "dispellable": true
+          },
+          {
+            "key": "shock",
+            "category": "SHOCK",
+            "type": "debuff",
+            "level": 2,
+            "magicLevel": 30,
+            "dispellable": true
+          },
+          {
+            "key": "physical_mute",
+            "category": "PHYSICAL_MUTE",
+            "type": "debuff",
+            "level": 3,
+            "magicLevel": 40,
+            "dispellable": true
+          },
+          {
+            "key": "magic_mute",
+            "category": "MAGIC_MUTE",
+            "type": "debuff",
+            "level": 4,
+            "magicLevel": 50,
+            "dispellable": true
+          },
+          {
+            "key": "high_magic_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 4,
+            "magicLevel": 90,
+            "dispellable": true
+          },
+          {
+            "key": "passive_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "magicLevel": 0,
+            "dispellable": false
+          },
+          {
+            "key": "no_ml_buff",
+            "category": "BUFF",
+            "type": "buff",
+            "level": 1,
+            "dispellable": true
+          }
+        ],
+        "options": {
+          "negateStats": [
+            "BUFF"
+          ],
+          "negatePower": 0,
+          "landed": false
+        }
+      },
+      "expected": {
+        "removed": [],
+        "kept": [
+          "pAtkUp",
+          "shock",
+          "physical_mute",
+          "magic_mute",
+          "high_magic_buff",
+          "passive_buff",
+          "no_ml_buff"
+        ],
+        "attempts": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG."
+    },
+    {
+      "id": "lethal-app-lethal-sourceformula",
+      "ruleId": "skill.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "sourceFormula": true,
+        "attackerLevel": 40,
+        "targetLevel": 48,
+        "magicLevel": 60,
+        "maxHp": 1000,
+        "hp": 500,
+        "cp": 200,
+        "roll": 0.01
+      },
+      "expected": {
+        "hpAfter": 1,
+        "cpAfter": 1,
+        "kind": "lethal"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-app-lethal-sourceformula-miss",
+      "ruleId": "skill.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "sourceFormula": true,
+        "attackerLevel": 10,
+        "targetLevel": 10,
+        "magicLevel": 0,
+        "maxHp": 1000,
+        "hp": 500,
+        "cp": 200,
+        "roll": 0.99
+      },
+      "expected": {
+        "hpAfter": 500,
+        "cpAfter": 200,
+        "kind": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-app-lethal-guarded",
+      "ruleId": "skill.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "sourceFormula": true,
+        "attackerLevel": 40,
+        "targetLevel": 48,
+        "magicLevel": 60,
+        "maxHp": 1000,
+        "hp": 500,
+        "cp": 200,
+        "roll": 0.01,
+        "guarded": true
+      },
+      "expected": {
+        "hpAfter": 500,
+        "cpAfter": 200,
+        "kind": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-app-lethal-hp1",
+      "ruleId": "skill.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "sourceFormula": true,
+        "attackerLevel": 40,
+        "targetLevel": 48,
+        "magicLevel": 60,
+        "maxHp": 1000,
+        "hp": 1,
+        "cp": 200,
+        "roll": 0.01
+      },
+      "expected": {
+        "hpAfter": 1,
+        "cpAfter": 200,
+        "kind": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-app-lethal-killchance",
+      "ruleId": "skill.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "attackerLevel": 40,
+        "targetLevel": 40,
+        "magicLevel": 0,
+        "maxHp": 1000,
+        "hp": 500,
+        "cp": 200,
+        "killChance": 50,
+        "halfKillChance": 0,
+        "roll": 0.4
+      },
+      "expected": {
+        "hpAfter": 1,
+        "cpAfter": 200,
+        "kind": "kill"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-app-lethal-half-odd",
+      "ruleId": "skill.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "attackerLevel": 40,
+        "targetLevel": 40,
+        "magicLevel": 0,
+        "maxHp": 1001,
+        "hp": 500,
+        "cp": 200,
+        "killChance": 0,
+        "halfKillChance": 60,
+        "roll": 0.5
+      },
+      "expected": {
+        "hpAfter": 500,
+        "cpAfter": 200,
+        "kind": "half"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "lethal-app-lethal-half-even",
+      "ruleId": "skill.lethal_strike",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "attackerLevel": 40,
+        "targetLevel": 40,
+        "magicLevel": 0,
+        "maxHp": 1000,
+        "hp": 500,
+        "cp": 200,
+        "killChance": 0,
+        "halfKillChance": 60,
+        "roll": 0.5
+      },
+      "expected": {
+        "hpAfter": 500,
+        "cpAfter": 200,
+        "kind": "half"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "toggle-data-audit",
+      "ruleId": "skill.toggle_lifecycle",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "audit": "data/Skills/Switch/switch.json"
+      },
+      "expected": {
+        "toggleCount": 23,
+        "toggleIds": [
+          60,
+          196,
+          197,
+          221,
+          222,
+          226,
+          256,
+          288,
+          296,
+          312,
+          317,
+          318,
+          322,
+          334,
+          335,
+          336,
+          337,
+          338,
+          339,
+          340,
+          1001,
+          1262,
+          1283
+        ]
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "toggle-drain-level-1",
+      "ruleId": "skill.toggle_lifecycle",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 1,
+        "consume": 2,
+        "perLevel": true,
+        "intervalMs": 3000
+      },
+      "expected": {
+        "mpDrain": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "toggle-drain-level-8",
+      "ruleId": "skill.toggle_lifecycle",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 8,
+        "consume": 2,
+        "perLevel": true,
+        "intervalMs": 3000
+      },
+      "expected": {
+        "mpDrain": 5.6
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "toggle-drain-level-15",
+      "ruleId": "skill.toggle_lifecycle",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 15,
+        "consume": 2,
+        "perLevel": true,
+        "intervalMs": 3000
+      },
+      "expected": {
+        "mpDrain": 11.2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "toggle-drain-level-40",
+      "ruleId": "skill.toggle_lifecycle",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 40,
+        "consume": 2,
+        "perLevel": true,
+        "intervalMs": 3000
+      },
+      "expected": {
+        "mpDrain": 31.200000000000003
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "toggle-drain-level-78",
+      "ruleId": "skill.toggle_lifecycle",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 78,
+        "consume": 2,
+        "perLevel": true,
+        "intervalMs": 3000
+      },
+      "expected": {
+        "mpDrain": 61.60000000000001
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "toggle-drain-flat",
+      "ruleId": "skill.toggle_lifecycle",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 20,
+        "consume": 5,
+        "perLevel": false,
+        "intervalMs": 3000
+      },
+      "expected": {
+        "mpDrain": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "toggle-drain-interval-1500",
+      "ruleId": "skill.toggle_lifecycle",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 20,
+        "consume": 2,
+        "perLevel": true,
+        "intervalMs": 1500
+      },
+      "expected": {
+        "mpDrain": 7.6
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "toggle-stop-seated",
+      "ruleId": "skill.toggle_lifecycle",
+      "arithmetic": "boolean",
+      "inputs": {
+        "requiresSeated": true,
+        "seated": false,
+        "hp": 100,
+        "maxHp": 100,
+        "mp": 100,
+        "mpDrain": 2,
+        "hpDrain": 0,
+        "stopAtFullHp": false
+      },
+      "expected": {
+        "stop": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "toggle-stop-full-hp",
+      "ruleId": "skill.toggle_lifecycle",
+      "arithmetic": "boolean",
+      "inputs": {
+        "requiresSeated": false,
+        "seated": false,
+        "hp": 100,
+        "maxHp": 100,
+        "mp": 100,
+        "mpDrain": 2,
+        "hpDrain": 0,
+        "stopAtFullHp": true
+      },
+      "expected": {
+        "stop": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "toggle-stop-mp-insufficient",
+      "ruleId": "skill.toggle_lifecycle",
+      "arithmetic": "boolean",
+      "inputs": {
+        "requiresSeated": false,
+        "seated": false,
+        "hp": 100,
+        "maxHp": 100,
+        "mp": 1,
+        "mpDrain": 2,
+        "hpDrain": 0,
+        "stopAtFullHp": false
+      },
+      "expected": {
+        "stop": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "toggle-stop-hp-floor",
+      "ruleId": "skill.toggle_lifecycle",
+      "arithmetic": "boolean",
+      "inputs": {
+        "requiresSeated": false,
+        "seated": false,
+        "hp": 2,
+        "maxHp": 100,
+        "mp": 100,
+        "mpDrain": 2,
+        "hpDrain": 1,
+        "stopAtFullHp": false
+      },
+      "expected": {
+        "stop": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "toggle-continue",
+      "ruleId": "skill.toggle_lifecycle",
+      "arithmetic": "boolean",
+      "inputs": {
+        "requiresSeated": false,
+        "seated": false,
+        "hp": 50,
+        "maxHp": 100,
+        "mp": 100,
+        "mpDrain": 2,
+        "hpDrain": 1,
+        "stopAtFullHp": false
+      },
+      "expected": {
+        "stop": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-formulas",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-backpack",
+          "l2solo-js-item-skills-data",
+          "l2solo-js-charge-lifecycle",
+          "l2solo-js-hit-rules",
+          "lisvus-formulas-combat"
+        ]
+      }
+    }
+  ]
+}

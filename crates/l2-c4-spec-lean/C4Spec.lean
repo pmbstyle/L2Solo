@@ -27,6 +27,7 @@ import C4Spec.Warehouse
 import C4Spec.Inventory
 import C4Spec.Items
 import C4Spec.Enchant
+import C4Spec.Requirements
 import C4Spec.Craft
 import C4Spec.Store
 import C4Spec.Proofs.Progression
@@ -48,6 +49,7 @@ import C4Spec.Proofs.Warehouse
 import C4Spec.Proofs.Inventory
 import C4Spec.Proofs.Items
 import C4Spec.Proofs.Enchant
+import C4Spec.Proofs.Requirements
 import C4Spec.Proofs.Craft
 import C4Spec.Proofs.Store
 import C4Spec.LevelUp

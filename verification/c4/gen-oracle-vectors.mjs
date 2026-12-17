@@ -4584,12 +4584,41 @@ function buildShots() {
       "integer", ["l2solo-js-attack"], "reference_formula",
     ));
   }
+  // shot.cost_modifiers: weapon SA Cheap Shot bow MP cost and Miser soulshot count.
+  const saData = readRepoJson("data/Items/weapon_sa.json");
+  const saWeapons = saData.weapons || {};
+  const cheapEntries = Object.entries(saWeapons).filter(([, w]) => w.cheapShot).map(([id, w]) => ({ selfId: Number(id), name: w.name || "", cheapShot: w.cheapShot })).sort((a, b) => a.selfId - b.selfId);
+  const miserEntries = Object.entries(saWeapons).filter(([, w]) => w.miser).map(([id, w]) => ({ selfId: Number(id), name: w.name || "", miser: w.miser })).sort((a, b) => a.selfId - b.selfId);
+  const costCitations = ["l2solo-js-c4-weapon-sa", "l2solo-js-weapon-sa-data", "l2solo-js-attack", "l2solo-js-backpack", "l2solo-js-shot-stock"];
+  for (const [id, cheap, normalMp, roll] of [
+    ["cheap-miss", { mp: 1, chance: 34 }, 10, 0.5], ["cheap-hit", { mp: 1, chance: 34 }, 10, 0.1],
+    ["cheap-boundary-below", { mp: 1, chance: 34 }, 10, 0.3399], ["cheap-boundary-above", { mp: 1, chance: 34 }, 10, 0.3401],
+    ["cheap-cap-normal-smaller", { mp: 5, chance: 34 }, 2, 0.1], ["cheap-zero-chance", { mp: 1, chance: 0 }, 10, 0.0],
+    ["cheap-full-chance", { mp: 1, chance: 100 }, 10, 0.9999],
+  ]) {
+    const cost = cheap && roll * 100 < cheap.chance ? Math.min(normalMp, cheap.mp) : normalMp;
+    vectors.push(vec("shot.cost_modifiers", "cheap-shot-mp-" + id, { cheapShot: cheap, normalMp, roll }, { bowMpCost: cost }, "integer", costCitations, "reference_formula"));
+  }
+  for (const [id, miser, normalShots, roll] of [
+    ["miser-miss", { count: 1, chance: 20 }, 3, 0.5], ["miser-hit", { count: 1, chance: 20 }, 3, 0.1],
+    ["miser-boundary-below", { count: 1, chance: 20 }, 3, 0.1999], ["miser-boundary-above", { count: 1, chance: 20 }, 3, 0.2001],
+    ["miser-cap-normal-smaller", { count: 5, chance: 20 }, 2, 0.1], ["miser-zero-chance", { count: 1, chance: 0 }, 3, 0.0],
+    ["miser-full-chance", { count: 1, chance: 100 }, 3, 0.9999],
+  ]) {
+    const cost = miser && roll * 100 < miser.chance ? Math.min(normalShots, miser.count) : normalShots;
+    vectors.push(vec("shot.cost_modifiers", "miser-soulshot-" + id, { miser, normalShots, roll }, { soulshotCost: cost }, "integer", costCitations, "reference_formula"));
+  }
+  for (const [normalMp, cheap] of [[10, { mp: 1, chance: 34 }], [10, { mp: 20, chance: 50 }], [5, { mp: 1, chance: 100 }], [10, { mp: 1, chance: 0 }]]) {
+    const expected = normalMp - (cheap.chance / 100) * (normalMp - Math.min(normalMp, cheap.mp));
+    vectors.push(vec("shot.cost_modifiers", "miser-expected-mp-" + normalMp + "-" + cheap.mp + "-" + cheap.chance, { normalMp, cheapShot: cheap }, { expectedBowMp: expected }, "f64", costCitations, "reference_formula"));
+  }
+  vectors.push(vec("shot.cost_modifiers", "shot-cost-audit", { audit: "weapon_sa cost fields" }, { cheapShotEntries: cheapEntries, miserEntries, cheapShotCount: cheapEntries.length, miserCount: miserEntries.length }, "integer+data", costCitations, "data_scan"));
   addFile("shots.json", makeFile(
-    ["shot.item_grade_compatibility", "shot.loading_consumption", "shot.damage_heal_multipliers"],
+    ["shot.item_grade_compatibility", "shot.loading_consumption", "shot.damage_heal_multipliers", "shot.cost_modifiers"],
     {
       generator: "verification/c4/gen-oracle-vectors.mjs",
       referenceCommit: JS_REF_COMMIT,
-      methods: ["reference_formula", "reference_formula_checked_against_js", "data_scan"],
+      methods: ["reference_formula", "reference_formula_checked_against_js", "data_scan", "reference_data_comparison"],
       citationIds: [],
       shotWeaponAudit: {
         totalWeaponRows: audit.totalWeaponRows,
@@ -9910,6 +9939,2511 @@ function crossCheck() {
   }
 }
 
+// ===========================================================================
+// D3 full-coverage pass: stats-base, hit-land, damage-formulas, requirements,
+// skillreq. Reference values are computed from the C4/pre-cutover JS formulas
+// and public repo data; no expected value is produced by calling Rust.
+// ===========================================================================
+function d3Clamp(v, lo, hi) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return lo;
+  return Math.max(lo, Math.min(hi, n));
+}
+function d3Round(x) { return Math.round(Number(x)); }
+function d3Finite(x, fallback) { return Number.isFinite(Number(x)) ? Number(x) : fallback; }
+function d3BaseStatPct(kind, value) {
+  const k = Number(kind);
+  if (!Number.isInteger(k) || k < 0 || k > 5) return 0;
+  const table = BASE_STAT_TABLES[k];
+  const num = Number(value);
+  let idx;
+  if (!Number.isFinite(num) || num <= 1) idx = 1;
+  else if (num >= 99) idx = 99;
+  else idx = Math.trunc(num);
+  idx = Math.max(1, Math.min(99, idx));
+  return table[idx];
+}
+function d3BaseStatMod(kind, value) { return (100 + d3BaseStatPct(kind, value)) / 100; }
+const D3_STAT_NAMES = ["STR", "DEX", "CON", "INT", "WIT", "MEN"];
+function d3StatName(kind) { const k = Number(kind); return k >= 0 && k <= 5 ? D3_STAT_NAMES[k] : "UNKNOWN" + String(kind); }
+function d3ApplyBaseStatMod(base, add, mul) {
+  const a = d3Finite(add, 0);
+  const m = d3Finite(mul, 1);
+  return Math.max(1, Math.round((Number(base) + a) * m));
+}
+function d3LevelMod(level) { return (Number(level) + 89) / 100; }
+const D3_CLASS_VITALS = readRepoJson("data/Templates/class-vitals.json").classes;
+function d3VitalRow(rows, level) {
+  const idx = Math.min(rows.length, Math.max(1, Math.floor(Number(level) || 1))) - 1;
+  return Number(rows[idx]);
+}
+function d3VitalsForStats(classId, level, effCon, effMen, caps = {}) {
+  const cls = D3_CLASS_VITALS[String(Number(classId))] || D3_CLASS_VITALS["0"];
+  const conMod = d3BaseStatMod(2, effCon);
+  const menMod = d3BaseStatMod(5, effMen);
+  const baseHp = d3VitalRow(cls.hp, level);
+  const baseMp = d3VitalRow(cls.mp, level);
+  const baseCp = d3VitalRow(cls.cp, level);
+  const maxHpMul = d3Finite(caps.maxHpMul, 1);
+  const maxHpAdd = d3Finite(caps.maxHpAdd, 0);
+  const maxMpMul = d3Finite(caps.maxMpMul, 1);
+  const maxMpAdd = d3Finite(caps.maxMpAdd, 0);
+  const maxCpMul = d3Finite(caps.maxCpMul, 1);
+  const maxCpAdd = d3Finite(caps.maxCpAdd, 0);
+  const armorBonusMp = d3Finite(caps.armorBonusMp, 0);
+  return {
+    baseHp: baseHp * conMod,
+    baseMp: baseMp * menMod,
+    baseCp: baseCp * conMod,
+    maxHp: Math.max(1, (baseHp * conMod) * maxHpMul + maxHpAdd),
+    maxMp: Math.max(1, (baseMp * menMod + armorBonusMp) * maxMpMul + maxMpAdd),
+    maxCp: Math.max(0, (baseCp * conMod) * maxCpMul + maxCpAdd),
+  };
+}
+function d3MaxLoad(effCon, mul = 1, add = 0) {
+  return d3BaseStatMod(2, effCon) * 69000 * d3Finite(mul, 1) + d3Finite(add, 0);
+}
+function d3PAtk(level, str, wpnPAtk) { return d3LevelMod(level) * d3BaseStatMod(0, str) * Number(wpnPAtk); }
+function d3MAtk(level, intStat, wpnMAtk) { return Math.pow(d3LevelMod(level), 2) * Math.pow(d3BaseStatMod(3, intStat), 2) * Number(wpnMAtk); }
+function d3PDef(level, armorPDef) { return d3LevelMod(level) * (Number(armorPDef) + 4); }
+function d3MDef(level, men, armorMDef) { return d3LevelMod(level) * d3BaseStatMod(5, men) * Number(armorMDef); }
+function d3Accuracy(level, dex, wpnAccur, add = 0) { return Math.sqrt(Math.max(0, Number(dex))) * 6 + Number(level) + Number(wpnAccur) + Number(add); }
+function d3Evasion(level, dex, armorEvasion, add = 0, mul = 1) { return Math.round((Math.sqrt(Math.max(0, Number(dex))) * 6 + Number(level) + Number(armorEvasion) + Number(add)) * mul); }
+function d3CollectiveCrit(dex, wpnCrit, mul = 1, add = 0) { return d3Clamp(d3BaseStatMod(1, dex) * Number(wpnCrit) * mul + add, 0, 500); }
+function d3AtkSpd(dex, wpnAtkSpd, mul = 1) { return d3Clamp(Math.round(Math.round(d3BaseStatMod(1, dex) * Number(wpnAtkSpd)) * mul), 1, 1500); }
+function d3CastSpd(wit, mul = 1) { return d3Clamp(Math.round(333 * d3BaseStatMod(4, wit) * mul), 1, 1999); }
+function d3Speed(dex, baseSpeed, add = 0, mul = 1) { return d3Clamp(Math.round((d3BaseStatMod(1, dex) * Number(baseSpeed) + add) * mul), 0, 250); }
+function d3RefPassiveRequirements(req, actual) {
+  if (!req) return true;
+  const weaponKinds = req.weaponKinds || [];
+  if (weaponKinds.length && !weaponKinds.includes(actual.weaponKind)) return false;
+  if (req.armorKind && req.armorKind !== actual.armorKind) return false;
+  if (req.armorSetKind && req.armorSetKind !== actual.armorSetKind) return false;
+  if (req.excludedArmorSetKinds && req.excludedArmorSetKinds.includes(actual.armorSetKind)) return false;
+  if (req.shield === true && !actual.hasShield) return false;
+  return true;
+}
+function d3RefCondition(cond, actual) {
+  if (!cond) return true;
+  if (cond.hpPercentAtMost !== undefined && cond.hpPercentAtMost !== null) {
+    const maxHp = Number(actual.maxHp);
+    if (!(maxHp > 0)) return false;
+    if (Number(actual.hp) * 100 > maxHp * Number(cond.hpPercentAtMost)) return false;
+  }
+  if (cond.night !== undefined && Boolean(actual.isNight) !== Boolean(cond.night)) return false;
+  if (cond.seated !== undefined && Boolean(actual.seated) !== Boolean(cond.seated)) return false;
+  if (cond.moving !== undefined && Boolean(actual.moving) !== Boolean(cond.moving)) return false;
+  if (cond.walking !== undefined && Boolean(actual.walking) !== Boolean(cond.walking)) return false;
+  if (cond.standing === true && actual.seated) return false;
+  return true;
+}
+function d3RefSituationalCrit(baseCritRate, position, entries = []) {
+  let mul = 1;
+  let add = 0;
+  for (const entry of entries) {
+    if (!entry || entry.position !== position) continue;
+    for (const [key, value] of Object.entries(entry.stats || {})) {
+      if (key === "pCritRateMul") mul *= Number(value);
+      else if (key === "pCritRateAdd") add += Number(value);
+    }
+  }
+  return d3Clamp(Number(baseCritRate) * mul + add, 0, 500);
+}
+function buildStatsBase() {
+  const citations = ["l2solo-js-c4-rules-native", "l2solo-js-formulas", "l2solo-js-effect-stats", "l2solo-data-class-vitals", "lisvus-basestats-xml", "lisvus-basestats-wit", "l2solo-rust-c4-rules-verified"];
+  const vectors = [];
+  // stats.base_stat_tables: 626 canonical C4 table cases migrated from the QA reference fixture.
+  const refFixture = readRepoJson("crates/l2-server/tests/fixtures/c4_reference_vectors.json");
+  for (const c of refFixture.baseStatBonus.cases) {
+    const pct = d3BaseStatPct(c.statKind, c.statVal);
+    if (pct !== c.expectedPct) throw new Error("base stat table mismatch " + c.statKind + "/" + c.statVal);
+    vectors.push(vec(
+      "stats.base_stat_tables", "base-" + d3StatName(c.statKind) + "-" + c.statVal,
+      { statKind: c.statKind, statVal: c.statVal },
+      { bonusPct: pct, mod: (100 + pct) / 100 },
+      "integer+f64", citations, "reference_data_comparison",
+    ));
+  }
+  // stats.base_stat_composition
+  const compCases = [
+    [10, 0, 1], [10, 5, 1], [10, 0, 1.2], [10, 5, 1.2], [10, -20, 1], [10, 0.5, 1],
+    [20, -4.5, 1], [20, 0, 0.8], [1, 0, 5], [99, 100, 2], [43, 0, 1], [43, 7, 1.1],
+  ];
+  for (const [base, add, mul] of compCases) {
+    vectors.push(vec(
+      "stats.base_stat_composition", "comp-" + base + "-" + add + "-" + mul,
+      { base, add, mul }, { effective: d3ApplyBaseStatMod(base, add, mul) },
+      "f64+integer", citations, "reference_formula",
+    ));
+  }
+  // stats.hard_caps: 40 C4 cap cases migrated from the QA caps fixture.
+  const capSpecs = [
+    ["clampCritRate", (v) => d3Clamp(v, 0, 500)],
+    ["clampPatkSpd", (v) => d3Clamp(v, 1, 1500)],
+    ["clampCastSpd", (v) => d3Clamp(v, 1, 1999)],
+    ["clampRunSpd", (v) => d3Clamp(v, 0, 250)],
+    ["clampBaseStatIndex", (v) => d3Clamp(v, 1, 99)],
+  ];
+  for (const [name, fn] of capSpecs) {
+    for (const c of refFixtureParity().caps[name]) {
+      const expected = fn(c.input);
+      if (expected !== c.expected) throw new Error("cap mismatch " + name + " " + c.input);
+      vectors.push(vec(
+        "stats.hard_caps", "cap-" + name + "-" + c.input,
+        { clamp: name, value: c.input }, { value: expected },
+        "integer", citations, "reference_data_comparison",
+      ));
+    }
+  }
+  // stats.attack_defense_formulas
+  const pAtkCases = [[1, 20, 10, 1, 0], [20, 30, 60, 1.2, 5], [40, 43, 100, 1.15, 20], [78, 99, 250, 1.5, 0], [1, 1, 1, 1, 0]];
+  for (const [level, str, wpn, mul, add] of pAtkCases) {
+    const raw = d3PAtk(level, str, wpn);
+    vectors.push(vec(
+      "stats.attack_defense_formulas", "patk-" + level + "-" + str + "-" + wpn,
+      { formula: "pAtk", level, str, wpnPAtk: wpn, pAtkMul: mul, pAtkAdd: add },
+      { pAtk: Math.round(Math.round(raw) * mul) + add },
+      "f64+integer", citations, "reference_formula",
+    ));
+  }
+  const mAtkCases = [[1, 20, 10, 1, 0], [20, 30, 60, 1.2, 5], [40, 43, 100, 1.15, 20], [78, 99, 250, 1.5, 0]];
+  for (const [level, intStat, wpn, mul, add] of mAtkCases) {
+    const raw = d3MAtk(level, intStat, wpn);
+    vectors.push(vec(
+      "stats.attack_defense_formulas", "matk-" + level + "-" + intStat + "-" + wpn,
+      { formula: "mAtk", level, int: intStat, wpnMAtk: wpn, mAtkMul: mul, mAtkAdd: add },
+      { mAtk: Math.round(raw * mul) + add },
+      "f64+integer", citations, "reference_formula",
+    ));
+  }
+  const pDefCases = [[1, 30, 1, 0], [20, 80, 1.2, 5], [40, 150, 1.15, 20], [78, 300, 1.5, 0]];
+  for (const [level, armor, mul, add] of pDefCases) {
+    const raw = d3PDef(level, armor);
+    vectors.push(vec(
+      "stats.attack_defense_formulas", "pdef-" + level + "-" + armor,
+      { formula: "pDef", level, armorPDef: armor, pDefMul: mul, pDefAdd: add },
+      { pDef: Math.round(Math.round(raw) * mul) + add },
+      "f64+integer", citations, "reference_formula",
+    ));
+  }
+  const mDefCases = [[1, 20, 30, 1, 0], [20, 30, 80, 1.2, 5], [40, 43, 150, 1.15, 20], [78, 99, 300, 1.5, 0]];
+  for (const [level, men, armor, mul, add] of mDefCases) {
+    vectors.push(vec(
+      "stats.attack_defense_formulas", "mdef-" + level + "-" + men + "-" + armor,
+      { formula: "mDef", level, men, armorMDef: armor, mDefMul: mul, mDefAdd: add },
+      { mDef: Math.round(d3MDef(level, men, armor) * mul) + add },
+      "f64+integer", citations, "reference_formula",
+    ));
+  }
+  // stats.accuracy_evasion_crit_speed
+  for (const [level, dex, wpnAccur, add] of [[1, 20, 0, 0], [20, 30, 5, 3], [40, 40, 10, 0], [78, 99, 25, 7]]) {
+    vectors.push(vec(
+      "stats.accuracy_evasion_crit_speed", "accuracy-" + level + "-" + dex,
+      { formula: "accuracy", level, dex, wpnAccur, pAccuracyCombatAdd: add },
+      { accuracy: d3Accuracy(level, dex, wpnAccur, add) },
+      "f64", citations, "reference_formula",
+    ));
+  }
+  for (const [level, dex, armorEvasion, add, mul] of [[1, 20, 0, 0, 1], [20, 30, 5, 3, 1.2], [40, 40, 10, 0, 1], [78, 99, 25, 7, 1.5]]) {
+    vectors.push(vec(
+      "stats.accuracy_evasion_crit_speed", "evasion-" + level + "-" + dex,
+      { formula: "evasion", level, dex, armorEvasion, pEvasionRateAdd: add, pEvasionMul: mul },
+      { evasion: d3Evasion(level, dex, armorEvasion, add, mul) },
+      "f64+integer", citations, "reference_formula",
+    ));
+  }
+  for (const [dex, wpnCrit, mul, add] of [[20, 80, 1, 0], [30, 80, 1.5, 50], [99, 500, 10, 500], [20, 80, 1, -500], [1, 80, 1, 0]]) {
+    vectors.push(vec(
+      "stats.accuracy_evasion_crit_speed", "crit-" + dex + "-" + wpnCrit + "-" + mul + "-" + add,
+      { formula: "critical", dex, weaponCrit: wpnCrit, pCritRateMul: mul, pCritRateAdd: add },
+      { critical: d3CollectiveCrit(dex, wpnCrit, mul, add) },
+      "f64", citations, "reference_formula",
+    ));
+  }
+  for (const [dex, wpn, mul] of [[20, 278, 1], [30, 333, 1.2], [99, 1500, 2]]) {
+    vectors.push(vec(
+      "stats.accuracy_evasion_crit_speed", "atkspd-" + dex + "-" + wpn + "-" + mul,
+      { formula: "atkSpd", dex, weaponAtkSpd: wpn, pAtkSpdMul: mul },
+      { atkSpd: d3AtkSpd(dex, wpn, mul) },
+      "f64+integer", citations, "reference_formula",
+    ));
+  }
+  for (const [wit, mul] of [[20, 1], [30, 1.2], [99, 2]]) {
+    vectors.push(vec(
+      "stats.accuracy_evasion_crit_speed", "castspd-" + wit + "-" + mul,
+      { formula: "castSpd", wit, castSpdMul: mul },
+      { castSpd: d3CastSpd(wit, mul) },
+      "f64+integer", citations, "reference_formula",
+    ));
+  }
+  for (const [dex, baseSpeed, add, mul] of [[20, 115, 0, 1], [30, 120, 10, 0.5], [99, 250, 0, 2], [20, 115, -500, 1]]) {
+    vectors.push(vec(
+      "stats.accuracy_evasion_crit_speed", "speed-" + dex + "-" + baseSpeed + "-" + add + "-" + mul,
+      { formula: "speed", dex, baseSpeed, runSpdAdd: add, runSpdMul: mul },
+      { speed: d3Speed(dex, baseSpeed, add, mul) },
+      "f64+integer", citations, "reference_formula",
+    ));
+  }
+  // stats.vitals_and_load
+  const vitalCases = [
+    [0, 1, 20, 20, {}], [0, 40, 43, 20, {}], [10, 20, 20, 30, {}], [53, 78, 43, 43, {}],
+    [0, 0, 20, 20, {}], [0, 999, 20, 20, {}], [0, 40, 43, 20, { maxHpMul: 1.2, maxHpAdd: 50, maxMpMul: 1.1, maxMpAdd: 20, maxCpMul: 1.3, maxCpAdd: 10, armorBonusMp: 40 }],
+  ];
+  for (const [classId, level, con, men, caps] of vitalCases) {
+    const v = d3VitalsForStats(classId, level, con, men, caps);
+    vectors.push(vec(
+      "stats.vitals_and_load", "vitals-" + classId + "-" + level + "-" + con + "-" + men + (Object.keys(caps).length ? "-caps" : ""),
+      { classId, level, effCon: con, effMen: men, caps },
+      { baseHp: v.baseHp, baseMp: v.baseMp, baseCp: v.baseCp, maxHp: v.maxHp, maxMp: v.maxMp, maxCp: v.maxCp },
+      "f64", citations, "reference_formula",
+    ));
+  }
+  for (const [con, mul, add] of [[20, 1, 0], [43, 1, 0], [99, 1.5, 100], [1, 0.5, 0]]) {
+    vectors.push(vec(
+      "stats.vitals_and_load", "maxload-" + con + "-" + mul + "-" + add,
+      { formula: "maxLoad", effCon: con, maxLoadMul: mul, maxLoadAdd: add },
+      { maxLoad: d3MaxLoad(con, mul, add) },
+      "f64", citations, "reference_formula",
+    ));
+  }
+  // stats.conditional_stat_gating
+  const gateCases = [
+    ["weapon-match", { weaponKinds: ["Weapon.Sword"], armorKind: "Armor.Light", shield: true }, { weaponKind: "Weapon.Sword", armorKind: "Armor.Light", hasShield: true }, null, true],
+    ["weapon-mismatch", { weaponKinds: ["Weapon.Sword"] }, { weaponKind: "Weapon.Bow", armorKind: "", hasShield: false }, null, false],
+    ["armor-mismatch", { armorKind: "Armor.Heavy" }, { armorKind: "Armor.Light", hasShield: false }, null, false],
+    ["set-match", { armorSetKind: "Armor.Light" }, { armorKind: "Armor.Light", armorSetKind: "Armor.Light", hasShield: false }, null, true],
+    ["excluded-set", { excludedArmorSetKinds: ["Armor.Light"] }, { armorKind: "Armor.Light", armorSetKind: "Armor.Light", hasShield: false }, null, false],
+    ["shield-missing", { shield: true }, { weaponKind: "Weapon.Sword", armorKind: "Armor.Light", hasShield: false }, null, false],
+    ["hp-at-threshold", null, { hp: 50, maxHp: 100 }, { hpPercentAtMost: 50 }, true],
+    ["hp-above-threshold", null, { hp: 50.1, maxHp: 100 }, { hpPercentAtMost: 50 }, false],
+    ["night-match", null, { isNight: true }, { night: true }, true],
+    ["night-mismatch", null, { isNight: false }, { night: true }, false],
+    ["seated-match", null, { seated: true }, { seated: true }, true],
+    ["moving-mismatch", null, { moving: false }, { moving: true }, false],
+    ["standing-rejects-seated", null, { seated: true }, { standing: true }, false],
+    ["zero-max-hp-fails", null, { hp: 50, maxHp: 0 }, { hpPercentAtMost: 50 }, false],
+  ];
+  for (const [id, req, actual, cond, applies] of gateCases) {
+    const ok = d3RefPassiveRequirements(req, actual) && d3RefCondition(cond, actual);
+    if (ok !== applies) throw new Error("gating reference mismatch " + id);
+    vectors.push(vec(
+      "stats.conditional_stat_gating", "gate-" + id,
+      { requirements: req, situation: actual, condition: cond },
+      { applies: ok }, "boolean", citations, "reference_formula",
+    ));
+  }
+  // stats.situational_stat_multipliers: parse the behind-target equipment/SA blocks.
+  const equipSource = pinnedText("crates/l2-items-core/src/equipment_skills_data.rs") || "";
+  const behindEntries = [];
+  for (const m of equipSource.matchAll(/behind_target: Some\(true\), stats: &\[([^\]]*)\]/g)) {
+    const stats = {};
+    for (const km of m[1].matchAll(/key: "([^"]+)", val: (-?[0-9.]+)/g)) stats[km[1]] = Number(km[2]);
+    behindEntries.push(stats);
+  }
+  const pCritMulEntries = behindEntries.filter((s) => s.pCritRateMul !== undefined).map((s) => s.pCritRateMul);
+  const pCritAddEntries = behindEntries.filter((s) => s.pCritRateAdd !== undefined).map((s) => s.pCritRateAdd);
+  for (const [mulIndex, mul] of pCritMulEntries.entries()) {
+    const expected = d3RefSituationalCrit(100, "behind", [{ position: "behind", stats: { pCritRateMul: mul } }]);
+    vectors.push(vec(
+      "stats.situational_stat_multipliers", "situational-behind-mul-" + mul + "-" + mulIndex,
+      { baseCritRate: 100, position: "behind", entries: [{ position: "behind", stats: { pCritRateMul: mul } }] },
+      { critRate: expected }, "f64", citations, "data_scan",
+    ));
+  }
+  for (const add of pCritAddEntries) {
+    const expected = d3RefSituationalCrit(100, "behind", [{ position: "behind", stats: { pCritRateAdd: add } }]);
+    vectors.push(vec(
+      "stats.situational_stat_multipliers", "situational-behind-add-" + add,
+      { baseCritRate: 100, position: "behind", entries: [{ position: "behind", stats: { pCritRateAdd: add } }] },
+      { critRate: expected }, "f64", citations, "data_scan",
+    ));
+  }
+  vectors.push(vec(
+    "stats.situational_stat_multipliers", "situational-front-does-not-match-behind",
+    { baseCritRate: 100, position: "front", entries: [{ position: "behind", stats: { pCritRateMul: 1.71 } }] },
+    { critRate: 100 }, "f64", citations, "reference_formula",
+  ));
+  vectors.push(vec(
+    "stats.situational_stat_multipliers", "situational-behind-clamped-500",
+    { baseCritRate: 400, position: "behind", entries: [{ position: "behind", stats: { pCritRateMul: 2 } }, { position: "behind", stats: { pCritRateAdd: 220 } }] },
+    { critRate: 500 }, "f64", citations, "reference_formula",
+  ));
+  vectors.push(vec(
+    "stats.situational_stat_multipliers", "situational-data-audit",
+    { audit: "behind-target-equipment-blocks" },
+    { behindEntryCount: behindEntries.length, pCritRateMulValues: pCritMulEntries.sort((a, b) => a - b), pCritRateAddValues: pCritAddEntries },
+    "integer+data", citations, "data_scan",
+  ));
+  addFile("stats-base.json", makeFile(
+    ["stats.base_stat_tables", "stats.base_stat_composition", "stats.hard_caps", "stats.attack_defense_formulas", "stats.accuracy_evasion_crit_speed", "stats.vitals_and_load", "stats.conditional_stat_gating", "stats.situational_stat_multipliers"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison", "data_scan"], citationIds: [] },
+    vectors,
+  ));
+}
+let D3_PARITY_FIXTURE_CACHE = null;
+function refFixtureParity() {
+  if (!D3_PARITY_FIXTURE_CACHE) D3_PARITY_FIXTURE_CACHE = readRepoJson("crates/l2-server/tests/fixtures/c4_parity_vectors.json");
+  return D3_PARITY_FIXTURE_CACHE;
+}
+let D3_REFERENCE_FIXTURE_CACHE = null;
+function refFixtureReference() {
+  if (!D3_REFERENCE_FIXTURE_CACHE) D3_REFERENCE_FIXTURE_CACHE = readRepoJson("crates/l2-server/tests/fixtures/c4_reference_vectors.json");
+  return D3_REFERENCE_FIXTURE_CACHE;
+}
+
+// ---------------------------------------------------------------------------
+// hit-land: hit.physical, hit.attack_timing, hit.shield_block, hit.blow_land,
+// magic.success_rate, magic.resist_outcome, hit.effect_land, hit.lethal_strike,
+// hit.cast_break.
+// ---------------------------------------------------------------------------
+function d3ShieldBlockRate(shieldRate, dex, facing, bow) {
+  const rate = Number(shieldRate) || 0;
+  if (rate <= 0 || !facing) return 0;
+  const base = rate * d3BaseStatMod(1, d3Clamp(dex, 0, 99));
+  return bow ? base * 1.3 : base;
+}
+function d3ShieldChances(shieldRate, dex, facing, bow, perfectRate = 5) {
+  const rate = d3ShieldBlockRate(shieldRate, dex, facing, bow);
+  if (!(rate > 0)) return { perfect: 0, succeed: 0 };
+  const perfect = d3Clamp(perfectRate / 100, 0, 1);
+  return { perfect, succeed: (1 - perfect) * Math.min(1, rate / 100) };
+}
+function d3ShieldOutcome(shieldRate, dex, facing, bow, perfectRate, rolls) {
+  const rate = d3ShieldBlockRate(shieldRate, dex, facing, bow);
+  if (rate <= 0) return "failed";
+  if (100 - perfectRate < rolls[0] * 100) return "perfect";
+  return rate > rolls[1] * 100 ? "succeed" : "failed";
+}
+function d3BlowLandChance(cond, dex, rateMul, behind, front) {
+  if ((cond & 0x0008) !== 0 && !behind) return 0;
+  if ((cond & 0x0010) === 0) return 100;
+  const base = behind ? 70 : (front ? 50 : 60);
+  return Math.max(0, base * (1 + ((Number(dex) || 20) - 20) / 100) * (Number(rateMul) || 1));
+}
+function d3MagicSuccessRate(attackerLevel, targetLevel, magicLevel, levelDepend = 0) {
+  const eff = Number(magicLevel) > 0 ? Number(magicLevel) : (Number(attackerLevel) || 1);
+  const diff = (Number(targetLevel) || 1) - (eff + (Number(levelDepend) || 0));
+  let failRate = 100;
+  if (diff > 0) failRate = Math.pow(1.3, diff) * 100;
+  failRate = Math.min(failRate, 9900);
+  return Math.max(1, Math.min(99, 100 - failRate / 100));
+}
+function d3SpoilThreshold(attackerLevel, targetLevel, magicLevel) {
+  const eff = Number(magicLevel) > 0 ? Number(magicLevel) : (Number(attackerLevel) || 1);
+  return Math.round(Math.pow(1.3, (Number(targetLevel) || 1) - eff) * 100);
+}
+function d3MagicResistOutcome(attackerLevel, targetLevel, magicLevel, levelDepend, roll1, roll2) {
+  const rate = d3MagicSuccessRate(attackerLevel, targetLevel, magicLevel, levelDepend);
+  if (rate >= roll1 * 100) return "full";
+  const atk = Number.isFinite(Number(attackerLevel)) && Number(attackerLevel) !== 0 ? Number(attackerLevel) : 1;
+  const tgt = Number.isFinite(Number(targetLevel)) && Number(targetLevel) !== 0 ? Number(targetLevel) : 1;
+  if ((tgt - atk) > 9) return "resisted";
+  return rate >= roll2 * 100 ? "half" : "resisted";
+}
+function d3DebuffResistStat(traitName, effect) {
+  const t = String(traitName || "").trim().toLowerCase();
+  const e = String(effect || "").trim().toLowerCase();
+  const token = t || e;
+  const map = {
+    shock: 2, stun: 2, bleed: 2,
+    poison: 5, mental: 5, derangement: 5, silence: 5, mute: 5, fear: 5, cancel: 5, warrior_bane: 5, mage_bane: 5, curse: 5,
+    sleep: 4, hold: 4, root: 4, paralyze: 4, petrify: 4,
+  };
+  if (map[token] !== undefined) return map[token];
+  if (map[e] !== undefined) return map[e];
+  return 255;
+}
+function d3ResolveLevelDepend(explicit, effect, effectTrait, traitName) {
+  if (explicit !== null && explicit !== undefined && Number.isFinite(Number(explicit))) return Number(explicit);
+  const e = String(effect || "").trim().toLowerCase();
+  const et = String(effectTrait || "").trim() || String(traitName || "").trim().toLowerCase();
+  return (e === "paralyze" || e === "fear" || et === "paralyze" || et === "fear") ? 1 : 2;
+}
+function d3DebuffStatResistMultiplier(resistStat, targetBaseStat) {
+  if (![2, 4, 5].includes(resistStat)) return 1;
+  const bonus = Math.max(0, d3BaseStatMod(resistStat, targetBaseStat));
+  return Math.max(0, 2 - Math.sqrt(bonus));
+}
+function d3EffectLand(input) {
+  const base = Number(input.baseChance) || 80;
+  const magic = !!input.magic;
+  const mAtk = d3Finite(input.mAtk, 0);
+  const mDef = Math.max(1, d3Finite(input.mDef, 1));
+  const soulshot = !!input.soulshot;
+  const spiritshot = !!input.spiritshot;
+  const blessed = !!input.blessedSpiritshot;
+  const atkLevel = d3Finite(input.attackerLevel, 1) || 1;
+  const tgtLevel = d3Finite(input.targetLevel, 1) || 1;
+  const magicLevel = d3Finite(input.magicLevel, 0);
+  const levelDepend = d3ResolveLevelDepend(input.levelDepend, input.effect, input.effectTrait, input.trait);
+  const resistModifier = Math.max(0, d3Finite(input.resistModifier, 1));
+  if (resistModifier <= 0) return 0;
+  let rate = base;
+  if (magic) rate *= Math.pow(Math.max(0, mAtk) / mDef, 0.2);
+  const shotMod = blessed ? 200 : ((soulshot || spiritshot) ? 150 : 100);
+  if (shotMod !== 100) {
+    rate = rate > (10000 / (100 + shotMod)) ? 100 - (((100 - rate) * 100) / shotMod) : (rate * shotMod) / 100;
+  }
+  if (levelDepend > 0) {
+    let a = atkLevel, t = tgtLevel;
+    if (a >= 70) a = ((a - 69) * 2) + 70;
+    if (t >= 70) t = ((t - 69) * 2) + 70;
+    const delta = magicLevel === 0 ? a - t : ((magicLevel + a) / 2) - t;
+    let mod;
+    if ((delta + 3) < 0) {
+      mod = delta <= -20 ? 0.05 : 1 + delta / 20;
+      if (mod >= 1) mod = 0.05;
+    } else {
+      mod = 1 + ((delta + 3) / 75);
+    }
+    rate *= Math.abs(mod);
+  }
+  const resistStat = d3DebuffResistStat(input.effectTrait || input.trait, input.effect);
+  const statMult = d3DebuffStatResistMultiplier(resistStat, d3Finite(input.targetBaseStat, 20));
+  rate *= statMult * resistModifier;
+  if (!Number.isFinite(rate)) return 1;
+  return d3Clamp(rate, 1, 99);
+}
+function d3LethalChance(attackerLevel, targetLevel, magicLevel) {
+  const atk = Math.max(1, Number(attackerLevel) || 1);
+  const tgt = Math.max(1, Number(targetLevel) || 1);
+  const magic = Number(magicLevel) || 0;
+  if (magic <= 0) return 2 * (atk / tgt);
+  const delta = Math.floor((magic + atk) / 2) - 1 - tgt;
+  if (delta >= -3) return 2 * (atk / tgt);
+  if (delta >= -9) return -3 * Math.trunc(2 / delta);
+  return 2 / 15;
+}
+function d3LethalOutcome(input) {
+  const maxHp = Number(input.maxHp) || 0;
+  const hp = Number(input.hp) || 0;
+  if (maxHp <= 1 || hp <= 1) return null;
+  if (input.sourceFormula) {
+    if (input.guarded) return null;
+    const chance = d3LethalChance(input.attackerLevel, input.targetLevel, input.magicLevel);
+    return chance > input.roll * 100 ? { kind: "lethal", hp: 1 } : null;
+  }
+  if ((Number(input.killChance) || 0) > 0 && input.killChance >= input.roll * 100) return { kind: "kill", hp: 1 };
+  if ((Number(input.halfKillChance) || 0) > 0 && input.halfKillChance >= input.roll * 100) return { kind: "half", hp: Math.max(1, Math.floor(maxHp / 2)) };
+  return null;
+}
+function d3CastBreakChance(damage, men, cancelAdd = 0) {
+  let chance = 15 + Math.sqrt(13 * Math.max(0, Number(damage) || 0));
+  chance -= (d3BaseStatMod(5, Math.max(0, Number(men) || 0)) * 100) - 100;
+  chance += Number(cancelAdd) || 0;
+  return Math.max(1, Math.min(99, chance));
+}
+function buildHitLand() {
+  const citations = ["l2solo-js-hit-rules", "l2solo-js-attack", "l2solo-js-formulas", "l2solo-js-game-time", "l2solo-js-c4-skill-effects", "l2solo-js-cold-combat-profile", "lisvus-formulas-combat"];
+  const vectors = [];
+  // hit.physical context matrix
+  const hitCtx = [
+    ["neutral", 20, 20, false, true, false, 0], ["behind", 20, 20, true, false, false, 0], ["side", 20, 20, false, false, false, 0],
+    ["front-low-z", 20, 20, false, true, false, -60], ["front-high-z", 20, 20, false, true, false, 60],
+    ["night-behind-high-z", 20, 20, true, false, true, 60], ["acc-high", 200, 0, false, true, false, 0],
+    ["eva-high", 0, 500, false, true, false, 0], ["z-boundary-50", 20, 20, false, true, false, 50],
+    ["z-boundary-51", 20, 20, false, true, false, 51], ["z-boundary-51-neg", 20, 20, false, true, false, -51],
+  ];
+  for (const [id, accuracy, evasion, behind, front, night, zDiff] of hitCtx) {
+    const context = { behind, front, night };
+    const expected = refHitChance(accuracy, evasion, context, zDiff);
+    vectors.push(vec(
+      "hit.physical", "hit-" + id,
+      { accuracy, evasion, context, zDiff }, expected,
+      "f64", citations, "reference_formula",
+    ));
+  }
+  for (const [id, roll] of [["roll-hit-0.719", 0.719], ["roll-hit-0.72", 0.72], ["roll-miss-0.721", 0.721]]) {
+    const base = refHitChance(20, 20, { behind: false, front: true, night: false }, 0);
+    vectors.push(vec(
+      "hit.physical", "hit-" + id,
+      { accuracy: 20, evasion: 20, context: { behind: false, front: true, night: false }, zDiff: 0, roll },
+      { chance: base.chance, hit: base.chance >= roll }, "f64+boolean", citations, "reference_formula",
+    ));
+  }
+  // hit.attack_timing: migrate QA attackTimes + skill MP/reuse.
+  const qa = refFixtureParity();
+  for (const c of qa.combat.attackTimes.meleeAtkTime) {
+    const expected = Number(c.atkSpd) < 2 ? 2700 : 470000 / Number(c.atkSpd);
+    if (Math.abs(expected - c.expected) > 1e-9 * Math.max(1, Math.abs(c.expected))) throw new Error("melee atk time mismatch " + c.atkSpd);
+    vectors.push(vec(
+      "hit.attack_timing", "melee-" + c.atkSpd,
+      { kind: "melee", atkSpd: c.atkSpd }, { cycleMs: expected, drawMs: expected * 0.644 },
+      "f64", citations, "reference_formula",
+    ));
+  }
+  for (const c of qa.combat.attackTimes.bowAttackTimes) {
+    const rate = Number(c.atkSpd);
+    const expected = rate < 2
+      ? { drawMs: 2700, reuseMs: 2700, cycleMs: 5400 }
+      : { drawMs: (1500 * 345) / rate, reuseMs: (Number(c.reuseDelay) * Number(c.reuseModifier) * 345) / rate, cycleMs: 0 };
+    if (rate >= 2) expected.cycleMs = expected.drawMs + expected.reuseMs;
+    if (Math.abs(expected.cycleMs - c.expected.cycleMs) > 1e-9 * Math.max(1, Math.abs(c.expected.cycleMs))) throw new Error("bow timing mismatch " + c.atkSpd);
+    vectors.push(vec(
+      "hit.attack_timing", "bow-" + c.atkSpd + "-" + c.reuseDelay + "-" + c.reuseModifier,
+      { kind: "bow", atkSpd: c.atkSpd, reuseDelay: c.reuseDelay, reuseModifier: c.reuseModifier }, expected,
+      "f64", citations, "reference_formula",
+    ));
+  }
+  for (const c of qa.combat.attackTimes.skillHitTime) {
+    const expected = refShotCastHitTime(c.baseHitTime, c.speed, c.magic, c.spiritshot, c.staticHitTime);
+    if (Math.abs(expected - c.expected) > 1e-9 * Math.max(1, Math.abs(c.expected))) throw new Error("skill hit time mismatch " + c.baseHitTime);
+    vectors.push(vec(
+      "hit.attack_timing", "skill-hit-" + c.baseHitTime + "-" + c.speed + "-" + (c.magic ? "m" : "p") + "-" + (c.spiritshot ? "s" : "n") + "-" + (c.staticHitTime ? "st" : "dy"),
+      { kind: "skillHit", baseHitTime: c.baseHitTime, speed: c.speed, magic: c.magic, spiritshot: c.spiritshot, staticHitTime: c.staticHitTime }, { hitTime: expected },
+      "f64", citations, "reference_formula",
+    ));
+  }
+  for (const [baseMp, mpMul, mpRate, expected] of [[9, 1, 1, 9], [10.5, 1, 1, 10], [10, 1.2, 1, 12], [10, 1, 0.5, 5], [0, 1, 1, 0]]) {
+    const cost = Math.floor(baseMp * mpMul * mpRate + 1e-9);
+    if (cost !== expected) throw new Error("mp cost mismatch " + baseMp);
+    vectors.push(vec(
+      "hit.attack_timing", "mp-" + baseMp + "-" + mpMul + "-" + mpRate,
+      { kind: "mpCost", baseMp, mpMul, mpRate }, { mpCost: cost }, "f64+integer", citations, "reference_formula",
+    ));
+  }
+  // hit.shield_block
+  for (const c of qa.combat.shieldBlockRate) {
+    const expected = d3ShieldBlockRate(c.shieldRate, c.dex, c.facing, c.bow);
+    if (Math.abs(expected - c.expected) > 1e-9 * Math.max(1, Math.abs(c.expected))) throw new Error("shield block rate mismatch " + JSON.stringify(c));
+    vectors.push(vec(
+      "hit.shield_block", "shield-block-rate-" + c.shieldRate + "-" + c.dex + "-" + (c.facing ? "f" : "b") + "-" + (c.bow ? "bow" : "melee"),
+      { shieldRate: c.shieldRate, dex: c.dex, facing: c.facing, bow: c.bow }, { rate: expected },
+      "f64", citations, "reference_formula",
+    ));
+  }
+  for (const c of qa.combat.shieldChances) {
+    const expected = d3ShieldChances(c.shieldRate, c.dex, c.facing, c.bow, c.perfectBlockRate);
+    if (Math.abs(expected.perfect - c.expected.perfect) > 1e-9 || Math.abs(expected.succeed - c.expected.succeed) > 1e-9) throw new Error("shield chances mismatch " + JSON.stringify(c));
+    vectors.push(vec(
+      "hit.shield_block", "shield-chances-" + c.shieldRate + "-" + c.dex + "-" + (c.facing ? "f" : "b") + "-" + (c.bow ? "bow" : "melee"),
+      { shieldRate: c.shieldRate, dex: c.dex, facing: c.facing, bow: c.bow, perfectBlockRate: c.perfectBlockRate }, expected,
+      "f64", citations, "reference_formula",
+    ));
+  }
+  for (const [id, rate, dex, facing, bow, rolls] of [
+    ["perfect-first-roll", 20, 20, true, false, [0.96, 0.0]], ["succeed-second-roll", 20, 20, true, false, [0.94, 0.1]],
+    ["fail-second-roll", 20, 20, true, false, [0.94, 0.5]], ["not-facing-fails", 80, 30, false, false, [0.99, 0.0]],
+    ["bow-rate-x1.3", 20, 20, true, true, [0.94, 0.2]], ["dex-boundary-clamp", 20, 99, true, false, [0.94, 0.8]],
+  ]) {
+    vectors.push(vec(
+      "hit.shield_block", "shield-outcome-" + id,
+      { shieldRate: rate, dex, facing, bow, perfectBlockRate: 5, rolls }, { outcome: d3ShieldOutcome(rate, dex, facing, bow, 5, rolls) },
+      "boolean", citations, "reference_formula",
+    ));
+  }
+  // hit.blow_land
+  const blowCases = [
+    ["none-behind", 0, 20, 1, true, false], ["none-front", 0, 20, 1, false, true], ["behind-only-behind", 8, 20, 1, true, false],
+    ["behind-only-front", 8, 20, 1, false, true], ["crit-behind", 16, 20, 1, true, false], ["crit-side", 16, 20, 1, false, false],
+    ["crit-front", 16, 20, 1, false, true], ["crit-both-behind", 24, 20, 1, true, false], ["crit-both-side", 24, 20, 1, false, false],
+    ["dex30-behind", 16, 30, 1, true, false], ["dex30-side", 16, 30, 1, false, false], ["dex30-front", 16, 30, 1, false, true],
+    ["dex10-behind", 16, 10, 1, true, false], ["dexfocus-mul1.5", 16, 30, 1.5, true, false], ["skill-344-none", 0, 20, 1, false, false],
+  ];
+  for (const [id, cond, dex, rateMul, behind, front] of blowCases) {
+    vectors.push(vec(
+      "hit.blow_land", "blow-" + id,
+      { condition: cond, dex, rateMul, behind, front }, { chance: d3BlowLandChance(cond, dex, rateMul, behind, front) },
+      "f64", citations, "reference_formula",
+    ));
+  }
+  for (const [id, cond, dex, rateMul, behind, front, roll] of [
+    ["none-auto-lands", 0, 20, 1, false, true, 0.999], ["behind-roll-0.69", 8, 20, 1, true, false, 0.69],
+    ["behind-roll-0.70", 8, 20, 1, true, false, 0.70], ["crit-roll-0.77", 16, 30, 1, true, false, 0.769],
+    ["crit-roll-0.771", 16, 30, 1, true, false, 0.771],
+  ]) {
+    const chance = d3BlowLandChance(cond, dex, rateMul, behind, front);
+    const lands = chance <= 0 ? false : ((cond & 0x10) === 0 || chance >= roll * 100);
+    vectors.push(vec(
+      "hit.blow_land", "blow-roll-" + id,
+      { condition: cond, dex, rateMul, behind, front, roll }, { chance, lands },
+      "f64+boolean", citations, "reference_formula",
+    ));
+  }
+  // magic.success_rate
+  for (const [attacker, target, magic, ld] of [[50, 50, 0, 0], [50, 55, 0, 0], [50, 60, 0, 0], [50, 45, 0, 0], [50, 50, 60, 0], [50, 60, 60, 1], [50, 50, 0, 2], [1, 78, 0, 0]])
+  {
+    vectors.push(vec(
+      "magic.success_rate", "magic-rate-" + attacker + "-" + target + "-" + magic + "-" + ld,
+      { attackerLevel: attacker, targetLevel: target, magicLevel: magic, levelDepend: ld },
+      { chance: d3MagicSuccessRate(attacker, target, magic, ld) }, "f64", citations, "reference_formula",
+    ));
+  }
+  for (const [attacker, target, magic] of [[10, 10, 0], [10, 20, 0], [10, 40, 0], [10, 60, 0], [10, 78, 0]]) {
+    vectors.push(vec(
+      "magic.success_rate", "spoil-threshold-" + attacker + "-" + target + "-" + magic,
+      { attackerLevel: attacker, targetLevel: target, magicLevel: magic },
+      { threshold: d3SpoilThreshold(attacker, target, magic) }, "integer", citations, "reference_formula",
+    ));
+  }
+  for (const [id, attacker, target, magic, ld, roll] of [
+    ["roll-pass", 50, 50, 0, 0, 0.1], ["roll-fail", 50, 50, 0, 0, 0.99], ["roll-boundary", 50, 50, 0, 0, 0.99],
+  ]) {
+    const rate = d3MagicSuccessRate(attacker, target, magic, ld);
+    vectors.push(vec(
+      "magic.success_rate", "magic-roll-" + id,
+      { attackerLevel: attacker, targetLevel: target, magicLevel: magic, levelDepend: ld, roll }, { chance: rate, success: rate >= roll * 100 },
+      "f64+boolean", citations, "reference_formula",
+    ));
+  }
+  // magic.resist_outcome
+  for (const [id, attacker, target, magic, ld, r1, r2] of [
+    ["full-roll1", 50, 50, 0, 0, 0.1, 0.9], ["half-roll2", 50, 55, 0, 0, 0.99, 0.1],
+    ["resisted-both", 50, 55, 0, 0, 0.99, 0.99], ["diff-10-auto-resist", 50, 60, 0, 0, 0.99, 0.01],
+    ["diff-9-half-possible", 50, 59, 0, 0, 0.99, 0.01], ["magic-level-60-full", 50, 60, 60, 0, 0.1, 0.9],
+    ["level-depend-2", 50, 52, 0, 2, 0.99, 0.1],
+  ]) {
+    vectors.push(vec(
+      "magic.resist_outcome", "resist-" + id,
+      { attackerLevel: attacker, targetLevel: target, magicLevel: magic, levelDepend: ld, roll1: r1, roll2: r2 },
+      { outcome: d3MagicResistOutcome(attacker, target, magic, ld, r1, r2) }, "f64", citations, "reference_formula",
+    ));
+  }
+  for (const [id, damage, outcome] of [["half-round-down", 101, "half"], ["half-round-up", 103, "half"], ["resisted-zero", 100, "resisted"]]) {
+    const scaled = outcome === "half" ? Math.max(1, Math.round(damage * 0.5)) : 0;
+    vectors.push(vec(
+      "magic.resist_outcome", "resist-damage-" + id,
+      { damage, outcome }, { damage: scaled }, "f64+integer", citations, "reference_formula",
+    ));
+  }
+  // hit.effect_land
+  const effectCases = [
+    ["base-no-modifiers", { baseChance: 80, effect: "stun", trait: "shock", targetBaseStat: 20 }],
+    ["con-43", { baseChance: 50, effect: "stun", trait: "shock", targetBaseStat: 43 }],
+    ["men-43", { baseChance: 80, effect: "poison", trait: "poison", targetBaseStat: 43 }],
+    ["wit-43", { baseChance: 80, effect: "sleep", trait: "sleep", targetBaseStat: 43 }],
+    ["magic-ratio", { baseChance: 80, magic: true, mAtk: 200, mDef: 100, effect: "stun", trait: "shock", targetBaseStat: 20 }],
+    ["shot-soulshot", { baseChance: 50, soulshot: true, effect: "stun", trait: "shock", targetBaseStat: 20 }],
+    ["shot-spiritshot", { baseChance: 50, magic: true, mAtk: 100, mDef: 100, spiritshot: true, effect: "stun", trait: "shock", targetBaseStat: 20 }],
+    ["shot-blessed", { baseChance: 50, magic: true, mAtk: 100, mDef: 100, blessedSpiritshot: true, effect: "stun", trait: "shock", targetBaseStat: 20 }],
+    ["level-delta-3", { baseChance: 80, attackerLevel: 40, targetLevel: 43, effect: "stun", trait: "shock", targetBaseStat: 20 }],
+    ["level-delta-4", { baseChance: 80, attackerLevel: 40, targetLevel: 44, effect: "stun", trait: "shock", targetBaseStat: 20 }],
+    ["level-delta-10", { baseChance: 80, attackerLevel: 40, targetLevel: 50, effect: "stun", trait: "shock", targetBaseStat: 20 }],
+    ["level-delta-20", { baseChance: 80, attackerLevel: 40, targetLevel: 60, effect: "stun", trait: "shock", targetBaseStat: 20 }],
+    ["level-70-doubling", { baseChance: 80, attackerLevel: 70, targetLevel: 74, effect: "stun", trait: "shock", targetBaseStat: 20 }],
+    ["resist-50", { baseChance: 80, effect: "stun", trait: "shock", resistModifier: 0.5, targetBaseStat: 20 }],
+    ["immune-zero", { baseChance: 80, effect: "stun", trait: "shock", resistModifier: 0, targetBaseStat: 20 }],
+    ["vuln-1.5", { baseChance: 80, effect: "stun", trait: "shock", resistModifier: 1.5, targetBaseStat: 20 }],
+    ["paralyze-default-leveldepend-1", { baseChance: 80, attackerLevel: 40, targetLevel: 43, effect: "paralyze", trait: "paralyze", targetBaseStat: 20 }],
+    ["fear-default-leveldepend-1", { baseChance: 80, attackerLevel: 40, targetLevel: 43, effect: "fear", trait: "fear", targetBaseStat: 20 }],
+    ["explicit-zero-leveldepend", { baseChance: 80, attackerLevel: 40, targetLevel: 60, levelDepend: 0, effect: "stun", trait: "shock", targetBaseStat: 20 }],
+    ["magic-level-60-delta", { baseChance: 80, magicLevel: 60, attackerLevel: 50, targetLevel: 55, effect: "stun", trait: "shock", targetBaseStat: 20 }],
+    ["unmapped-trait", { baseChance: 80, effect: "confusion", trait: "confusion", targetBaseStat: 20 }],
+  ];
+  for (const [id, input] of effectCases) {
+    const full = { baseChance: 80, ...input };
+    vectors.push(vec(
+      "hit.effect_land", "effect-land-" + id,
+      full, { chance: d3EffectLand(full) }, "f64+integer", citations, "reference_formula",
+    ));
+  }
+  for (const [id, trait, effect] of [["stun-con", "shock", "stun"], ["bleed-con", "bleed", "bleed"], ["poison-men", "poison", "poison"], ["fear-men", "fear", "fear"], ["sleep-wit", "sleep", "sleep"], ["root-wit", "root", "root"], ["unknown-none", "confusion", "confusion"]]) {
+    vectors.push(vec(
+      "hit.effect_land", "resist-stat-" + id,
+      { effectTrait: trait, effect }, { resistStatCode: d3DebuffResistStat(trait, effect) }, "integer", citations, "reference_formula",
+    ));
+  }
+  // hit.lethal_strike
+  for (const c of qa.combat.lethalStrikeChance) {
+    const expected = d3LethalChance(c.attackerLevel, c.targetLevel, c.magicLevel);
+    if (Math.abs(expected - c.expected) > 1e-9 * Math.max(1, Math.abs(c.expected))) throw new Error("lethal chance mismatch " + JSON.stringify(c));
+    vectors.push(vec(
+      "hit.lethal_strike", "lethal-chance-" + c.attackerLevel + "-" + c.targetLevel + "-" + c.magicLevel,
+      { attackerLevel: c.attackerLevel, targetLevel: c.targetLevel, magicLevel: c.magicLevel }, { chancePct: expected },
+      "f64", citations, "reference_formula",
+    ));
+  }
+  for (const [id, attacker, target, magic] of [["magic-band--3", 40, 48, 60], ["magic-band--4", 40, 49, 60], ["magic-band--9", 40, 54, 60], ["magic-band--10", 40, 55, 60], ["zero-magic", 10, 10, 0]]) {
+    vectors.push(vec(
+      "hit.lethal_strike", "lethal-band-" + id,
+      { attackerLevel: attacker, targetLevel: target, magicLevel: magic }, { chancePct: d3LethalChance(attacker, target, magic) },
+      "f64", citations, "reference_formula",
+    ));
+  }
+  for (const [id, input] of [
+    ["sourceformula-hit", { sourceFormula: true, attackerLevel: 40, targetLevel: 48, magicLevel: 60, maxHp: 1000, hp: 500, roll: 0.01 }],
+    ["sourceformula-miss", { sourceFormula: true, attackerLevel: 10, targetLevel: 10, magicLevel: 0, maxHp: 1000, hp: 500, roll: 0.99 }],
+    ["guarded-rejected", { sourceFormula: true, attackerLevel: 40, targetLevel: 48, magicLevel: 60, maxHp: 1000, hp: 500, roll: 0.01, guarded: true }],
+    ["hp1-guard", { sourceFormula: true, attackerLevel: 40, targetLevel: 48, magicLevel: 60, maxHp: 1000, hp: 1, roll: 0.01 }],
+    ["maxhp1-guard", { sourceFormula: true, attackerLevel: 40, targetLevel: 48, magicLevel: 60, maxHp: 1, hp: 1, roll: 0.01 }],
+    ["kill-chance", { attackerLevel: 40, targetLevel: 40, magicLevel: 0, maxHp: 1000, hp: 500, killChance: 50, halfKillChance: 0, roll: 0.4 }],
+    ["half-chance-odd", { attackerLevel: 40, targetLevel: 40, magicLevel: 0, maxHp: 1001, hp: 500, killChance: 0, halfKillChance: 60, roll: 0.5 }],
+    ["half-chance-even", { attackerLevel: 40, targetLevel: 40, magicLevel: 0, maxHp: 1000, hp: 500, killChance: 0, halfKillChance: 60, roll: 0.5 }],
+  ]) {
+    vectors.push(vec(
+      "hit.lethal_strike", "lethal-outcome-" + id,
+      input, { outcome: d3LethalOutcome(input) }, "f64+integer", citations, "reference_formula",
+    ));
+  }
+  // hit.cast_break
+  for (const [id, damage, men, cancelAdd] of [["d0-men20", 0, 20, 0], ["d1-men20", 1, 20, 0], ["d100-men20", 100, 20, 0], ["d1000-men20", 1000, 20, 0], ["d1-men10", 1, 10, 0], ["d1-men30", 1, 30, 0], ["cancel--20", 100, 20, -20], ["cancel-5", 100, 20, 5], ["men99-clamp1", 0, 99, -100], ["men1-high", 10000, 1, 100]]) {
+    const chance = d3CastBreakChance(damage, men, cancelAdd);
+    vectors.push(vec(
+      "hit.cast_break", "cast-break-" + id,
+      { damage, men, cancelAdd }, { chancePct: chance }, "f64", citations, "reference_formula",
+    ));
+  }
+  for (const [id, damage, men, cancelAdd, roll] of [["hit-below", 100, 20, 0, 0.1], ["hit-above", 100, 20, 0, 0.99]]) {
+    const chance = d3CastBreakChance(damage, men, cancelAdd);
+    vectors.push(vec(
+      "hit.cast_break", "cast-break-roll-" + id,
+      { damage, men, cancelAdd, roll }, { chancePct: chance, breaks: roll * 100 < chance }, "f64+boolean", citations, "reference_formula",
+    ));
+  }
+  addFile("hit-land.json", makeFile(
+    ["hit.physical", "hit.attack_timing", "hit.shield_block", "hit.blow_land", "magic.success_rate", "magic.resist_outcome", "hit.effect_land", "hit.lethal_strike", "hit.cast_break"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula", "reference_data_comparison"], citationIds: [] },
+    vectors,
+  ));
+}
+
+// ---------------------------------------------------------------------------
+// damage-formulas: damage.physical_formula, damage.physical_skill_resolution,
+// damage.blow_formula, damage.magic_formula, damage.reflection, damage.life_steal,
+// damage.overhit_capture, damage.rounding_and_minimum.
+// ---------------------------------------------------------------------------
+function d3MeleeDamage(pAtk, pAtkRnd, pDef, opts = {}) {
+  const critical = !!opts.critical;
+  const soulshot = !!opts.soulshot;
+  const critMul = d3Finite(opts.critDamageMul, 1);
+  const critAdd = d3Finite(opts.critDamageAdd, 0);
+  const spreadRoll = d3Clamp(d3Finite(opts.spreadRoll, 0.5), 0, 0.999999999999);
+  const pDefVal = Number.isFinite(Number(pDef)) && Number(pDef) > 0 ? Number(pDef) : 1;
+  const rnd = Math.max(0, Number(pAtkRnd) || 0);
+  const variation = Math.floor(spreadRoll * (2 * rnd + 1)) - rnd;
+  const spread = 1 + variation / 100;
+  const base = (Number(pAtk) || 0) * (soulshot ? 2 : 1) + Math.max(0, Number(opts.skillPower) || 0);
+  let raw = critical
+    ? 2 * Math.max(0, critMul) * (70 * base / pDefVal) + (critAdd * 70) / pDefVal
+    : 70 * base / pDefVal;
+  raw *= spread;
+  const rounded = Math.round(raw);
+  return { raw, rounded, nativeDamage: Math.max(0, rounded), c4MinDamage: raw > 0 ? Math.max(1, rounded) : 0 };
+}
+function d3BlowDamage(pAtk, pAtkRnd, pDef, power, opts = {}) {
+  const soulshot = !!opts.soulshot;
+  const critMul = d3Finite(opts.critDamageMul, 1);
+  const critAdd = d3Finite(opts.critDamageAdd, 0);
+  const rngRoll = d3Clamp(d3Finite(opts.rngRoll, 0.5), 0, 1);
+  const pDefVal = Number.isFinite(Number(pDef)) && Number(pDef) > 0 ? Number(pDef) : 1;
+  let damage = (Number(pAtk) || 0) * (soulshot ? 2 : 1) + (Number(power) || 0);
+  damage = Math.max(0, critMul) * damage + critAdd * 6.5;
+  const raw = (70 * damage / pDefVal) + Math.max(0, Number(pAtkRnd) || 0) * rngRoll;
+  const rounded = Math.round(raw);
+  return { raw, rounded, nativeDamage: Math.max(0, rounded), c4MinDamage: raw > 0 ? Math.max(1, rounded) : 0 };
+}
+function d3MagicDamage(mAtk, power, mDef, opts = {}) {
+  let boosted = Number(mAtk) || 0;
+  if (opts.blessedSpiritshot) boosted *= 4;
+  else if (opts.spiritshot) boosted *= 2;
+  const def = Number.isFinite(Number(mDef)) && Number(mDef) > 0 ? Number(mDef) : 1;
+  let raw = (91 * Math.sqrt(Math.max(0, boosted)) * Math.max(0, Number(power) || 0)) / def;
+  if (opts.magicCritical) raw *= 4;
+  const rounded = Math.round(raw);
+  return { raw, rounded, nativeDamage: Math.max(0, rounded) };
+}
+function d3PhysicalSkillResolve(input) {
+  const attacker = input.attacker || {};
+  const defender = input.defender || {};
+  const opts = input.options || {};
+  const rolls = input.rolls || [0.99, 0.99, 0.5, 0.99];
+  const shieldOutcome = d3ShieldOutcome(defender.shieldRate || 0, defender.dex ?? 20, opts.facing !== false, !!opts.bow, 5, [rolls[0], rolls[1]]);
+  if (shieldOutcome === "perfect") {
+    return { damage: 1, critical: false, shield: "perfect", effectivePDef: defender.pDef || 0 };
+  }
+  const effectivePDef = (Number(defender.pDef) || 0) + (shieldOutcome === "succeed" ? (Number(defender.shieldPDef) || 0) : 0);
+  const pDefVal = effectivePDef > 0 ? effectivePDef : 1;
+  let raw;
+  if (opts.blow) {
+    raw = d3BlowDamage(attacker.pAtk || 0, attacker.pAtkRnd || 0, pDefVal, opts.power || 0, {
+      soulshot: !!opts.soulshot, critDamageMul: attacker.critDamageMul ?? 1, critDamageAdd: attacker.critDamageAdd ?? 0, rngRoll: rolls[2],
+    }).raw;
+  } else {
+    raw = d3MeleeDamage(attacker.pAtk || 0, attacker.pAtkRnd || 0, pDefVal, {
+      critical: false, soulshot: !!opts.soulshot, skillPower: opts.power || 0, spreadRoll: rolls[2],
+    }).raw;
+  }
+  const modifier = d3Finite(opts.modifier, 1);
+  let damage = Math.round(raw * modifier);
+  const baseCritRate = Number(opts.baseCritRate) || 0;
+  const skillCritRate = baseCritRate > 0 ? baseCritRate * 10 * d3BaseStatMod(0, Math.max(1, Math.round(Number(attacker.str) || 1))) : 0;
+  const critical = skillCritRate > 0 && skillCritRate > rolls[3] * 1000;
+  if (critical) damage *= 2;
+  return { damage: Math.max(0, damage), critical, shield: shieldOutcome, effectivePDef, skillCritRate };
+}
+function d3ReflectionSplit(damage, percent, maxHp, bow) {
+  const redirected = (bow || !(percent > 0) || !(damage > 0)) ? 0 : Math.min(damage, Math.floor(damage * percent / 100));
+  const reflected = Math.min(redirected, Math.max(0, Number(maxHp) || 0));
+  return { outDamage: damage - redirected, reflected };
+}
+function d3AbsorbedHp(percent, hpDamage, hp, maxHp) {
+  if (!(percent > 0)) return 0;
+  return Math.max(0, Math.min(Math.max(0, maxHp - hp), Math.floor(percent / 100 * Math.max(0, Number(hpDamage) || 0))));
+}
+function d3OverhitCapture(input) {
+  if (!input.overHit || !(input.damage > input.hpBefore)) return { context: null };
+  return {
+    context: {
+      attackerId: input.attackerId || 1,
+      targetId: input.targetId || 100,
+      overhitDamage: input.damage - input.hpBefore,
+      targetMaxHp: Math.max(1, Number(input.maxHp) || 1),
+    },
+  };
+}
+function buildDamageFormulas() {
+  const citations = ["l2solo-js-formulas", "l2solo-js-hit-rules", "l2solo-js-attack", "l2solo-js-c4-weapon-sa", "l2solo-js-c4-skill-effects", "l2solo-js-overhit", "l2solo-js-skill-rules-data", "lisvus-formulas-combat"];
+  const vectors = [];
+  // damage.physical_formula
+  const meleeCases = [
+    ["base-noncrit", 100, 10, 50, 0.5, {}], ["crit-base", 100, 10, 50, 0.5, { critical: true }],
+    ["crit-mul-add", 100, 10, 50, 0.5, { critical: true, critDamageMul: 1.5, critDamageAdd: 609 }],
+    ["soulshot", 100, 10, 50, 0.5, { soulshot: true }], ["soulshot-crit", 100, 10, 50, 0.5, { soulshot: true, critical: true }],
+    ["spread-0", 100, 20, 80, 0, {}], ["spread-0.25", 100, 20, 80, 0.25, {}], ["spread-0.5", 100, 20, 80, 0.5, {}],
+    ["spread-0.75", 100, 20, 80, 0.75, {}], ["spread-1", 100, 20, 80, 0.999999, {}],
+    ["pdef-zero", 100, 10, 0, 0.5, {}], ["pdef-negative", 100, 10, -20, 0.5, {}],
+    ["skill-power-negative", 100, 10, 50, 0.5, { skillPower: -50 }], ["skill-power", 100, 10, 50, 0.5, { skillPower: 80 }],
+    ["min-edge-raw0.4", 1, 0, 100, 0.5, { skillPower: 0 }], ["round-tie", 50, 0, 70, 0.5, {}],
+  ];
+  for (const [id, pAtk, pAtkRnd, pDef, spreadRoll, opts] of meleeCases) {
+    const expected = d3MeleeDamage(pAtk, pAtkRnd, pDef, { ...opts, spreadRoll });
+    const vector = vec(
+      "damage.physical_formula", "melee-" + id,
+      { pAtk, pAtkRnd, pDef, ...opts, spreadRoll }, expected,
+      "f64+integer", citations, "reference_formula",
+    );
+    if (pDef <= 0) vector.notes = "Native-guard expectation: pDef <= 0 or non-finite -> 1 (hot/cold guard); pre-cutover JS Formulas.calcMeleeDamage divides by raw pDef and would yield Infinity/NaN on this input.";
+    vectors.push(vector);
+  }
+  for (const c of refFixtureParity().combat.meleeDamage) {
+    const expected = d3MeleeDamage(c.pAtk, c.pAtkRnd, c.pDef, { critical: c.critical, soulshot: c.soulshot, skillPower: c.skillPower, critDamageMul: c.critMul, critDamageAdd: c.critAdd, spreadRoll: c.spreadRoll });
+    if (Math.abs(expected.raw - c.expected) > 1e-9 * Math.max(1, Math.abs(c.expected))) throw new Error("melee QA mismatch " + JSON.stringify(c));
+    vectors.push(vec(
+      "damage.physical_formula", "melee-qa-" + vectors.filter((v) => v.ruleId === "damage.physical_formula").length,
+      c, { raw: expected.raw, damage: expected.nativeDamage }, "f64+integer", citations, "reference_formula",
+    ));
+  }
+  // damage.physical_skill_resolution
+  const psCases = [
+    ["physical-no-shield", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 0, shieldPDef: 0 }, { power: 50, modifier: 1, baseCritRate: 15 }, [0.99, 0.99, 0.5, 0.5]],
+    ["physical-shield-succeed", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 20, shieldPDef: 40, dex: 20 }, { power: 50, modifier: 1, baseCritRate: 0 }, [0.94, 0.1, 0.5, 0.5]],
+    ["physical-perfect-block", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 20, shieldPDef: 40, dex: 20 }, { power: 50, modifier: 1, baseCritRate: 15 }, [0.96, 0.0, 0.5, 0.5]],
+    ["physical-modifier-pvp", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 0, shieldPDef: 0 }, { power: 50, modifier: 1.05, baseCritRate: 0 }, [0.99, 0.99, 0.5, 0.5]],
+    ["physical-crit-base15", { pAtk: 100, pAtkRnd: 10, str: 40 }, { pDef: 80, shieldRate: 0, shieldPDef: 0 }, { power: 50, modifier: 1, baseCritRate: 15 }, [0.99, 0.99, 0.5, 0.01]],
+    ["blow-crit-stats", { pAtk: 100, pAtkRnd: 10, str: 20, critDamageMul: 1.5, critDamageAdd: 100 }, { pDef: 80, shieldRate: 0, shieldPDef: 0 }, { power: 100, blow: true, modifier: 1, baseCritRate: 0 }, [0.99, 0.99, 0.5, 0.5]],
+    ["physical-not-facing", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 80, shieldPDef: 40, dex: 30 }, { power: 50, facing: false, modifier: 1, baseCritRate: 0 }, [0.94, 0.1, 0.5, 0.5]],
+  ];
+  for (const [id, attacker, defender, options, rolls] of psCases) {
+    const input = { attacker, defender, options, rolls };
+    vectors.push(vec(
+      "damage.physical_skill_resolution", "physical-skill-" + id,
+      input, d3PhysicalSkillResolve(input), "f64+integer+boolean", citations, "reference_formula",
+    ));
+  }
+  // damage.blow_formula
+  const blowCases = [
+    ["base", 100, 10, 50, 50, 0.5, {}], ["crit-stats", 100, 10, 50, 50, 0.5, { critDamageMul: 1.5, critDamageAdd: 100 }],
+    ["stacked", 100, 10, 50, 50, 0.5, { critDamageMul: 1.15, critDamageAdd: 857 }],
+    ["soulshot", 100, 10, 50, 50, 0.5, { soulshot: true }], ["soulshot-crit", 100, 10, 50, 50, 0.5, { soulshot: true, critDamageMul: 1.5, critDamageAdd: 100 }],
+    ["spread-0", 100, 10, 50, 50, 0, {}], ["spread-1", 100, 10, 50, 50, 1, {}], ["pdef-zero", 100, 10, 0, 50, 0.5, {}],
+    ["power-zero", 100, 10, 50, 0, 0.5, {}], ["power-200", 100, 10, 50, 200, 0.5, {}],
+  ];
+  for (const [id, pAtk, pAtkRnd, pDef, power, rngRoll, opts] of blowCases) {
+    const vector = vec(
+      "damage.blow_formula", "blow-" + id,
+      { pAtk, pAtkRnd, pDef, power, ...opts, rngRoll }, d3BlowDamage(pAtk, pAtkRnd, pDef, power, { ...opts, rngRoll }),
+      "f64+integer", citations, "reference_formula",
+    );
+    if (pDef <= 0) vector.notes = "pDef <= 0 guard max(1,pDef) is present in both pre-cutover JS Formulas.calcBlowDamage and native/hot; this vector pins the shared guard.";
+    vectors.push(vector);
+  }
+  for (const c of refFixtureParity().combat.blowDamage) {
+    const expected = d3BlowDamage(c.pAtk, c.pAtkRnd, c.pDef, c.power, { soulshot: c.soulshot, critDamageMul: c.critMul, critDamageAdd: c.critAdd, rngRoll: c.rngRoll });
+    if (Math.abs(expected.raw - c.expected) > 1e-9 * Math.max(1, Math.abs(c.expected))) throw new Error("blow QA mismatch " + JSON.stringify(c));
+    vectors.push(vec(
+      "damage.blow_formula", "blow-qa-" + vectors.filter((v) => v.ruleId === "damage.blow_formula").length,
+      c, { raw: expected.raw, damage: expected.nativeDamage }, "f64+integer", citations, "reference_formula",
+    ));
+  }
+  // damage.magic_formula
+  const magicCases = [
+    ["base", 100, 10, 50, {}], ["spiritshot", 100, 10, 50, { spiritshot: true }], ["blessed", 100, 10, 50, { blessedSpiritshot: true }],
+    ["mcrit", 100, 10, 50, { magicCritical: true }], ["blessed-mcrit", 100, 10, 50, { blessedSpiritshot: true, magicCritical: true }],
+    ["spiritshot-mcrit", 100, 10, 50, { spiritshot: true, magicCritical: true }], ["power-zero", 100, 0, 50, {}],
+    ["mdef-zero", 100, 10, 0, {}], ["mdef-negative", 100, 10, -10, {}], ["mAtk-zero", 0, 10, 50, {}],
+  ];
+  for (const [id, mAtk, power, mDef, opts] of magicCases) {
+    const vector = vec(
+      "damage.magic_formula", "magic-" + id,
+      { mAtk, power, mDef, ...opts }, d3MagicDamage(mAtk, power, mDef, opts),
+      "f64+integer", citations, "reference_formula",
+    );
+    if (mDef <= 0) vector.notes = "Native-guard expectation: mDef <= 0 or non-finite -> 1 (hot/cold guard); pre-cutover JS Formulas.calcMagicDamage divides by raw mDef and would yield Infinity/NaN on this input.";
+    vectors.push(vector);
+  }
+  for (const c of refFixtureParity().combat.magicDamage) {
+    const expected = d3MagicDamage(c.mAtk, c.power, c.mDef, { spiritshot: c.spiritshot, blessedSpiritshot: c.blessedSpiritshot, magicCritical: c.magicCritical });
+    if (Math.abs(expected.raw - c.expected) > 1e-9 * Math.max(1, Math.abs(c.expected))) throw new Error("magic QA mismatch " + JSON.stringify(c));
+    vectors.push(vec(
+      "damage.magic_formula", "magic-qa-" + vectors.filter((v) => v.ruleId === "damage.magic_formula").length,
+      c, { raw: expected.raw, damage: expected.nativeDamage }, "f64+integer", citations, "reference_formula",
+    ));
+  }
+  // damage.reflection
+  for (const [id, damage, percent, maxHp, bow] of [
+    ["base", 100, 20, 1000, false], ["bow-none", 100, 20, 1000, true], ["percent-zero", 100, 0, 1000, false],
+    ["damage-zero", 0, 20, 1000, false], ["maxhp-cap", 100, 100, 30, false], ["fraction-floor", 99, 9, 1000, false],
+    ["maxhp-zero", 100, 20, 0, false], ["negative-percent", 100, -5, 1000, false],
+  ]) {
+    vectors.push(vec(
+      "damage.reflection", "reflect-" + id,
+      { damage, percent, maxHp, bow }, d3ReflectionSplit(damage, percent, maxHp, bow),
+      "integer+boolean", citations, "reference_formula",
+    ));
+  }
+  // damage.life_steal
+  for (const [id, percent, hpDamage, hp, maxHp] of [
+    ["base", 10, 100, 500, 1000], ["missing-hp-cap", 10, 100, 950, 1000], ["full-hp", 10, 100, 1000, 1000],
+    ["overkill", 100, 200, 500, 1000], ["percent-zero", 0, 100, 500, 1000], ["negative-percent", -5, 100, 500, 1000],
+    ["hp-damage-zero", 10, 0, 500, 1000],
+  ]) {
+    vectors.push(vec(
+      "damage.life_steal", "life-steal-" + id,
+      { percent, hpDamage, hp, maxHp }, { heal: d3AbsorbedHp(percent, hpDamage, hp, maxHp) },
+      "f64+integer", citations, "reference_formula",
+    ));
+  }
+  // damage.overhit_capture
+  for (const [id, input] of [
+    ["overhit-kill", { overHit: true, damage: 1500, hpBefore: 1000, maxHp: 1000, attackerId: 2000001, targetId: 794 }],
+    ["non-overhit-kill", { overHit: true, damage: 1000, hpBefore: 1000, maxHp: 1000, attackerId: 2000001, targetId: 794 }],
+    ["non-overhit-skill", { overHit: false, damage: 1500, hpBefore: 1000, maxHp: 1000, attackerId: 2000001, targetId: 794 }],
+    ["strong-type-denominator", { overHit: true, damage: 4000, hpBefore: 3000, maxHp: 3186, attackerId: 2000001, targetId: 794 }],
+    ["half-strong-type-denominator", { overHit: true, damage: 700, hpBefore: 600, maxHp: 640, attackerId: 2000001, targetId: 784 }],
+    ["tiny-overhit", { overHit: true, damage: 1001, hpBefore: 1000, maxHp: 1, attackerId: 2000001, targetId: 100 }],
+  ]) {
+    vectors.push(vec(
+      "damage.overhit_capture", "overhit-" + id,
+      input, d3OverhitCapture(input), "boolean+integer", ["l2solo-js-overhit", "l2solo-js-c4-skill-effects", "l2solo-js-attack"], "reference_formula",
+    ));
+  }
+  for (const [id, hpBefore, maxHp, overhitDamage, bonus] of [
+    ["bonus-25pct-cap", 1000, 1000, 500, 0.25], ["bonus-half", 1000, 1000, 500, 0.25], ["bonus-tiny", 1000, 1000, 100, 0.1],
+  ]) {
+    const ratio = Math.min(0.25, overhitDamage / Math.max(1, maxHp));
+    if (Math.abs(ratio - bonus) > 1e-9) throw new Error("overhit bonus mismatch " + id);
+    vectors.push(vec(
+      "damage.overhit_capture", "overhit-bonus-" + id,
+      { hpBefore, maxHp, overhitDamage }, { ratio }, "f64", ["l2solo-js-overhit", "l2solo-js-attack"], "reference_formula",
+    ));
+  }
+  // damage.rounding_and_minimum
+  for (const [id, raw, rule] of [
+    ["round-0.4", 0.4, "physical"], ["round-0.49", 0.49, "physical"], ["round-0.5", 0.5, "physical"], ["round-0.51", 0.51, "physical"],
+    ["round-1.5", 1.5, "physical"], ["round-2.5", 2.5, "physical"], ["round-0.6", 0.6, "physical"], ["round-negative", -0.6, "physical"],
+  ]) {
+    const jsRounded = Math.round(raw);
+    vectors.push(vec(
+      "damage.rounding_and_minimum", "round-" + id,
+      { raw, rule }, { jsRounded, nativeDamage: Math.max(0, jsRounded), c4MinDamage: raw > 0 ? Math.max(1, jsRounded) : 0 },
+      "f64+integer", citations, "reference_formula",
+    ));
+  }
+  for (const [id, raw, kind] of [["perfect-block", 0, "perfectBlock"], ["magic-half-0.5", 0.5, "magicHalf"], ["magic-half-1.5", 1.5, "magicHalf"], ["magic-half-2.4", 2.4, "magicHalf"], ["magic-full-resist", 100, "magicResist"]]) {
+    let nativeDamage;
+    if (kind === "perfectBlock") nativeDamage = 1;
+    else if (kind === "magicHalf") nativeDamage = Math.max(1, Math.round(raw * 0.5));
+    else nativeDamage = 0;
+    vectors.push(vec(
+      "damage.rounding_and_minimum", "edge-" + id,
+      { raw, kind }, { nativeDamage, c4MagicFailureDamage: kind === "magicResist" ? 1 : null },
+      "integer", citations, "reference_formula",
+    ));
+  }
+  addFile("damage-formulas.json", makeFile(
+    ["damage.physical_formula", "damage.physical_skill_resolution", "damage.blow_formula", "damage.magic_formula", "damage.reflection", "damage.life_steal", "damage.overhit_capture", "damage.rounding_and_minimum"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula"], citationIds: [] },
+    vectors,
+  ));
+}
+// ---------------------------------------------------------------------------
+// requirements: req.gear_requirements, req.bitmask_evaluator, req.condition_flags,
+// skillreq.weapon_mask_and_weapons_allowed, skillreq.conditions_and_reagents.
+// ---------------------------------------------------------------------------
+function d3WeaponMask(kind, slot, hasShield) {
+  const table = {
+    "Weapon.Sword": 4, "Weapon.Blunt": 8, "Weapon.Knife": 16, "Weapon.Bow": 32, "Weapon.Pole": 64,
+    "Weapon.Fist": 256, "Weapon.Dual": 512, "Weapon.DualFist": 1024, "Weapon.GreatSword": 2048, "Weapon.BigBlunt": 16384,
+  };
+  let resolved = kind;
+  if (kind === "Weapon.Blunt" && Number(slot) === 14) resolved = "Weapon.BigBlunt";
+  const mask = table[resolved] || 0;
+  return hasShield ? (mask | (1 << 20)) : mask;
+}
+function d3GearRequirement(input) {
+  const actual = input.actual || {};
+  const req = input.requirements || {};
+  const weaponMask = d3WeaponMask(actual.weaponKind || "", actual.weaponSlot, !!actual.hasShield);
+  if (req.weaponsAllowed && (req.weaponsAllowed & weaponMask) === 0) return { allowed: false, reason: "weapon", weaponMask };
+  if (req.shield && !actual.hasShield) return { allowed: false, reason: "shield", weaponMask };
+  if (req.charges && (actual.charges || 0) < req.charges) return { allowed: false, reason: "charges", weaponMask };
+  if (req.itemCount && (actual.itemCount || 0) < req.itemCount) return { allowed: false, reason: "items", weaponMask };
+  if (!d3RefPassiveRequirements(req, actual)) return { allowed: false, reason: "gear", weaponMask };
+  if (!d3RefCondition(req.condition, actual)) return { allowed: false, reason: "condition", weaponMask };
+  return { allowed: true, reason: null, weaponMask };
+}
+function d3BitmaskHolds(input) {
+  const flags = Number(input.reqFlags) || 0;
+  if (flags === 0) return true;
+  const g = input.gear || {};
+  const r = input.req || {};
+  if ((flags & 1) && !((Number(g.weapon) & Number(r.weapon)) !== 0)) return false;
+  if ((flags & 2) && !((Number(g.armor) & Number(r.armorAll)) === Number(r.armorAll))) return false;
+  if ((flags & 4) && !((Number(g.armor) & Number(r.armorAny)) !== 0)) return false;
+  if ((flags & 8) && !((Number(g.armor) & Number(r.exclArmor)) === 0)) return false;
+  if ((flags & 16) && !((Number(g.set) & Number(r.set)) !== 0)) return false;
+  if ((flags & 32) && !((Number(g.set) & Number(r.exclSet)) === 0)) return false;
+  if ((flags & 64) && !g.shield) return false;
+  return true;
+}
+function d3ConditionFlagsHolds(input) {
+  const flags = Number(input.flags) || 0;
+  const s = input.situation || {};
+  if (flags === 0) return true;
+  if (flags & 1) return false;
+  if ((flags & 2) && !s.seated) return false;
+  if ((flags & 4) && s.seated) return false;
+  if ((flags & 8) && !s.isNight) return false;
+  if ((flags & 16) && s.isNight) return false;
+  if ((flags & 32) && !s.moving) return false;
+  if ((flags & 64) && s.moving) return false;
+  if ((flags & 128) && !s.walking) return false;
+  if ((flags & 256) && s.walking) return false;
+  if (flags & 512) {
+    const maxHp = Number(s.maxHp);
+    if (!(maxHp > 0) || Number(s.hp) * 100 > maxHp * Number(input.hpPercentAtMost)) return false;
+  }
+  return true;
+}
+function d3ActiveRequirement(input) {
+  const s = input.state || {};
+  const r = input.requirements || {};
+  if (r.hpCost && (s.hp || 0) <= r.hpCost) return { allowed: false, reason: "hp_cost" };
+  if (r.physicalSkill && s.mounted && !r.spell && r.skillId !== 325) return { allowed: false, reason: "mounted" };
+  if (r.summon && !s.summonValid) return { allowed: false, reason: "summon" };
+  if (r.genericReagent && (s.itemCount || 0) < r.itemCount) return { allowed: false, reason: "items", message: "Not enough required items." };
+  if (r.createItemMaterial && (s.materialCount || 0) < r.materialCount) return { allowed: false, reason: "material", message: "Not enough required items." };
+  if (r.charges && (s.charges || 0) < r.charges) return { allowed: false, reason: "charges", message: "Not enough charges." };
+  const weaponMask = d3WeaponMask(s.weaponKind || "", s.weaponSlot, !!s.hasShield);
+  if (r.weaponsAllowed && (r.weaponsAllowed & weaponMask) === 0) return { allowed: false, reason: "weapon", message: "Incorrect weapon.", weaponMask };
+  if (r.shield && !s.hasShield) return { allowed: false, reason: "shield", message: "A shield must be equipped." };
+  if (r.standing && s.seated) return { allowed: false, reason: "standing", message: "Cannot use while sitting." };
+  if (r.hpPercentAtMost !== undefined && r.hpPercentAtMost !== null) {
+    const maxHp = Number(s.maxHp);
+    if (!(maxHp > 0) || Number(s.hp) * 100 > maxHp * Number(r.hpPercentAtMost)) {
+      return { allowed: false, reason: "hp_percent", message: "Can only be used when one's own remaining HP is " + r.hpPercentAtMost + "% or less." };
+    }
+  }
+  if (r.clanLeader && !s.clanLeader) return { allowed: false, reason: "clan_leader" };
+  if (r.elementalSeeds && !s.elementalSeeds) return { allowed: false, reason: "elemental_seeds" };
+  if (r.night && !s.isNight) return { allowed: false, reason: "night" };
+  if (r.siegeAttacker && !s.siegeAttacker) return { allowed: false, reason: "siege_attacker" };
+  return { allowed: true, reason: null, message: null, weaponMask };
+}
+function d3ChargeLifecycle(input) {
+  const op = input.op;
+  const current = Number(input.current) || 0;
+  if (op === "add") {
+    const max = Number(input.max) || 0;
+    const next = max > 0 ? Math.min(max, current + 1) : current + 1;
+    return { charges: next, expiryMs: next > 0 ? 600000 : 0 };
+  }
+  if (op === "consume") {
+    const need = Number(input.need) || 0;
+    if (current < need) return { allowed: false, charges: current };
+    return { allowed: true, charges: current - need };
+  }
+  if (op === "expire") return { charges: 0 };
+  if (op === "death") return { charges: 0 };
+  throw new Error("unknown charge op " + op);
+}
+function buildRequirements() {
+  const citations = ["l2solo-js-skill-requirements", "l2solo-js-weapon-mask", "l2solo-js-toggle-skills", "l2solo-js-effect-stats", "l2solo-js-skill-rules-data", "l2solo-js-c4-skill-rules", "l2solo-js-attack"];
+  const vectors = [];
+  // req.gear_requirements gating matrix
+  const gearCases = [
+    ["weapon-mask-pass", { weaponKind: "Weapon.Sword", hasShield: false }, { weaponsAllowed: 4 }],
+    ["weapon-mask-fail", { weaponKind: "Weapon.Bow", hasShield: false }, { weaponsAllowed: 4 }],
+    ["weapon-mask-unrestricted", { weaponKind: "Weapon.Bow", hasShield: false }, { weaponsAllowed: 0 }],
+    ["weapon-kinds-pass", { weaponKind: "Weapon.Sword", armorKind: "Armor.Light", armorSetKind: "Armor.Light", hasShield: false }, { weaponKinds: ["Weapon.Sword"] }],
+    ["weapon-kinds-fail", { weaponKind: "Weapon.Bow", armorKind: "Armor.Light", armorSetKind: "Armor.Light", hasShield: false }, { weaponKinds: ["Weapon.Sword"] }],
+    ["armor-kind-fail", { weaponKind: "Weapon.Sword", armorKind: "Armor.Light", armorSetKind: "Armor.Light", hasShield: false }, { armorKind: "Armor.Heavy" }],
+    ["set-kind-pass", { weaponKind: "Weapon.Sword", armorKind: "Armor.Light", armorSetKind: "Armor.Light", hasShield: false }, { armorSetKind: "Armor.Light" }],
+    ["excluded-set-fail", { weaponKind: "Weapon.Sword", armorKind: "Armor.Light", armorSetKind: "Armor.Light", hasShield: false }, { excludedArmorSetKinds: ["Armor.Light"] }],
+    ["shield-pass", { weaponKind: "Weapon.Sword", hasShield: true }, { shield: true }],
+    ["shield-fail", { weaponKind: "Weapon.Sword", hasShield: false }, { shield: true }],
+    ["charges-pass", { weaponKind: "Weapon.Sword", hasShield: false, charges: 3 }, { charges: 3 }],
+    ["charges-fail", { weaponKind: "Weapon.Sword", hasShield: false, charges: 2 }, { charges: 3 }],
+    ["item-pass", { weaponKind: "Weapon.Sword", hasShield: false, itemCount: 7 }, { itemCount: 7 }],
+    ["item-fail", { weaponKind: "Weapon.Sword", hasShield: false, itemCount: 2 }, { itemCount: 3 }],
+    ["condition-hp-pass", { weaponKind: "Weapon.Sword", hasShield: false, hp: 20, maxHp: 100 }, { condition: { hpPercentAtMost: 20 } }],
+    ["condition-hp-fail", { weaponKind: "Weapon.Sword", hasShield: false, hp: 21, maxHp: 100 }, { condition: { hpPercentAtMost: 20 } }],
+    ["bigblunt-slot14", { weaponKind: "Weapon.Blunt", weaponSlot: 14, hasShield: false }, { weaponsAllowed: 16384 }],
+    ["blunt-slot7", { weaponKind: "Weapon.Blunt", weaponSlot: 7, hasShield: false }, { weaponsAllowed: 8 }],
+    ["shield-bit", { weaponKind: "Weapon.Sword", hasShield: true }, { weaponsAllowed: (1 << 20) }],
+  ];
+  for (const [id, actual, requirements] of gearCases) {
+    vectors.push(vec(
+      "req.gear_requirements", "gear-" + id,
+      { actual, requirements }, d3GearRequirement({ actual, requirements }),
+      "boolean+integer", citations, "reference_formula",
+    ));
+  }
+  // req.bitmask_evaluator truth table
+  const bitmaskCases = [];
+  const reqBase = { weapon: 4, armorAll: 3, armorAny: 12, exclArmor: 8, set: 16, exclSet: 32, shield: false };
+  const gearPass = { weapon: 4, armor: 3, set: 16, shield: true };
+  const gearFailWeapon = { weapon: 8, armor: 3, set: 16, shield: true };
+  bitmaskCases.push(["zero-flags", 0, {}, gearPass, true]);
+  for (const [flag, pass] of [[1, true], [2, true], [4, true], [8, true], [16, true], [32, true], [64, true]]) {
+    for (const [gname, gear] of [["pass", gearPass], ["fail", gearFailWeapon]]) {
+      const req = { ...reqBase, shield: flag === 64 ? false : reqBase.shield };
+      const expected = d3BitmaskHolds({ reqFlags: flag, req, gear });
+      if ((flag === 1 || flag === 64) && gname === "pass" && expected !== pass) throw new Error("bitmask reference mismatch " + flag);
+      bitmaskCases.push(["flag" + flag + "-" + gname, flag, req, gear, expected]);
+    }
+  }
+  bitmaskCases.push(["all-flags-pass", 127, reqBase, gearPass, d3BitmaskHolds({ reqFlags: 127, req: reqBase, gear: gearPass })]);
+  bitmaskCases.push(["all-flags-fail", 127, reqBase, gearFailWeapon, d3BitmaskHolds({ reqFlags: 127, req: reqBase, gear: gearFailWeapon })]);
+  for (const [id, reqFlags, req, gear, expected] of bitmaskCases) {
+    vectors.push(vec(
+      "req.bitmask_evaluator", "bitmask-" + id,
+      { reqFlags, req, gear }, { holds: expected }, "boolean+integer", citations, "reference_formula",
+    ));
+  }
+  // req.condition_flags truth table
+  const condCases = [
+    ["zero", 0, {}, {}, true], ["always-false", 1, {}, {}, false], ["seated-pass", 2, { seated: true }, {}, true],
+    ["seated-fail", 2, { seated: false }, {}, false], ["not-seated-pass", 4, { seated: false }, {}, true],
+    ["night-pass", 8, { isNight: true }, {}, true], ["night-fail", 8, { isNight: false }, {}, false],
+    ["not-night", 16, { isNight: false }, {}, true], ["moving-pass", 32, { moving: true }, {}, true],
+    ["moving-fail", 32, { moving: false }, {}, false], ["walking-pass", 128, { walking: true }, {}, true],
+    ["walking-fail", 128, { walking: false }, {}, false], ["hp-at-threshold", 512, { hp: 50, maxHp: 100 }, { hpPercentAtMost: 50 }, true],
+    ["hp-above", 512, { hp: 50.1, maxHp: 100 }, { hpPercentAtMost: 50 }, false], ["hp-zero-max", 512, { hp: 50, maxHp: 0 }, { hpPercentAtMost: 50 }, false],
+    ["hp-nan-max", 512, { hp: 50, maxHp: null }, { hpPercentAtMost: 50 }, false],
+    ["combined-pass", 2 | 8 | 32, { seated: true, isNight: true, moving: true }, {}, true],
+    ["combined-fail", 2 | 8 | 32, { seated: true, isNight: false, moving: true }, {}, false],
+  ];
+  for (const [id, flags, situation, extra, expected] of condCases) {
+    const input = { flags, situation, ...extra };
+    const actual = d3ConditionFlagsHolds(input);
+    if (actual !== expected) throw new Error("condition flag mismatch " + id);
+    vectors.push(vec(
+      "req.condition_flags", "cond-" + id,
+      input, { holds: actual }, "boolean+integer", citations, "reference_formula",
+    ));
+  }
+  addFile("requirements.json", makeFile(
+    ["req.gear_requirements", "req.bitmask_evaluator", "req.condition_flags"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] },
+    vectors,
+  ));
+}
+function buildSkillReq() {
+  const citations = ["l2solo-js-weapon-mask", "l2solo-js-skill-requirements", "l2solo-js-toggle-skills", "l2solo-js-attack", "l2solo-js-skill-item-requirements", "l2solo-js-charge-lifecycle", "l2solo-js-c4-skill-effects", "l2solo-js-skill-rules-data"];
+  const vectors = [];
+  // skillreq.weapon_mask_and_weapons_allowed: full mask matrix + gating pairs.
+  const kinds = ["Weapon.Sword", "Weapon.Blunt", "Weapon.Knife", "Weapon.Bow", "Weapon.Pole", "Weapon.Fist", "Weapon.Dual", "Weapon.DualFist", "Weapon.GreatSword", "Weapon.BigBlunt", "Weapon.Etc", ""];
+  for (const kind of kinds) {
+    for (const slot of [7, 14]) {
+      for (const hasShield of [false, true]) {
+        vectors.push(vec(
+          "skillreq.weapon_mask_and_weapons_allowed", "mask-" + (kind || "unarmed") + "-" + slot + "-" + (hasShield ? "shield" : "nosheld"),
+          { kind, slot, hasShield }, { mask: d3WeaponMask(kind, slot, hasShield) }, "integer", citations, "reference_formula",
+        ));
+      }
+    }
+  }
+  for (const [id, kind, slot, hasShield, weaponsAllowed, allowed] of [
+    ["sword-allowed", "Weapon.Sword", 7, false, 4, true], ["sword-denied-bow-mask", "Weapon.Sword", 7, false, 32, false],
+    ["unrestricted-zero", "Weapon.Bow", 7, false, 0, true], ["bigblunt-mask", "Weapon.Blunt", 14, false, 16384, true],
+    ["bigblunt-not-blunt-mask", "Weapon.Blunt", 14, false, 8, false], ["shield-bit-allowed", "Weapon.Sword", 7, true, 1048576, true],
+    ["shield-bit-missing", "Weapon.Sword", 7, false, 1048576, false],
+  ]) {
+    const mask = d3WeaponMask(kind, slot, hasShield);
+    const actual = weaponsAllowed === 0 || (weaponsAllowed & mask) !== 0;
+    vectors.push(vec(
+      "skillreq.weapon_mask_and_weapons_allowed", "allowed-" + id,
+      { kind, slot, hasShield, weaponsAllowed }, { mask, allowed: actual, expectedAllowed: allowed, reason: actual ? null : "Incorrect weapon." },
+      "boolean+integer", citations, "reference_formula",
+    ));
+  }
+  // skillreq.conditions_and_reagents: failure matrix, charges, createItem, reagent consumption.
+  const reqCases = [
+    ["pass", {}, {}],
+    ["hp-cost-fail", { hp: 100, mounted: false }, { hpCost: 100 }],
+    ["mounted-physical-fail", { hp: 500, mounted: true, weaponKind: "Weapon.Sword", hasShield: false }, { physicalSkill: true }],
+    ["mounted-spell-pass", { hp: 500, mounted: true }, { physicalSkill: true, spell: true }],
+    ["summon-fail", { hp: 500, summonValid: false }, { summon: true }],
+    ["generic-reagent-fail", { hp: 500, itemCount: 2 }, { genericReagent: true, itemCount: 3 }],
+    ["create-item-material-fail", { hp: 500, materialCount: 0 }, { createItemMaterial: true, materialCount: 1 }],
+    ["charges-fail", { hp: 500, charges: 0 }, { charges: 1 }],
+    ["weapons-allowed-fail", { hp: 500, weaponKind: "Weapon.Bow", hasShield: false }, { weaponsAllowed: 4 }],
+    ["shield-fail", { hp: 500, weaponKind: "Weapon.Sword", hasShield: false }, { shield: true }],
+    ["standing-fail", { hp: 500, seated: true }, { standing: true }],
+    ["hp-percent-fail", { hp: 60, maxHp: 100 }, { hpPercentAtMost: 50 }],
+    ["hp-percent-pass", { hp: 50, maxHp: 100 }, { hpPercentAtMost: 50 }],
+    ["clan-leader-fail", { hp: 500, clanLeader: false }, { clanLeader: true }],
+    ["elemental-seeds-fail", { hp: 500, elementalSeeds: false }, { elementalSeeds: true }],
+    ["night-fail", { hp: 500, isNight: false }, { night: true }],
+    ["siege-attacker-fail", { hp: 500, siegeAttacker: false }, { siegeAttacker: true }],
+    ["order-items-before-weapon", { hp: 500, itemCount: 0, weaponKind: "Weapon.Bow", hasShield: false }, { genericReagent: true, itemCount: 1, weaponsAllowed: 4 }],
+  ];
+  for (const [id, state, requirements] of reqCases) {
+    vectors.push(vec(
+      "skillreq.conditions_and_reagents", "req-" + id,
+      { state, requirements }, d3ActiveRequirement({ state, requirements }),
+      "boolean", citations, "reference_formula",
+    ));
+  }
+  for (const [id, input] of [
+    ["charge-add-0-to-1", { op: "add", current: 0, max: 0 }], ["charge-add-cap-3", { op: "add", current: 3, max: 5 }],
+    ["charge-add-uncapped", { op: "add", current: 5, max: 0 }], ["charge-consume-pass", { op: "consume", current: 3, need: 2 }],
+    ["charge-consume-fail", { op: "consume", current: 1, need: 2 }], ["charge-expire", { op: "expire", current: 3 }],
+    ["charge-death-clear", { op: "death", current: 3 }],
+  ]) {
+    vectors.push(vec(
+      "skillreq.conditions_and_reagents", "charge-" + id,
+      input, d3ChargeLifecycle(input), "integer+boolean", citations, "reference_formula",
+    ));
+  }
+  for (const [id, input] of [
+    ["reagent-consumed-on-success", { skillType: "damage", success: true, itemCount: 7, required: 3, shouldConsume: true }],
+    ["reagent-not-consumed-on-fail", { skillType: "damage", success: false, itemCount: 7, required: 3, shouldConsume: true }],
+    ["heal-no-generic-reagent", { skillType: "heal", success: true, itemCount: 7, required: 0, shouldConsume: false }],
+    ["healpercent-consumes-reagent", { skillType: "healPercent", success: true, itemCount: 7, required: 3, shouldConsume: true }],
+    ["create-item-material-success", { createItem: true, success: true, materialCount: 5, materialRequired: 3, productCount: 10 }],
+    ["create-item-material-fail", { createItem: true, success: false, materialCount: 2, materialRequired: 3, productCount: 10 }],
+  ]) {
+    if (input.createItem) {
+      const allowed = (input.materialCount || 0) >= (input.materialRequired || 0) && input.success;
+      vectors.push(vec(
+        "skillreq.conditions_and_reagents", "item-" + id,
+        input, { allowed, materialConsumed: allowed ? input.materialRequired : 0, productsCreated: allowed ? input.productCount : 0, itemConsumed: 0 },
+        "integer+boolean", citations, "reference_formula",
+      ));
+    } else {
+      const consumed = input.shouldConsume && input.success && input.itemCount >= input.required ? input.required : 0;
+      vectors.push(vec(
+        "skillreq.conditions_and_reagents", "item-" + id,
+        input, { itemConsumed: consumed, remaining: input.itemCount - consumed }, "integer+boolean", citations, "reference_formula",
+      ));
+    }
+  }
+  addFile("skillreq.json", makeFile(
+    ["skillreq.weapon_mask_and_weapons_allowed", "skillreq.conditions_and_reagents"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] },
+    vectors,
+  ));
+}
+
+// ---------------------------------------------------------------------------
+// Shared data parsers for the D3b skill/summon/effect/SA vector pass.
+// ---------------------------------------------------------------------------
+function d3ParseTickDef(attrs, attrName) {
+  const marker = "RuleAttr::" + attrName + "(TickEffectDef { ";
+  const source = String(attrs || "");
+  const idx = source.indexOf(marker);
+  if (idx < 0) return null;
+  const seg = source.slice(idx + marker.length);
+  const end = seg.indexOf(" })");
+  const body = end >= 0 ? seg.slice(0, end) : seg;
+  const num = (key) => {
+    const p = body.indexOf(key + ": ");
+    if (p < 0) return null;
+    const rest = body.slice(p + key.length + 2);
+    const m = rest.match(/^-?[0-9.]+/);
+    return m ? Number(m[0]) : null;
+  };
+  const count = num("count");
+  const intervalMs = num("interval_ms");
+  const amountStart = body.indexOf("amount: ");
+  const amountEnd = body.indexOf(", amount_by_level");
+  let amount = null;
+  if (amountStart >= 0 && amountEnd > amountStart) {
+    const part = body.slice(amountStart + "amount: ".length, amountEnd).trim();
+    if (part.startsWith("Some(")) {
+      const inner = part.slice(5, part.indexOf(")"));
+      if (Number.isFinite(Number(inner))) amount = Number(inner);
+    }
+  }
+  const arrStart = body.indexOf("amount_by_level: &[");
+  let amounts = [];
+  if (arrStart >= 0) {
+    const start = arrStart + "amount_by_level: &[".length;
+    const stop = body.indexOf("]", start);
+    amounts = body.slice(start, stop).split(",").map((s) => Number(s.trim())).filter((n) => Number.isFinite(n));
+  }
+  return { count, intervalMs, amount, amountByLevel: amounts };
+}
+function d3ParseItemSkills() {
+  const source = pinnedText("crates/l2-items-core/src/item_skills.rs") || "";
+  const rows = [];
+  for (const rawLine of source.split("\n")) {
+    const line = rawLine.trim();
+    if (!line.startsWith("ItemSkillDef {")) continue;
+    const numField = (name) => {
+      const p = line.indexOf(name + ": ");
+      if (p < 0) return null;
+      const rest = line.slice(p + name.length + 2);
+      const m = rest.match(/^-?[0-9]+/);
+      return m ? Number(m[0]) : null;
+    };
+    const optString = (name) => {
+      const p = line.indexOf(name + ": ");
+      if (p < 0) return null;
+      const rest = line.slice(p + name.length + 2);
+      if (rest.startsWith("None")) return null;
+      if (rest.startsWith("Some(\"")) {
+        const end = rest.indexOf("\"", 6);
+        return rest.slice(6, end);
+      }
+      return null;
+    };
+    const arrField = (name) => {
+      const marker = name + ": &[";
+      const p = line.indexOf(marker);
+      if (p < 0) return [];
+      const start = p + marker.length;
+      const end = line.indexOf("]", start);
+      const inner = line.slice(start, end);
+      return [...inner.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+    };
+    const consumeP = line.indexOf("consume: ");
+    const consume = consumeP >= 0 && line.slice(consumeP + "consume: ".length).startsWith("true");
+    rows.push({
+      selfId: numField("self_id"),
+      skillId: numField("skill_id"),
+      level: numField("level"),
+      consume,
+      handler: optString("handler"),
+      foodFor: arrField("food_for"),
+      teleport: optString("teleport"),
+      npcId: numField("npc_id"),
+      summonType: numField("summon_type"),
+      grade: optString("grade"),
+    });
+  }
+  return rows;
+}
+function d3ParseArmorSets() {
+  const source = pinnedText("crates/l2-items-core/src/armor_sets.rs") || "";
+  const rows = [];
+  for (const rawLine of source.split("\n")) {
+    const line = rawLine.trim();
+    if (!line.startsWith("ArmorSetDef {")) continue;
+    const numField = (name) => {
+      const p = line.indexOf(name + ": ");
+      if (p < 0) return 0;
+      const rest = line.slice(p + name.length + 2);
+      const m = rest.match(/^-?[0-9]+/);
+      return m ? Number(m[0]) : 0;
+    };
+    const nameP = line.indexOf("name: \"");
+    const nameEnd = nameP >= 0 ? line.indexOf("\"", nameP + 7) : -1;
+    rows.push({
+      name: nameP >= 0 ? line.slice(nameP + 7, nameEnd) : "",
+      chest: numField("chest"), legs: numField("legs"), head: numField("head"), gloves: numField("gloves"), feet: numField("feet"),
+      skillId: numField("skill_id"), shield: numField("shield"), shieldSkillId: numField("shield_skill_id"),
+    });
+  }
+  return rows;
+}
+function d3ParseMagicWeaponIds() {
+  const source = pinnedText("crates/l2-c4-rules-core/src/lib.rs") || "";
+  const marker = "MAGIC_WEAPON_IDS: &[u32] = &[";
+  const start = source.indexOf(marker);
+  if (start < 0) return [];
+  const end = source.indexOf("];", start + marker.length);
+  return source.slice(start + marker.length, end).split(",").map((s) => s.trim()).filter((s) => s.length > 0).map((s) => Number(s)).filter((n) => Number.isFinite(n));
+}
+function d3ParseSummonIds() {
+  const entries = parseSkillRuleEntries(pinnedText("crates/l2-skills-core/src/skill_rules_data.rs") || "");
+  const ids = [];
+  for (const [id, attrs] of entries) {
+    if (attrs.includes('StrProp::SkillType, Some("summon")')) ids.push(id);
+  }
+  return ids.sort((a, b) => a - b);
+}
+function d3ParseDotIds(attrName) {
+  const entries = parseSkillRuleEntries(pinnedText("crates/l2-skills-core/src/skill_rules_data.rs") || "");
+  const ids = [];
+  for (const [id, attrs] of entries) {
+    if (attrs.includes("RuleAttr::" + attrName + "(")) ids.push(id);
+  }
+  return ids.sort((a, b) => a - b);
+}
+function d3HealAmount(power, opts = {}) {
+  let amount = Number(power) || 0;
+  const shotApplies = opts.magicSkill !== false && (opts.skillType === undefined || ["heal", "healHot", "healCleanse"].includes(opts.skillType));
+  if (shotApplies) {
+    if (opts.blessedSpiritshot) amount *= 1.5;
+    else if (opts.spiritshot) amount *= 1.3;
+  }
+  amount *= d3Finite(opts.gainHpMul, 1);
+  return Math.max(0, Math.round(amount));
+}
+function d3HealPercent(maxHp, pct) { return Math.round(Number(maxHp) * Number(pct) / 100); }
+function d3ManaRecharge(power, gainMp, casterLevel, targetLevel) {
+  let amount = (Number(power) || 0) + (Number(gainMp) || 0);
+  const diff = (Number(targetLevel) || 1) - (Number(casterLevel) || 1);
+  if (diff > 5 && amount > 0) amount -= diff * (amount / 20);
+  return Math.max(0, amount);
+}
+function d3CpDamage(currentCp, maxCp, percent) {
+  const pct = Math.max(0, Number(percent) || 0);
+  return Math.max(0, currentCp - Math.min(currentCp, Math.round(maxCp * pct / 100)));
+}
+function d3BalanceLife(members) {
+  const alive = members.filter((m) => m.alive !== false && m.maxHp > 0);
+  if (!alive.length) return { average: 0, members: members.map((m) => ({ id: m.id, hp: m.hp })) };
+  const avg = alive.reduce((sum, m) => sum + m.hp / m.maxHp, 0) / alive.length;
+  return {
+    average: avg,
+    members: members.map((m) => ({ id: m.id, hp: m.alive === false ? m.hp : Math.floor(m.maxHp * avg) })),
+  };
+}
+function d3TickSchedule(input) {
+  const count = Math.max(0, Number(input.count) || 0);
+  const interval = Math.max(1, Number(input.intervalMs) || 1000);
+  const elapsed = Math.max(0, Number(input.elapsedMs) || 0);
+  const due = elapsed < interval ? 0 : Math.min(count, Math.floor(elapsed / interval));
+  let hp = Number(input.hp) || 0;
+  let mp = Number(input.mp) || 0;
+  const maxHp = Number(input.maxHp) || 0;
+  const maxMp = Number(input.maxMp) || 0;
+  const amount = Number(input.amount) || 0;
+  for (let i = 0; i < due; i += 1) {
+    if (input.kind === "hot") hp = Math.min(maxHp, hp + amount);
+    else if (input.kind === "manaHot") mp = Math.min(maxMp, mp + amount);
+    else if (input.kind === "dot") {
+      const taken = input.kills ? Math.max(0, amount) : Math.max(0, Math.min(amount, hp - 1));
+      hp -= taken;
+    } else if (input.kind === "manaDot") {
+      mp = Math.max(0, mp - amount);
+    }
+  }
+  return { ticksFired: due, hp, mp };
+}
+function d3CleanseSelect(effects, opts = {}) {
+  const removed = [];
+  const kept = [];
+  for (const e of effects) {
+    const matchCategory = opts.category && (e.category === opts.category || e.key === opts.category);
+    const matchSkill = opts.skillId !== undefined && e.skillId === opts.skillId;
+    const underCap = opts.maxLevel === undefined || e.level <= opts.maxLevel;
+    // Pre-cutover JS removeByCategory/removeBySkillId and native apply_skill_cleanse
+    // have NO dispellable filter: every matching effect is removed.
+    if ((matchCategory || matchSkill) && underCap) removed.push(e.key);
+    else kept.push(e.key);
+  }
+  return { removed, kept };
+}
+function d3BaneRate(level) { return Math.max(40, Math.min(95, 180 / (1 + Number(level)))); }
+function d3BaneSelect(effects, family, level, roll) {
+  const kept = [];
+  const removed = [];
+  const rate = d3BaneRate(level);
+  for (const e of effects) {
+    // JS applyBane lists buffs only (includeBuffs true, includeDebuffs false),
+    // skips dispellable === false and removes matching stack families on the roll.
+    if (!e.debuff && e.stackFamily === family && e.dispellable !== false && roll * 100 < rate) removed.push(e.key);
+    else kept.push(e.key);
+  }
+  return { removed, kept, rate };
+}
+function d3CancelRate(level) { return Math.max(25, Math.min(75, 150 / (1 + (Number(level) || 1)))); }
+function d3CancelModel(effects, opts = {}) {
+  if (opts.landed === false) return { removed: [], kept: effects.map((e) => e.key), attempts: [] };
+  const maxToRemove = Number(opts.maxCancelled) || 0;
+  const rolls = opts.rolls || [];
+  let rollIndex = 0;
+  const removed = [];
+  const attempts = [];
+  for (const e of effects) {
+    if (e.debuff) continue; // includeBuffs: true, includeDebuffs: false
+    if (e.dispellable === false) continue;
+    if (maxToRemove > 0 && removed.length >= maxToRemove) continue;
+    const rate = d3CancelRate(e.level);
+    const roll = Number(rolls[rollIndex++]);
+    const hit = roll * 100 < rate;
+    attempts.push({ key: e.key, level: e.level, rate, roll, hit });
+    if (hit) removed.push(e.key);
+  }
+  return { removed, kept: effects.filter((e) => !removed.includes(e.key)).map((e) => e.key), attempts };
+}
+function d3NegateType(effect) {
+  const category = String(effect.category || effect.key || "").toUpperCase();
+  if (category === "SHOCK") return "STUN";
+  if (category === "PHYSICAL_MUTE" || category === "MAGIC_MUTE" || category === "SILENCE") return "MUTE";
+  if (["STUN", "SLEEP", "ROOT", "PARALYZE", "FEAR", "CONFUSION", "POISON", "BLEED", "WEAKNESS"].includes(category)) return category;
+  return effect.type === "buff" ? "BUFF" : "DEBUFF";
+}
+function d3NegateModel(effects, opts = {}) {
+  if (opts.landed === false) return { removed: [], kept: effects.map((e) => e.key), attempts: [] };
+  const negateStats = new Set((opts.negateStats || []).map((s) => String(s).toUpperCase()));
+  const negatePower = Math.max(0, Number(opts.negatePower) || 0);
+  const removed = [];
+  for (const e of effects) {
+    if (e.dispellable === false) continue;
+    const category = String(e.category || e.key || "").toUpperCase();
+    const negateType = String(e.negateType || d3NegateType(e)).toUpperCase();
+    const typeMatches = negateStats.has(negateType) || negateStats.has(category)
+      || (negateStats.has("STUN") && category === "SHOCK")
+      || (negateStats.has("MUTE") && (category === "PHYSICAL_MUTE" || category === "MAGIC_MUTE"));
+    if (!typeMatches) continue;
+    const powerOk = negatePower <= 0 || !e.magicLevel || (e.magicLevel / 10) <= negatePower;
+    if (powerOk) removed.push(e.key);
+  }
+  return { removed, kept: effects.filter((e) => !removed.includes(e.key)).map((e) => e.key), attempts: [] };
+}
+function d3ToggleDrain(level, consume, perLevel, intervalMs) {
+  const lv = Math.max(1, Number(level) || 1);
+  const interval = Math.max(1, Number(intervalMs) || 3000);
+  if (perLevel) return ((lv - 1) / 7.5) * Number(consume) * (interval / 1000);
+  return Number(consume) || 0;
+}
+function d3LethalApplication(input) {
+  const maxHp = Number(input.maxHp) || 0;
+  const hp = Number(input.hp) || 0;
+  const cp = d3Finite(input.cp, 0);
+  const noProc = { hpAfter: hp, cpAfter: cp, kind: null };
+  if (maxHp <= 1 || hp <= 1) return noProc;
+  if (input.sourceFormula && input.guarded) return noProc;
+  const outcome = d3LethalOutcome(input);
+  if (!outcome) return noProc;
+  if (outcome.kind === "lethal") return { hpAfter: 1, cpAfter: 1, kind: "lethal" };
+  if (outcome.kind === "kill") return { hpAfter: 1, cpAfter: cp, kind: "kill" };
+  return { hpAfter: outcome.hp, cpAfter: cp, kind: "half" };
+}
+function d3HitsArea(sourceTarget) { return ["area", "front_area", "aura"].includes(sourceTarget); }
+function d3ResolveSkillTargets(input) {
+  const caster = input.caster || {};
+  const actors = input.actors || [];
+  const kind = input.kind;
+  const radius = Number(input.radius) || 0;
+  const dist = (a, b) => Math.hypot((a.x || 0) - (b.x || 0), (a.y || 0) - (b.y || 0));
+  if (kind === "party" || kind === "ally") {
+    return actors.filter((a) => a.alive !== false && (kind === "party" ? a.party === true : (a.ally === true || a.clan === true)) && (radius === 0 || dist(caster, a) <= radius)).map((a) => a.id).sort((a, b) => a - b);
+  }
+  if (kind === "area" || kind === "aura") {
+    return actors.filter((a) => a.alive !== false && a.enemy === true && dist(caster, a) <= radius).map((a) => a.id).sort((a, b) => a - b);
+  }
+  if (kind === "front_area") {
+    const heading = Number(caster.heading) || 0;
+    return actors.filter((a) => {
+      if (a.alive === false || a.enemy !== true || dist(caster, a) > radius) return false;
+      const angle = Math.atan2((a.y || 0) - (caster.y || 0), (a.x || 0) - (caster.x || 0));
+      const diff = Math.abs(Math.atan2(Math.sin(angle - heading), Math.cos(angle - heading)));
+      return diff <= Math.PI / 3;
+    }).map((a) => a.id).sort((a, b) => a - b);
+  }
+  return [];
+}
+function d3AggroHate(points, npcLevel) {
+  return Math.floor(150 * (Number(points) || 0) / ((Number(npcLevel) || 1) + 7));
+}
+function d3RecallDestination(input) {
+  const s = input.state || {};
+  if (s.hasSession === false) return { allowed: false, destination: null, reason: "no_session" };
+  if (s.alive === false) return { allowed: false, destination: null, reason: "dead" };
+  if (s.privateStore) return { allowed: false, destination: null, reason: "private_store" };
+  if (s.olympiad) return { allowed: false, destination: null, reason: "olympiad" };
+  if (!["Town", "ClanHall", "Castle"].includes(input.teleportWhereType)) return { allowed: false, destination: null, reason: "teleport_where" };
+  if (input.teleportWhereType === "ClanHall") {
+    return s.hasClanHall ? { allowed: true, destination: "clan_hall", reason: null } : { allowed: true, destination: "town", reason: "no_clan_hall_fallback" };
+  }
+  if (input.teleportWhereType === "Castle") {
+    return s.hasCastle ? { allowed: true, destination: "castle", reason: null } : { allowed: true, destination: "town", reason: "no_castle_fallback" };
+  }
+  return { allowed: true, destination: s.karma > 0 ? "pk_point" : "town", reason: null };
+}
+function buildSkillRestore() {
+  const citations = ["l2solo-js-c4-skill-effects", "l2solo-js-formulas", "l2solo-js-active-skills-data", "l2solo-js-skill-rules-data", "l2solo-js-toggle-skills", "l2solo-js-effect-ticker", "l2solo-js-backpack", "l2solo-js-item-skills-data", "l2solo-js-charge-lifecycle", "l2solo-js-hit-rules", "lisvus-formulas-combat"];
+  const vectors = [];
+  // skill.cast_timeline
+  for (const [id, baseHitTime, speed, magic, spiritshot, staticHitTime] of [
+    ["cast-static", 4000, 333, true, false, true], ["cast-remote", 4000, 333, true, false, false], ["cast-spiritshot-70", 4000, 333, true, true, false],
+    ["cast-physical-no-cut", 4000, 333, false, true, false], ["cast-min500", 500, 500, true, true, false], ["cast-under500", 400, 500, true, true, false],
+  ]) {
+    vectors.push(vec(
+      "skill.cast_timeline", "cast-hit-" + id,
+      { baseHitTime, speed, magic, spiritshot, staticHitTime },
+      { hitTime: refShotCastHitTime(baseHitTime, speed, magic, spiritshot, staticHitTime) },
+      "f64", citations, "reference_formula",
+    ));
+  }
+  for (const [id, baseCoolMs, speed, magic, spiritshot] of [["cool-3000", 3000, 333, true, false], ["cool-3000-spiritshot", 3000, 333, true, true], ["cool-3000-physical", 3000, 333, false, true], ["cool-1000-speed500", 1000, 500, true, false]]) {
+    vectors.push(vec(
+      "skill.cast_timeline", "cool-" + id,
+      { baseCoolMs, speed, magic, spiritshot },
+      { coolTime: refShotCoolTime(baseCoolMs, speed, magic, spiritshot) },
+      "integer", citations, "reference_formula",
+    ));
+  }
+  for (const [baseMp, mpMul, mpRate] of [[9, 1, 1], [10.5, 1, 1], [10, 1.2, 1], [10, 1, 0.5], [77, 1, 1]]) {
+    vectors.push(vec(
+      "skill.cast_timeline", "mp-" + baseMp + "-" + mpMul + "-" + mpRate,
+      { baseMp, mpMul, mpRate }, { mpCost: Math.floor(baseMp * mpMul * mpRate + 1e-9) },
+      "f64+integer", citations, "reference_formula",
+    ));
+  }
+  // skill.heal
+  for (const c of refFixtureParity().combat.healAmount) {
+    const amount = d3HealAmount(c.power, { spiritshot: c.spiritshot, blessedSpiritshot: c.blessedSpiritshot, skillType: "heal" });
+    if (Math.abs(amount - c.expected) > 1e-9 * Math.max(1, Math.abs(c.expected))) throw new Error("heal QA mismatch " + JSON.stringify(c));
+    vectors.push(vec(
+      "skill.heal", "heal-" + c.power + "-" + (c.spiritshot ? "s" : "n") + "-" + (c.blessedSpiritshot ? "b" : "n"),
+      { power: c.power, spiritshot: c.spiritshot, blessedSpiritshot: c.blessedSpiritshot, skillType: "heal" },
+      { amount }, "f64+integer", citations, "reference_formula",
+    ));
+  }
+  for (const [id, input] of [
+    ["gain-hp-1.2", { power: 100, gainHpMul: 1.2 }], ["gain-hp-cap", { power: 100, gainHpMul: 2 }],
+    ["tie-round", { power: 100.5 }], ["zero-power", { power: 0 }], ["negative-power", { power: -10 }],
+    ["healpercent-10", { kind: "healPercent", maxHp: 1000, pct: 10 }], ["healpercent-33", { kind: "healPercent", maxHp: 1001, pct: 33 }],
+    ["healpercent-round", { kind: "healPercent", maxHp: 100, pct: 2.5 }], ["heal-static-ignores-gain", { kind: "healStatic", power: 100, gainHpMul: 1.5 }],
+    ["heal-cleans-before", { kind: "healCleanse", power: 80 }], ["heal-clamp-to-max", { kind: "healClamp", power: 200, hp: 950, maxHp: 1000 }],
+    ["heal-overshoot-clamp", { kind: "healClamp", power: 500, hp: 900, maxHp: 1000 }],
+  ]) {
+    let expected;
+    if (input.kind === "healPercent") expected = { amount: d3HealPercent(input.maxHp, input.pct) };
+    else if (input.kind === "healStatic") expected = { amount: Math.round(input.power) };
+    else if (input.kind === "healClamp") expected = { newHp: Math.min(input.maxHp, input.hp + Math.round(input.power)) };
+    else if (input.kind === "healCleanse") expected = { amount: d3HealAmount(input.power, { skillType: "healCleanse" }), cleansed: true };
+    else expected = { amount: d3HealAmount(input.power, { gainHpMul: input.gainHpMul, skillType: "heal" }) };
+    vectors.push(vec("skill.heal", "heal-" + id, input, expected, "f64+integer", citations, "reference_formula"));
+  }
+  // skill.mana_restore
+  for (const [id, input] of [
+    ["base", { power: 100, gainMp: 0, casterLevel: 40, targetLevel: 40 }], ["gain-mp", { power: 100, gainMp: 50, casterLevel: 40, targetLevel: 40 }],
+    ["diff-5-no-penalty", { power: 100, gainMp: 0, casterLevel: 40, targetLevel: 45 }], ["diff-6-penalty", { power: 100, gainMp: 0, casterLevel: 40, targetLevel: 46 }],
+    ["diff-10-penalty", { power: 100, gainMp: 20, casterLevel: 40, targetLevel: 50 }], ["lower-target", { power: 100, gainMp: 0, casterLevel: 40, targetLevel: 35 }],
+    ["zero-power", { power: 0, gainMp: 0, casterLevel: 40, targetLevel: 50 }], ["negative-power", { power: -50, gainMp: 0, casterLevel: 40, targetLevel: 50 }],
+  ]) {
+    vectors.push(vec(
+      "skill.mana_restore", "mana-recharge-" + id,
+      input, { amount: d3ManaRecharge(input.power, input.gainMp, input.casterLevel, input.targetLevel) },
+      "f64", citations, "reference_formula",
+    ));
+  }
+  for (const [id, maxMp, pct] of [["mana-heal-percent-10", 500, 10], ["mana-heal-percent-33", 1000, 33], ["mana-heal-percent-round", 100, 2.5]]) {
+    vectors.push(vec("skill.mana_restore", "mana-heal-" + id, { kind: "manaHealPercent", maxMp, pct }, { amount: d3HealPercent(maxMp, pct) }, "integer", citations, "reference_formula"));
+  }
+  for (const [id, power, currentMp, maxMp] of [["mana-heal-100", 100, 50, 500], ["mana-heal-cap", 100, 450, 500]]) {
+    vectors.push(vec("skill.mana_restore", "mana-heal-" + id, { kind: "manaHeal", power, currentMp, maxMp }, { amount: Math.min(maxMp, currentMp + Math.round(power)) }, "integer", citations, "reference_formula"));
+  }
+  // skill.cp_and_balance
+  for (const [id, power, currentCp, maxCp] of [["cp-heal-50", 50, 20, 100], ["cp-heal-cap", 150, 90, 100]]) {
+    vectors.push(vec("skill.cp_and_balance", "cp-heal-" + id, { kind: "combatPointHeal", power, currentCp, maxCp }, { cp: Math.min(maxCp, currentCp + Math.round(power)) }, "integer", citations, "reference_formula"));
+  }
+  for (const [id, currentCp, maxCp, pct] of [["cp-damage-10", 100, 1000, 10], ["cp-damage-cap", 30, 1000, 10], ["cp-damage-zero", 100, 1000, 0]]) {
+    vectors.push(vec("skill.cp_and_balance", "cp-damage-" + id, { kind: "combatPointDamage", currentCp, maxCp, pct }, { cp: d3CpDamage(currentCp, maxCp, pct) }, "integer", citations, "reference_formula"));
+  }
+  for (const [id, members] of [
+    ["balance-two-members", [{ id: 1, hp: 100, maxHp: 200 }, { id: 2, hp: 50, maxHp: 100 }]],
+    ["balance-mixed", [{ id: 1, hp: 100, maxHp: 200 }, { id: 2, hp: 10, maxHp: 100 }]],
+    ["balance-dead-excluded", [{ id: 1, hp: 200, maxHp: 200 }, { id: 2, hp: 0, maxHp: 100, alive: false }]],
+    ["balance-empty", []],
+  ]) {
+    vectors.push(vec("skill.cp_and_balance", "balance-" + id, { kind: "balanceLife", members }, d3BalanceLife(members), "f64+integer", citations, "reference_formula"));
+  }
+  // skill.hot_mana_hot: tick data from the embedded rule table + tick schedule.
+  const ruleAttrs = parseSkillRuleEntries(pinnedText("crates/l2-skills-core/src/skill_rules_data.rs") || "");
+  const hotSkillIds = [1229, 1256, 2001, 2002, 2031, 2032, 2037, 4097, 4210, 4784, 4785, 4786, 4787, 4788];
+  for (const skillId of hotSkillIds) {
+    const attrs = ruleAttrs.get(skillId);
+    if (!attrs) continue;
+    const tick = d3ParseTickDef(attrs, "Hot");
+    if (!tick) continue;
+    const level = 1;
+    const amountAtLevel = tick.amount !== null ? tick.amount : (tick.amountByLevel[level - 1] ?? 0);
+    vectors.push(vec(
+      "skill.hot_mana_hot", "hot-tick-" + skillId,
+      { skillId, kind: "HOT", level },
+      { count: tick.count, intervalMs: tick.intervalMs, amount: tick.amount, amountByLevel: tick.amountByLevel, amountAtLevel },
+      "integer+f64", citations, "data_scan",
+    ));
+  }
+  for (const skillId of [2003]) {
+    const attrs = ruleAttrs.get(skillId);
+    if (!attrs) continue;
+    const tick = d3ParseTickDef(attrs, "ManaHot");
+    if (!tick) continue;
+    const level = 1;
+    const amountAtLevel = tick.amount !== null ? tick.amount : (tick.amountByLevel[level - 1] ?? 0);
+    vectors.push(vec(
+      "skill.hot_mana_hot", "manahot-tick-" + skillId,
+      { skillId, kind: "MANA_HOT", level },
+      { count: tick.count, intervalMs: tick.intervalMs, amount: tick.amount, amountByLevel: tick.amountByLevel, amountAtLevel },
+      "integer+f64", citations, "data_scan",
+    ));
+  }
+  for (const [id, input] of [
+    ["hot-schedule", { kind: "hot", count: 7, intervalMs: 2000, elapsedMs: 14000, amount: 16, hp: 50, maxHp: 100, mp: 0, maxMp: 100 }],
+    ["hot-partial", { kind: "hot", count: 7, intervalMs: 2000, elapsedMs: 2500, amount: 16, hp: 50, maxHp: 100, mp: 0, maxMp: 100 }],
+    ["manahot-schedule", { kind: "manaHot", count: 4, intervalMs: 5000, elapsedMs: 20000, amount: 15, hp: 100, maxHp: 100, mp: 10, maxMp: 100 }],
+    ["hot-cap", { kind: "hot", count: 10, intervalMs: 1000, elapsedMs: 10000, amount: 20, hp: 90, maxHp: 100, mp: 0, maxMp: 100 }],
+    ["hot-stalled-once-per-tick", { kind: "hot", count: 3, intervalMs: 1000, elapsedMs: 100000, amount: 10, hp: 10, maxHp: 100, mp: 0, maxMp: 100 }],
+  ]) {
+    vectors.push(vec("skill.hot_mana_hot", "tick-schedule-" + id, input, d3TickSchedule(input), "integer+f64", citations, "reference_formula"));
+  }
+  // skill.item_skill_use
+  const itemSkills = d3ParseItemSkills();
+  for (const selfId of [65, 725, 726, 736, 737, 1060, 1061, 1062, 1538, 1539, 1540, 5587, 5707]) {
+    const row = itemSkills.find((r) => r.selfId === selfId);
+    if (!row) continue;
+    vectors.push(vec(
+      "skill.item_skill_use", "item-skill-" + selfId,
+      { selfId }, row, "integer+boolean", citations, "data_scan",
+    ));
+  }
+  vectors.push(vec(
+    "skill.item_skill_use", "item-skill-audit-totals",
+    { audit: "item-skills" }, { totalEntries: itemSkills.length, sampleFirst: itemSkills[0] || null, sampleLast: itemSkills[itemSkills.length - 1] || null },
+    "integer+data", citations, "data_scan",
+  ));
+  for (const [id, input] of [
+    ["potion-hot-2031", { itemId: 1060, skillId: 2031, hotTicks: 7 }], ["potion-fail-no-consume", { itemId: 1060, success: false, owned: 1 }],
+    ["potion-success-consume-one", { itemId: 1060, success: true, owned: 1 }],
+  ]) {
+    if (input.hotTicks) {
+      const attrs = ruleAttrs.get(2031);
+      const tick = d3ParseTickDef(attrs, "Hot");
+      const healTotal = tick ? (tick.amount !== null ? tick.amount : (tick.amountByLevel[0] || 0)) * tick.count : 0;
+      vectors.push(vec(
+        "skill.item_skill_use", "item-use-" + id,
+        input, { consumed: 1, hotTickCount: tick ? tick.count : 0, intervalMs: tick ? tick.intervalMs : 0, healTotal },
+        "integer+f64", citations, "data_scan",
+      ));
+    } else {
+      const consumed = input.success ? 1 : 0;
+      vectors.push(vec("skill.item_skill_use", "item-use-" + id, input, { consumed, remaining: input.owned - consumed }, "integer+boolean", citations, "reference_formula"));
+    }
+  }
+  // skill.cleanse_cancel_bane
+  const effectsForCleanse = [
+    { key: "stun", category: "stun", skillId: 100, level: 1, dispellable: true },
+    { key: "poison", category: "poison", skillId: 101, level: 2, dispellable: true },
+    { key: "passive_buff", category: "buff", skillId: 102, level: 5, dispellable: false },
+    { key: "bleed", category: "bleed", skillId: 103, level: 3, dispellable: true },
+  ];
+  for (const [id, opts] of [
+    ["cleanse-category", { category: "stun" }], ["cleanse-skill-id", { skillId: 101 }], ["cleanse-max-level", { category: "poison", maxLevel: 1 }],
+    ["cleanse-removes-non-dispellable", { category: "buff" }], ["cleanse-skill-id-non-dispellable", { skillId: 102 }],
+    ["cleanse-max-level-inclusive", { category: "bleed", maxLevel: 3 }],
+  ]) {
+    const vector = vec("skill.cleanse_cancel_bane", id, { effects: effectsForCleanse, options: opts }, d3CleanseSelect(effectsForCleanse, opts), "boolean+integer", citations, "reference_formula");
+    if (id.includes("non-dispellable")) vector.notes = "Pre-cutover JS removeByCategory/removeBySkillId and native apply_skill_cleanse have no dispellable filter; the non-dispellable matching effect is removed.";
+    vectors.push(vector);
+  }
+  const effectsForBane = [
+    { key: "shield", stackFamily: "shield", dispellable: true, debuff: false },
+    { key: "mental", stackFamily: "mental", dispellable: true, debuff: false },
+    { key: "debuff", stackFamily: "shield", dispellable: true, debuff: true },
+    { key: "nondisp_shield", stackFamily: "shield", dispellable: false, debuff: false },
+  ];
+  for (const [id, level, roll] of [["bane-level-0", 0, 0.1], ["bane-level-1", 1, 0.5], ["bane-level-2", 2, 0.6], ["bane-level-5", 5, 0.9], ["bane-level-10", 10, 0.45], ["bane-roll-fail", 0, 0.99]]) {
+    vectors.push(vec("skill.cleanse_cancel_bane", id, { effects: effectsForBane, family: "shield", level, roll }, d3BaneSelect(effectsForBane, "shield", level, roll), "f64+integer", citations, "reference_formula"));
+  }
+  // JS applyCancel (skillType cancel without negateStats): buffs only, per-effect rate clamp(150/(1+level),25,75), maxCancelled optional limit; no magicLevel/negatePower gate.
+  const effectsForCancel = [
+    { key: "buff1", category: "buff", type: "buff", level: 1, magicLevel: 60, dispellable: true, debuff: false, id: 1 },
+    { key: "buff2", category: "buff", type: "buff", level: 2, magicLevel: 40, dispellable: true, debuff: false, id: 2 },
+    { key: "buff3", category: "buff", type: "buff", level: 6, magicLevel: 20, dispellable: true, debuff: false, id: 3 },
+    { key: "passive", category: "buff", type: "buff", level: 1, magicLevel: 10, dispellable: false, debuff: false, id: 4 },
+    { key: "debuff1", category: "stun", type: "debuff", level: 1, magicLevel: 30, dispellable: true, debuff: true, id: 5 },
+  ];
+  for (const [id, opts] of [
+    ["cancel-buff-rate-rolls", { maxCancelled: 0, rolls: [0.1, 0.6, 0.3, 0.0, 0.0] }],
+    ["cancel-maxcancelled-1", { maxCancelled: 1, rolls: [0.1, 0.1, 0.1] }],
+    ["cancel-maxcancelled-2-roll-fail", { maxCancelled: 2, rolls: [0.9, 0.1, 0.1] }],
+    ["cancel-skip-nondispellable-and-debuff", { maxCancelled: 0, rolls: [0.99, 0.99, 0.99, 0.99, 0.0] }],
+    ["cancel-zero-maxcancelled-unlimited", { maxCancelled: 0, rolls: [0.0, 0.0, 0.0] }],
+    ["cancel-magiclevel-ignored", { maxCancelled: 1, rolls: [0.0], negatePower: 1 }],
+    ["cancel-land-fail", { maxCancelled: 0, landed: false }],
+  ]) {
+    const vector = vec("skill.cleanse_cancel_bane", id, { effects: effectsForCancel, options: opts }, d3CancelModel(effectsForCancel, opts), "boolean+integer", citations, "reference_formula");
+    vector.notes = "Pre-cutover JS applyCancel (skillType cancel without negateStats): list includeBuffs=true/includeDebuffs=false, skip dispellable=false, per-effect rate clamp(150/(1+level),25,75) with rng*100<rate, maxCancelled when >0, no magicLevel/negatePower gate.";
+    vectors.push(vector);
+  }
+  // JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): type matching + negatePower gate, no maxCancelled, no RNG.
+  const effectsForNegate = [
+    { key: "pAtkUp", category: "PATK", type: "buff", level: 5, magicLevel: 60, dispellable: true },
+    { key: "shock", category: "SHOCK", type: "debuff", level: 2, magicLevel: 30, dispellable: true },
+    { key: "physical_mute", category: "PHYSICAL_MUTE", type: "debuff", level: 3, magicLevel: 40, dispellable: true },
+    { key: "magic_mute", category: "MAGIC_MUTE", type: "debuff", level: 4, magicLevel: 50, dispellable: true },
+    { key: "high_magic_buff", category: "BUFF", type: "buff", level: 4, magicLevel: 90, dispellable: true },
+    { key: "passive_buff", category: "BUFF", type: "buff", level: 1, magicLevel: 0, dispellable: false },
+    { key: "no_ml_buff", category: "BUFF", type: "buff", level: 1, dispellable: true },
+  ];
+  for (const [id, opts] of [
+    ["negate-stun-shock", { negateStats: ["STUN"], negatePower: 0 }],
+    ["negate-mute-both", { negateStats: ["MUTE"], negatePower: 0 }],
+    ["negate-buff-power-0-all", { negateStats: ["BUFF"], negatePower: 0 }],
+    ["negate-buff-power-6", { negateStats: ["BUFF"], negatePower: 6 }],
+    ["negate-buff-power-9", { negateStats: ["BUFF"], negatePower: 9 }],
+    ["negate-combined-types", { negateStats: ["BUFF", "STUN", "MUTE"], negatePower: 9 }],
+    ["negate-maxcancelled-ignored", { negateStats: ["BUFF"], negatePower: 9, maxCancelled: 1 }],
+    ["negate-land-fail", { negateStats: ["BUFF"], negatePower: 0, landed: false }],
+  ]) {
+    const vector = vec("skill.cleanse_cancel_bane", id, { effects: effectsForNegate, options: opts }, d3NegateModel(effectsForNegate, opts), "boolean+integer", citations, "reference_formula");
+    vector.notes = "Pre-cutover JS applyNegate (skillType cancel with negateStats, e.g. 342/4094): iterates all effects, skips dispellable=false, matches negate types/categories (STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), power gate negatePower<=0 || !magicLevel || magicLevel/10<=negatePower, ignores maxCancelled and uses no RNG.";
+    vectors.push(vector);
+  }
+  // skill.lethal_strike (hot application outcomes)
+  for (const [id, input] of [
+    ["lethal-sourceformula", { sourceFormula: true, attackerLevel: 40, targetLevel: 48, magicLevel: 60, maxHp: 1000, hp: 500, cp: 200, roll: 0.01 }],
+    ["lethal-sourceformula-miss", { sourceFormula: true, attackerLevel: 10, targetLevel: 10, magicLevel: 0, maxHp: 1000, hp: 500, cp: 200, roll: 0.99 }],
+    ["lethal-guarded", { sourceFormula: true, attackerLevel: 40, targetLevel: 48, magicLevel: 60, maxHp: 1000, hp: 500, cp: 200, roll: 0.01, guarded: true }],
+    ["lethal-hp1", { sourceFormula: true, attackerLevel: 40, targetLevel: 48, magicLevel: 60, maxHp: 1000, hp: 1, cp: 200, roll: 0.01 }],
+    ["lethal-killchance", { attackerLevel: 40, targetLevel: 40, magicLevel: 0, maxHp: 1000, hp: 500, cp: 200, killChance: 50, halfKillChance: 0, roll: 0.4 }],
+    ["lethal-half-odd", { attackerLevel: 40, targetLevel: 40, magicLevel: 0, maxHp: 1001, hp: 500, cp: 200, killChance: 0, halfKillChance: 60, roll: 0.5 }],
+    ["lethal-half-even", { attackerLevel: 40, targetLevel: 40, magicLevel: 0, maxHp: 1000, hp: 500, cp: 200, killChance: 0, halfKillChance: 60, roll: 0.5 }],
+  ]) {
+    vectors.push(vec("skill.lethal_strike", "lethal-app-" + id, input, d3LethalApplication(input), "f64+integer", citations, "reference_formula"));
+  }
+  // skill.toggle_lifecycle
+  const switchData = readRepoJson("data/Skills/Switch/switch.json");
+  const toggleIds = Array.isArray(switchData) ? switchData.map((r) => Number(r.selfId ?? r.id)).filter(Number.isFinite).sort((a, b) => a - b) : [];
+  vectors.push(vec(
+    "skill.toggle_lifecycle", "toggle-data-audit",
+    { audit: "data/Skills/Switch/switch.json" }, { toggleCount: toggleIds.length, toggleIds },
+    "integer+data", citations, "data_scan",
+  ));
+  for (const [id, level, consume, perLevel, intervalMs] of [
+    ["drain-level-1", 1, 2, true, 3000], ["drain-level-8", 8, 2, true, 3000], ["drain-level-15", 15, 2, true, 3000],
+    ["drain-level-40", 40, 2, true, 3000], ["drain-level-78", 78, 2, true, 3000], ["drain-flat", 20, 5, false, 3000],
+    ["drain-interval-1500", 20, 2, true, 1500],
+  ]) {
+    vectors.push(vec("skill.toggle_lifecycle", "toggle-" + id, { level, consume, perLevel, intervalMs }, { mpDrain: d3ToggleDrain(level, consume, perLevel, intervalMs) }, "f64", citations, "reference_formula"));
+  }
+  for (const [id, input] of [
+    ["stop-seated", { requiresSeated: true, seated: false, hp: 100, maxHp: 100, mp: 100, mpDrain: 2, hpDrain: 0, stopAtFullHp: false }],
+    ["stop-full-hp", { requiresSeated: false, seated: false, hp: 100, maxHp: 100, mp: 100, mpDrain: 2, hpDrain: 0, stopAtFullHp: true }],
+    ["stop-mp-insufficient", { requiresSeated: false, seated: false, hp: 100, maxHp: 100, mp: 1, mpDrain: 2, hpDrain: 0, stopAtFullHp: false }],
+    ["stop-hp-floor", { requiresSeated: false, seated: false, hp: 2, maxHp: 100, mp: 100, mpDrain: 2, hpDrain: 1, stopAtFullHp: false }],
+    ["continue", { requiresSeated: false, seated: false, hp: 50, maxHp: 100, mp: 100, mpDrain: 2, hpDrain: 1, stopAtFullHp: false }],
+  ]) {
+    const stop = (input.requiresSeated && !input.seated) || (input.stopAtFullHp && input.hp >= input.maxHp) || input.mp < input.mpDrain || (input.hp - input.hpDrain) <= 1;
+    vectors.push(vec("skill.toggle_lifecycle", "toggle-" + id, input, { stop }, "boolean", citations, "reference_formula"));
+  }
+  addFile("skill-restore.json", makeFile(
+    ["skill.cast_timeline", "skill.heal", "skill.mana_restore", "skill.cp_and_balance", "skill.hot_mana_hot", "skill.item_skill_use", "skill.cleanse_cancel_bane", "skill.lethal_strike", "skill.toggle_lifecycle"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula", "data_scan"], citationIds: [] },
+    vectors,
+  ));
+}
+function buildSkillTargetsSummon() {
+  const citations = ["l2solo-js-attack", "l2solo-js-c4-skill-rules", "l2solo-js-c4-skill-effects", "l2solo-js-npc-skills", "l2solo-js-summon-control", "l2solo-js-cubic-control", "l2solo-js-pet-runtime", "l2solo-js-active-skills-data", "l2solo-js-skill-rules-data"];
+  const vectors = [];
+  // skill.area_and_party_targets
+  for (const st of ["area", "front_area", "aura", "self", "party", "ally", "corpse_ally", "target", "enemy"]) {
+    vectors.push(vec("skill.area_and_party_targets", "hits-area-" + st, { sourceTarget: st }, { hitsArea: d3HitsArea(st) }, "boolean", citations, "reference_formula"));
+  }
+  const partyActors = [
+    { id: 1, x: 0, y: 0, party: true, alive: true }, { id: 2, x: 100, y: 0, party: true, alive: true },
+    { id: 3, x: 900, y: 0, party: true, alive: true }, { id: 4, x: 0, y: 0, party: true, alive: false },
+    { id: 10, x: 50, y: 0, enemy: true, alive: true }, { id: 11, x: 500, y: 0, enemy: true, alive: true },
+  ];
+  for (const [id, input] of [
+    ["area-radius-100", { kind: "area", radius: 100, caster: { x: 0, y: 0 }, actors: partyActors }],
+    ["area-radius-600", { kind: "area", radius: 600, caster: { x: 0, y: 0 }, actors: partyActors }],
+    ["party-radius-200", { kind: "party", radius: 200, caster: { x: 0, y: 0 }, actors: partyActors }],
+    ["party-radius-0", { kind: "party", radius: 0, caster: { x: 0, y: 0 }, actors: partyActors }],
+    ["front-area-100", { kind: "front_area", radius: 100, caster: { x: 0, y: 0, heading: 0 }, actors: partyActors }],
+    ["front-area-behind-caster", { kind: "front_area", radius: 100, caster: { x: 0, y: 0, heading: Math.PI }, actors: partyActors }],
+  ]) {
+    vectors.push(vec("skill.area_and_party_targets", "targets-" + id, input, { targets: d3ResolveSkillTargets(input) }, "integer", citations, "reference_formula"));
+  }
+  // skill.aggro_effects
+  for (const [points, npcLevel] of [[10, 1], [100, 20], [150, 43], [500, 78], [0, 20]]) {
+    vectors.push(vec("skill.aggro_effects", "aggro-hate-" + points + "-" + npcLevel, { points, npcLevel }, { hate: d3AggroHate(points, npcLevel) }, "integer", citations, "reference_formula"));
+  }
+  for (const [id, target, sourceTarget, skillType] of [
+    ["enemy-effect", "enemy", "target", "effect"], ["enemy-aggro-remove", "enemy", "target", "aggroRemove"],
+    ["enemy-aggro-reduce", "enemy", "target", "aggroReduce"], ["enemy-aggro-reduce-char", "enemy", "target", "aggroReduceChar"],
+    ["enemy-blow", "enemy", "target", "blow"], ["self-effect", "self", "self", "effect"], ["party-ally", "ally", "party", "effect"],
+  ]) {
+    const provokes = target === "enemy" && !["aggroRemove", "aggroReduce", "aggroReduceChar", "blow"].includes(skillType);
+    vectors.push(vec("skill.aggro_effects", "provokes-" + id, { target, sourceTarget, skillType }, { provokesNpc: provokes }, "boolean", citations, "reference_formula"));
+  }
+  for (const [id, current, reduce] of [["reduce-50", 120, 50], ["reduce-to-zero", 40, 100], ["reduce-zero-removes-all", 40, 0]]) {
+    const after = reduce === 0 ? 0 : Math.max(0, current - reduce);
+    vectors.push(vec("skill.aggro_effects", "aggro-reduce-" + id, { current, reduce }, { aggroAfter: after }, "integer", citations, "reference_formula"));
+  }
+  // skill.recall_escape
+  for (const [id, teleportWhereType, state] of [
+    ["town", "Town", { hasSession: true, alive: true, karma: 0 }], ["town-karma-pk-point", "Town", { hasSession: true, alive: true, karma: 100 }],
+    ["clan-hall", "ClanHall", { hasSession: true, alive: true, hasClanHall: true }], ["clan-hall-fallback", "ClanHall", { hasSession: true, alive: true, hasClanHall: false }],
+    ["castle", "Castle", { hasSession: true, alive: true, hasCastle: true }], ["castle-fallback", "Castle", { hasSession: true, alive: true, hasCastle: false }],
+    ["dead", "Town", { hasSession: true, alive: false }], ["private-store", "Town", { hasSession: true, alive: true, privateStore: true }],
+    ["olympiad", "Town", { hasSession: true, alive: true, olympiad: true }], ["no-session", "Town", { hasSession: false }],
+    ["invalid-where", "Dungeon", { hasSession: true, alive: true }],
+  ]) {
+    vectors.push(vec("skill.recall_escape", "recall-" + id, { teleportWhereType, state }, d3RecallDestination({ teleportWhereType, state }), "boolean+integer", citations, "reference_formula"));
+  }
+  for (const selfId of [2013, 2036, 2040, 2041, 2099, 2177, 2178, 2213, 2214]) {
+    const row = d3ParseItemSkills().find((r) => r.selfId === selfId);
+    if (row) vectors.push(vec("skill.recall_escape", "escape-scroll-" + selfId, { selfId }, { skillId: row.skillId, teleport: row.teleport, consume: row.consume }, "integer+boolean", citations, "data_scan"));
+  }
+  // skill.npc_skill_execution: NPC skill data audit + NPC caster land example.
+  const npcSkillDir = path.join(REPO_ROOT, "data/Npcs/Skills");
+  const npcSkillFiles = fs.readdirSync(npcSkillDir).filter((n) => n.endsWith(".json")).sort();
+  let npcBindings = 0;
+  const npcBindingIds = new Set();
+  let npcSkillDefs = 0;
+  const npcSkillDefIds = [];
+  for (const name of npcSkillFiles) {
+    let parsed;
+    try { parsed = readRepoJson("data/Npcs/Skills/" + name); } catch { continue; }
+    if (name === "active.json") {
+      if (Array.isArray(parsed)) {
+        npcSkillDefs = parsed.length;
+        for (const row of parsed) npcSkillDefIds.push(Number(row.selfId ?? row.id));
+      }
+      continue;
+    }
+    if (!Array.isArray(parsed)) continue;
+    for (const row of parsed) {
+      if (row && row.npcId !== undefined && row.skillId !== undefined) {
+        npcBindings += 1;
+        npcBindingIds.add(Number(row.npcId));
+      }
+    }
+  }
+  npcSkillDefIds.sort((a, b) => a - b);
+  vectors.push(vec(
+    "skill.npc_skill_execution", "npc-skill-data-audit",
+    { audit: "data/Npcs/Skills" },
+    { fileCount: npcSkillFiles.length, bindingCount: npcBindings, uniqueNpcIds: npcBindingIds.size, skillDefCount: npcSkillDefs, skillDefIds: npcSkillDefIds },
+    "integer+data", citations, "data_scan",
+  ));
+  const npcLandInput = { baseChance: 80, magic: true, mAtk: 180, mDef: 120, attackerLevel: 40, targetLevel: 43, magicLevel: 40, effect: "poison", trait: "poison", targetBaseStat: 43 };
+  vectors.push(vec("skill.npc_skill_execution", "npc-caster-land-example", npcLandInput, { chance: d3EffectLand(npcLandInput) }, "f64", citations, "reference_formula"));
+  // summon.servitor_lifecycle
+  const summonIds = d3ParseSummonIds();
+  vectors.push(vec(
+    "summon.servitor_lifecycle", "summon-skill-data-audit",
+    { audit: "skill_rules_data summon entries" }, { summonCount: summonIds.length, summonSkillIds: summonIds },
+    "integer+data", citations, "data_scan",
+  ));
+  for (const skillId of [1111, 1129, 1276, 1277, 1278, 1334]) {
+    const row = ACTIVE_SKILLS.find((r) => Number(r.selfId ?? r.id) === skillId);
+    if (!row) continue;
+    const lv = (row.levels || [])[0] || {};
+    vectors.push(vec(
+      "summon.servitor_lifecycle", "summon-item-cost-" + skillId,
+      { skillId }, { name: row.template?.name || "", levelCount: (row.levels || []).length, firstLevel: { mp: lv.mp || 0, itemId: lv.itemId || 0, itemCount: lv.itemCount || 0, power: lv.power || 0 } },
+      "integer+data", citations, "data_scan",
+    ));
+  }
+  vectors.push(vec(
+    "summon.servitor_lifecycle", "summon-action-map",
+    { actions: ["follow", "stop", "move", "unsummon", "attack", "summon-skill"] },
+    { follow: [0x0f, 0x15], stop: [0x11, 0x17], move: 0x34, unsummon: [0x35, 0x36], attackMode: "not-portable", summonSkillActionRange: [0x20, 0x30, 1000, 1017] },
+    "integer", citations, "reference_data_comparison",
+  ));
+  // summon.pet_cubic
+  for (const masteryLevel of [0, 1, 2, 3, 5]) {
+    vectors.push(vec("summon.pet_cubic", "cubic-slots-" + masteryLevel, { mastery143Level: masteryLevel }, { slots: Math.max(1, masteryLevel + 1) }, "integer", citations, "reference_formula"));
+  }
+  const cubicTable = {
+    1: [{ id: 4049, name: "Cubic Drain", powers: [26, 31, 36, 41, 45, 48, 51, 54] }],
+    2: [{ id: 4050, name: "Cubic Drain", powers: [29, 33, 39, 43, 46, 50, 53] }],
+    3: [{ id: 4051, name: "Cubic Heal", powers: [201, 241, 281, 314, 339, 361, 382] }],
+    4: [{ id: 4052, name: "Poison", buff: 30000, powers: [70, 70, 70, 70, 70, 70] }],
+    5: [{ id: 4053, name: "Decrease P. Atk.", buff: 120000, powers: Array(8).fill(80) }, { id: 4054, name: "Decrease P. Def.", buff: 120000, powers: Array(8).fill(80) }, { id: 4055, name: "Decrease Atk. Spd.", buff: 120000, powers: Array(8).fill(80) }],
+    6: [{ id: 4164, name: "Paralysis", buff: 120000, powers: Array(9).fill(15) }],
+    7: [{ id: 4165, name: "Icy Air", buff: 15000, powers: [77, 77, 77, 94, 94, 108, 108, 118, 118] }],
+    8: [{ id: 4166, name: "Shock", buff: 9000, powers: Array(9).fill(80) }],
+  };
+  vectors.push(vec(
+    "summon.pet_cubic", "cubic-skill-table-audit",
+    { audit: "CubicControl.CubicSkills" }, { table: cubicTable, cubicSkillIds: Object.values(cubicTable).flat().map((r) => r.id).sort((a, b) => a - b) },
+    "integer+data", citations, "reference_data_comparison",
+  ));
+  const petStats = readRepoJson("data/Pets/c4-stats.json");
+  vectors.push(vec(
+    "summon.pet_cubic", "pet-stats-data-audit",
+    { audit: "data/Pets/c4-stats.json" }, { rowCount: (petStats.rows || []).length, firstRow: (petStats.rows || [])[0] || null },
+    "integer+data", citations, "data_scan",
+  ));
+  for (const selfId of [2046, 2048, 2063, 2101, 2102, 2180, 2188, 2189]) {
+    const row = d3ParseItemSkills().find((r) => r.selfId === selfId);
+    vectors.push(vec("summon.pet_cubic", "pet-item-" + selfId, { selfId }, { mapping: row || null }, "integer+data", citations, "data_scan"));
+  }
+  addFile("skill-targets-summon.json", makeFile(
+    ["skill.area_and_party_targets", "skill.aggro_effects", "skill.recall_escape", "skill.npc_skill_execution", "summon.servitor_lifecycle", "summon.pet_cubic"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison", "data_scan"], citationIds: [] },
+    vectors,
+  ));
+}
+
+// ---------------------------------------------------------------------------
+// effects, regen, weight-penalty, sa-sets-enchant.
+// ---------------------------------------------------------------------------
+function d3StackDisplace(existing, incoming) {
+  const incFamily = incoming.family || null;
+  const incOrder = incoming.order !== undefined && incoming.order !== null ? Number(incoming.order) : Number(incoming.level || 0);
+  let blocked = false;
+  let removedKeys = [];
+  if (incFamily) {
+    const same = existing.filter((e) => (e.family || null) === incFamily);
+    if (same.some((e) => (e.order !== undefined && e.order !== null ? Number(e.order) : Number(e.level || 0)) > incOrder)) blocked = true;
+    if (!blocked && incoming.debuff && same.some((e) => e.debuff && (e.order !== undefined && e.order !== null ? Number(e.order) : Number(e.level || 0)) === incOrder)) blocked = true;
+    if (!blocked) removedKeys = same.map((e) => e.key);
+  } else {
+    const same = existing.filter((e) => e.key === incoming.key);
+    if (same.length) {
+      const maxLevel = Math.max(...same.map((e) => Number(e.level || 0)));
+      if (incoming.debuff ? maxLevel >= Number(incoming.level || 0) : maxLevel > Number(incoming.level || 0)) blocked = true;
+      else removedKeys = same.map((e) => e.key);
+    }
+  }
+  return { blocked, removedKeys: blocked ? [] : removedKeys, keptKeys: existing.filter((e) => !removedKeys.includes(e.key)).map((e) => e.key) };
+}
+function d3SlotLimit(effects) {
+  const debuffs = effects.filter((e) => e.debuff).length;
+  const counted = effects.filter((e) => !e.debuff && !e.itemPassive && !e.toggle && !["hp_recover", "life_force_orc"].includes(e.family || ""));
+  const allowed = Math.max(0, 20 - Math.max(0, debuffs - 10));
+  const excess = Math.max(0, counted.length - allowed);
+  const sorted = counted.slice().sort((a, b) => a.sequence - b.sequence);
+  const evicted = sorted.slice(0, excess).map((e) => e.key);
+  return { allowed, evictedKeys: evicted, remainingCount: effects.length - evicted.length };
+}
+function d3PersistEffects(effects, nowMs) {
+  return effects
+    .filter((e) => e.kind === "buff" && !e.toggle && (e.expiresAt === undefined || e.expiresAt === null || e.expiresAt > nowMs))
+    .map((e) => ({
+      key: e.key, id: e.id, level: e.level, type: e.type, name: e.name, category: e.category, stackFamily: e.stackFamily,
+      stackOrder: e.stackOrder, dispellable: e.dispellable !== false, toggle: false, stats: e.stats || {}, conditionalStats: e.conditionalStats || [],
+      expiresAt: e.expiresAt ?? null, sequence: e.sequence,
+    }));
+}
+function d3DotTick(hp, damage, kills) {
+  const dealt = Math.max(0, Number(damage) || 0);
+  return kills ? dealt : Math.max(0, Math.min(dealt, (Number(hp) || 0) - 1));
+}
+const D3_ABNORMAL_MASKS = { bleed: 0x1, poison: 0x2, stun: 0x40, sleep: 0x80, silence: 0x100, root: 0x200, paralyze: 0x400, petrification: 0x800 };
+function d3AbnormalMask(key) { return D3_ABNORMAL_MASKS[key] || 0; }
+function d3Impairments(effects) {
+  const imp = { disabled: false, afraid: false, confused: false, rooted: false, silenced: false, physicalMuted: false, magicMuted: false, immobile: false };
+  for (const e of effects) {
+    const key = String(e.key || "").trim();
+    const cat = String(e.category || "").trim();
+    const is = (n) => key === n || cat === n;
+    if (["stun", "sleep", "paralyze", "fear"].some(is)) imp.disabled = true;
+    if (is("fear")) imp.afraid = true;
+    if (is("confusion")) imp.confused = true;
+    if (is("root")) imp.rooted = true;
+    if (is("silence")) imp.silenced = true;
+    if (e.boolStats && e.boolStats.physicalMute) imp.physicalMuted = true;
+    if (e.boolStats && e.boolStats.magicMute) imp.magicMuted = true;
+    if ((e.boolStats && e.boolStats.immobile) || (e.numericStats && Number(e.numericStats.immobile) !== 0)) imp.immobile = true;
+  }
+  return imp;
+}
+function d3CanAttack(imp) { return !imp.disabled; }
+function d3CanMove(imp) { return !(imp.disabled || imp.rooted || imp.immobile); }
+function d3CanCast(imp, magic) { return !(imp.disabled || imp.silenced) && (magic ? !imp.magicMuted : !imp.physicalMuted); }
+function d3CanBasic(imp) { return !imp.disabled; }
+function d3RefReflectsSkill(chance, roll) { return Number(chance) > roll * 100; }
+function d3RevAt(kind, level) {
+  const data = readRepoJson("data/Templates/Revitalize/revitalize.json");
+  const arr = data[kind] || [];
+  const lv = Number(level);
+  if (!Number.isInteger(lv) || lv < 0 || lv >= arr.length) return 0;
+  return Number(arr[lv]) || 0;
+}
+function d3RegenTick(level, effCon, effMen, reg = {}) {
+  const lv = d3Finite(level, 1) || 1;
+  const levelMod = (lv + 89) / 100;
+  const revHp = d3RevAt("hp", lv);
+  const revMp = d3RevAt("mp", lv);
+  const conMod = d3BaseStatMod(2, effCon);
+  const menMod = d3BaseStatMod(5, effMen);
+  const hp = Math.max(0, revHp * levelMod * conMod * d3Finite(reg.regHpMul, 1) + d3Finite(reg.regHpAdd, 0));
+  const mp = Math.max(0, revMp * levelMod * menMod * d3Finite(reg.regMpMul, 1) + d3Finite(reg.regMpAdd, 0));
+  const cp = Math.max(0, revHp * levelMod * conMod * d3Finite(reg.regCpMul, 1));
+  return { hp, mp, cp, hpPerSecond: hp / 3, mpPerSecond: mp / 3, cpPerSecond: cp / 3 };
+}
+function d3PostureMul(seated, moving) { return seated ? 1.5 : moving ? 0.7 : 1.1; }
+function d3WeightGrade(load, maxLoad) {
+  const l = Number(load) || 0, m = Number(maxLoad) || 0;
+  if (m === 0 || l === 0) return 0;
+  if (l >= m) return 4;
+  if (5 * l >= 4 * m) return 3;
+  if (3 * l >= 2 * m) return 2;
+  if (2 * l >= m) return 1;
+  return 0;
+}
+const D3_WEIGHT_RUN = [100, 100, 50, 50, 0];
+const D3_WEIGHT_WIRE_RUN = [100, 100, 50, 50, 50];
+const D3_WEIGHT_REGEN = [100, 50, 50, 10, 10];
+function d3ArmorSetActive(set, equippedIds) {
+  const eq = new Set((equippedIds || []).map(Number));
+  if (!set.chest || !eq.has(Number(set.chest))) return false;
+  for (const part of [set.legs, set.head, set.gloves, set.feet]) {
+    if (part && !eq.has(Number(part))) return false;
+  }
+  return true;
+}
+function d3EnchantSteps(level, over) {
+  const lv = Number(level) || 0;
+  if (lv <= 0) return 0;
+  if (lv < 3) return lv;
+  return 3 + (lv - 3) * over;
+}
+function d3EnchantPatk(grade, cls, level) {
+  const base = grade === 5 ? 5 : grade === 4 ? 4 : (grade === 3 || grade === 2) ? 3 : 2;
+  const per = cls === 2 ? base * 2 : cls === 1 ? base + 1 : base;
+  return Math.min(2147483647, d3EnchantSteps(level, 2) * per);
+}
+function d3EnchantMatk(grade, level) {
+  const per = grade === 5 ? 4 : (grade === 4 || grade === 3 || grade === 2) ? 3 : 2;
+  return Math.min(2147483647, d3EnchantSteps(level, 2) * per);
+}
+function d3EnchantArmor(level) { return Math.min(2147483647, d3EnchantSteps(level, 3)); }
+function d3WeaponEnchantClass(itemId, kindId, slot, patk, matk, magicSet) {
+  const BOW = 4, GREAT_SWORD = 5, DUAL = 6, FIST = 7, DUAL_FIST = 8, POLE = 9, BLUNT = 2, ETC = 10;
+  const isMagic = (id, kind, p, m) => {
+    if (id > 0) return magicSet.has(id);
+    if (kind === BOW) return false;
+    if (kind === ETC) return true;
+    return p > 0 && Number.isFinite(m) && m >= p * 0.75;
+  };
+  if (kindId === BOW) return 2;
+  if ([GREAT_SWORD, DUAL, FIST, DUAL_FIST, POLE].includes(kindId)) return 1;
+  if (kindId === BLUNT) return slot === 14 && !isMagic(itemId, kindId, patk, matk) ? 1 : 0;
+  return 0;
+}
+function buildEffects() {
+  const citations = ["l2solo-js-effect-store", "l2solo-js-effect-ticker", "l2solo-js-effect-restrictions", "l2solo-js-received-hit", "l2solo-js-c4-skill-effects", "l2solo-js-toggle-skills", "l2solo-js-equipment-skills-data", "l2solo-js-c4-armor-sets", "l2solo-js-skill-rules-data"];
+  const vectors = [];
+  // effect.stack_displacement
+  const stackCases = [
+    ["higher-existing-blocks", [{ key: "a", family: "atk", order: 5, debuff: false, level: 1 }], { key: "b", family: "atk", order: 3, debuff: false, level: 1 }],
+    ["lower-existing-displaced", [{ key: "a", family: "atk", order: 3, debuff: false, level: 1 }], { key: "b", family: "atk", order: 5, debuff: false, level: 1 }],
+    ["equal-debuff-blocked", [{ key: "a", family: "mental", order: 2, debuff: true, level: 1 }], { key: "b", family: "mental", order: 2, debuff: true, level: 1 }],
+    ["equal-buff-displaces", [{ key: "a", family: "atk", order: 2, debuff: false, level: 1 }], { key: "b", family: "atk", order: 2, debuff: false, level: 1 }],
+    ["same-key-debuff-same-level-blocked", [{ key: "k", family: null, order: 2, debuff: true, level: 2 }], { key: "k", family: null, order: 2, debuff: true, level: 2 }],
+    ["same-key-debuff-higher-replaces", [{ key: "k", family: null, order: 2, debuff: true, level: 2 }], { key: "k", family: null, order: 3, debuff: true, level: 3 }],
+    ["same-key-buff-higher-only-blocks", [{ key: "k", family: null, order: 2, debuff: false, level: 2 }], { key: "k", family: null, order: 2, debuff: false, level: 2 }],
+    ["same-key-buff-replace-equal", [{ key: "k", family: null, order: 2, debuff: false, level: 2 }], { key: "k", family: null, order: 3, debuff: false, level: 3 }],
+  ];
+  for (const [id, existing, incoming] of stackCases) {
+    vectors.push(vec("effect.stack_displacement", "stack-" + id, { existing, incoming }, d3StackDisplace(existing, incoming), "boolean+integer", citations, "reference_formula"));
+  }
+  vectors.push(vec("effect.stack_displacement", "stack-family-order-audit", { audit: "stack family order and HP_REGEN_UP ids" }, { hpRegenUpIds: [1044, 2139, 4326], familyOrder: { SpeedUp: "runSpdAdd", pAtk: "pAtkMul", pDef: "pDefMul", pAtkSpeedUp: "pAtkSpdMul", mAtkSpeedUp: "castSpdMul", mAtk: "mAtkMul" } }, "integer+data", citations, "reference_data_comparison"));
+  // effect.buff_slot_limits
+  const mkBuff = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ key: "b" + (i + 1), debuff: false, itemPassive: false, toggle: false, family: "common", sequence: i + 1, ...extra }));
+  const slotCases = [
+    ["20-buffs-no-eviction", mkBuff(20), 20, []],
+    ["21-buffs-evict-oldest", mkBuff(21), 20, ["b1"]],
+    ["25-buffs-evict-five", mkBuff(25), 20, ["b1", "b2", "b3", "b4", "b5"]],
+    ["10-debuffs-still-20-buffs", [...mkBuff(20), ...Array.from({ length: 10 }, (_, i) => ({ key: "d" + (i + 1), debuff: true, sequence: 100 + i }))], 20, []],
+    ["11-debuffs-reserve-one", [...mkBuff(20), ...Array.from({ length: 11 }, (_, i) => ({ key: "d" + (i + 1), debuff: true, sequence: 100 + i }))], 19, ["b1"]],
+    ["15-debuffs-reserve-five", [...mkBuff(20), ...Array.from({ length: 15 }, (_, i) => ({ key: "d" + (i + 1), debuff: true, sequence: 100 + i }))], 15, ["b1", "b2", "b3", "b4", "b5"]],
+    ["item-passive-toggle-excluded", [...mkBuff(19), { key: "item", debuff: false, itemPassive: true, sequence: 0 }, { key: "toggle", debuff: false, toggle: true, sequence: 0 }, { key: "hp", debuff: false, family: "hp_recover", sequence: 0 }], 20, []],
+  ];
+  for (const [id, effects, allowed, evicted] of slotCases) {
+    const result = d3SlotLimit(effects);
+    if (result.allowed !== allowed || JSON.stringify(result.evictedKeys) !== JSON.stringify(evicted)) throw new Error("slot limit mismatch " + id + " " + JSON.stringify(result));
+    vectors.push(vec("effect.buff_slot_limits", "slots-" + id, { effects }, result, "integer", citations, "reference_formula"));
+  }
+  for (const [key, mask] of [["bleed", 1], ["poison", 2], ["stun", 0x40], ["sleep", 0x80], ["silence", 0x100], ["root", 0x200], ["paralyze", 0x400], ["petrification", 0x800], ["unknown", 0]]) {
+    vectors.push(vec("effect.buff_slot_limits", "mask-" + key, { key }, { mask: d3AbnormalMask(key) }, "integer", citations, "reference_formula"));
+  }
+  vectors.push(vec("effect.buff_slot_limits", "slot-constants", { audit: "limits" }, { buffLimit: 20, debuffReservedSlots: 10, selfPacketLimit: 30, partyPacketLimit: 20 }, "integer", citations, "reference_data_comparison"));
+  // effect.expiry_persistence
+  const persistInput = [
+    { key: "buff1", id: 1, level: 1, type: "buff", name: "Might", category: "buff", stackFamily: "atk", stackOrder: 1, dispellable: true, kind: "buff", toggle: false, stats: { pAtkMul: 1.1 }, conditionalStats: [], expiresAt: 2000, sequence: 1 },
+    { key: "buff2", id: 2, level: 1, type: "buff", name: "Haste", category: "buff", stackFamily: "speed", stackOrder: 1, dispellable: true, kind: "buff", toggle: false, stats: { atkSpdMul: 1.2 }, conditionalStats: [], expiresAt: 500, sequence: 2 },
+    { key: "debuff1", id: 3, level: 1, type: "debuff", name: "Poison", category: "poison", stackFamily: "poison", stackOrder: 1, dispellable: true, kind: "debuff", toggle: false, stats: {}, conditionalStats: [], expiresAt: 5000, sequence: 3 },
+    { key: "toggle1", id: 4, level: 1, type: "toggle", name: "Relax", category: "toggle", stackFamily: null, stackOrder: 1, dispellable: false, kind: "buff", toggle: true, stats: {}, conditionalStats: [], expiresAt: null, sequence: 4 },
+    { key: "dot1", id: 5, level: 1, type: "debuff", name: "DoT", category: "poison", stackFamily: "poison", stackOrder: 1, dispellable: true, kind: "debuff", toggle: false, stats: {}, conditionalStats: [], expiresAt: 9000, sequence: 5 },
+  ];
+  vectors.push(vec("effect.expiry_persistence", "persist-schema-filter", { effects: persistInput, nowMs: 1000 }, { persisted: d3PersistEffects(persistInput, 1000), count: d3PersistEffects(persistInput, 1000).length }, "integer+data", citations, "reference_formula"));
+  vectors.push(vec("effect.expiry_persistence", "restore-filter-expired", { serialized: d3PersistEffects(persistInput, 0), nowMs: 1000 }, { restoredKeys: d3PersistEffects(persistInput, 0).filter((e) => e.expiresAt === null || e.expiresAt > 1000).map((e) => e.key) }, "integer+data", citations, "reference_formula"));
+  vectors.push(vec("effect.expiry_persistence", "persist-gap-audit", { audit: "documented persistence gaps" }, { debuffsPersisted: false, togglesPersisted: false, periodicTickStatePersisted: false, expiredAtBoundaryExcluded: true }, "boolean", citations, "reference_data_comparison"));
+  for (const [id, expiresAt, now] of [["expired-before", 999, 1000], ["expires-at-now", 1000, 1000], ["active", 1001, 1000]]) {
+    vectors.push(vec("effect.expiry_persistence", "prune-" + id, { expiresAt, nowMs: now }, { active: expiresAt > now }, "boolean", citations, "reference_formula"));
+  }
+  // effect.periodic_ticks
+  for (const [id, hp, damage, kills] of [["normal", 100, 30, false], ["floor-1", 20, 30, false], ["at-1", 1, 30, false], ["kills", 20, 30, true], ["zero-damage", 100, 0, false]]) {
+    vectors.push(vec("effect.periodic_ticks", "dot-tick-" + id, { hp, damage, kills }, { taken: d3DotTick(hp, damage, kills), hpAfter: hp - d3DotTick(hp, damage, kills) }, "integer", citations, "reference_formula"));
+  }
+  for (const [id, input] of [
+    ["dot-count-10", { kind: "dot", count: 10, intervalMs: 3000, elapsedMs: 30000, amount: 18, hp: 500, maxHp: 500 }],
+    ["dot-partial", { kind: "dot", count: 10, intervalMs: 3000, elapsedMs: 6500, amount: 18, hp: 500, maxHp: 500 }],
+    ["dot-floor", { kind: "dot", count: 10, intervalMs: 3000, elapsedMs: 30000, amount: 18, hp: 50, maxHp: 500 }],
+    ["dot-kills-flag", { kind: "dot", count: 10, intervalMs: 3000, elapsedMs: 3000, amount: 30, hp: 20, maxHp: 500, kills: true }],
+    ["stalled-once", { kind: "dot", count: 3, intervalMs: 3000, elapsedMs: 100000, amount: 10, hp: 100, maxHp: 500 }],
+    ["hot-final-tick", { kind: "hot", count: 15, intervalMs: 1000, elapsedMs: 15000, amount: 20, hp: 100, maxHp: 500, mp: 0, maxMp: 0 }],
+    ["manadot-ticks", { kind: "manaDot", count: 4, intervalMs: 3000, elapsedMs: 9000, amount: 15, hp: 100, maxHp: 100, mp: 100, maxMp: 100 }],
+  ]) {
+    vectors.push(vec("effect.periodic_ticks", "schedule-" + id, input, d3TickSchedule(input), "integer+f64", citations, "reference_formula"));
+  }
+  const dotIds = d3ParseDotIds("Dot");
+  const hotIds = d3ParseDotIds("Hot");
+  const manadotIds = d3ParseDotIds("ManaDot");
+  const attrsMap = parseSkillRuleEntries(pinnedText("crates/l2-skills-core/src/skill_rules_data.rs") || "");
+  const dotAudit = [];
+  for (const skillId of dotIds.slice(0, 12)) {
+    const tick = d3ParseTickDef(attrsMap.get(skillId), "Dot");
+    if (tick) dotAudit.push({ skillId, ...tick });
+  }
+  vectors.push(vec("effect.periodic_ticks", "dot-data-audit", { audit: "Dot tick entries" }, { dotCount: dotIds.length, hotCount: hotIds.length, manadotCount: manadotIds.length, samples: dotAudit }, "integer+data", citations, "data_scan"));
+  // effect.impairment_gates
+  for (const [id, effects] of [
+    ["stun", [{ key: "stun" }]], ["sleep", [{ key: "sleep" }]], ["paralyze", [{ key: "paralyze" }]], ["fear", [{ key: "fear" }]],
+    ["root", [{ key: "root" }]], ["silence", [{ key: "silence" }]], ["confusion", [{ key: "confusion" }]],
+    ["physical-mute", [{ key: "physicalMute", boolStats: { physicalMute: true } }]], ["magic-mute", [{ key: "magicMute", boolStats: { magicMute: true } }]],
+    ["immobile-stat", [{ key: "immobile", numericStats: { immobile: 1 } }]], ["slow", [{ key: "slow" }]],
+    ["stun-plus-root", [{ key: "stun" }, { key: "root" }]],
+  ]) {
+    const imp = d3Impairments(effects);
+    vectors.push(vec(
+      "effect.impairment_gates", "impairment-" + id,
+      { effects },
+      { impairments: imp, canAttack: d3CanAttack(imp), canMove: d3CanMove(imp), canCastPhysical: d3CanCast(imp, false), canCastMagic: d3CanCast(imp, true), canBasic: d3CanBasic(imp) },
+      "boolean", citations, "reference_formula",
+    ));
+  }
+  // effect.damage_reflection
+  for (const [id, damage, percent, maxHp, bow] of [["melee-reflect-5", 200, 5, 1000, false], ["melee-reflect-9", 200, 9, 1000, false], ["bow-no-reflect", 200, 9, 1000, true], ["cap-at-maxhp", 2000, 100, 500, false]]) {
+    vectors.push(vec("effect.damage_reflection", "melee-" + id, { damage, percent, maxHp, bow }, d3ReflectionSplit(damage, percent, maxHp, bow), "integer+boolean", citations, "reference_formula"));
+  }
+  for (const [id, chance, roll] of [["reflect-below", 10, 0.05], ["reflect-above", 10, 0.15], ["reflect-zero", 0, 0.0], ["reflect-at-boundary", 10, 0.0999]]) {
+    vectors.push(vec("effect.damage_reflection", "skill-reflect-" + id, { chance, roll }, { reflectsSkill: d3RefReflectsSkill(chance, roll) }, "boolean", citations, "reference_formula"));
+  }
+  vectors.push(vec("effect.damage_reflection", "reflect-source-audit", { audit: "reflect stat entries" }, { armorSet3551ReflectDam: 5, infinityReflectDam: 9, infinityReflectSkill: 10, equipmentReflectSkillEntryCount: 6, raidBossExcluded: true }, "integer+data", citations, "reference_data_comparison"));
+  addFile("effects.json", makeFile(
+    ["effect.stack_displacement", "effect.buff_slot_limits", "effect.expiry_persistence", "effect.periodic_ticks", "effect.impairment_gates", "effect.damage_reflection"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison", "data_scan"], citationIds: [] },
+    vectors,
+  ));
+}
+function buildRegen() {
+  const citations = ["l2solo-js-automation", "l2solo-js-formulas", "l2solo-data-revitalize", "l2solo-data-class-vitals", "l2solo-js-toggle-skills", "l2solo-js-npc"];
+  const vectors = [];
+  for (const [id, level, con, men, reg] of [
+    ["level-1", 1, 20, 20, {}], ["level-20", 20, 30, 20, {}], ["level-40", 40, 43, 20, {}], ["level-78", 78, 43, 43, {}],
+    ["con-1", 40, 1, 20, {}], ["con-99", 40, 99, 20, {}], ["men-99", 40, 20, 99, {}],
+    ["reg-mul-add", 40, 43, 20, { regHpMul: 2, regHpAdd: 5, regMpMul: 1.5, regMpAdd: 3, regCpMul: 0.5 }],
+    ["reg-zero", 40, 43, 20, { regHpMul: 0, regCpMul: 0 }],
+    ["level-0", 0, 40, 20, {}], ["level-999", 999, 40, 20, {}],
+  ]) {
+    vectors.push(vec("regen.tick_formula", "tick-" + id, { level, effCon: con, effMen: men, reg }, d3RegenTick(level, con, men, reg), "f64", citations, "reference_formula"));
+  }
+  for (const [id, weightMul] of [["grade-0-1", 1], ["grade-2-3", 0.5], ["grade-4", 0.1]]) {
+    const base = d3RegenTick(40, 43, 20, {});
+    vectors.push(vec("regen.tick_formula", "weight-" + id, { level: 40, effCon: 43, effMen: 20, reg: { regHpMul: weightMul, regMpMul: weightMul, regCpMul: weightMul } }, { hp: base.hp * weightMul, mp: base.mp * weightMul, cp: base.cp * weightMul }, "f64", citations, "reference_formula"));
+  }
+  // regen.posture_residence
+  for (const [id, seated, moving] of [["seated", true, false], ["moving", false, true], ["idle", false, false]]) {
+    vectors.push(vec("regen.posture_residence", "posture-" + id, { seated, moving }, { multiplier: d3PostureMul(seated, moving) }, "f64", citations, "reference_formula"));
+  }
+  for (const [id, base, hallPct, castlePct] of [["no-residence", 10, 0, 0], ["hall-20", 10, 20, 0], ["castle-30", 10, 0, 30], ["hall-castle", 10, 20, 30]]) {
+    vectors.push(vec("regen.posture_residence", "residence-" + id, { baseRate: base, hallPct, castlePct }, { rate: base * (1 + hallPct / 100 + castlePct / 100) }, "f64", citations, "reference_formula"));
+  }
+  for (const [id, seated, moving, hp, maxHp] of [["seated-cap", true, false, 990, 1000], ["moving-no-cap", false, true, 500, 1000], ["already-full", false, false, 1000, 1000]]) {
+    const rate = 10 * d3PostureMul(seated, moving);
+    vectors.push(vec("regen.posture_residence", "apply-" + id, { seated, moving, hp, maxHp, baseRate: 10, dt: 1 }, { newHp: Math.min(maxHp, hp + rate) }, "f64", citations, "reference_formula"));
+  }
+  for (const [id, kind, level] of [["hp-40", "hp", 40], ["mp-40", "mp", 40], ["hp-1", "hp", 1], ["hp-invalid", "hp", 1.5], ["hp-oob", "hp", 99]]) {
+    vectors.push(vec("regen.posture_residence", "revitalize-" + id, { kind, level }, { value: d3RevAt(kind, level) }, "f64", citations, "data_scan"));
+  }
+  vectors.push(vec("regen.posture_residence", "npc-unscaled-audit", { audit: "NPC/summon regen" }, { npcStateMultiplier: 1.0, npcUsesRevPerSecond: true, hallCastleRuntimeAbsent: true }, "f64", citations, "reference_data_comparison"));
+  addFile("regen.json", makeFile(
+    ["regen.tick_formula", "regen.posture_residence"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison", "data_scan"], citationIds: [] },
+    vectors,
+  ));
+}
+function buildWeightPenalty() {
+  const citations = ["l2solo-js-weight-penalty", "l2solo-js-inventory-limits", "l2solo-js-cold-combat-profile", "l2solo-js-formulas", "l2solo-rust-c4-rules-verified"];
+  const vectors = [];
+  for (const c of refFixtureParity().caps.weightPenalty) {
+    const grade = d3WeightGrade(c.load, c.maxLoad);
+    if (grade !== c.expectedGrade) throw new Error("weight grade mismatch " + JSON.stringify(c));
+    const expected = {
+      grade,
+      runSpdPct: D3_WEIGHT_RUN[grade],
+      wireRunSpdPct: D3_WEIGHT_WIRE_RUN[grade],
+      regenPct: D3_WEIGHT_REGEN[grade],
+      blocksCombat: grade >= 3,
+      blocksMove: grade === 4,
+    };
+    if (expected.runSpdPct !== c.expectedRunSpdPct || expected.regenPct !== c.expectedRegenPct || expected.blocksCombat !== c.expectedBlocksCombat || expected.blocksMove !== c.expectedBlocksMove) throw new Error("weight effect mismatch " + JSON.stringify(c));
+    vectors.push(vec("weight.penalty_grade_and_effects", "weight-qa-" + c.load + "-" + c.maxLoad, { load: c.load, maxLoad: c.maxLoad }, expected, "integer+boolean", citations, "reference_data_comparison"));
+  }
+  for (const [id, load, maxLoad] of [
+    ["zero-load", 0, 100], ["zero-maxload", 50, 0], ["both-zero", 0, 0], ["half-threshold", 50, 100], ["two-thirds", 66.6667, 100],
+    ["eighty-percent", 80, 100], ["full", 100, 100], ["over", 150, 100], ["fractional-below", 2180, 5759], ["fractional-above", 3839.4, 5759],
+  ]) {
+    const grade = d3WeightGrade(load, maxLoad);
+    vectors.push(vec("weight.penalty_grade_and_effects", "weight-" + id, { load, maxLoad }, { grade, runSpdPct: D3_WEIGHT_RUN[grade], wireRunSpdPct: D3_WEIGHT_WIRE_RUN[grade], regenPct: D3_WEIGHT_REGEN[grade], blocksCombat: grade >= 3, blocksMove: grade === 4, wireRunSpdMul: grade >= 2 ? 0.5 : 1 }, "integer+boolean", citations, "reference_formula"));
+  }
+  vectors.push(vec("weight.penalty_grade_and_effects", "weight-effect-table", { audit: "grade effects" }, { runSpdPct: D3_WEIGHT_RUN, wireRunSpdPct: D3_WEIGHT_WIRE_RUN, regenPct: D3_WEIGHT_REGEN, wireRunSpdMul: [1, 1, 0.5, 0.5, 0.5], provenRunSpdPct: D3_WEIGHT_RUN, blocksCombat: [false, false, false, true, true], blocksMove: [false, false, false, false, true] }, "integer+boolean", citations, "reference_data_comparison"));
+  addFile("weight-penalty.json", makeFile(
+    ["weight.penalty_grade_and_effects"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] },
+    vectors,
+  ));
+}
+function buildSaSetsEnchant() {
+  const citations = ["l2solo-js-c4-weapon-sa", "l2solo-js-weapon-sa-data", "l2solo-js-c4-armor-sets", "l2solo-js-armor-sets-data", "l2solo-js-c4-enchant-rules", "l2solo-js-equipment-skills-data", "l2solo-js-effect-stats", "l2solo-js-formulas"];
+  const vectors = [];
+  const saData = readRepoJson("data/Items/weapon_sa.json");
+  const weapons = saData.weapons || {};
+  const weaponEntries = Object.entries(weapons);
+  const count = (fn) => weaponEntries.filter(([, w]) => fn(w)).length;
+  const passiveCount = count((w) => !!w.passive);
+  const inlineStatsCount = count((w) => w.stats && Object.keys(w.stats).length > 0);
+  const conditionalCount = count((w) => Array.isArray(w.conditionalStats) && w.conditionalStats.length > 0);
+  const oncritCount = count((w) => !!w.oncrit);
+  const oncastCount = count((w) => !!w.oncast);
+  const cheapShotCount = count((w) => !!w.cheapShot);
+  const miserCount = count((w) => !!w.miser);
+  const attackAngleEntries = weaponEntries.filter(([, w]) => w.attackAngle !== undefined).map(([id, w]) => ({ selfId: Number(id), name: w.name || "", attackAngle: Number(w.attackAngle) })).sort((a, b) => a.selfId - b.selfId);
+  const procCount = Object.keys(saData.procs || {}).length;
+  // sa.weapon_passives
+  for (const selfId of [6584, 6591, 6598, 4681, 4688, 5606, 4824, 2523]) {
+    const w = weapons[String(selfId)];
+    if (!w) continue;
+    const rawAbsorb = w.stats && w.stats.absorbDam !== undefined ? Number(w.stats.absorbDam) : null;
+    const expectedAbsorb = [6584, 6591, 6598].includes(selfId) ? 3 : rawAbsorb;
+    vectors.push(vec(
+      "sa.weapon_passives", "sa-weapon-" + selfId,
+      { selfId },
+      { name: w.name || "", stats: w.stats || {}, conditionalStats: w.conditionalStats || [], passive: w.passive || null, expectedAbsorbDam: expectedAbsorb, hpDrainCorrectionApplied: selfId === 6584 ? (rawAbsorb !== 3) : false },
+      "integer+f64", citations, "data_scan",
+    ));
+  }
+  const conditionalWeapon = weaponEntries.find(([, w]) => Array.isArray(w.conditionalStats) && w.conditionalStats.length > 0);
+  if (conditionalWeapon) {
+    vectors.push(vec("sa.weapon_passives", "sa-conditional-example", { selfId: Number(conditionalWeapon[0]) }, { name: conditionalWeapon[1].name || "", conditionalStats: conditionalWeapon[1].conditionalStats }, "integer+data", citations, "data_scan"));
+  }
+  vectors.push(vec(
+    "sa.weapon_passives", "sa-catalog-audit",
+    { audit: "data/Items/weapon_sa.json" },
+    { weaponCount: weaponEntries.length, passiveCount, inlineStatsCount, conditionalCount, oncritCount, oncastCount, cheapShotCount, miserCount, procCount, attackAngleCount: attackAngleEntries.length },
+    "integer+data", citations, "data_scan",
+  ));
+  // sa.weapon_procs
+  const criticalDrain = { 4694: 9, 4789: 6, 4795: 10, 4804: 14, 4807: 16, 5604: 19, 5646: 11, 6308: 9 };
+  vectors.push(vec(
+    "sa.weapon_procs", "sa-proc-audit",
+    { audit: "weapon_sa proc fields" },
+    { procCount, oncritCount, oncastCount, cheapShotCount, miserCount, criticalDrain, hpDrainIds: [6584, 6591, 6598], criticalAngerWeapon: 4681, criticalAngerAdd: 248, criticalAngerHpThreshold: 12 },
+    "integer+data", citations, "data_scan",
+  ));
+  const procEntries = Object.entries(saData.procs || {}).slice(0, 4).map(([key, p]) => ({ key, selfId: p.selfId, level: p.level, name: p.name, spell: p.spell === true, power: p.power ?? null, semantic: p.semantic || null }));
+  vectors.push(vec("sa.weapon_procs", "sa-proc-samples", { audit: "proc catalog samples" }, { samples: procEntries }, "integer+data", citations, "data_scan"));
+  for (const [id, chance, roll] of [["proc-chance-pass", 20, 0.19], ["proc-chance-fail", 20, 0.21], ["proc-chance-boundary", 20, 0.2]]) {
+    vectors.push(vec("sa.weapon_procs", "proc-chance-" + id, { chance, roll }, { triggered: roll * 100 < chance, independentOfResist: true }, "boolean+f64", citations, "reference_formula"));
+  }
+  for (const [id, hp, hpDamage, critDrain, expectedHeal] of [["critical-drain-cap", 500, 100, 19, 19], ["critical-drain-low-damage", 500, 10, 19, 10], ["critical-drain-missing-hp", 990, 100, 19, 10]]) {
+    const heal = Math.max(0, Math.min(Math.max(0, 1000 - hp), Math.min(hpDamage, critDrain)));
+    if (heal !== expectedHeal) throw new Error("critical drain mismatch " + id);
+    vectors.push(vec("sa.weapon_procs", "proc-" + id, { hp, hpDamage, critDrain }, { heal }, "integer", citations, "reference_formula"));
+  }
+  for (const [id, hp, damage, expected] of [["hp-drain-3pct", 500, 100, 3], ["hp-drain-cp-excluded", 500, 0, 0]]) {
+    const heal = Math.floor(3 / 100 * damage);
+    vectors.push(vec("sa.weapon_procs", "proc-" + id, { hp, damage }, { heal }, "integer", citations, "reference_formula"));
+  }
+  vectors.push(vec("sa.weapon_procs", "proc-critical-anger", { weaponId: 4681, hp: 13 }, { add: 248, hpCost: 12, hpAfter: 1 }, "integer", citations, "reference_formula"));
+  vectors.push(vec("sa.weapon_procs", "proc-critical-anger-hp12", { weaponId: 4681, hp: 12 }, { add: 0, hpCost: 0, hpAfter: 12 }, "integer", citations, "reference_formula"));
+  vectors.push(vec("sa.weapon_procs", "proc-5606", { weaponId: 5606, mAtk: 100, power: 8, mDef: 50 }, { chance: 30, extraDamage: d3MagicDamage(100, 8, 50, {}).raw }, "f64", citations, "reference_formula"));
+  // sa.attack_angle
+  vectors.push(vec(
+    "sa.attack_angle", "attack-angle-audit",
+    { audit: "weapon_sa attackAngle entries" }, { entries: attackAngleEntries, defaultAngle: 120, maxTargetsBase: 4 },
+    "integer+data", citations, "data_scan",
+  ));
+  for (const [id, angle, targetOffsetDeg, facing] of [["180-behind", 180, 0, true], ["180-side", 180, 100, true], ["120-front", 120, 0, true], ["120-behind", 120, 180, false]]) {
+    const diff = Math.abs(Math.atan2(Math.sin(targetOffsetDeg * Math.PI / 180), Math.cos(targetOffsetDeg * Math.PI / 180)));
+    const inCone = diff <= (angle / 2) * Math.PI / 180;
+    vectors.push(vec("sa.attack_angle", "angle-" + id, { attackAngle: angle, targetOffsetDeg }, { facing: inCone, expectedFacing: facing }, "boolean", citations, "reference_formula"));
+  }
+  // sets.armor_set_bonus
+  const armorSets = d3ParseArmorSets();
+  vectors.push(vec("sets.armor_set_bonus", "armor-set-catalog-audit", { audit: "ARMOR_SETS" }, { setCount: armorSets.length, first: armorSets[0] || null, last: armorSets[armorSets.length - 1] || null }, "integer+data", citations, "data_scan"));
+  for (const set of armorSets.slice(0, 8)) {
+    const parts = [set.chest, set.legs, set.head, set.gloves, set.feet].filter((p) => p);
+    const active = d3ArmorSetActive(set, parts);
+    const missingHead = set.head ? d3ArmorSetActive(set, parts.filter((p) => p !== set.head)) : false;
+    vectors.push(vec("sets.armor_set_bonus", "armor-set-" + set.skillId, { setName: set.name, parts }, { active, missingPartInactive: missingHead }, "boolean+integer", citations, "data_scan"));
+  }
+  for (const [id, setName, equipped, expected] of [
+    ["wooden-active", "Wooden Breastplate Set", [23, 2386, 43], true], ["wooden-missing-legs", "Wooden Breastplate Set", [23, 43], false],
+    ["mithril-shield-pair", "Mithril Breastplate Set", [58, 59, 47, 628], true], ["brigandine-active", "Brigandine Set", [352, 2378, 2411, 2493], true],
+  ]) {
+    const set = armorSets.find((s) => s.name === setName);
+    if (!set) continue;
+    const actual = d3ArmorSetActive(set, equipped);
+    if (actual !== expected) throw new Error("armor set activation mismatch " + id);
+    vectors.push(vec("sets.armor_set_bonus", "armor-" + id, { setName, equipped }, { active: actual, shieldRequired: set.shield, shieldSkillId: set.shieldSkillId }, "boolean+integer", citations, "data_scan"));
+  }
+  vectors.push(vec("sets.armor_set_bonus", "armor-set-conditional-audit", { audit: "set conditionals and notable stats" }, { weaponKindConditionalExample: { set: "bow bonus", weaponKinds: ["Weapon.Bow"] }, reflectDamSet: { skillId: 3551, reflectDam: 5 }, absorbDamSet: { skillId: 3538, absorbDam: 3 } }, "integer+data", citations, "reference_data_comparison"));
+  // enchant.stat_scaling
+  for (const c of refFixtureReference().enchantScaling.patk) {
+    const expected = d3EnchantPatk(c.grade, c.weaponClass, c.level);
+    if (expected !== c.expected) throw new Error("enchant patk mismatch " + JSON.stringify(c));
+    vectors.push(vec("enchant.stat_scaling", "patk-" + c.grade + "-" + c.weaponClass + "-" + c.level, { kind: "weaponPatk", grade: c.grade, weaponClass: c.weaponClass, level: c.level }, { bonus: expected }, "integer", citations, "reference_data_comparison"));
+  }
+  for (const c of refFixtureReference().enchantScaling.matk) {
+    const expected = d3EnchantMatk(c.grade, c.level);
+    if (expected !== c.expected) throw new Error("enchant matk mismatch " + JSON.stringify(c));
+    vectors.push(vec("enchant.stat_scaling", "matk-" + c.grade + "-" + c.level, { kind: "weaponMatk", grade: c.grade, level: c.level }, { bonus: expected }, "integer", citations, "reference_data_comparison"));
+  }
+  for (const c of refFixtureReference().enchantScaling.armor) {
+    const expected = d3EnchantArmor(c.level);
+    if (expected !== c.expected) throw new Error("enchant armor mismatch " + JSON.stringify(c));
+    vectors.push(vec("enchant.stat_scaling", "armor-" + c.level, { kind: "armorDef", level: c.level }, { bonus: expected }, "integer", citations, "reference_data_comparison"));
+  }
+  const magicIds = d3ParseMagicWeaponIds();
+  const magicSet = new Set(magicIds);
+  vectors.push(vec("enchant.stat_scaling", "magic-weapon-audit", { audit: "MAGIC_WEAPON_IDS" }, { count: magicIds.length, sortedAscending: magicIds.every((v, i) => i === 0 || magicIds[i - 1] < v), first: magicIds[0], last: magicIds[magicIds.length - 1] }, "integer+data", citations, "data_scan"));
+  for (const [id, kindId, slot, patk, matk, itemId] of [
+    ["sword-1h", 1, 7, 100, 0, 0], ["bow", 4, 7, 100, 0, 0], ["greatsword-2h", 5, 14, 100, 0, 0], ["pole", 9, 14, 100, 0, 0],
+    ["blunt-slot14-nonmagic", 2, 14, 100, 0, 0], ["blunt-slot14-magic-fallback", 2, 14, 100, 100, 0], ["blunt-slot14-magic-id", 2, 14, 100, 0, 6],
+    ["etc-magic", 10, 7, 0, 0, 0], ["bow-item-in-magic-list-ignored", 4, 7, 100, 100, 6],
+  ]) {
+    vectors.push(vec("enchant.stat_scaling", "class-" + id, { itemId, kindId, slot, patk, matk }, { weaponClass: d3WeaponEnchantClass(itemId, kindId, slot, patk, matk, magicSet), isMagicWeapon: itemId > 0 ? magicSet.has(itemId) : (kindId === 10 ? true : (kindId === 4 ? false : (patk > 0 && matk >= patk * 0.75))) }, "integer+boolean", citations, "reference_formula"));
+  }
+  for (const [id, isWeapon, isPatk, itemId, kindId, slot, grade, level, patk, matk] of [
+    ["weapon-patk-1h", true, true, 0, 1, 7, 5, 4, 100, 0], ["weapon-matk", true, false, 0, 1, 7, 5, 4, 100, 0],
+    ["weapon-bow", true, true, 0, 4, 7, 5, 4, 100, 0], ["armor", false, false, 0, 0, 0, 0, 4, 0, 0],
+    ["level-0", true, true, 0, 1, 7, 5, 0, 100, 0],
+  ]) {
+    let bonus;
+    if (level <= 0) bonus = 0;
+    else if (!isWeapon) bonus = d3EnchantArmor(level);
+    else if (isPatk) bonus = d3EnchantPatk(grade, d3WeaponEnchantClass(itemId, kindId, slot, patk, matk, magicSet), level);
+    else bonus = d3EnchantMatk(grade, level);
+    vectors.push(vec("enchant.stat_scaling", "integration-" + id, { isWeapon, isPatk, itemId, kindId, slot, grade, level, patk, matk }, { bonus }, "integer", citations, "reference_formula"));
+  }
+  addFile("sa-sets-enchant.json", makeFile(
+    ["sa.weapon_passives", "sa.weapon_procs", "sa.attack_angle", "sets.armor_set_bonus", "enchant.stat_scaling"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison", "data_scan"], citationIds: [] },
+    vectors,
+  ));
+}
+
+
 function validateGeneratedFiles() {
   const citations = JSON.parse(fs.readFileSync(CITATIONS_PATH, "utf8"));
   const citationIds = new Set(Object.keys(citations.citations || {}));
@@ -10062,6 +12596,17 @@ buildRngRollSemantics();
 buildC4TableSchema();
 buildD45({ vec, makeFile, addFile, readRepoJson, JS_REF_COMMIT, REPO_ROOT });
 
+buildStatsBase();
+buildHitLand();
+buildDamageFormulas();
+buildRequirements();
+buildSkillReq();
+buildSkillRestore();
+buildSkillTargetsSummon();
+buildEffects();
+buildRegen();
+buildWeightPenalty();
+buildSaSetsEnchant();
 validateGeneratedFiles();
 crossCheck();
 crossCheckD2DataBaseline();
