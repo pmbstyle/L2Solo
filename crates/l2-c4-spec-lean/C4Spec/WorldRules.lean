@@ -362,4 +362,252 @@ def rootStopsTravelOnly (root : Bool) : Bool := root
 /-- Physical mute does not block NPC AI or auto-attack. -/
 def physicalMuteBlocksAi : Bool := false
 
+/-! ## Depth-round specification additions -/
+
+/-! ### Peace-zone refusal packet -/
+
+/-- Say2 refusal packet for a refused attack in a peace zone. -/
+structure PeaceRefusal where
+  sayKind : Nat
+  text : String
+  deriving DecidableEq, Repr
+
+def peaceRefusalPacket (attackerPeace targetPeace : Bool) : Option PeaceRefusal :=
+  if peaceAttackRefused attackerPeace targetPeace then
+    some { sayKind := 0, text := peaceRefusalText }
+  else none
+
+/-! ### Aggro detection with time grace -/
+
+/-- `NpcAggro.engages` with the spawn-grace time gate folded in: the target is
+eligible only from `eligibleAt` onward. -/
+def aggroEngagesAt (eligibleAt now : Nat) (hostile townGuard dead inCombat : Bool)
+    (siegeGuard festivalActive festivalMember festivalSwarm silent raidBoss : Bool)
+    (baseRange horizontalSq dz : Int) (los : Bool) : Bool :=
+  aggroEngages hostile townGuard dead inCombat (decide (eligibleAt ≤ now)) los siegeGuard
+    festivalActive festivalMember festivalSwarm silent raidBoss baseRange horizontalSq dz
+
+def effectiveAggroRange (festivalActive festivalSwarm : Bool) (baseRange : Int) : Int :=
+  if festivalActive && festivalSwarm then 1200 else baseRange
+
+/-! ### Town-guard classification model -/
+
+/-- City prefixes of the C4/Lisvus city-guard names. -/
+inductive GuardCity
+  | gludio | dion | giran | oren | aden | goddard | rune | innadril | heine
+  deriving DecidableEq, Repr
+
+/-- Guard roles of the C4/Lisvus city-guard names. -/
+inductive GuardRole
+  | guard | knight | wizard | cleric
+  deriving DecidableEq, Repr
+
+/-- Structured form of the guard-name regex
+`^(Gludio|Dion|Giran|Oren|Aden|Goddard|Rune|Innadril|Heine)\b.*\b(Guard|Knight|Wizard|Cleric)\b|^Guard$`:
+a bare `Guard` role or a city prefix with any guard role. -/
+def guardNameNested (city : Option GuardCity) (role : Option GuardRole) : Bool :=
+  match city, role with
+  | none, some .guard => true
+  | some _, some _ => true
+  | _, _ => false
+
+/-- Town-guard classification: a siege-guard type overrides the template;
+otherwise the NPC kind `Guard`, the bare `Guard` name or a city-guard name
+classifies it as a town guard. -/
+def isTownGuardModel (kindGuard : Bool) (city : Option GuardCity) (role : Option GuardRole)
+    (siegeGuard : Bool) : Bool :=
+  !siegeGuard && (kindGuard || guardNameNested city role)
+
+/-- Full town-guard engagement predicate using the structured classification. -/
+def townGuardCanEngage (kindGuard : Bool) (city : Option GuardCity) (role : Option GuardRole)
+    (siegeGuard karmaPos alive idle los : Bool) (distSq : Int) : Bool :=
+  townGuardEngages (isTownGuardModel kindGuard city role siegeGuard) siegeGuard karmaPos alive idle
+    los distSq
+
+/-! ### Spawn rules -/
+
+/-- Orfen bucket from an RNG roll in `[0, 1)`: 40% / 30% / 30% table. -/
+def orfenBucketRoll (roll : Rat) : Nat :=
+  if roll < 2 / 5 then 0 else if roll < 7 / 10 then 1 else 2
+
+/-- Orfen coordinate selection from the roll (three ordered coordinates). -/
+def orfenCoords (roll : Rat) (c0 c1 c2 : Int × Int × Int) : Int × Int × Int :=
+  if roll < 2 / 5 then c0 else if roll < 7 / 10 then c1 else c2
+
+/-- Explicit-coordinate spawns: each coordinate repeated `total` times. -/
+def repeatCoords (total : Nat) : List (Int × Int × Int) → List (Int × Int × Int)
+  | [] => []
+  | c :: rest => List.replicate total c ++ repeatCoords total rest
+
+/-- Territory/spawn Z: geodata height when available, otherwise the area
+upper bound `bounds[0].maxZ`. -/
+def spawnZ (hasGeo : Bool) (geoZ maxZ : Int) : Int := if hasGeo then geoZ else maxZ
+
+/-- Spawn heading: a Monster with `head == 0` gets a random 16-bit heading;
+otherwise the configured heading is kept. -/
+def spawnHead (isMonster : Bool) (head randomHead : Nat) : Nat :=
+  if isMonster && head == 0 then randomHead else head
+
+/-- `SpawnNpcs.respawnDelayMs`: `round((max(0,respawn) - max(0,bias) + roll * max(0,bias) * 2) * 1000)`
+for an RNG roll in `[0, 1)`; the rounded result is an integer millisecond delay. -/
+def respawnDelayMs (respawn bias : Nat) (roll : Rat) : Int :=
+  Rat.floor (((respawn : Rat) - (bias : Rat) + roll * (bias : Rat) * 2) * 1000 + 1 / 2)
+
+/-- Grand Boss integer-hour delay from an RNG roll clamped to `[0, 0.999999999]`:
+`(base - bias + floor(roll * (2*bias + 1)))` hours. -/
+def grandBossRollDelayMs (base bias : Nat) (roll : Rat) : Nat :=
+  (base - bias + (Rat.floor (roll * ((2 * bias + 1 : Nat) : Rat))).toNat) * 3600000
+
+/-- Game-time minute inside the 4-hour day/night cycle (10 real seconds per
+game minute, 1,440 game minutes per cycle). -/
+def gameMinuteAt (elapsedSeconds : Nat) : Nat := (elapsedSeconds / 10) % 1440
+
+/-- Night is game minutes `0..359` (the first hour of the 4-hour cycle). -/
+def isGameNight (gameMinute : Nat) : Bool := decide (gameMinute < 360)
+
+/-- Corpse removal failure retry delay and discard threshold. -/
+def corpseRetryDelayMs : Nat := 1000
+def corpseDiscardAfterFailures : Nat := 3
+def corpseDiscard (failures : Nat) : Bool := decide (corpseDiscardAfterFailures ≤ failures)
+
+/-- Seven Signs seal-managed spawn ids. -/
+def sealManagedSpawnList : List Nat := [10283, 10286, 8092, 8126]
+
+/-! ### Restart outcomes and escape/recall policy -/
+
+/-- Restart destination decision for `RestartPoint(location)`. -/
+inductive RestartDecision
+  | failed
+  | arenaDeath
+  | clanHall
+  | castle
+  | headquarters
+  | siegeTown
+  | town
+  deriving DecidableEq, Repr
+
+structure RestartOutcome where
+  failed : Bool
+  destination : RestartDecision
+  recoveryReason : String
+  followCompanions : Bool
+  deriving DecidableEq, Repr
+
+/-- Full `RestartPoint` destination/flags decision: locations 1/2/3 require a
+clan-hall (outside a siege), castle or siege-headquarters destination and fail
+with ActionFailed when missing; the destination priority is arena death, clan
+hall, castle, headquarters, siege town, then the C4 town/chaotic restart point;
+the recovery reason is `restart_to_clan_hall` only for a clan-hall restart that
+is not an arena death; companions follow unless the restart is a castle or
+headquarters restart. -/
+def restartOutcome (location : Nat) (siegeActive hall castle hq arenaDeath siegeTown : Bool) :
+    RestartOutcome :=
+  let hallRestart := location = 1 && !siegeActive && hall
+  let castleRestart := location = 2 && castle
+  let flagRestart := location = 3 && hq
+  if (location = 1 && !hallRestart) || (location = 2 && !castleRestart) ||
+      (location = 3 && !flagRestart) then
+    { failed := true, destination := .failed, recoveryReason := "",
+      followCompanions := false }
+  else
+    { failed := false,
+      destination :=
+        if arenaDeath then .arenaDeath
+        else if hallRestart then .clanHall
+        else if castleRestart then .castle
+        else if flagRestart then .headquarters
+        else if siegeTown then .siegeTown
+        else .town,
+      recoveryReason :=
+        if hallRestart && !arenaDeath then "restart_to_clan_hall" else "restart_to_town",
+      followCompanions := !(castleRestart || flagRestart) }
+
+/-- Recall/escape route methods: walk, a numbered meeting route, or other. -/
+inductive RecallMethod
+  | walk
+  | meeting (id : Nat)
+  | other
+  deriving DecidableEq, Repr
+
+/-- `Karma.closesTowns`: any positive karma keeps the character out of towns. -/
+def escapeClosesTowns (karma : Nat) : Bool := decide (0 < karma)
+
+/-- `Karma.townFor`: chaotic characters are routed to Floran Village. -/
+def escapeTownFor (karma : Nat) (town : String) : String :=
+  if escapeClosesTowns karma then "Floran Village" else town
+
+/-- A recall method is allowed when walking or when it is a numbered meeting
+route (`meeting:<positive id>`). -/
+def recallMethodAllowed : RecallMethod → Bool
+  | .walk => true
+  | .meeting id => decide (1 ≤ id)
+  | .other => false
+
+/-- Escape/recall route policy: calm characters may use any town/route;
+chaotic characters may only use a free, non-scroll walk or meeting route to
+Floran Village. -/
+def escapeRecallAllowedMethod (karma : Nat) (town : String) (feeZero noScroll : Bool)
+    (method : RecallMethod) : Bool :=
+  !escapeClosesTowns karma ||
+    (decide (town = "Floran Village") && feeZero && noScroll && recallMethodAllowed method)
+
+/-! ### NPC AI boundaries (depth round) -/
+
+def combatStartDelayMs : Nat := 1000
+def jsCombatTickMs : Nat := 100
+def nativeCombatTickHz : Nat := 32
+def wanderWalkRateDenominator : Nat := 30
+def wanderDriftRange : Nat := 200
+def wanderTerritoryRadius : Nat := 300
+def wanderStepCap : Nat := 400
+
+/-- NPC combat skill selection priority result. -/
+inductive SkillPick
+  | none
+  | selfBuff
+  | hardControl
+  | sleep
+  | root
+  | mute
+  | debuff
+  | damage
+  deriving DecidableEq, Repr
+
+/-- First eligible category in the C4/JS selection order: self-buff > hard
+control > sleep > root > mute > debuff > damage. -/
+def selectSkillPick (selfBuffAvail hardControlAvail sleepAvail rootAvail muteAvail
+    debuffAvail damageAvail : Bool) : SkillPick :=
+  if selfBuffAvail then .selfBuff
+  else if hardControlAvail then .hardControl
+  else if sleepAvail then .sleep
+  else if rootAvail then .root
+  else if muteAvail then .mute
+  else if debuffAvail then .debuff
+  else if damageAvail then .damage
+  else .none
+
+/-- Skill chance roll gate: `roll * 100 <= chance` for an RNG roll in `[0, 1)`
+and a chance percentage. -/
+def skillRollHits (chance : Nat) (roll : Rat) : Bool :=
+  decide (roll * 100 ≤ (chance : Rat))
+
+/-- Wander walk roll: `floor(roll * 30) == 0` for an RNG roll in `[0, 1)`. -/
+def walkRollAdvances (roll : Rat) : Bool := decide (Rat.floor (roll * 30) = 0)
+
+/-- Control-effect movement/attack gates. -/
+def canMoveUnderControl (stun sleep paralyze fear root : Bool) : Bool :=
+  !impairmentSuspendsLoop stun sleep paralyze fear && !root
+
+def canAttackUnderControl (stun sleep paralyze fear : Bool) : Bool :=
+  !impairmentSuspendsLoop stun sleep paralyze fear
+
+/-- Silence blocks casting; physical mute does not block melee. -/
+def silenceBlocksCast (silenced physicalMute : Bool) : Bool := silenced && !physicalMute
+
+/-- A fake-dead target ends the fight (preserving the aggressive state). -/
+def fakeDeadEndsFight (fakeDead : Bool) : Bool := fakeDead
+
+/-- Return-home teleport when the NPC is unseen or its walk is blocked. -/
+def wanderReturnTeleports (unseen blocked : Bool) : Bool := unseen || blocked
+
 end C4Spec.WorldRules
