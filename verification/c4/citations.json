@@ -231,10 +231,15 @@
       "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
       "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/mechanics/stats/Formulas.java",
       "symbols": [
-        "calculateSkillResurrectRestorePercent"
+        "calculateSkillResurrectRestorePercent",
+        "calcShldUse",
+        "calcBlowDamage",
+        "calcBlowSuccess",
+        "calcMagicSuccess",
+        "calcMagicDam"
       ],
       "contentSha256": "32ed87b08c3a9a181b2d5cfacfae0f256d18604b74abfe08273079de40d4e35e",
-      "notes": "L2J Mobius C4 resurrection restore percent: floor at base, but its +20 branch and 90 cap differ from Lisvus."
+      "notes": "L2J Mobius C4 Formulas helpers: resurrection restore percent, shield/perfect-block determination, blow/magic formulas and magic-success rolls."
     },
     "mobius-experience-loss-data": {
       "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/data/xml/ExperienceLossData.java",
@@ -2329,7 +2334,6 @@
         "calcMeleeDamage",
         "calcBlowDamage",
         "calcMagicDamage",
-        "calcHealAmount",
         "calcSkillHitTime",
         "calcPhysDam",
         "calcMagicDam",
@@ -2341,7 +2345,7 @@
         "calcShldUse"
       ],
       "contentSha256": "faf14b453631a230393f6b11f4e6dd9a0a3f3b25b727d148227a20716dc43850",
-      "notes": "L2J Lisvus Formulas: soulshot doubles P.Atk for melee/blow, spiritshot x2 and blessed x4 M.Atk for magic, heal x1.3/x1.5, and the spiritshot 0.70 cast-time factor. Also covers PvP damage stats via PVP_*_DMG and damage vulnerability via calcElementalVulnerability/getVulnerability; pre-cutover JS remains the parity reference."
+      "notes": "L2J Lisvus Formulas: soulshot doubles P.Atk for melee/blow, spiritshot x2 and blessed x4 M.Atk for magic, and the spiritshot 0.70 cast-time factor. Heal logic lives in Heal.java (Heal.useSkill); calcHealAmount is not present in this file. Also covers PvP damage stats via PVP_*_DMG and damage vulnerability via calcElementalVulnerability/getVulnerability; pre-cutover JS remains the parity reference."
     },
     "l2solo-js-town-respawn": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/TownRespawn.js",
@@ -6777,6 +6781,67 @@
       "url": "https://l2elo.com/database/quests/402-path-to-a-human-knight",
       "kind": "public_guide",
       "notes": "Public Q402 guide: 3,200 EXP + 1,500 SP for 3 coins +1,920 per extra coin."
+    },
+    "mobius-quest-q501": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00501_ProofOfClanAlliance/Q00501_ProofOfClanAlliance.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00501_ProofOfClanAlliance/Q00501_ProofOfClanAlliance.java",
+      "symbols": [
+        "Q00501_ProofOfClanAlliance"
+      ],
+      "notes": "Mobius C4 Q501 Proof of Clan Alliance quest SP reward 120000.",
+      "contentSha256": "45a89172c1bbe180636e4cfb0a2d5fec985aa16377c733aa2e6439c0e96ce320"
+    },
+    "mobius-quest-q503": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00503_PursuitOfClanAmbition/Q00503_PursuitOfClanAmbition.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00503_PursuitOfClanAmbition/Q00503_PursuitOfClanAmbition.java",
+      "symbols": [
+        "Q00503_PursuitOfClanAmbition"
+      ],
+      "notes": "Mobius C4 Q503 Pursuit of Clan Ambition quest SP reward 250000.",
+      "contentSha256": "55aeb944ae204ec9fccdeab727c058a937e8f777b0f4b833bcba99512a70917c"
+    },
+    "mobius-quest-add-exp-sp": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/mechanics/script/Quest.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/mechanics/script/Quest.java",
+      "symbols": [
+        "addExpAndSp"
+      ],
+      "notes": "Mobius C4 quest reward rate multiplication and SP truncation.",
+      "contentSha256": "254f49747a5b366adb0167d3438a5612c0f93b4a12105a28d99264f51da0f322"
+    },
+    "lisvus-blow-handler": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/handler/skillhandlers/Blow.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/handler/skillhandlers/Blow.java",
+      "symbols": [
+        "Blow",
+        "isCriticalHit"
+      ],
+      "notes": "L2J Lisvus blow handler position FRONT/SIDE/BEHIND 50/60/70, COND_BEHIND/COND_CRIT and Formulas.calcBlow call.",
+      "contentSha256": "da5677fda2cc019d111a3e22b8210065a45574bc23c2f5242c5dd131a34579e1"
+    },
+    "mobius-player-config": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/config/PlayerConfig.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/config/PlayerConfig.java",
+      "symbols": [
+        "ALT_PERFECT_SHLD_BLOCK"
+      ],
+      "notes": "Mobius C4 PlayerConfig default ALT_PERFECT_SHLD_BLOCK=10.",
+      "contentSha256": "3a416580be645059f185da680ad2cfa6c2b6664a7ec6aadfd2f6ba0cfa0d0c56"
     }
   },
   "oracleVectorFiles": {

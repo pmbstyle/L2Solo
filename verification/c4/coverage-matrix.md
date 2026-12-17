@@ -4,7 +4,7 @@
 
 Schema version: 1 - Generated: 2026-12-17 - Registry: `rule-registry.json` - Matrix base commit: `ec1b426e348d698a262b8e57b9d325269859eb8d`
 
-Scope: C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4866 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 9 modules (21 bridged rules: 18 proven, 3 partial; 12 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,207 vectors, 493 citations, 401 reference divergences across 220 rules and 24 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.
+Scope: C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4866 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 9 modules (21 bridged rules: 18 proven, 3 partial; 12 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,207 vectors, 493 citations, 403 reference divergences across 220 rules and 27 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.
 
 ## Summary
 
@@ -112,10 +112,10 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 | `exp.level_gap_factor` | `exp.level_gap_factor` | EXP/SP award sources and kill rewards | tested-only | yes | math-model | none | 1 | closed | lead | - |
 | `exp.overhit_bonus` | `exp.overhit_bonus` | EXP/SP award sources and kill rewards | tested-only | yes | math-model | none | 1 | partial | lead | [#361](https://github.com/TON14/L2Solo/issues/361) |
 | `exp.kill_pipeline_rounding` | `exp.kill_pipeline_rounding` | EXP/SP award sources and kill rewards | tested-only | yes | math-model | none | 1 | partial | lead | [#322](https://github.com/TON14/L2Solo/issues/322) |
-| `exp.party_bonus_table` | `exp.party_bonus_table` | Party, raid and command-channel rewards | tested-only | yes | proven | none | 1 | closed | lead | - |
-| `exp.party_valid_cutoff` | `exp.party_valid_cutoff` | Party, raid and command-channel rewards | tested-only | yes | math-model | none | 1 | closed | lead | - |
-| `exp.party_shares` | `exp.party_shares` | Party, raid and command-channel rewards | tested-only | yes | math-model | none | 1 | closed | lead | - |
-| `death.exp_loss_brackets` | `death.exp_loss_brackets` | Death, karma and PK loss | refined | yes | proven | proven | 1 | closed | lead | - |
+| `exp.party_bonus_table` | `exp.party_bonus_table` | Party, raid and command-channel rewards | tested-only | yes | proven | none | 1 | partial | lead | - |
+| `exp.party_valid_cutoff` | `exp.party_valid_cutoff` | Party, raid and command-channel rewards | tested-only | yes | math-model | none | 1 | partial | lead | - |
+| `exp.party_shares` | `exp.party_shares` | Party, raid and command-channel rewards | tested-only | yes | math-model | none | 1 | partial | lead | - |
+| `death.exp_loss_brackets` | `death.exp_loss_brackets` | Death, karma and PK loss | refined | yes | proven | proven | 1 | partial | lead | - |
 | `death.quarter_penalty` | `death.quarter_penalty` | Death, karma and PK loss | refined | yes | proven | proven | 1 | partial | lead | [#295](https://github.com/TON14/L2Solo/issues/295) |
 | `death.level_interval_rounding` | `death.level_interval_rounding` | Death, karma and PK loss | tested-only | yes | proven | partial | 1 | closed | lead | - |
 | `death.lucky_protection` | `death.lucky_protection` | Death, karma and PK loss | tested-only | yes | proven | none | 1 | closed | lead | - |
@@ -241,7 +241,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: pureCore: `crates/l2-cold-world-core/src/rewards.rs::resolve_overhit`; runtime: `crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards`, `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`, `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Progression/OverhitReward.js`, `src/GameServer/Actor/Generics/NpcDied.js`; symbols `resolveContext`, `MAX_BONUS_RATIO`
 - Data audit: No rule-owned data table; formula-only.
-- Gap status: `partial` - G-06 low-severity overhit context consumption edge when no party participant qualifies; no active numeric mismatch.
+- Gap status: `partial` - G-06 low-severity overhit context consumption edge when no party participant qualifies; no active numeric mismatch. Pending rounding/order check (DEC-27): internal reference review adopts EXP-only multiplier 1 + min(0.25, overkill/maxHP) (cap 1.25); internal double-then-truncate vs JS Math.round remains open.
 - Issue: [#361](https://github.com/TON14/L2Solo/issues/361)
 - Cross domains: D3
 - Plan: Track G-06 overhit stale-context consumption under issue 361: decide whether the overhit context is consumed on the no-eligible-participant path; add deterministic party tests for stale-context cleanup and SystemMessage 361; keep the bonus ratio/rounding pinned by exp-overhit.json.
@@ -272,7 +272,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rule mapping: registry rule `exp.party_bonus_table`
 - Area: Party, raid and command-channel rewards
 - In scope: yes
-- Formula: partyBonus(memberCount) = table[clamp(memberCount, 1, 9) - 1]
+- Formula: pending model correction (DEC-25): partyBonus(memberCount) = table[clamp(memberCount, 1, 9) - 1] with table = [1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72]; current model/vectors still encode 1.71
 - Model: C4Spec.Party.partyBonus 9-entry rational table and clampPartyCount model.
 - C4 authority: C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference
 - Semantic owner: l2-party-core (shares); row owner: lead
@@ -283,16 +283,17 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: pureCore: `crates/l2-party-core/src/shares.rs::party_bonus`; runtime: `crates/l2-party-core/src/shares.rs::shares_for_levels`, `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/PartyRewardMath.js`; symbols `partyBonus`
 - Data audit: No data table; 9-entry bonus table transcribed from Lisvus and pre-cutover JS.
-- Gap status: `closed` - 9-entry table matches Lisvus/JS; Mobius 8-entry divergence recorded in gap-report section 3.
+- Gap status: `partial` - Pending model correction (DEC-25): internal reference review adopts 9th bonus 1.72; public emulators/JS disagree (Lisvus/JS 1.71, Mobius 8 entries 1.67); current model/vectors encode 1.71 until model PR.
 - Issue: none
 - Cross domains: D5
+- Plan: Model correction PR (v2.1): update C4Spec.Party bonus table to 1.72, party oracle vectors/registry/depth; keep share rounding/remainder open per DEC-25.
 
 ##### `exp.party_valid_cutoff` - Party level-cutoff eligibility via marginal bonus
 
 - Rule mapping: registry rule `exp.party_valid_cutoff`
 - Area: Party, raid and command-channel rewards
 - In scope: yes
-- Formula: cutoff = sum(normalizedLevel(level)^2) * (1 - 1/(1 + partyBonus(n) - partyBonus(n-1))); valid iff normalizedLevel^2 >= cutoff
+- Formula: pending model correction (DEC-25): eligible members are within strict 3-D range 1500; no marginal/sqLevel cutoff; bonus count excludes members >= 20 levels below the highest member; shares proportional to level^2; current model/vectors still encode marginal cutoff
 - Model: C4Spec.Party.cutoffFactor/validCutoff/validMemberIndexes model; runtime f64 marginal-bonus cutoff.
 - C4 authority: C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference
 - Semantic owner: l2-party-core (shares); row owner: lead
@@ -303,16 +304,17 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: pureCore: `crates/l2-party-core/src/shares.rs::valid_member_indexes`; runtime: `crates/l2-party-core/src/shares.rs::shares_for_levels`, `crates/l2-server/src/game_server/party_rewards.rs::reward_participants`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/PartyRewardMath.js`; symbols `validMemberIndexes`
 - Data audit: Config defaults audited: Lisvus percentage cutoff 3.0 versus Mobius level cutoff 20; formula-only.
-- Gap status: `closed` - Lisvus AUTO marginal-bonus formula matches; Mobius/config divergences recorded in gap-report section 3.
+- Gap status: `partial` - Pending model correction (DEC-25): internal reference review adopts range 1500 3-D, >=20-level exclusion from bonus count and no marginal/sqLevel cutoff; Lisvus/JS marginal and Mobius sqLevel models are non-canonical; current model/vectors still encode marginal cutoff.
 - Issue: none
 - Cross domains: D5
+- Plan: Model correction PR (v2.1): replace marginal cutoff in C4Spec.Rewards/Party, party oracle vectors/registry/depth; keep range/table/rounding changes together under DEC-25.
 
 ##### `exp.party_shares` - Party shares by squared level with Math.round
 
 - Rule mapping: registry rule `exp.party_shares`
 - Area: Party, raid and command-channel rewards
 - In scope: yes
-- Formula: weight = level^2 / sum(valid level^2); share = max(0, Math.round(base * partyBonus(validCount) * weight))
+- Formula: pending model correction/decision (DEC-25): weight = level^2 / sum(level^2); rounding/remainder open (internal reference review: truncate per member + distribute remainder randomly; JS: Math.round); current model/vectors encode max(0, Math.round(base * partyBonus(validCount) * weight))
 - Model: C4Spec.Party.shareWeight/rawShare/roundedShare rational model; runtime f64 weights and Math.round.
 - C4 authority: C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference
 - Semantic owner: l2-party-core (shares); row owner: lead
@@ -323,16 +325,17 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: pureCore: `crates/l2-party-core/src/shares.rs::shares_for_levels`, `crates/l2-party-core/src/shares.rs::scale_share`; runtime: `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/PartyRewardMath.js`, `src/GameServer/Actor/Generics/ExperienceReward.js`; symbols `sharesForLevels`, `experienceReward`
 - Data audit: No rule-owned data table; formula-only.
-- Gap status: `closed` - Squared-level shares and rounding match references; non-finite input edge documented in knownDivergences.
+- Gap status: `partial` - Pending model correction (DEC-25): share rounding/remainder left open; internal reference review observed truncation + random remainder vs JS Math.round/roundHalfUp; model/vector decision pending.
 - Issue: none
 - Cross domains: D5
+- Plan: Model correction PR (v2.1): decide share rounding/remainder policy (truncation + random remainder vs roundHalfUp) and update C4Spec.Party/Party vectors/depth.
 
 ##### `death.exp_loss_brackets` - Death EXP loss brackets 10% / 7% / 4%
 
 - Rule mapping: registry rule `death.exp_loss_brackets`
 - Area: Death, karma and PK loss
 - In scope: yes
-- Formula: bps = level <= 19 ? 1000 : level <= 39 ? 700 : 400
+- Formula: pending model correction (DEC-18/DEC-26): percent = max(4, 10 - 0.125 * (level - 1)); baseLoss = span(currentLevel) * percent / 100; sameClanNonPeace = baseLoss * 0.25; sameClanPeace = 0; specialZoneMultiplier applies; dontdecexp disables; Lucky suppresses for level <= 4; 10/7/4 brackets retired as unsupported
 - Model: C4Lean.Proofs death_exp_loss_bps integer basis-point bracket model (exact 1000/700/400 and quartered 250/175/100 values at the 19/39 boundaries), also in C4Spec.DeathPenalty and refined by C4Refinement.DeathPenalty; provenScope full covers the pure bracket/quarter model.
 - C4 authority: C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference (the canonical bracket rule is delegated to the verified integer helper)
 - Semantic owner: l2-c4-rules-verified (death); row owner: lead
@@ -343,9 +346,10 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps`; runtime: `crates/l2-cold-world-core/src/death.rs::death_penalty`, `crates/l2-server/src/game_server/death.rs::on_player_died`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Progression/DeathExperience.js`, `src/GameServer/C4RulesNative.js`; symbols `calculateLoss`, `deathExpLossBps`
 - Data audit: Bracket values derived from canonical C4 rule (10/7/4%); Lisvus/Mobius per-level death tables audited as reference divergences.
-- Gap status: `closed` - Canonical 10/7/4 brackets and quartering proven exactly (provenScope full); reference divergences recorded; runtime context wiring gap is on quarter/no-penalty rows (issue 295).
+- Gap status: `partial` - Pending model correction: internal reference review (not a public citation) adopts the linear taper; 10/7/4 brackets are retired as unsupported; public evidence gap remains; current Lean/vector model still encodes 10/7/4 until the model-correction PR (DEC-18/DEC-26).
 - Issue: none
 - Cross domains: D5
+- Plan: Model correction PR (v2.1) after this evidence PR: replace 10/7/4 bps model with linear taper in C4Spec.DeathPenalty/Proofs, death oracle vectors, registry/depth/refinement; re-audit counts; runtime clean-core follows later.
 
 ##### `death.quarter_penalty` - Clan war / festival death EXP loss quartering
 
@@ -3094,7 +3098,7 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - In scope: yes
 - Formula: if shieldRate<=0 or !facing -> 0; rate = shieldRate * DEX_mod(clamp(DEX,0,99)) * (bow ? 1.3 : 1); facingAngle = target.shieldDefAngle > 0 ? target.shieldDefAngle : 120; JS outcomes: if rate<=0 failed; else perfect if (100-5) < rng*100; else succeed if rate > rng*100; else failed; perfect block deals 1; succeed adds shieldPDef to P.Def
 - Model: C4Spec.Combat shield model: rate=0 when shieldRate<=0 or not facing, else shieldRate*DEX_mod*(bow?1.3:1); perfect = roll > 0.95 (checked first), else succeed iff rate > roll*100; perfect block damage 1 and no crit; succeed adds shield P.Def to effective P.Def; chance bounds perfect+succeed<=1; monotone succeed->perfect/succeed with rate; 7 chance known values (20/40 rate, bow x1.3, 5% perfect) and 6 outcome vectors.
-- C4 authority: Lisvus Formulas.calcShldUse and calcPhysDam/calcBlowDamage shield blocks > pre-cutover L2Solo JS Formulas shield helpers and Attack defender view
+- C4 authority: L2J Lisvus Formulas.calcShldUse and calcPhysDam/calcBlowDamage shield blocks > pre-cutover L2Solo JS Formulas shield helpers and Attack defender view
 - Semantic owner: l2-hot-combat-core shield_block_rate/roll_shield_use and resolve_melee_hit + l2-server melee/blow/skill defense callers; row owner: cov-d3
 - Public citations: `l2solo-js-formulas`, `l2solo-js-attack`, `l2solo-js-hit-rules`, `l2solo-js-c4-armor-sets`, `lisvus-formulas-combat`
 - Lean: module `crates/l2-c4-spec-lean/C4Spec/Combat.lean`; status `math-model`; theorems `C4Spec.Proofs.Combat.shieldBlockRate_melee`, `C4Spec.Proofs.Combat.shieldBlockRate_bow`, `C4Spec.Proofs.Combat.shieldBlockRate_not_facing`, `C4Spec.Proofs.Combat.shieldBlockRate_nonpos`, `C4Spec.Proofs.Combat.rollShield_eq_perfect_iff`, `C4Spec.Proofs.Combat.rollShield_eq_succeed_iff`, `C4Spec.Proofs.Combat.rollShield_eq_failed_iff`, `C4Spec.Proofs.Combat.rollShield_failed_of_not_facing`, `C4Spec.Proofs.Combat.rollShield_failed_of_nonpos`, `C4Spec.Proofs.Combat.rollShield_perfect_damage`, `C4Spec.Proofs.Combat.shieldEffectivePDef_succeed`, `C4Spec.Proofs.Combat.shieldEffectivePDef_perfect`, `C4Spec.Proofs.Combat.shieldEffectivePDef_failed`, `C4Spec.Proofs.Combat.rollShield_perfect_takes_precedence`, `C4Spec.Proofs.Combat.rollShield_succeed_mono_rate`, `C4Spec.Proofs.Combat.shieldChances_zero`, `C4Spec.Proofs.Combat.shieldChances_bounds`, `C4Spec.Proofs.Combat.shieldChances_melee_rate`, `C4Spec.Proofs.Combat.shieldChances_known_values`, `C4Spec.Proofs.Combat.rollShield_known_outcomes`
@@ -3114,7 +3118,7 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - In scope: yes
 - Formula: cond = skill.requires.condition; if (cond & 0x8) != 0 and !behind -> 0; if (cond & 0x10) == 0 -> 100; base = behind?70 : front?50 : 60; chance = max(0, base * (1 + (DEX-20)/100) * blowRateMul); land = (cond & 0x10)==0 or chance >= rng*100
 - Model: C4Spec.Combat blow-land model: behind-only condition (0x8) fails outside behind; non-crit-flag (0x10 clear) lands unconditionally (100); crit-flag base 70/60/50 scaled by (1+(DEX-20)/100)*blowRateMul with max 0; non-negativity, monotonicity in rateMul, inclusive roll iff decomposition, all 20 land-chance and roll known values.
-- C4 authority: pre-cutover L2Solo JS HitRules.blowLandChance/blowLands and Attack position table > Lisvus Formulas.calcBlow (open decision R-D3a-6)
+- C4 authority: L2J Lisvus handler/skillhandlers/Blow.java isCriticalHit (position FRONT/SIDE/BEHIND 50/60/70, COND_BEHIND/COND_CRIT) and Formulas.calcBlow > pre-cutover L2Solo JS HitRules.blowLandChance/blowLands and Attack position table; open decision R-D3a-6
 - Semantic owner: l2-hot-combat-core blow_land_chance/blow_lands + l2-server blow_skills apply_blow_damage; row owner: cov-d3
 - Public citations: `l2solo-js-hit-rules`, `l2solo-js-attack`, `l2solo-js-skill-rules-data`, `l2solo-js-cold-combat-profile`, `lisvus-formulas-combat`
 - Lean: module `crates/l2-c4-spec-lean/C4Spec/Combat.lean`; status `math-model`; theorems `C4Spec.Proofs.Combat.blowLandChance_cond0`, `C4Spec.Proofs.Combat.blowLandChance_cond8_behind`, `C4Spec.Proofs.Combat.blowLandChance_cond8_front`, `C4Spec.Proofs.Combat.blowLandChance_cond16`, `C4Spec.Proofs.Combat.blowLandChance_cond24_behind`, `C4Spec.Proofs.Combat.blowLandChance_cond24_side`, `C4Spec.Proofs.Combat.blowLandChance_nonneg`, `C4Spec.Proofs.Combat.blowBaseChance_nonneg`, `C4Spec.Proofs.Combat.max0_mul_mono`, `C4Spec.Proofs.Combat.blowLandChance_mono_rateMul`, `C4Spec.Proofs.Combat.blowLandChance_known_values`, `C4Spec.Proofs.Combat.blowLands_eq_true_iff`, `C4Spec.Proofs.Combat.blowLands_none_auto`, `C4Spec.Proofs.Combat.blowLands_behind_only_front_fails`, `C4Spec.Proofs.Combat.blowLands_crit_roll_known`
@@ -3503,9 +3507,9 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - In scope: yes
 - Formula: healAmount = round(healPower * (blessed?3/2 : spiritshot?13/10 : 1) * gainHpMul) when magic and shotBoostsHeal(type), else round(healPower * gainHpMul); healPercent = round(maxHp * healPower / 100); healStatic = round(healPower * shotMul) ignoring gainHpMul; newHp = min(maxHp, hp + amount); healCleanse = heal + cleanse; healHot = heal + HoT effect
 - Model: C4Spec/Skills.lean exact-rational heal model: shot multipliers 3/2 and 13/10, max(0,power*shot)*gainHpMul round-half-up, healPercent/healStatic/healCleanse, max-HP clamp; 18 heal vectors matched.
-- C4 authority: C4/Lisvus Formulas.calcHealAmount and Heal/HealPercent handlers > pre-cutover L2Solo JS C4SkillEffects heal branches; Mobius sqrt(M.Atk) is non-canonical
+- C4 authority: L2J Lisvus Heal handler (Heal.java Heal.useSkill) and HealPercent handler > pre-cutover L2Solo JS C4SkillEffects heal branches; Mobius sqrt(M.Atk) is non-canonical
 - Semantic owner: l2-cold-world-core hit_rules::calc_heal_amount (cold only) + planned hot skill/effect heal dispatch; l2-skills-core shot_boosts_heal (unused); row owner: cov-d3
-- Public citations: `l2solo-js-c4-skill-effects`, `l2solo-js-formulas`, `l2solo-js-active-skills-data`, `l2solo-js-skill-rules-data`, `l2solo-js-backpack`, `lisvus-formulas-combat`
+- Public citations: `l2solo-js-c4-skill-effects`, `l2solo-js-formulas`, `l2solo-js-active-skills-data`, `l2solo-js-skill-rules-data`, `l2solo-js-backpack`, `lisvus-heal-handler`
 - Lean: module `crates/l2-c4-spec-lean/C4Spec/Skills.lean`; status `math-model`; theorems `C4Spec.Proofs.Skills.healShotMul_known`, `C4Spec.Proofs.Skills.shotBoostsHeal_known`, `C4Spec.Proofs.Skills.healAmount_plain`, `C4Spec.Proofs.Skills.healAmount_spiritshot`, `C4Spec.Proofs.Skills.healAmount_blessed`, `C4Spec.Proofs.Skills.healAmount_blessed_and_spiritshot`, `C4Spec.Proofs.Skills.healAmount_zero_power`, `C4Spec.Proofs.Skills.healAmount_negative_power`, `C4Spec.Proofs.Skills.healAmount_gainHp`, `C4Spec.Proofs.Skills.healAmount_tie_round`, `C4Spec.Proofs.Skills.healPercent_known`, `C4Spec.Proofs.Skills.healStatic_ignores_gain`, `C4Spec.Proofs.Skills.healCleanse_known`, `C4Spec.Proofs.Skills.applyHeal_known`, `C4Spec.Proofs.Skills.applyHeal_le_max`, `C4Spec.Proofs.Skills.applyHeal_ge_hp`
 - Refinement: status `none`
 - Oracle vectors: `oracle-vectors/skill-restore.json`
@@ -5765,7 +5769,7 @@ Goal scope: Flags/flagging, karma, PK, duel/arena, party/raid state and invarian
 - Rule mapping: registry rule `party.reward_scope`
 - Area: Party and raid state invariants
 - In scope: yes
-- Formula: participants = living && inWorld && distance2d<=2500 party members; valid = squared-level cutoff (D1); bonus from party count only; CC members excluded; raid boss same pipeline; quest recipients also |dz|<=400 and != killer
+- Formula: pending model correction (DEC-13/DEC-25): participants = living && inWorld && strict 3-D distance <= 1500 party members; L2Solo 2500 2-D + quest height 400 is an extension; current model/vectors still encode 2500 2-D
 - Model: Reward scope: member/participant filtering membership and none-case proofs, 400-unit quest-recipient height eligibility iff/boundary, reward eligibility iff and command-channel reward exclusion; runtime party-share wiring is the boundary.
 - C4 authority: C4/Lisvus L2Attackable.calculateRewards/L2Party.distributeXpAndSp + L2CommandChannel no-reward > pre-cutover NpcDied/PartyRewardMath; D1 owns reward math/cutoff
 - Semantic owner: l2-party-core shares.rs + l2-server party_rewards.rs + D1 exp.party_* math; row owner: m5-coverage
@@ -5776,10 +5780,10 @@ Goal scope: Flags/flagging, karma, PK, duel/arena, party/raid state and invarian
 - Rust implementation: pureCore: `crates/l2-party-core/src/shares.rs::PARTY_REWARD_RADIUS`, `crates/l2-party-core/src/shares.rs::PARTY_QUEST_MAX_HEIGHT_DIFFERENCE`; runtime: `crates/l2-server/src/game_server/party_rewards.rs::reward_participants`, `crates/l2-server/src/game_server/party_rewards.rs::party_quest_recipients`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Generics/NpcDied.js`, `src/GameServer/Actor/PartyRewardMath.js`; symbols `PARTY_EXP_SP_BONUS`, `normalizedLevel`, `npcDied`, `partyBonus`, `partyRewardShares`, `rewardParticipants`, `sharesForLevels`, `validMemberIndexes`, `validPartyMembers`
 - Data audit: party-state.json: party-3+CC-5 ignored, party-9+CC-10 ignored, dead/offline/out-of-range excluded, raid-boss same pipeline, quest height 400/401 and radius constants (2500/400 vs Lisvus 1600/1400); D1 exp-party/exp-kill-pipeline vectors cover the math; existing party_rewards tests.
-- Gap status: `partial` - Partial: command-channel negative vectors added here; radius 2500 2-D vs Lisvus 1600/1400 is a D1-owned reference divergence (decision owner: lead via issue 363/DEC-13; D1 owns the formula decision, D5 owns this row); D1 proposed party.group_scope overlaps this rule (D5 row kept, D1 cross-linked); bot companion party rewards (#291) absent and tracked in the primary issue; related decision issue 363.
+- Gap status: `partial` - Pending model correction (DEC-13/DEC-25): internal reference review adopts range 1500 3-D; Lisvus 1600/1400 and L2Solo 2500 2-D recorded; runtime/model row ownership open under issue #291/#363.
 - Issue: [#291](https://github.com/TON14/L2Solo/issues/291)
 - Cross domains: D1, D2, D6
-- Plan: Resolve R4 (2500 2-D party radius and 400 quest height vs Lisvus 1600/1400) and D1/D5 ownership through issue 363/DEC-13; then align l2-party-core/party_rewards constants, add bot companion party rewards under issue 291 (relatedIssues) and update party-state/exp-kill-eligibility vectors; keep the D5 row and D1 cross-link.
+- Plan: Model correction PR (v2.1): update range in party/reward model and vectors; resolve D1/D5 ownership; keep extension decision documented.
 
 ##### `party.distribution_mode` - Party item distribution mode field and inheritance
 
@@ -8172,7 +8176,7 @@ Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Authority order and reference divergences
 - In scope: yes
-- Formula: Not a numeric formula: structured catalog of per-rule canonical choices, emulator disagreements and the 24-entry open/decided cross-cutting decision register generated from rule-registry.json.
+- Formula: Not a numeric formula: structured catalog of per-rule canonical choices, emulator disagreements and the 27-entry open/decided cross-cutting decision register generated from rule-registry.json.
 - Model: Structured reference-divergence catalog + decision register; authority order from README/registry; each entry links its rule, canonical oracle vectors and citations.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: lead (C4 reference authority review); row owner: cov-d1d8
@@ -8182,8 +8186,8 @@ Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical
 - Oracle vectors: none - Not applicable: divergence catalog over registry metadata and public references, not numeric oracle vectors.
 - Rust implementation: Not applicable: reference-divergence catalog over public sources and registry metadata.
 - JS reference: Not applicable: reference-divergence catalog over public sources; JS paths are recorded per rule row.
-- Data audit: reference-divergences.json is generated/checked by gen-crosscutting-catalog.mjs from rule-registry knownDivergences plus the 24-entry decision register (401 entries across 220 rules); gap-report.md records emulator disagreements and public citations. Evidence: `verification/c4/reference-divergences.json`, `verification/c4/gen-crosscutting-catalog.mjs`, `verification/c4/gap-report.md`
-- Gap status: `partial` - Catalog covers all rule knownDivergences and the 24-entry decision register (DEC-1..DEC-24, including the DEC-13 R4 party-radius/ownership decision, DEC-14/DEC-15/DEC-16 clan-war/alliance authority decisions and DEC-17 D4 prototype-boundary scoping). Open decisions are tracked in their owning issues: issue 335 (quest reward/RaidBossBalance canonical decisions), 342 (NPC-killer drop), 322/295 (pet/restart/mass-pet), 332 (PvP/flag), 287 (f64 model), 292 (clan SP), 363 (R4) and 364 (R-D6-2/3/4).
+- Data audit: reference-divergences.json is generated/checked by gen-crosscutting-catalog.mjs from rule-registry knownDivergences plus the 27-entry decision register (403 entries across 220 rules); gap-report.md records emulator disagreements and public citations. Evidence: `verification/c4/reference-divergences.json`, `verification/c4/gen-crosscutting-catalog.mjs`, `verification/c4/gap-report.md`
+- Gap status: `partial` - Catalog covers all rule knownDivergences and the 27-entry decision register (DEC-1..DEC-27, including the DEC-13 R4 party-radius/ownership decision, DEC-14/DEC-15/DEC-16 clan-war/alliance authority decisions and DEC-17 D4 prototype-boundary scoping). Open decisions are tracked in their owning issues: issue 335 (quest reward/RaidBossBalance canonical decisions), 342 (NPC-killer drop), 322/295 (pet/restart/mass-pet), 332 (PvP/flag), 287 (f64 model), 292 (clan SP), 363 (R4) and 364 (R-D6-2/3/4).
 - Issue: [#335](https://github.com/TON14/L2Solo/issues/335)
 - Cross domains: D1, D2, D3, D4, D6, D7
 - Plan: Keep reference-divergences.json in sync when rule knownDivergences or the decision register change; resolve open decisions in the linked issues and update canonical choices here.
@@ -8222,7 +8226,7 @@ Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical
 - Oracle vectors: none - Not applicable: checker/process evidence, no oracle vectors.
 - Rust implementation: Not applicable: verification tooling (Python checkers).
 - JS reference: Not applicable: verification tooling.
-- Data audit: Verified by verification/c4/check-coverage.py --check: 377 rows (316 registry rules, 99 open-gap rows, 27 data-verified rows, 12 out-of-scope boundaries, 32 modeled-invariant rows), 8 domains, 0 unmapped, 313 rows and 266 rules cite 62 open primary issues (all open; 16 rules/19 rows carry relatedIssues; 0 closed primary issue links), registry/citation/vector/Lean closure, requirements catalog closure (298/298 proposed IDs: 284 exact + 12 alias + 2 out-of-scope; merge headings 2/2; extras 20; D8 requirements 8/8; out-of-scope boundaries 12/12; rules 316/316 accounted), hardening-convention validation (`provenScope` 14 rules/rows, `nativeRef` 27 rules/45 entries: 42 rust + 3 conceptual, `relatedIssues` 16 rules/19 rows, `relatedRules` 6 rules, `dataEvidence` 38 rules/43 rows, 24 decision entries), 102 vector files / 7,184 vectors, 493 citations, 2,536 jsRef claims, status consistency and MD sync; current counts are rendered in coverage-matrix.md and README.md. Evidence: `verification/c4/check-coverage.py`, `verification/c4/coverage-matrix.json`, `verification/c4/coverage-matrix.md`, `verification/c4/coverage-requirements.json`, `verification/c4/coverage-requirements.md`
+- Data audit: Verified by verification/c4/check-coverage.py --check: 377 rows (316 registry rules, 91 open-gap rows, 28 data-verified rows, 12 out-of-scope boundaries, 32 modeled-invariant rows), 8 domains, 0 unmapped, 313 rows and 266 rules cite 62 open primary issues (all open; 16 rules/19 rows carry relatedIssues; 0 closed primary issue links), registry/citation/vector/Lean closure, requirements catalog closure (298/298 proposed IDs: 284 exact + 12 alias + 2 out-of-scope; merge headings 2/2; extras 20; D8 requirements 8/8; out-of-scope boundaries 12/12; rules 316/316 accounted), hardening-convention validation (`provenScope` 14 rules/rows, `nativeRef` 27 rules/45 entries: 42 rust + 3 conceptual, `relatedIssues` 16 rules/19 rows, `relatedRules` 6 rules, `dataEvidence` 38 rules/43 rows, 27 decision entries), 102 vector files / 7,207 vectors, 493 citations, 2,536 jsRef claims, status consistency and MD sync; current counts are rendered in coverage-matrix.md and README.md. Evidence: `verification/c4/check-coverage.py`, `verification/c4/coverage-matrix.json`, `verification/c4/coverage-matrix.md`, `verification/c4/coverage-requirements.json`, `verification/c4/coverage-requirements.md`
 - Gap status: `closed` - Coverage metrics and closure checks were refreshed after the stacked D2/D6/D7, D1+D8, D4/D5 and D3 coverage-completion passes and the coverage-hardening pass; 313 rows / 266 rules cite 62 open primary issues, relatedIssues add secondary links, and no closed primary issue links exist. The discovery-closure catalog (`coverage-requirements.json`/`.md`) and the hardening-convention checks are enforced by check-coverage.py and the catalog metric is printed on every passing run; see coverage-matrix.md, README.md and coverage-requirements.md.
 - Issue: none
 
