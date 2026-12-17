@@ -1,0 +1,60 @@
+name: Setup Rust (pinned stable + optional Charon nightly, cached)
+description: >-
+  Install the pinned Rust stable toolchain (1.100.1), optionally install the
+  Charon nightly toolchain with rustc-dev/llvm-tools/rust-src, and cache cargo
+  and build artifacts. Workflows must use this action so versions stay
+  single-sourced and do not drift with runner preinstalls.
+inputs:
+  toolchain:
+    description: Pinned Rust stable toolchain.
+    required: false
+    default: '1.100.1'
+  nightly:
+    description: Optional nightly toolchain for Charon (e.g. nightly-2026-11-25).
+    required: false
+    default: ''
+  components:
+    description: Components installed for the optional nightly toolchain.
+    required: false
+    default: 'rustc-dev,llvm-tools,rust-src'
+  cache:
+    description: Set to 'true' to enable Swatinem/rust-cache.
+    required: false
+    default: 'true'
+  cache-workspaces:
+    description: Workspaces argument passed to Swatinem/rust-cache.
+    required: false
+    default: '.'
+  cache-key:
+    description: Optional extra cache key segment (e.g. job lane).
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Install pinned Rust toolchain
+      shell: bash
+      env:
+        RUST_STABLE: ${{ inputs.toolchain }}
+        RUST_NIGHTLY: ${{ inputs.nightly }}
+        RUST_NIGHTLY_COMPONENTS: ${{ inputs.components }}
+      run: |
+        set -euo pipefail
+        if ! command -v rustup >/dev/null 2>&1; then
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$RUST_STABLE"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+        fi
+        rustup toolchain install "$RUST_STABLE" --profile minimal --no-self-update
+        rustup default "$RUST_STABLE"
+        if [ -n "$RUST_NIGHTLY" ]; then
+          rustup toolchain install "$RUST_NIGHTLY" --profile minimal --no-self-update --component "$RUST_NIGHTLY_COMPONENTS"
+        fi
+        rustc -vV
+        cargo --version
+    - name: Cache Rust build
+      if: inputs.cache == 'true'
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: ${{ inputs.cache-workspaces }}
+        key: ${{ inputs.cache-key }}

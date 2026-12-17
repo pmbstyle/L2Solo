@@ -1,11 +1,28 @@
 name: PR checks
 
+# Always-on PR gate (no path filter): Rust workspace tests + native server smoke and the
+# repo-local CI workflow lint. The lightweight PR issue-token guard lives in
+# issue-token-guard.yml (also triggered on PR body edits so Rust tests do not re-run).
+#
+# Notes:
+#   - Toolchain pins live in .github/actions (Node from .node-version 22.23.0,
+#     Rust stable 1.100.1, Python 3.14, Lean 4.36.0, Aeneas/Charon bundles).
+#   - Checkout keeps the default shallow depth: workspace tests, native build and
+#     live TCP smokes use the working tree.
+#   - Upstream pr-checks intentionally omits the full JS test suite and ESLint;
+#     local ./l2dev.sh check runs ESLint on changed JS (see docs and CI audit).
+#   - PR runs are serialized per PR/ref and superseded runs are cancelled.
+
 on:
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   rust-server:
@@ -17,22 +34,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+        uses: ./.github/actions/setup-node
 
-      - name: Ensure Rust toolchain
-        shell: bash
-        run: |
-          if ! (rustc -vV >/dev/null 2>&1 && cargo --version >/dev/null 2>&1); then
-            rustup toolchain install stable --profile minimal --no-self-update
-            rustup default stable
-          fi
-          rustc -vV
-          cargo --version
-
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
+      - name: Setup Rust toolchain and cache
+        uses: ./.github/actions/setup-rust
 
       - name: Run Rust workspace tests
         run: cargo test --workspace --locked
@@ -58,3 +63,19 @@ jobs:
         run: |
           node scripts/check-syntax.js
           node scripts/check-tables.js --strict
+
+  ci-lint:
+    name: CI workflow consistency lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node
+
+      - name: Lint workflow pins, concurrency, path filters and C4/issue guards
+        run: node scripts/check-ci-workflows.mjs

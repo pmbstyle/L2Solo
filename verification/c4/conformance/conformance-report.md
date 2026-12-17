@@ -9,11 +9,11 @@
 | mapping.json | `9443b805bbd363f86f1ae7fa1c98c177698c0a8b227e5d4ddc01a47da60effae` | 632,488 |
 | adapter-results.json | `57d5b98af349fad1d4cc272ecdb720dbe1e7b2c40de44699013938d069787674` | 488,702 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
-| blocking-rules.json | `2000c91e0792137973ff23be6548dd9be16c96d9f47bf9912b3971ea0839d73f` | 4,386 |
-| handoff-notes.md | `3b3545133dade5955c42845dd6dbff19d8113997d3535db41c942a51f5c4c2f9` | 22,744 |
-| verification/c4/reference-divergences.json | `af8655561390de8924e23149b89371a43572b77c6b748f86eb667ff103ec6bdb` | 354,459 |
+| blocking-rules.json | `092816674a1378269e6df29d5267aee06cb6572616ce14ed01bd5e885db95b97` | 4,388 |
+| handoff-notes.md | `9e637056a7c9e7ced2e9113c819abb9a40d0062b91a48fd63627f7b18f69aa1e` | 22,714 |
+| verification/c4/reference-divergences.json | `34c10f9fee5db5f073755b97a96d2d758c3571e430d7225598ba618d873b9ac2` | 354,623 |
 | divergence-crosswalk.json | `05849d2971e4c79027697c4ba4342d16b1083fbbfdfe499b40bac13c21308bab` | 10,662 |
-| model-corrections.json | `64b20b19d97f3392cd1d2499278342cabf8732a7c467c005a00a4d6aa027930c` | 15,241 |
+| model-corrections.json | `e425ef73dcb869d00c53732faa342de30ce182c71b5369b4a0fdc80206b7d455` | 15,257 |
 
 ## Overall summary
 
@@ -146,14 +146,14 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | D-03 | clan_war.period_and_cooldown | no model change (5-day public C4 rule; enforcement open) | clan_war.period_and_cooldown | The public Gamechosis C4 clan-wars guide and client strings 245/247/628 (mobius-system-messages) support a 5-day restriction on declaring new wars after war end/refusal; canonical C4 rule = 5 days. Internal reference review observed a 24-hour default timeout and no server-enforced 5-day check, treated as an implementa... |
 | D-04 | clan_hall.auction_and_rent | no model change (rent schedule resolved at data level; edge details open) | clan_hall.auction_and_rent | Auction/rent policy accepted: 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid. Public C4 DB resolves the per-hall rent schedule at data level (grade C Dion 8,000,000/500,000/200,000; grade B Gludio 20,000,000/1,000,000/500,000; g... |
 | D-05 | manor.order_and_trade | no model change | manor.order_and_trade | Direction accepted: seed sales credit treasury, crop procurement debits treasury, unspent reserve credited back, 5% commission on crop sale, 10% crop-count reduction in valuation/transfer; policy differences recorded. No model change unless spec differs. |
-| D-06 | death.lucky_protection | no model change | death.lucky_protection | Lucky protection level<5 when skill 194 is known (second user-info counter info+0x1cc meaning open) accepted; the v2.1 D-01 model is final in conformance after the PR-C refresh; D-06 itself records no additional model change beyond the Lucky<5 wording. |
+| D-06 | death.lucky_protection | no model change | death.lucky_protection | Lucky protection level<5 when skill 194 is known (second user-info counter info+0x1cc meaning open) accepted; the v2.1 D-01 model is final in conformance after the conformance refresh; D-06 itself records no additional model change beyond the Lucky<5 wording. |
 | D-07 | exp.exp_mul_application (EXP-rate applies to EXP and SP) | parity follow-up / model wording check | exp.exp_mul_application | Accepted that EXP-rate/EXPSP multiplier applies to both EXP and SP; L2Solo EXP-only is a parity divergence. Check model wording; runtime parity is a clean-core follow-up (not edited here). |
 | D-08 | Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares) | model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately) | exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares, party.reward_scope, party.group_scope | v2.1 internal provisional canonical party model applied in C4Spec/vectors/registry (internal reference review; not a public citation; four-build cross-check): 10-entry bonus table index 0..9 = [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; empty or eligibleCount>9 falls back to exactly 1.0 without partyexprate; lowL... |
 | D-09 | exp.overhit_bonus | verify model/vector consistency (rounding/order open) | exp.overhit_bonus | Formula family accepted (EXP-only multiplier 1 + min(0.25, overkill/maxHP), cap 1.25); rounding/order remains open/tracked. Check C4Spec/vector rounding consistency. |
 | D-10 | Strong Type | no change (publicly resolved; model retained) | exp.strong_type_reward, npc.strong_type_max_hp | Strong Type publicly resolved: lineage2wiki C4 skill pages document 4303 = 2x HP, 4304 = 3x HP and Feeble Type 4311 = 1/2 HP; l2hub covers the 4302-4311 family and the l2get 4303 page confirms 2x HP. The public/emulator-backed model already matches; the internal naming-scan limitation is closed. No C4Spec/vector chang... |
 | D-11 | Remaining explicitly open items (after public resolutions) | partially resolved (public); remaining items open | pet.death_loss, pet.owner_share, sa.weapon_procs, clan_hall.auction_and_rent, shop.castle_tax, drop.amount_roll, warehouse.deposit_fee | Resolved publicly (2026-12-17): Q215/Q216/Q402 second-class quest rewards, Strong Type, manor.sow_chance per-level -5%, clan-hall rent schedule and the 5-day clan-war C4 rule. P1/P2 data review: pet owner-share partially answered (internal reference review of C4 data: get_exp_type 0 Sin Eater, baby 70 L1-19 / 90 L20+;... |
 
-Baseline: PR-C conformance refresh (post-PR #480/#481/#482; PR-B merge c413ee33a): D-01/D-08 v2.1 models/vectors (internal provisional canonical) are final in conformance; pending count 0; D-07/D-09 follow-up and D-03/D-04/D-11 open limitations remain advisory.
+Baseline: conformance refresh (post-PR #480/#481/#482; v2.1 merge c413ee33a): D-01/D-08 v2.1 models/vectors (internal provisional canonical) are final in conformance; pending count 0; D-07/D-09 follow-up and D-03/D-04/D-11 open limitations remain advisory.
 
 ## Rules by conformance class
 

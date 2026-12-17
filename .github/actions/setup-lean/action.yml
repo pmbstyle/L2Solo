@@ -1,0 +1,36 @@
+name: Setup Lean 4 (elan + pinned toolchain, cached)
+description: >-
+  Install elan and the pinned Lean 4.36.0 toolchain, caching ~/.elan across
+  runs. Workflows must use this action so the Lean version stays single-sourced.
+inputs:
+  lean-version:
+    description: Lean 4 version (leanprover/lean4:v<lean-version>).
+    required: false
+    default: '4.36.0'
+  cache:
+    description: Set to 'true' to cache ~/.elan (toolchain download cache).
+    required: false
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Cache elan + Lean toolchain
+      if: inputs.cache == 'true'
+      uses: actions/cache@v4
+      with:
+        path: ~/.elan
+        key: elan-lean-${{ inputs.lean-version }}-${{ runner.os }}
+    - name: Install pinned Lean via elan
+      shell: bash
+      env:
+        LEAN_VERSION: ${{ inputs.lean-version }}
+      run: |
+        set -euo pipefail
+        export PATH="$HOME/.elan/bin:$PATH"
+        if ! lean --version 2>/dev/null | grep -q "version ${LEAN_VERSION}"; then
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain "leanprover/lean4:v${LEAN_VERSION}"
+        fi
+        echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+        lean --version
+        lake --version

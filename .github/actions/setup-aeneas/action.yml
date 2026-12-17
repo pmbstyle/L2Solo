@@ -1,0 +1,28 @@
+name: Setup pinned Aeneas/Charon toolchain (cached)
+description: >-
+  Cache and install the pinned Aeneas release, which bundles the matching
+  Charon (commit pinned by Aeneas charon-pin). Workflows must use this action so
+  the Aeneas/Charon version stays single-sourced.
+inputs:
+  aeneas-version:
+    description: Immutable Aeneas release tag.
+    required: false
+    default: 'nightly-2026.12.11-0a8562f'
+  charon-commit:
+    description: Expected bundled Charon commit (Aeneas charon-pin).
+    required: false
+    default: '3f69bd9f4c823f77943875ae377a43b7e2c3117a'
+runs:
+  using: composite
+  steps:
+    - name: Cache pinned Aeneas/Charon toolchain (bundled)
+      uses: actions/cache@v4
+      with:
+        path: ~/.local/opt/aeneas-toolchain
+        key: aeneas-${{ inputs.aeneas-version }}-${{ runner.os }}
+    - name: Install pinned Aeneas toolchain (bundles matching Charon)
+      shell: bash
+      env:
+        AENEAS_VERSION: ${{ inputs.aeneas-version }}
+        EXPECTED_CHARON_COMMIT: ${{ inputs.charon-commit }}
+      run: bash verification/install-toolchain.sh

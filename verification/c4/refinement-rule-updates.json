@@ -111,7 +111,7 @@
         "C4Spec.Proofs.DeathPenalty.deathBps_known",
         "C4Spec.Proofs.DeathPenalty.deathPercent_known"
       ],
-      "note": "Retired in PR-B v2.1: the legacy C4Refinement death-penalty refinement module was removed (C4Refinement 62->60, 9->8 modules); frozen C4Lean death kernels remain only for runtime parity and the canonical v2.1 death model is proven in C4Spec/Proofs/DeathPenalty.lean (linear taper truncation; enemy/war either-direction quartering; gated enemy peaceCell zero; special-zone rational multiplier; [event] dontDecexp; Lucky<5 with counter caveat)."
+      "note": "Retired in the v2.1 model correction: the legacy C4Refinement death-penalty refinement module was removed (C4Refinement 62->60, 9->8 modules); frozen C4Lean death kernels remain only for runtime parity and the canonical v2.1 death model is proven in C4Spec/Proofs/DeathPenalty.lean (linear taper truncation; enemy/war either-direction quartering; gated enemy peaceCell zero; special-zone rational multiplier; [event] dontDecexp; Lucky<5 with counter caveat)."
     },
     "death.quarter_penalty": {
       "domain": "D1",
@@ -126,7 +126,7 @@
         "C4Spec.Proofs.DeathPenalty.deathQuarterPercent_known",
         "C4Spec.Proofs.DeathPenalty.quarterPenalty_iff"
       ],
-      "note": "Retired in PR-B v2.1: the legacy C4Refinement death-penalty refinement module was removed (C4Refinement 62->60, 9->8 modules); frozen C4Lean death kernels remain only for runtime parity and the canonical v2.1 death model is proven in C4Spec/Proofs/DeathPenalty.lean (linear taper truncation; enemy/war either-direction quartering; gated enemy peaceCell zero; special-zone rational multiplier; [event] dontDecexp; Lucky<5 with counter caveat)."
+      "note": "Retired in the v2.1 model correction: the legacy C4Refinement death-penalty refinement module was removed (C4Refinement 62->60, 9->8 modules); frozen C4Lean death kernels remain only for runtime parity and the canonical v2.1 death model is proven in C4Spec/Proofs/DeathPenalty.lean (linear taper truncation; enemy/war either-direction quartering; gated enemy peaceCell zero; special-zone rational multiplier; [event] dontDecexp; Lucky<5 with counter caveat)."
     },
     "death.level_interval_rounding": {
       "domain": "D1",
@@ -154,7 +154,7 @@
         "C4Spec.Proofs.DeathPenalty.floorMag_cast",
         "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_special_zone_known"
       ],
-      "note": "Retired in PR-B v2.1: the legacy C4Refinement death-penalty refinement module was removed (C4Refinement 62->60, 9->8 modules); frozen C4Lean death kernels remain only for runtime parity and the canonical v2.1 death model is proven in C4Spec/Proofs/DeathPenalty.lean (linear taper truncation; enemy/war either-direction quartering; gated enemy peaceCell zero; special-zone rational multiplier; [event] dontDecexp; Lucky<5 with counter caveat)."
+      "note": "Retired in the v2.1 model correction: the legacy C4Refinement death-penalty refinement module was removed (C4Refinement 62->60, 9->8 modules); frozen C4Lean death kernels remain only for runtime parity and the canonical v2.1 death model is proven in C4Spec/Proofs/DeathPenalty.lean (linear taper truncation; enemy/war either-direction quartering; gated enemy peaceCell zero; special-zone rational multiplier; [event] dontDecexp; Lucky<5 with counter caveat)."
     },
     "weight.penalty_grade_and_effects": {
       "domain": "D3",
@@ -681,5 +681,5 @@
       "note": "Keep current B (partial refinement; target A retained): mass-delay kernel refined; limit: remaining services/treasury/recovery C4Spec-only and castle runtime state absent."
     }
   },
-  "note": "Historical M4 refinement-update artifact; the death-penalty refinement entries below were retired in PR-B v2.1 (C4Refinement 62->60, 9->8 modules, 21->18 bridged, 12->10 refined)."
+  "note": "Historical M4 refinement-update artifact; the death-penalty refinement entries below were retired in the v2.1 model correction (C4Refinement 62->60, 9->8 modules, 21->18 bridged, 12->10 refined)."
 }

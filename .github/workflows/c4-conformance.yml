@@ -15,6 +15,11 @@ name: C4 conformance (advisory report + blocking stable groups)
 #     vectors, or no passing executor result. Tracked conformance artifacts must also match
 #     the freshly generated output; the blocking step uses --check --blocking so cargo runs once.
 #
+# Toolchains: Node from .node-version (22.23.0) and Rust stable 1.100.1 via
+# .github/actions composites, with Swatinem/rust-cache for the cargo build.
+# fetch-depth: 0 keeps commit provenance available for the tracked report/generators.
+# Path filter includes .github/actions/** so toolchain-pin changes re-run this workflow.
+#
 # Kept separate from c4-verification.yml (reference model, rule registry, Lean) and
 # pr-checks.yml so existing pipelines are unchanged.
 
@@ -26,11 +31,17 @@ on:
       - 'Cargo.lock'
       - 'data/**'
       - 'verification/c4/**'
+      - '.node-version'
+      - '.github/actions/**'
       - '.github/workflows/c4-conformance.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: c4-conformance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   c4-conformance:
@@ -44,22 +55,10 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
+        uses: ./.github/actions/setup-node
 
-      - name: Ensure Rust toolchain
-        shell: bash
-        run: |
-          if ! (rustc -vV >/dev/null 2>&1 && cargo --version >/dev/null 2>&1); then
-            rustup toolchain install stable --profile minimal --no-self-update
-            rustup default stable
-          fi
-          rustc -vV
-          cargo --version
-
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
+      - name: Setup Rust toolchain and cache
+        uses: ./.github/actions/setup-rust
 
       - name: Build conformance harness
         run: cargo build --locked -p l2-c4-conformance

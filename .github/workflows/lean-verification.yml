@@ -10,6 +10,21 @@ name: Lean verification (EXP progression, C4 rules, economy, combat, stat, geoda
 #   prototype: combat, stat, geodata, planner, wish      -> `promoted-lean-proofs` matrix
 # Each matrix job builds exactly ONE prototype Lean project, so a runner never has to
 # materialize more than one ~7.3 GB Lake Mathlib package tree.
+#
+# Toolchains come from .github/actions composites: Node from .node-version (22.23.0),
+# Python 3.14, Rust stable 1.100.1 + Charon nightly-2026-11-25 (rustc-dev/llvm-tools/rust-src),
+# Lean 4.36.0 (cached ~/.elan), and Aeneas nightly-2026.12.11-0a8562f (bundled Charon
+# 3f69bd9f4c823f77943875ae377a43b7e2c3117a, cached ~/.local/opt/aeneas-toolchain).
+# All three jobs set up Python 3.14: progression-core runs check-theorem-audits.py directly,
+# and verify.sh -> check-proofs.sh calls check-theorem-audits.py --list-declared for the
+# dynamic theorem list in lean-proofs and promoted-lean-proofs.
+# fetch-depth: 0 is required by verify.sh/gen-js-vectors.mjs (pinned JS reference commit)
+# and extraction provenance. Path filter includes .github/actions/** so pin changes re-run CI.
+#
+# Intentional duplication: pr-checks.yml runs cargo test --workspace (all crates);
+# this workflow re-runs the verified-core subset plus JS parity drift + Aeneas extraction
+# drift + Lean proofs/axioms. The overlap is deliberate: lean-verification is path-filtered
+# to verified/Lean changes and must validate the extraction/proof chain independently.
 
 on:
   pull_request:
@@ -60,11 +75,17 @@ on:
       - 'data/Templates/Experience/experience.json'
       - 'Cargo.toml'
       - 'Cargo.lock'
+      - '.node-version'
+      - '.github/actions/**'
       - '.github/workflows/lean-verification.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: lean-verification-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   progression-core:
@@ -78,19 +99,13 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
+        uses: ./.github/actions/setup-node
 
-      - name: Ensure Rust toolchain
-        shell: bash
-        run: |
-          if ! (rustc -vV >/dev/null 2>&1 && cargo --version >/dev/null 2>&1); then
-            rustup toolchain install stable --profile minimal --no-self-update
-            rustup default stable
-          fi
-          rustc -vV
-          cargo --version
+      - name: Setup Python
+        uses: ./.github/actions/setup-python
+
+      - name: Setup Rust toolchain and cache
+        uses: ./.github/actions/setup-rust
 
       - name: "Cargo tests (canonical verified cores: progression, C4 rules, economy)"
         run: cargo test -p l2-progression-verified -p l2-c4-rules-verified -p l2-economy-verified --locked
@@ -127,37 +142,21 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: ./.github/actions/setup-node
+
+      - name: Setup Python
+        uses: ./.github/actions/setup-python
+
+      - name: Setup Rust stable + Charon nightly (2026-11-25) and cache
+        uses: ./.github/actions/setup-rust
         with:
-          node-version: '22'
+          nightly: nightly-2026-11-25
 
-      - name: Ensure stable Rust + Charon nightly (2026-11-25)
-        shell: bash
-        run: |
-          if ! (rustc -vV >/dev/null 2>&1 && cargo --version >/dev/null 2>&1); then
-            rustup toolchain install stable --profile minimal --no-self-update
-            rustup default stable
-          fi
-          rustup toolchain install nightly-2026-11-25 --profile minimal --no-self-update \
-            --component rustc-dev,llvm-tools,rust-src
-          rustc -vV
-          cargo --version
+      - name: Setup pinned Aeneas/Charon toolchain (cached)
+        uses: ./.github/actions/setup-aeneas
 
-      - name: Cache pinned Aeneas/Charon toolchain (bundled)
-        uses: actions/cache@v4
-        with:
-          path: ~/.local/opt/aeneas-toolchain
-          key: aeneas-nightly-2026.12.11-0a8562f-${{ runner.os }}
-
-      - name: Install pinned Aeneas toolchain (bundles matching Charon)
-        run: bash verification/install-toolchain.sh
-
-      - name: Install Lean 4.36.0 (elan)
-        shell: bash
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
-          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain leanprover/lean4:v4.36.0
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Setup Lean 4.36.0 (elan, cached)
+        uses: ./.github/actions/setup-lean
 
       - name: Run verification for canonical cores (crate tests, JS drift, extraction drift, Lean proofs, axioms)
         env:
@@ -184,37 +183,22 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: ./.github/actions/setup-node
+
+      - name: Setup Python
+        uses: ./.github/actions/setup-python
+
+      - name: Setup Rust stable + Charon nightly (2026-11-25) and cache
+        uses: ./.github/actions/setup-rust
         with:
-          node-version: '22'
+          nightly: nightly-2026-11-25
+          cache-key: prototype-${{ matrix.key }}
 
-      - name: Ensure stable Rust + Charon nightly (2026-11-25)
-        shell: bash
-        run: |
-          if ! (rustc -vV >/dev/null 2>&1 && cargo --version >/dev/null 2>&1); then
-            rustup toolchain install stable --profile minimal --no-self-update
-            rustup default stable
-          fi
-          rustup toolchain install nightly-2026-11-25 --profile minimal --no-self-update \
-            --component rustc-dev,llvm-tools,rust-src
-          rustc -vV
-          cargo --version
+      - name: Setup pinned Aeneas/Charon toolchain (cached)
+        uses: ./.github/actions/setup-aeneas
 
-      - name: Cache pinned Aeneas/Charon toolchain (bundled)
-        uses: actions/cache@v4
-        with:
-          path: ~/.local/opt/aeneas-toolchain
-          key: aeneas-nightly-2026.12.11-0a8562f-${{ runner.os }}
-
-      - name: Install pinned Aeneas toolchain (bundles matching Charon)
-        run: bash verification/install-toolchain.sh
-
-      - name: Install Lean 4.36.0 (elan)
-        shell: bash
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
-          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain leanprover/lean4:v4.36.0
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Setup Lean 4.36.0 (elan, cached)
+        uses: ./.github/actions/setup-lean
 
       - name: "Run verification for ${{ matrix.key }} (crate tests, JS drift, extraction drift, Lean proofs, axioms)"
         env:

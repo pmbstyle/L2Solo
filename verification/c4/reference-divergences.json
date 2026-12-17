@@ -123,7 +123,7 @@
       ],
       "issue": null,
       "owner": "lead",
-      "status": "internal reference review decision (not a public citation; four-build cross-check): 10-entry table index 0..9 = [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; eligible counts 1..9 use partyexprate*table[index]; empty or eligibleCount>9 falls back to exactly 1.0 without partyexprate; public Lisvus/JS 1.71 and Mobius 1.67 recorded; model/vectors corrected in PR-B, conformance refresh tracked in PR-C."
+      "status": "internal reference review decision (not a public citation; four-build cross-check): 10-entry table index 0..9 = [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; eligible counts 1..9 use partyexprate*table[index]; empty or eligibleCount>9 falls back to exactly 1.0 without partyexprate; public Lisvus/JS 1.71 and Mobius 1.67 recorded; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime 1.71/2500/cutoff+round remains a clean-core follow-up."
     },
     {
       "id": "DEC-13",
@@ -133,7 +133,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/363",
       "owner": "lead",
-      "status": "resolved reference/internal decision (not a public citation; four-build cross-check): internal reference review adopts strict 3-D range 1500 (dx^2+dy^2+dz^2 < 1500^2) for EXP/SP kill rewards; public references Lisvus 1600 attackable/1400 loot plus 1600 quest and Mobius 1500 3-D are recorded; frozen L2Solo runtime 2500 2-D and 400 height remain a recorded divergence, while party quest kill-credit keeps its separate 2-D 2500/400 gate unchanged; model/vectors corrected in PR-B, conformance refresh tracked in PR-C."
+      "status": "resolved reference/internal decision (not a public citation; four-build cross-check): internal reference review adopts strict 3-D range 1500 (dx^2+dy^2+dz^2 < 1500^2) for EXP/SP kill rewards; public references Lisvus 1600 attackable/1400 loot plus 1600 quest and Mobius 1500 3-D are recorded; frozen L2Solo runtime 2500 2-D and 400 height remain a recorded divergence, while party quest kill-credit keeps its separate 2-D 2500/400 gate unchanged; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a clean-core follow-up."
     },
     {
       "id": "DEC-14",
@@ -184,7 +184,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "owner": "lead",
-      "status": "internal reference review decision (not a public citation; four-build cross-check; provisional medium-high): percent = max(4, 10 - (level-1)/8) of the current-level EXP span (halfBps = max(800, 2000-25*(level-1)), integer truncation normal /20000 and quarter /80000); an enemy/war relation in either direction (outgoing || incoming || real-enemy || victim flags) or festival quarters to 25%; same pledge/alliance is friendly and does not quarter; gated peaceCell zero only when enemy relation && peaceCell; special-zone rational multiplier; global [event] dontDecexp skips; Lucky level<5 && knowsLuckySkill (second user-info counter info+0x1cc meaning open); 10/7/4 retired; model/vectors corrected in PR-B, frozen runtime/context wiring is clean-core follow-up, conformance refresh tracked in PR-C."
+      "status": "internal reference review decision (not a public citation; four-build cross-check; provisional medium-high): percent = max(4, 10 - (level-1)/8) of the current-level EXP span (halfBps = max(800, 2000-25*(level-1)), integer truncation normal /20000 and quarter /80000); an enemy/war relation in either direction (outgoing || incoming || real-enemy || victim flags) or festival quarters to 25%; same pledge/alliance is friendly and does not quarter; gated peaceCell zero only when enemy relation && peaceCell; special-zone rational multiplier; global [event] dontDecexp skips; Lucky level<5 && knowsLuckySkill (second user-info counter info+0x1cc meaning open); 10/7/4 retired; v2.1 model/vectors applied and final in conformance (D-01; pending count 0); frozen runtime/context wiring keeps the legacy 10/7/4 model and remains a clean-core follow-up."
     },
     {
       "id": "DEC-19",
@@ -260,7 +260,7 @@
     },
     {
       "id": "DEC-25",
-      "topic": "Party model correction (D-08 applied in PR-B): strict 3-D 1500, 10-entry bonus table, >=20 bonus-only exclusion, pool-before-bonus truncation+remainder, post-share order",
+      "topic": "Party model correction (D-08): strict 3-D 1500, 10-entry bonus table, >=20 bonus-only exclusion, pool-before-bonus truncation+remainder, post-share order",
       "ruleIds": [
         "party.reward_scope",
         "exp.party_bonus_table",
@@ -269,18 +269,18 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/363",
       "owner": "lead",
-      "status": "internal reference review decision (not a public citation; four-build cross-check): strict 3-D range 1500; 10-entry bonus table index 0..9 ending at 1.72; no marginal/sqLevel cutoff; members >=20 levels below the top are excluded from the bonus count only and remain in level^2 weights/shares/remainder; pool = (partyDamage/totalDamage)*base with bonus NOT in pool; per-member truncation plus one-unit random remainder from trunc(pool) (EXP/SP independently; bonus>1 can yield remainder 0 and total>pool); post-share per-member gap -> EXP-only overhit -> exprate/spRate -> expMul nested truncations; quest kill-credit keeps 2-D 2500/400 unchanged; model/vectors corrected in PR-B, frozen runtime 1.71/2500/cutoff+round is clean-core follow-up, conformance refresh tracked in PR-C."
+      "status": "internal reference review decision (not a public citation; four-build cross-check): strict 3-D range 1500; 10-entry bonus table index 0..9 ending at 1.72; no marginal/sqLevel cutoff; members >=20 levels below the top are excluded from the bonus count only and remain in level^2 weights/shares/remainder; pool = (partyDamage/totalDamage)*base with bonus NOT in pool; per-member truncation plus one-unit random remainder from trunc(pool) (EXP/SP independently; bonus>1 can yield remainder 0 and total>pool); post-share per-member gap -> EXP-only overhit -> exprate/spRate -> expMul nested truncations; quest kill-credit keeps 2-D 2500/400 unchanged; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime 1.71/2500/cutoff+round remains a clean-core follow-up."
     },
     {
       "id": "DEC-26",
-      "topic": "Death penalty model correction (D-01 applied in PR-B): linear taper replaces retired 10/7/4 brackets",
+      "topic": "Death penalty model correction (D-01): linear taper replaces retired 10/7/4 brackets",
       "ruleIds": [
         "death.exp_loss_brackets",
         "death.lucky_protection"
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "owner": "lead",
-      "status": "internal reference review decision (not a public citation; four-build cross-check): replace 10/7/4 brackets with max(4%, 10% - 0.125%*(level-1)) of current-level EXP span and truncation; enemy/war either-direction relation (or festival) quarters to 25%, same pledge/alliance is friendly, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp skip, Lucky <5 && knows (counter caveat); C4Spec/DeathPenalty/Clan, proofs, oracle vectors and registry/depth corrected in PR-B; frozen runtime/context wiring is clean-core follow-up; model-corrections entries remain pending until conformance refresh in PR-C."
+      "status": "internal reference review decision (not a public citation; four-build cross-check): replace 10/7/4 brackets with max(4%, 10% - 0.125%*(level-1)) of current-level EXP span and truncation; enemy/war either-direction relation (or festival) quarters to 25%, same pledge/alliance is friendly, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp skip, Lucky <5 && knows (counter caveat); C4Spec/DeathPenalty/Clan, proofs, oracle vectors and registry/depth applied; D-01 is final in conformance (pending count 0); frozen runtime/context wiring keeps the legacy 10/7/4 model and remains a clean-core follow-up."
     },
     {
       "id": "DEC-27",
