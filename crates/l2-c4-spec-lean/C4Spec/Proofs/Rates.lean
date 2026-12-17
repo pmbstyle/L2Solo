@@ -212,18 +212,30 @@ theorem numberOr_orElse_absent_right (a : ConfigValue) (fallback : Rat) :
 
 -- Profile composition.
 
-@[simp] theorem normalizePreset_empty : normalizePreset "" = .x1 := by decide
-@[simp] theorem normalizePreset_x1 : normalizePreset "x1" = .x1 := by decide
-@[simp] theorem normalizePreset_x10 : normalizePreset "x10" = .x10 := by decide
-@[simp] theorem normalizePreset_x50 : normalizePreset "x50" = .x50 := by decide
-@[simp] theorem normalizePreset_ws_x10 : normalizePreset " X10 " = .x10 := by decide
-@[simp] theorem normalizePreset_ws_x50 : normalizePreset " X50 " = .x50 := by decide
-@[simp] theorem preset_multiplier_x1 : Preset.multiplier .x1 = 1 := rfl
-@[simp] theorem preset_multiplier_x10 : Preset.multiplier .x10 = 10 := rfl
-@[simp] theorem preset_multiplier_x50 : Preset.multiplier .x50 = 50 := rfl
-@[simp] theorem preset_key_x1 : Preset.key .x1 = "x1" := rfl
-@[simp] theorem preset_key_x10 : Preset.key .x10 = "x10" := rfl
-@[simp] theorem preset_key_x50 : Preset.key .x50 = "x50" := rfl
+@[simp]
+theorem normalizePreset_empty : normalizePreset "" = .x1 := by decide
+@[simp]
+theorem normalizePreset_x1 : normalizePreset "x1" = .x1 := by decide
+@[simp]
+theorem normalizePreset_x10 : normalizePreset "x10" = .x10 := by decide
+@[simp]
+theorem normalizePreset_x50 : normalizePreset "x50" = .x50 := by decide
+@[simp]
+theorem normalizePreset_ws_x10 : normalizePreset " X10 " = .x10 := by decide
+@[simp]
+theorem normalizePreset_ws_x50 : normalizePreset " X50 " = .x50 := by decide
+@[simp]
+theorem preset_multiplier_x1 : Preset.multiplier .x1 = 1 := rfl
+@[simp]
+theorem preset_multiplier_x10 : Preset.multiplier .x10 = 10 := rfl
+@[simp]
+theorem preset_multiplier_x50 : Preset.multiplier .x50 = 50 := rfl
+@[simp]
+theorem preset_key_x1 : Preset.key .x1 = "x1" := rfl
+@[simp]
+theorem preset_key_x10 : Preset.key .x10 = "x10" := rfl
+@[simp]
+theorem preset_key_x50 : Preset.key .x50 = "x50" := rfl
 
 /-- Full functional composition of the profile: preset-scaled fields, the
 `sp`/`spoil`/quest `??` fallbacks, the preset-independent epic rate and the

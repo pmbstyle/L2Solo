@@ -41,7 +41,7 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 1 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean (current proven); migrate leanStatus to math-model for target C.",
-      "limit": "Bit-exact f64 ordering and per-member loop remain runtime; oracle vectors pin; C4Spec killPipelineExp composes gap-adjusted/overhit base with round-before-rate final rounding."
+      "limit": "Bit-exact f64 ordering (gap -> overhit -> round-before-rate final rounding) and the per-member share loop remain runtime; oracle vectors pin. C4Spec killPipelineExp is a definition-unfold of applyOverhitRatio + soloPipelineExp plus zero-rate/zero-mul laws; ordering sensitivity is witnessed by the claimed soloPipeline_order_matters theorem and exp-kill-pipeline vectors."
     },
     "exp.party_bonus_table": {
       "formalizability": "exact",
@@ -219,7 +219,7 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d1d2d8",
-      "justification": "Overlay totalExp=max(current,clampedTotal), level=max(current,resolved) over C4Spec Progression primitives; prove idempotence, monotonicity and cap/resolution agreement (DEC-1 policy).",
+      "justification": "Overlay totalExp=max(current,clampedTotal), level=max(current,resolved) over C4Spec Progression primitives; 12 theorems prove totalExp/level equations, ge-current/award/resolved bounds, conservation, zero-request identity, under-cap agreement, over-cap level/EXP preservation and JS reference comparison (DEC-1 policy; target B because L2Solo extension).",
       "limit": "L2Solo staged-progression extension (DEC-1), not C4 retail; oracle vectors pin JS reference and Rust tests pin native overlay; runtime SQLite/quest award paths tested-only."
     },
     "rates.progression_profile": {
@@ -228,7 +228,7 @@
       "priority": "P1",
       "owner": "spec-d1d2d8",
       "justification": "Rate-profile composition (preset x per-path rate with nullish fallbacks); rational model with identity/monotonicity/independence properties; f64/parse pinned by vectors (DEC-2).",
-      "limit": "Bit-exact f64 evaluation/rounding and the pre-cutover JS L2NODE_PROGRESSION_RATE QA override remain runtime/oracle-pinned; C4Spec rational composition and fallback tables proven."
+      "limit": "Bit-exact f64 evaluation/rounding and the pre-cutover JS L2NODE_PROGRESSION_RATE QA override remain runtime/oracle-pinned; C4Spec rational composition and fallback tables proven. Preset-normalization whitespace domain is ASCII Char.isWhitespace; non-ASCII Unicode whitespace trimmed by JS String.trim() is outside the modeled/vector domain."
     },
     "rates.preset_normalization": {
       "formalizability": "exact",
@@ -236,7 +236,7 @@
       "priority": "P1",
       "owner": "spec-d1d2d8",
       "justification": "Exact string normalization parser (trim/lower, positive xN parser, fallback x1); prove known values, fallback and idempotence (DEC-2).",
-      "limit": "Native QA extension (DEC-2): xN preset parser accepts any positive finite value while JS reference falls back to x1; G-07 documented divergence, pinned by rates-profile vectors."
+      "limit": "Native QA extension (DEC-2): xN preset parser accepts any positive finite value while JS reference falls back to x1; G-07 documented divergence, pinned by rates-profile vectors. Whitespace domain: ASCII Char.isWhitespace only; non-ASCII Unicode whitespace trimmed by JS String.trim() is outside the modeled/vector domain."
     },
     "quest.adena_scaling": {
       "formalizability": "f64-rational-rounding",
@@ -304,11 +304,11 @@
     },
     "party.group_scope": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d1d2d8",
-      "justification": "Full reward-scope spec: scope functions equal party-only pipeline for any channel roster, 1.71/9-member cap and raid-boss pipeline equality; concrete share values vector-pinned.",
-      "currentLevel": "A"
+      "justification": "Component reward-scope model: scope wrappers over the party-only pipeline plus reused party invariants (9-member cap, 1.71 bonus bound, raw-share sum); channel-zero/raid-boss-pipeline scope is true by construction and pinned by party-scope.json vectors; non-definitional candidate/weight derivation and runtime roster wiring remain out of scope.",
+      "limit": "Component scope wrappers + reused party invariants only; channel-zero/raid-boss scope pinned by party-scope.json vectors; no non-definitional channel candidate/weight derivation; runtime roster has no command-channel module."
     },
     "death.npc_kill_item_drop": {
       "formalizability": "rng-roll",
@@ -404,7 +404,7 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean (current proven); migrate leanStatus to math-model for target C.",
-      "limit": "Bit-exact f64 gap->overhit->shares ordering and runtime SQLite reads remain runtime; C4Spec composes share/damage/base factors (petRewardPipelineOwnerBase/PetBase) and oracle vectors pin numerical pipeline ordering."
+      "limit": "Bit-exact f64 gap -> overhit -> pet damage-share -> owner/pet share ordering and runtime SQLite/table reads remain runtime/vector-pinned. The C4Spec petRewardPipelineOwnerBase_eq/PetBase_eq lemmas are definition-unfold equalities over ownerAwardExpBase/partyBaseExp; damage-share/remaining/party-base factors are proven separately; end-to-end numerical ordering is pinned by the pipeline vectors."
     },
     "event.seven_signs_festival_kill": {
       "formalizability": "state-pipeline",

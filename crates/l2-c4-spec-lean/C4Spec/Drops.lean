@@ -248,41 +248,6 @@ def DropGroup.shape (group : DropGroup) : DropGroupShape :=
 def groupRateOf (kind : DropKind) (group : DropGroup) (profile : RateProfile) : Rat :=
   groupRate kind group.shape profile
 
--- Group classification theorems.
-
-theorem groupRate_drop_epic (group : DropGroupShape) (profile : RateProfile)
-    (he : group.epic = true) :
-    groupRate .drop group profile = profile.epicDrop := by
-  simp [groupRate, he]
-
-theorem groupRate_drop_epic_adena (profile : RateProfile) :
-    groupRate .drop { epic := true, hasAdena := true } profile = profile.epicDrop := by
-  simp [groupRate]
-
-theorem groupRate_drop_adena (group : DropGroupShape) (profile : RateProfile)
-    (he : group.epic = false) (ha : group.hasAdena = true) :
-    groupRate .drop group profile = profile.adena := by
-  simp [groupRate, he, ha]
-
-theorem groupRate_drop_plain (group : DropGroupShape) (profile : RateProfile)
-    (he : group.epic = false) (ha : group.hasAdena = false) :
-    groupRate .drop group profile = profile.drop := by
-  simp [groupRate, he, ha]
-
-theorem groupRate_spoil_plain (group : DropGroupShape) (profile : RateProfile)
-    (ha : group.hasAdena = false) :
-    groupRate .spoil group profile = profile.spoil := by
-  simp [groupRate, ha]
-
-theorem groupRate_spoil_adena (group : DropGroupShape) (profile : RateProfile)
-    (ha : group.hasAdena = true) :
-    groupRate .spoil group profile = profile.adena := by
-  simp [groupRate, ha]
-
-theorem groupRate_spoil_epic_ignored (profile : RateProfile) :
-    groupRate .spoil { epic := true, hasAdena := false } profile = profile.spoil := by
-  simp [groupRate]
-
 -- Non-negative rate fallback and group chance helpers.
 
 /-- `nonNegOr(value, fallback)`: finite non-negative values pass through;

@@ -260,6 +260,9 @@ theorem inventoryCapacityFor_at_cap (race : Nat) {level : Int} (h : 8 ≤ level)
       rw [hle]; decide
   rw [hclamp]
 
+theorem inventoryMaxCapacity_eq_capacity :
+    inventoryMaxCapacity = inventoryCapacityAt true 8 := by decide
+
 -- Aggregate bagSlots wrappers (claimable in the Inventory proof module)
 theorem bagSlots_nil : bagSlots [] = 0 := rfl
 

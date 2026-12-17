@@ -38,6 +38,8 @@ import C4Spec.Proofs.Rounding
 import C4Spec.Proofs.Rng
 import C4Spec.Proofs.QuestState
 import C4Spec.Proofs.Pet
+import C4Spec.Proofs.ItemSchema
+import C4Spec.Proofs.Rates
 
 /-! Machine-checked axiom audit for every public theorem in the clean-room
     C4 specification. Each theorem must depend only on Lean's standard axioms
@@ -2142,3 +2144,358 @@ import C4Spec.Proofs.Pet
 -- D7 review fixes round 3
 #print axioms C4Spec.Proofs.QuestFlow.effectiveExchangeTakes_consumeAll
 #print axioms C4Spec.Proofs.QuestFlow.effectiveExchangeTakes_hasField
+
+-- D1/D2/D8 depth additions (and rebased Proofs audit closure)
+
+-- C4Spec/Proofs/DeathPenalty.lean
+#print axioms C4Spec.Proofs.DeathPenalty.derive_killerPlayable_eq
+#print axioms C4Spec.Proofs.DeathPenalty.derive_killerSiegeNpc_eq
+#print axioms C4Spec.Proofs.DeathPenalty.derive_clanWar_eq
+#print axioms C4Spec.Proofs.DeathPenalty.derive_siegeZone_eq
+#print axioms C4Spec.Proofs.DeathPenalty.derive_siegeParticipant_eq
+#print axioms C4Spec.Proofs.DeathPenalty.derive_pkDropSuppressed_eq
+#print axioms C4Spec.Proofs.DeathPenalty.derive_explicitReason_eq
+#print axioms C4Spec.Proofs.DeathPenalty.derive_source_iff
+#print axioms C4Spec.Proofs.DeathPenalty.derive_siegeNpc_iff
+#print axioms C4Spec.Proofs.DeathPenalty.derive_clanWar_iff
+#print axioms C4Spec.Proofs.DeathPenalty.derive_explicitReason_known
+#print axioms C4Spec.Proofs.DeathPenalty.deriveDeathPenaltyContext_known_values
+#print axioms C4Spec.Proofs.DeathPenalty.deriveDeathPenaltyLoss_known_values
+#print axioms C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_event
+#print axioms C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_duel
+#print axioms C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_event_priority
+
+-- C4Spec/Proofs/Drops.lean
+#print axioms C4Spec.Proofs.Drops.groupRate_known_values
+#print axioms C4Spec.Proofs.Drops.hasAdenaId_iff
+#print axioms C4Spec.Proofs.Drops.groupRate_selector
+#print axioms C4Spec.Proofs.Drops.groupRate_epic_precedence
+#print axioms C4Spec.Proofs.Drops.rewardGroupRoll_hit_iff
+#print axioms C4Spec.Proofs.Drops.rewardGroupRoll_chance_le_100
+#print axioms C4Spec.Proofs.Drops.rewardGroupRoll_chance_ge_minimum
+#print axioms C4Spec.Proofs.Drops.rewardGroupRoll_tie_hit
+#print axioms C4Spec.Proofs.Drops.rewardGroupRoll_miss_above
+#print axioms C4Spec.Proofs.Drops.chance_overall0_inactive_miss
+#print axioms C4Spec.Proofs.Drops.chance_deep_blue_min_chance_hit
+#print axioms C4Spec.Proofs.Drops.chance_overall1_tie_hit
+#print axioms C4Spec.Proofs.Drops.chance_overall1_just_above_miss
+#print axioms C4Spec.Proofs.Drops.chance_overall50_tie_and_miss
+#print axioms C4Spec.Proofs.Drops.chance_overall100_max_roll_hit
+#print axioms C4Spec.Proofs.Drops.chance_overall200_yield_chance100
+#print axioms C4Spec.Proofs.Drops.chance_overall150_yield_chance100
+#print axioms C4Spec.Proofs.Drops.chance_overall50_x10_clamped
+#print axioms C4Spec.Proofs.Drops.chance_epic_x10_rate2_clamped
+#print axioms C4Spec.Proofs.Drops.chance_adena_x10_gap10
+#print axioms C4Spec.Proofs.Drops.chance_item_x10_gap10
+#print axioms C4Spec.Proofs.Drops.chance_item_x1_gap10
+#print axioms C4Spec.Proofs.Drops.chance_multi_attacker_gap10
+#print axioms C4Spec.Proofs.Drops.nonNegOr_nonneg
+#print axioms C4Spec.Proofs.Drops.itemBaseChance_nonneg
+#print axioms C4Spec.Proofs.Drops.selectionWeight_bounds
+#print axioms C4Spec.Proofs.Drops.weightedPairsAux_sum
+#print axioms C4Spec.Proofs.Drops.selectDropItem_total_eq_sum
+#print axioms C4Spec.Proofs.Drops.selectDropItem_no_draw_of_nonpos
+#print axioms C4Spec.Proofs.Drops.selectDropItem_draw_of_pos
+#print axioms C4Spec.Proofs.Drops.selection_known_values
+#print axioms C4Spec.Proofs.Drops.selection_caps_and_zero_weight
+#print axioms C4Spec.Proofs.Drops.selection_zero_and_duplicate_cases
+#print axioms C4Spec.Proofs.Drops.selection_fractional_and_base_cap
+#print axioms C4Spec.Proofs.Drops.dropAmountPlan_le_hundred
+#print axioms C4Spec.Proofs.Drops.jsFloor_eq_of_bounds
+#print axioms C4Spec.Proofs.Drops.dropRepeats_floor_plan
+#print axioms C4Spec.Proofs.Drops.dropAmountDraws_floor_plan
+#print axioms C4Spec.Proofs.Drops.rollDropAmount_floor_plan
+#print axioms C4Spec.Proofs.Drops.amount_known_floor_plans
+#print axioms C4Spec.Proofs.Drops.dropInstances_conservation
+#print axioms C4Spec.Proofs.Drops.dropInstances_known_values
+#print axioms C4Spec.Proofs.Drops.scatterDraws_swap
+#print axioms C4Spec.Proofs.Drops.scatterDraws_known
+#print axioms C4Spec.Proofs.Drops.jsRound_mem_of_mem
+#print axioms C4Spec.Proofs.Drops.scatterOffset_bounds
+#print axioms C4Spec.Proofs.Drops.rollsRewards_iff
+#print axioms C4Spec.Proofs.Drops.rollsRewards_known_values
+#print axioms C4Spec.Proofs.Drops.rollsRewards_killer_independent
+#print axioms C4Spec.Proofs.Drops.pkDropEnabled_iff
+#print axioms C4Spec.Proofs.Drops.pkDropEnabled_known_values
+#print axioms C4Spec.Proofs.Drops.pkDeathDropAllowed_iff
+#print axioms C4Spec.Proofs.Drops.pkDeathDropAllowed_known_values
+#print axioms C4Spec.Proofs.Drops.pkDropConfiguredChance_none
+#print axioms C4Spec.Proofs.Drops.pkDropConfiguredChance_in_range
+#print axioms C4Spec.Proofs.Drops.pkDropConfiguredChance_fallback
+#print axioms C4Spec.Proofs.Drops.pkDropConfiguredChance_known_values
+#print axioms C4Spec.Proofs.Drops.pkDropItemChance_known_values
+#print axioms C4Spec.Proofs.Drops.pkDropEligible_known_values
+#print axioms C4Spec.Proofs.Drops.rollPkDropPlan_known_values
+#print axioms C4Spec.Proofs.Drops.pkDropAux_length_le
+#print axioms C4Spec.Proofs.Drops.rollPkDropPlan_length_le
+#print axioms C4Spec.Proofs.Drops.rollPkDropPlan_empty
+#print axioms C4Spec.Proofs.Drops.deathDropBranch_player
+#print axioms C4Spec.Proofs.Drops.deathDropBranch_none
+#print axioms C4Spec.Proofs.Drops.deathDropBranch_npc_iff
+#print axioms C4Spec.Proofs.Drops.deathDropBranch_npc_guards_none
+#print axioms C4Spec.Proofs.Drops.deathDropBranch_npc_level_exempt
+#print axioms C4Spec.Proofs.Drops.deathDropBranch_known_values
+#print axioms C4Spec.Proofs.Drops.rollNpcKillDrop_known_values
+#print axioms C4Spec.Proofs.Drops.npcDropAux_length_le
+#print axioms C4Spec.Proofs.Drops.npcDropAux_ineligible_skips
+#print axioms C4Spec.Proofs.Drops.rollNpcKillDrop_dropped_len_le
+#print axioms C4Spec.Proofs.Drops.rollNpcKillDrop_no_branch_empty
+#print axioms C4Spec.Proofs.Drops.groupRate_drop_epic
+#print axioms C4Spec.Proofs.Drops.groupRate_drop_epic_adena
+#print axioms C4Spec.Proofs.Drops.groupRate_drop_adena
+#print axioms C4Spec.Proofs.Drops.groupRate_drop_plain
+#print axioms C4Spec.Proofs.Drops.groupRate_spoil_plain
+#print axioms C4Spec.Proofs.Drops.groupRate_spoil_adena
+#print axioms C4Spec.Proofs.Drops.groupRate_spoil_epic_ignored
+
+-- C4Spec/Proofs/Eligibility.lean
+#print axioms C4Spec.Proofs.Eligibility.withinKillRange_iff
+
+-- C4Spec/Proofs/Inventory.lean
+#print axioms C4Spec.Proofs.Inventory.inventoryCapacityAt_eq_warehouse
+#print axioms C4Spec.Proofs.Inventory.inventoryCapacityFor_eq_warehouse
+#print axioms C4Spec.Proofs.Inventory.inventoryCapacityFor_known_values
+#print axioms C4Spec.Proofs.Inventory.inventoryCapacityFor_nonDwarf_bounds
+#print axioms C4Spec.Proofs.Inventory.inventoryCapacityFor_dwarf_bounds
+#print axioms C4Spec.Proofs.Inventory.inventoryCapacityFor_le_max
+#print axioms C4Spec.Proofs.Inventory.inventoryCapacityFor_mono_level
+#print axioms C4Spec.Proofs.Inventory.inventoryCapacityFor_step
+#print axioms C4Spec.Proofs.Inventory.inventoryCapacityFor_at_cap
+#print axioms C4Spec.Proofs.Inventory.inventoryMaxCapacity_eq_capacity
+#print axioms C4Spec.Proofs.Inventory.bagSlots_nil
+#print axioms C4Spec.Proofs.Inventory.bagSlots_cons
+#print axioms C4Spec.Proofs.Inventory.bagSlots_append
+
+-- C4Spec/Proofs/ItemSchema.lean
+#print axioms C4Spec.Proofs.ItemSchema.countBad_eq_zero_of_forall
+#print axioms C4Spec.Proofs.ItemSchema.countBad_eq_zero_iff
+#print axioms C4Spec.Proofs.ItemSchema.rewardGroupBoundsValid_overall_nonneg
+#print axioms C4Spec.Proofs.ItemSchema.rewardGroupBoundsValid_item_chance
+#print axioms C4Spec.Proofs.ItemSchema.rewardGroupBoundsValid_item_amounts
+#print axioms C4Spec.Proofs.ItemSchema.overall_over_hundred_is_valid
+#print axioms C4Spec.Proofs.ItemSchema.itemRowBoundsValid_iff
+#print axioms C4Spec.Proofs.ItemSchema.recipeRowBounds_level
+#print axioms C4Spec.Proofs.ItemSchema.recipeRowBounds_mpCost
+#print axioms C4Spec.Proofs.ItemSchema.recipeRowBounds_productCount
+#print axioms C4Spec.Proofs.ItemSchema.recipeRowBounds_successRate
+#print axioms C4Spec.Proofs.ItemSchema.recipeRowBounds_ids
+#print axioms C4Spec.Proofs.ItemSchema.recipeFieldsValid_cons_iff
+#print axioms C4Spec.Proofs.ItemSchema.parseRecipeFields_none_of_short
+#print axioms C4Spec.Proofs.ItemSchema.parseRecipeFields_none_of_empty_type
+#print axioms C4Spec.Proofs.ItemSchema.parseRecipeFields_cons_valid
+#print axioms C4Spec.Proofs.ItemSchema.parseRecipeFields_ignores_extra_fields
+#print axioms C4Spec.Proofs.ItemSchema.parseRecipeFields_type_dwarven
+#print axioms C4Spec.Proofs.ItemSchema.parseRecipeFields_type_common
+#print axioms C4Spec.Proofs.ItemSchema.firstRecipeByScroll_cons_hit
+#print axioms C4Spec.Proofs.ItemSchema.firstRecipeByScroll_cons_miss
+#print axioms C4Spec.Proofs.ItemSchema.firstRecipeByScroll_found_of_mem
+#print axioms C4Spec.Proofs.ItemSchema.recipe_scroll_duplicate_first_wins
+#print axioms C4Spec.Proofs.ItemSchema.recipe_census_anchors
+#print axioms C4Spec.Proofs.ItemSchema.firstMatchEntry_cons_hit
+#print axioms C4Spec.Proofs.ItemSchema.firstMatchEntry_cons_miss
+#print axioms C4Spec.Proofs.ItemSchema.firstMatchEntry_found_of_mem
+#print axioms C4Spec.Proofs.ItemSchema.firstMatchEntry_duplicate_earlier_wins
+#print axioms C4Spec.Proofs.ItemSchema.missingReferenceCount_eq_zero_of_resolve
+#print axioms C4Spec.Proofs.ItemSchema.missingReferenceCount_eq_zero_iff
+#print axioms C4Spec.Proofs.ItemSchema.stackableCensus_total
+#print axioms C4Spec.Proofs.ItemSchema.catalogStackableCensus_total
+#print axioms C4Spec.Proofs.ItemSchema.item_catalog_closure_anchors
+#print axioms C4Spec.Proofs.ItemSchema.shop_closure_anchors
+#print axioms C4Spec.Proofs.ItemSchema.experienceSchema_strict_mono
+#print axioms C4Spec.Proofs.ItemSchema.experienceSchema_increasing
+#print axioms C4Spec.Proofs.ItemSchema.experienceSchema_maxAllowedExp
+#print axioms C4Spec.Proofs.ItemSchema.experienceSchema_level78_interval
+#print axioms C4Spec.Proofs.ItemSchema.petStatsSchema_totalRows
+#print axioms C4Spec.Proofs.ItemSchema.petMaxExp_sentinel_known
+#print axioms C4Spec.Proofs.ItemSchema.activeSkillsSchema_count
+#print axioms C4Spec.Proofs.ItemSchema.activeSkillsSchema_unique_ids
+#print axioms C4Spec.Proofs.ItemSchema.activeSkillsSchema_powers
+#print axioms C4Spec.Proofs.ItemSchema.skillTreeSchema_missing_zero
+#print axioms C4Spec.Proofs.ItemSchema.skillTreeSchema_all_resolve
+#print axioms C4Spec.Proofs.ItemSchema.skillTreeSchema_counts
+#print axioms C4Spec.Proofs.ItemSchema.d2_audit_manifest_anchors
+#print axioms C4Spec.Proofs.ItemSchema.item_price_mass_max_anchors
+
+-- C4Spec/Proofs/Items.lean
+#print axioms C4Spec.Proofs.Items.boundaryGuard_iff
+#print axioms C4Spec.Proofs.Items.boundaryGuard_guards_pet_locked
+#print axioms C4Spec.Proofs.Items.hotStackable_eq
+#print axioms C4Spec.Proofs.Items.coldStackable_eq
+#print axioms C4Spec.Proofs.Items.nonStrictStackable_eq
+#print axioms C4Spec.Proofs.Items.effectiveStackable_known_values
+#print axioms C4Spec.Proofs.Items.nonStrictStackable_missing_true
+
+-- C4Spec/Proofs/Karma.lean
+#print axioms C4Spec.Proofs.Karma.karmaApplied_pvpZone
+#print axioms C4Spec.Proofs.Karma.karmaApplied_expLoss
+#print axioms C4Spec.Proofs.Karma.karmaAfter_le_held
+#print axioms C4Spec.Proofs.Karma.karmaAfter_zero
+#print axioms C4Spec.Proofs.Karma.karmaAfter_eq_zero_of_ge
+#print axioms C4Spec.Proofs.Karma.karmaAfter_loss_le_held
+#print axioms C4Spec.Proofs.Karma.karmaAfter_loss_of_pvpZone
+
+-- C4Spec/Proofs/Party.lean
+#print axioms C4Spec.Proofs.Party.rewardScopeLevels_eq
+#print axioms C4Spec.Proofs.Party.scope_validMemberIndexes_eq
+#print axioms C4Spec.Proofs.Party.scope_validCount_eq
+#print axioms C4Spec.Proofs.Party.scope_validBonus_eq
+#print axioms C4Spec.Proofs.Party.scope_validWeightTotal_eq
+#print axioms C4Spec.Proofs.Party.scope_rawShare_eq
+#print axioms C4Spec.Proofs.Party.scope_roundedShare_eq
+#print axioms C4Spec.Proofs.Party.scope_channel_independent
+#print axioms C4Spec.Proofs.Party.commandChannelWeight_zero
+#print axioms C4Spec.Proofs.Party.commandChannelWeight_length
+#print axioms C4Spec.Proofs.Party.validCount_le_length
+#print axioms C4Spec.Proofs.Party.scopeValidCount_le_partyLength
+#print axioms C4Spec.Proofs.Party.scopeValidCount_le_nine
+#print axioms C4Spec.Proofs.Party.clampPartyCount_le_nine
+#print axioms C4Spec.Proofs.Party.clampPartyCount_pos
+#print axioms C4Spec.Proofs.Party.partyBonus_le_cap
+#print axioms C4Spec.Proofs.Party.scopeValidBonus_le_cap
+#print axioms C4Spec.Proofs.Party.scopeValidBonus_eq_of_nine
+#print axioms C4Spec.Proofs.Party.partyBonus_ten_clamped
+#print axioms C4Spec.Proofs.Party.raidBoss_uses_party_pipeline
+#print axioms C4Spec.Proofs.Party.scope_sum_rawShares_eq
+#print axioms C4Spec.Proofs.Party.validMemberIndexes_mem_iff
+#print axioms C4Spec.Proofs.Party.validCutoff_eq
+#print axioms C4Spec.Proofs.Party.validMemberIndexes_length_le
+
+-- C4Spec/Proofs/Pet.lean
+#print axioms C4Spec.Proofs.Pet.petRewardPipelineOwnerBase_eq
+#print axioms C4Spec.Proofs.Pet.petRewardPipelinePetBase_eq
+#print axioms C4Spec.Proofs.Pet.petAwardExpGain_eq
+#print axioms C4Spec.Proofs.Pet.petAwardExp_cap_or_gain
+#print axioms C4Spec.Proofs.Pet.petAwardExp_gain_when_uncapped
+
+-- C4Spec/Proofs/Progression.lean
+#print axioms C4Spec.Proofs.Progression.overcapAward_totalExp_eq
+#print axioms C4Spec.Proofs.Progression.overcapAward_level_eq
+#print axioms C4Spec.Proofs.Progression.overcapAward_totalExp_ge_current
+#print axioms C4Spec.Proofs.Progression.overcapAward_totalExp_ge_award
+#print axioms C4Spec.Proofs.Progression.overcapAward_level_ge_current
+#print axioms C4Spec.Proofs.Progression.overcapAward_level_ge_resolved
+#print axioms C4Spec.Proofs.Progression.overcapAward_conservation
+#print axioms C4Spec.Proofs.Progression.overcapAward_zero_request
+#print axioms C4Spec.Proofs.Progression.overcapAward_totalExp_eq_award_of_le
+#print axioms C4Spec.Proofs.Progression.overcapAward_preserves_over_cap_level
+#print axioms C4Spec.Proofs.Progression.overcapAward_js_reference_comparison
+#print axioms C4Spec.Proofs.Progression.overcapAward_preserves_over_cap_exp
+
+-- C4Spec/Proofs/Pvp.lean
+#print axioms C4Spec.Proofs.Pvp.pkKillKarma_known_values
+#print axioms C4Spec.Proofs.Pvp.pkKillKarma_le_max
+#print axioms C4Spec.Proofs.Pvp.pkKillKarma_ge_min
+#print axioms C4Spec.Proofs.Pvp.pkKillKarma_eq_min_of_low_pk
+
+-- C4Spec/Proofs/Rates.lean
+#print axioms C4Spec.Proofs.Rates.normalizePreset_known_values
+#print axioms C4Spec.Proofs.Rates.jsPresetMultiplier_known_values
+#print axioms C4Spec.Proofs.Rates.normalizePreset_mem
+#print axioms C4Spec.Proofs.Rates.jsPresetMultiplier_mem
+#print axioms C4Spec.Proofs.Rates.normalizePreset_key_roundtrip
+#print axioms C4Spec.Proofs.Rates.nativePresetMultiplierFromKey_non_x
+#print axioms C4Spec.Proofs.Rates.nativePresetMultiplierFromKey_x_none
+#print axioms C4Spec.Proofs.Rates.nativePresetMultiplierFromKey_x_nonpos
+#print axioms C4Spec.Proofs.Rates.nativePresetMultiplierFromKey_x_pos
+#print axioms C4Spec.Proofs.Rates.nativePresetMultiplier_known_standard
+#print axioms C4Spec.Proofs.Rates.nativePresetMultiplier_g07_extension
+#print axioms C4Spec.Proofs.Rates.nativePresetMultiplier_agrees_standard
+#print axioms C4Spec.Proofs.Rates.numberOr_absent
+#print axioms C4Spec.Proofs.Rates.numberOr_invalid
+#print axioms C4Spec.Proofs.Rates.numberOr_zero
+#print axioms C4Spec.Proofs.Rates.numberOr_value_nonneg
+#print axioms C4Spec.Proofs.Rates.numberOr_value_neg
+#print axioms C4Spec.Proofs.Rates.numberOr_nonneg
+#print axioms C4Spec.Proofs.Rates.config_orElse_absent
+#print axioms C4Spec.Proofs.Rates.numberOr_orElse_absent_right
+#print axioms C4Spec.Proofs.Rates.buildProfile_composition
+#print axioms C4Spec.Proofs.Rates.buildProfile_epicDrop_eq
+#print axioms C4Spec.Proofs.Rates.buildProfile_questDrop_eq
+#print axioms C4Spec.Proofs.Rates.buildProfile_epicDrop_independent
+#print axioms C4Spec.Proofs.Rates.buildProfile_default_known
+#print axioms C4Spec.Proofs.Rates.buildProfile_x10_known
+#print axioms C4Spec.Proofs.Rates.buildProfile_all_overrides_x50_known
+#print axioms C4Spec.Proofs.Rates.buildProfile_sp_fallbacks
+#print axioms C4Spec.Proofs.Rates.buildProfile_spoil_fallbacks
+#print axioms C4Spec.Proofs.Rates.buildProfile_quest_fallbacks
+#print axioms C4Spec.Proofs.Rates.buildProfile_zero_rates
+#print axioms C4Spec.Proofs.Rates.buildProfile_invalid_values_fallback
+#print axioms C4Spec.Proofs.Rates.buildProfile_env_override
+#print axioms C4Spec.Proofs.Rates.buildProfile_nonneg
+#print axioms C4Spec.Proofs.Rates.buildProfile_multiplier_mem
+
+-- C4Spec/Proofs/Rewards.lean
+#print axioms C4Spec.Proofs.Rewards.strongTypeMul_known_values
+#print axioms C4Spec.Proofs.Rewards.strongTypeMul_pos
+#print axioms C4Spec.Proofs.Rewards.strongTypeMul_le_nine
+#print axioms C4Spec.Proofs.Rewards.strongTypeRewardExp_eq
+#print axioms C4Spec.Proofs.Rewards.strongTypeRewardExp_nonneg
+#print axioms C4Spec.Proofs.Rewards.strongTypeRewardSp_eq
+#print axioms C4Spec.Proofs.Rewards.strongTypeRewardSp_nonneg
+#print axioms C4Spec.Proofs.Rewards.strongTypeReward_known_values
+#print axioms C4Spec.Proofs.Rewards.killPipelineExp_eq
+#print axioms C4Spec.Proofs.Rewards.killPipelineExp_zero_rate
+#print axioms C4Spec.Proofs.Rewards.killPipelineExp_zero_mul
+
+-- C4Spec/Proofs/SevenSigns.lean
+#print axioms C4Spec.Proofs.SevenSigns.festivalOffering_known_values
+#print axioms C4Spec.Proofs.SevenSigns.festivalOffering_le_five
+#print axioms C4Spec.Proofs.SevenSigns.festivalOffering_pos
+#print axioms C4Spec.Proofs.SevenSigns.festivalKill_untagged
+#print axioms C4Spec.Proofs.SevenSigns.festivalKill_tagged_no_normal
+#print axioms C4Spec.Proofs.SevenSigns.festivalKill_no_run
+#print axioms C4Spec.Proofs.SevenSigns.festivalKill_already_counted
+#print axioms C4Spec.Proofs.SevenSigns.festivalKill_no_actor
+#print axioms C4Spec.Proofs.SevenSigns.festivalEligible_iff
+#print axioms C4Spec.Proofs.SevenSigns.festivalKill_uncounted_eq
+#print axioms C4Spec.Proofs.SevenSigns.festivalKill_eligible_adds
+#print axioms C4Spec.Proofs.SevenSigns.festivalKill_ineligible_consumes_tag
+#print axioms C4Spec.Proofs.SevenSigns.festivalKill_no_double_count
+#print axioms C4Spec.Proofs.SevenSigns.festivalKill_score_mono
+#print axioms C4Spec.Proofs.SevenSigns.festivalKill_known_values
+
+-- C4Spec/Proofs/Trade.lean
+#print axioms C4Spec.Proofs.Trade.tradeTradable_iff
+#print axioms C4Spec.Proofs.Trade.tradeTradable_known_values
+#print axioms C4Spec.Proofs.Trade.offerAllowed_iff
+#print axioms C4Spec.Proofs.Trade.offerAllowed_known_values
+#print axioms C4Spec.Proofs.Trade.offerCheckLines_known_values
+#print axioms C4Spec.Proofs.Trade.tradeLineLimit_policy_delta
+#print axioms C4Spec.Proofs.Trade.offerAllowed_line_limit_boundary
+
+-- C4Spec/Proofs/Warehouse.lean
+#print axioms C4Spec.Proofs.Warehouse.warehouseCanDeposit_iff
+#print axioms C4Spec.Proofs.Warehouse.warehouseCanDeposit_known_values
+#print axioms C4Spec.Proofs.Warehouse.warehouseCanWithdraw_iff
+#print axioms C4Spec.Proofs.Warehouse.warehouseCanWithdraw_known_values
+#print axioms C4Spec.Proofs.Warehouse.warehouseBlocked_iff
+#print axioms C4Spec.Proofs.Warehouse.warehouseBlocked_known_values
+#print axioms C4Spec.Proofs.Warehouse.warehouseNpcAllowed_iff
+#print axioms C4Spec.Proofs.Warehouse.warehouseNpcAllowed_known_values
+#print axioms C4Spec.Proofs.Warehouse.warehouseDepositAllowed_iff
+#print axioms C4Spec.Proofs.Warehouse.warehouseWithdrawAllowed_iff
+#print axioms C4Spec.Proofs.Warehouse.warehouseNpcAllowed_out_of_range
+
+-- D1/D2/D8 depth additions (and rebased Proofs audit closure)
+
+-- C4Spec/Proofs/Drops.lean
+#print axioms C4Spec.Proofs.Drops.jsFloor_299_100
+#print axioms C4Spec.Proofs.Drops.jsFloor_59_10
+#print axioms C4Spec.Proofs.Drops.rangeDraw_3_5_half
+#print axioms C4Spec.Proofs.Drops.rangeDraw_1_3_endpoint
+#print axioms C4Spec.Proofs.Drops.rangeDraw_2_5_three_quarters
+#print axioms C4Spec.Proofs.Drops.rangeDraw_0_2_half
+
+-- C4Spec/Proofs/Rates.lean
+#print axioms C4Spec.Proofs.Rates.normalizePreset_empty
+#print axioms C4Spec.Proofs.Rates.normalizePreset_x1
+#print axioms C4Spec.Proofs.Rates.normalizePreset_x10
+#print axioms C4Spec.Proofs.Rates.normalizePreset_x50
+#print axioms C4Spec.Proofs.Rates.normalizePreset_ws_x10
+#print axioms C4Spec.Proofs.Rates.normalizePreset_ws_x50
+#print axioms C4Spec.Proofs.Rates.preset_multiplier_x1
+#print axioms C4Spec.Proofs.Rates.preset_multiplier_x10
+#print axioms C4Spec.Proofs.Rates.preset_multiplier_x50
+#print axioms C4Spec.Proofs.Rates.preset_key_x1
+#print axioms C4Spec.Proofs.Rates.preset_key_x10
+#print axioms C4Spec.Proofs.Rates.preset_key_x50

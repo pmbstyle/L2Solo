@@ -589,7 +589,8 @@
         "C4Spec.Proofs.Rewards.roundHalfUpClamped_spec_of_nonneg",
         "C4Spec.Proofs.Rewards.killPipelineExp_eq",
         "C4Spec.Proofs.Rewards.killPipelineExp_zero_rate",
-        "C4Spec.Proofs.Rewards.killPipelineExp_zero_mul"
+        "C4Spec.Proofs.Rewards.killPipelineExp_zero_mul",
+        "C4Spec.Proofs.Rewards.soloPipeline_order_matters"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -625,7 +626,7 @@
       },
       "dataAudit": "No dedicated table; representative party and pipeline rows pinned in exp-kill-pipeline.json and exp-party.json.",
       "gapStatus": "partial",
-      "gapNotes": "Pipeline composition and zero identities proven; multi-member share fan-out order and runtime f64 rounding remain tested-only (issue 322).",
+      "gapNotes": "Pipeline composition and zero identities proven (definition-unfold of applyOverhitRatio + soloPipelineExp plus zero laws); ordering sensitivity cited via soloPipeline_order_matters; multi-member share fan-out order and runtime f64 rounding remain tested-only (issue 322).",
       "owner": "lead",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "crossDomains": [
@@ -648,10 +649,11 @@
           "C4Spec.Proofs.Rewards.roundHalfUpClamped_spec_of_nonneg",
           "C4Spec.Proofs.Rewards.killPipelineExp_eq",
           "C4Spec.Proofs.Rewards.killPipelineExp_zero_rate",
-          "C4Spec.Proofs.Rewards.killPipelineExp_zero_mul"
+          "C4Spec.Proofs.Rewards.killPipelineExp_zero_mul",
+          "C4Spec.Proofs.Rewards.soloPipeline_order_matters"
         ],
         "status": "math-model",
-        "notes": "M5 evidence fix: killPipelineExp composes gap-adjusted EXP -> overhit adjustment (applyOverhitRatio) -> round-before-rate final EXP (soloPipelineFromShare), with exact equality and zero-rate/zero-mul identities; runtime f64 ordering and the per-member share loop remain oracle-vector pinned (exp-kill-pipeline.json)."
+        "notes": "M5 evidence + L4 review fix: killPipelineExp composes gap-adjusted EXP -> overhit adjustment (applyOverhitRatio) -> round-before-rate final EXP (soloPipelineFromShare), with exact equality and zero-rate/zero-mul identities; the composition is a definition-unfold plus zero laws, and ordering sensitivity is witnessed by the claimed soloPipeline_order_matters theorem and exp-kill-pipeline vectors. Runtime f64 ordering and the per-member share loop remain oracle-vector pinned."
       }
     },
     {
@@ -1353,7 +1355,15 @@
       ],
       "leanSpec": {
         "status": "proven",
-        "definitions": [],
+        "definitions": [
+          "C4Spec.DeathPenalty.DeathSourceKind",
+          "C4Spec.DeathPenalty.DeathContextInputs",
+          "C4Spec.DeathPenalty.DerivedDeathContext",
+          "C4Spec.DeathPenalty.deriveDeathPenaltyContext",
+          "C4Spec.DeathPenalty.DeathPenaltyContext",
+          "C4Spec.DeathPenalty.deathNoPenaltyReason",
+          "C4Spec.DeathPenalty.deathPenaltyLoss"
+        ],
         "theorems": [
           "C4Spec.Proofs.DeathPenalty.derive_killerPlayable_eq",
           "C4Spec.Proofs.DeathPenalty.derive_killerSiegeNpc_eq",
@@ -1467,7 +1477,16 @@
       ],
       "leanSpec": {
         "status": "math-model",
-        "definitions": [],
+        "definitions": [
+          "C4Spec.Drops.PkDeathDropGuards",
+          "C4Spec.Drops.pkDropEnabled",
+          "C4Spec.Drops.pkDeathDropAllowed",
+          "C4Spec.Drops.pkDropConfiguredChance",
+          "C4Spec.Drops.pkDropItemChance",
+          "C4Spec.Drops.PkDropItem",
+          "C4Spec.Drops.pkDropEligible",
+          "C4Spec.Drops.rollPkDropPlan"
+        ],
         "theorems": [
           "C4Spec.Proofs.Drops.pkDropEnabled_iff",
           "C4Spec.Proofs.Drops.pkDropEnabled_known_values",
@@ -2554,7 +2573,7 @@
       },
       "dataAudit": "C4 experience table used for cap boundaries; contentCap is L2Solo tooling configuration, not C4 data.",
       "gapStatus": "partial",
-      "gapNotes": "Native kill/party/quest awards preserve over-cap level and EXP (tests in combat.rs, persistence.rs and quests.rs); death penalty level resolution preserves level, but resurrection restoration resolves through levelForExperience and can lower an over-cap level. No Lean model for the overlay; vectors pin reference vs native semantics.",
+      "gapNotes": "Native kill/party/quest awards preserve over-cap level and EXP (tests in combat.rs, persistence.rs and quests.rs); death penalty level resolution preserves level, but resurrection restoration resolves through levelForExperience and can lower an over-cap level. C4Spec/Progression.lean models the overlay with overcapAward/jsKillAward/jsQuestAward and 12 audited theorems (totalExp/level equations, >= current/award/resolved bounds, conservation, zero-request identity, under-cap agreement, over-cap level/EXP preservation and JS reference comparison); oracle vectors pin reference vs native semantics. Target B: L2Solo staged-progression extension (DEC-1), not C4 retail.",
       "owner": "m2-d1",
       "issue": null,
       "crossDomains": [
@@ -2563,7 +2582,12 @@
       "plan": "Keep the L2Solo over-cap preservation extension documented as DEC-1 (recorded decision in reference-divergences.json; no open issue); vectors/annotations pin reference vs native semantics; revisit only if C4 authority requires clamping.",
       "leanSpec": {
         "status": "proven",
-        "definitions": [],
+        "definitions": [
+          "C4Spec.Progression.OvercapAward",
+          "C4Spec.Progression.overcapAward",
+          "C4Spec.Progression.jsKillAward",
+          "C4Spec.Progression.jsQuestAward"
+        ],
         "theorems": [
           "C4Spec.Proofs.Progression.overcapAward_totalExp_eq",
           "C4Spec.Proofs.Progression.overcapAward_level_eq",
@@ -2578,7 +2602,7 @@
           "C4Spec.Proofs.Progression.overcapAward_js_reference_comparison",
           "C4Spec.Proofs.Progression.overcapAward_preserves_over_cap_exp"
         ],
-        "notes": "Exact staged-progression overlay model proven: totalExp/level maxima, conservation, over-cap preservation and JS kill/quest reference comparison. Target B because this is an L2Solo staged-progression extension (DEC-1), not C4 retail; runtime SQLite award paths tested-only.",
+        "notes": "Exact staged-progression overlay model proven over applyAward/levelForExperience: totalExp/level equations, ge-current/award/resolved bounds, conservation, zero-request identity, under-cap agreement, over-cap level/EXP preservation and JS reference comparison (12 theorems). Target B because this is an L2Solo staged-progression extension (DEC-1), not C4 retail; runtime SQLite award paths tested-only.",
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/Progression.lean"
       }
@@ -2661,13 +2685,20 @@
       },
       "dataAudit": "Lisvus Rates.properties defaults (RateXp/RateSp/RateDropAdena/RateDropItems/RateDropSpoil/RateQuestReward*/RateKarmaExpLost all 1) compared with the profile vectors.",
       "gapStatus": "partial",
-      "gapNotes": "Rate-profile composition modeled exactly in C4Spec/Rates.lean; runtime f64 multiplication and the pre-cutover L2NODE_PROGRESSION_RATE env override (stripped by the native launcher) remain oracle-vector pinned.",
+      "gapNotes": "Rate-profile composition modeled exactly in C4Spec/Rates.lean; runtime f64 multiplication and the pre-cutover L2NODE_PROGRESSION_RATE env override (stripped by the native launcher) remain oracle-vector pinned. Preset normalization uses the ASCII Char.isWhitespace domain (JS Unicode String.trim() whitespace is outside the modeled/vector domain).",
       "owner": "m2-d1",
       "issue": null,
       "plan": "Keep the G-07/DEC-2 preset-extension split recorded; standard presets match pre-cutover JS; keep the L2NODE_PROGRESSION_RATE env override JS-QA-only and add vectors if profile fields change.",
       "leanSpec": {
         "status": "math-model",
-        "definitions": [],
+        "definitions": [
+          "C4Spec.Rates.ConfigValue",
+          "C4Spec.Rates.numberOr",
+          "C4Spec.Rates.GeneralRates",
+          "C4Spec.Rates.RateProfile",
+          "C4Spec.Rates.presetInput",
+          "C4Spec.Rates.buildProfile"
+        ],
         "theorems": [
           "C4Spec.Proofs.Rates.numberOr_absent",
           "C4Spec.Proofs.Rates.numberOr_invalid",
@@ -2759,13 +2790,21 @@
       },
       "dataAudit": "No data table; PRESETS = x1/x10/x50 audited in ProgressionRates.js.",
       "gapStatus": "partial",
-      "gapNotes": "C4/JS preset normalization fully modeled (trim/lower, x1/x10/x50, fallback x1) with known values and table membership; native accepts any positive finite xN (G-07) via abstract parser, pinned by vectors.",
+      "gapNotes": "C4/JS preset normalization fully modeled (trim/lower, x1/x10/x50, fallback x1) with known values and table membership; native accepts any positive finite xN (G-07) via abstract parser, pinned by vectors. Whitespace domain: normalizePresetKey trims ASCII Char.isWhitespace (matching ASCII config/preset keys); non-ASCII Unicode whitespace trimmed by JS String.trim() (e.g. NBSP/U+2000..) is outside the modeled/vector domain.",
       "owner": "m2-d1",
       "issue": null,
       "plan": "Keep the xN preset parser extension as documented DEC-2 (recorded decision; no open issue); standard presets remain identical to pre-cutover JS; add regression coverage if the parser changes.",
       "leanSpec": {
         "status": "proven",
-        "definitions": [],
+        "definitions": [
+          "C4Spec.Rates.Preset",
+          "C4Spec.Rates.normalizePresetKey",
+          "C4Spec.Rates.parsePresetKey",
+          "C4Spec.Rates.normalizePreset",
+          "C4Spec.Rates.jsPresetMultiplier",
+          "C4Spec.Rates.nativePresetMultiplierFromKey",
+          "C4Spec.Rates.nativePresetMultiplier"
+        ],
         "theorems": [
           "C4Spec.Proofs.Rates.normalizePreset_known_values",
           "C4Spec.Proofs.Rates.jsPresetMultiplier_known_values",
@@ -2780,7 +2819,7 @@
           "C4Spec.Proofs.Rates.nativePresetMultiplier_g07_extension",
           "C4Spec.Proofs.Rates.nativePresetMultiplier_agrees_standard"
         ],
-        "notes": "Exact JS normalization table (18 vector keys) proven and native positive-xN parser (G-07 QA extension) modeled over an abstract suffix parser; target B because the native extension is a documented QA divergence from the C4/JS reference.",
+        "notes": "Exact JS normalization table (18 vector keys) proven and native positive-xN parser (G-07 QA extension) modeled over an abstract suffix parser; target B because the native extension is a documented QA divergence from the C4/JS reference. Model domain: ASCII whitespace only (JS String.trim() Unicode whitespace is outside the modeled inputs).",
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/Rates.lean"
       }
@@ -3863,24 +3902,25 @@
         "l2solo-js-c4-recipe-items",
         "l2solo-js-item-template-index"
       ],
-      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/ItemSchema.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.DataSchema.parseRecipeFields_none_of_short",
-        "C4Spec.Proofs.DataSchema.parseRecipeFields_none_of_empty_type",
-        "C4Spec.Proofs.DataSchema.parseRecipeFields_cons_valid",
-        "C4Spec.Proofs.DataSchema.parseRecipeFields_ignores_extra_fields",
-        "C4Spec.Proofs.DataSchema.parseRecipeFields_type_dwarven",
-        "C4Spec.Proofs.DataSchema.parseRecipeFields_type_common",
-        "C4Spec.Proofs.DataSchema.firstRecipeByScroll_cons_hit",
-        "C4Spec.Proofs.DataSchema.firstRecipeByScroll_cons_miss",
-        "C4Spec.Proofs.DataSchema.firstRecipeByScroll_found_of_mem",
-        "C4Spec.Proofs.DataSchema.recipe_scroll_duplicate_first_wins",
-        "C4Spec.Proofs.DataSchema.recipe_census_anchors",
-        "C4Spec.Proofs.DataSchema.recipeRowBounds_level",
-        "C4Spec.Proofs.DataSchema.recipeRowBounds_mpCost",
-        "C4Spec.Proofs.DataSchema.recipeRowBounds_productCount",
-        "C4Spec.Proofs.DataSchema.recipeRowBounds_successRate",
-        "C4Spec.Proofs.DataSchema.recipeRowBounds_ids"
+        "C4Spec.Proofs.ItemSchema.parseRecipeFields_none_of_short",
+        "C4Spec.Proofs.ItemSchema.parseRecipeFields_none_of_empty_type",
+        "C4Spec.Proofs.ItemSchema.parseRecipeFields_cons_valid",
+        "C4Spec.Proofs.ItemSchema.parseRecipeFields_ignores_extra_fields",
+        "C4Spec.Proofs.ItemSchema.parseRecipeFields_type_dwarven",
+        "C4Spec.Proofs.ItemSchema.parseRecipeFields_type_common",
+        "C4Spec.Proofs.ItemSchema.firstRecipeByScroll_cons_hit",
+        "C4Spec.Proofs.ItemSchema.firstRecipeByScroll_cons_miss",
+        "C4Spec.Proofs.ItemSchema.firstRecipeByScroll_found_of_mem",
+        "C4Spec.Proofs.ItemSchema.recipe_scroll_duplicate_first_wins",
+        "C4Spec.Proofs.ItemSchema.recipe_census_anchors",
+        "C4Spec.Proofs.ItemSchema.recipeRowBounds_level",
+        "C4Spec.Proofs.ItemSchema.recipeRowBounds_mpCost",
+        "C4Spec.Proofs.ItemSchema.recipeRowBounds_productCount",
+        "C4Spec.Proofs.ItemSchema.recipeRowBounds_successRate",
+        "C4Spec.Proofs.ItemSchema.recipeRowBounds_ids",
+        "C4Spec.Proofs.ItemSchema.recipeFieldsValid_cons_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -3936,27 +3976,38 @@
       "gapNotes": "Parser/schema/lookup predicates and census anchors modeled; concrete recipe rows, numeric column parsing and loader wiring are data-audited only (issue 318).",
       "leanSpec": {
         "crate": "crates/l2-c4-spec-lean",
-        "module": "C4Spec/DataSchema.lean",
+        "module": "C4Spec/ItemSchema.lean",
         "status": "data-invariant",
         "theorems": [
-          "C4Spec.Proofs.DataSchema.parseRecipeFields_none_of_short",
-          "C4Spec.Proofs.DataSchema.parseRecipeFields_none_of_empty_type",
-          "C4Spec.Proofs.DataSchema.parseRecipeFields_cons_valid",
-          "C4Spec.Proofs.DataSchema.parseRecipeFields_ignores_extra_fields",
-          "C4Spec.Proofs.DataSchema.parseRecipeFields_type_dwarven",
-          "C4Spec.Proofs.DataSchema.parseRecipeFields_type_common",
-          "C4Spec.Proofs.DataSchema.firstRecipeByScroll_cons_hit",
-          "C4Spec.Proofs.DataSchema.firstRecipeByScroll_cons_miss",
-          "C4Spec.Proofs.DataSchema.firstRecipeByScroll_found_of_mem",
-          "C4Spec.Proofs.DataSchema.recipe_scroll_duplicate_first_wins",
-          "C4Spec.Proofs.DataSchema.recipe_census_anchors",
-          "C4Spec.Proofs.DataSchema.recipeRowBounds_level",
-          "C4Spec.Proofs.DataSchema.recipeRowBounds_mpCost",
-          "C4Spec.Proofs.DataSchema.recipeRowBounds_productCount",
-          "C4Spec.Proofs.DataSchema.recipeRowBounds_successRate",
-          "C4Spec.Proofs.DataSchema.recipeRowBounds_ids"
+          "C4Spec.Proofs.ItemSchema.parseRecipeFields_none_of_short",
+          "C4Spec.Proofs.ItemSchema.parseRecipeFields_none_of_empty_type",
+          "C4Spec.Proofs.ItemSchema.parseRecipeFields_cons_valid",
+          "C4Spec.Proofs.ItemSchema.parseRecipeFields_ignores_extra_fields",
+          "C4Spec.Proofs.ItemSchema.parseRecipeFields_type_dwarven",
+          "C4Spec.Proofs.ItemSchema.parseRecipeFields_type_common",
+          "C4Spec.Proofs.ItemSchema.firstRecipeByScroll_cons_hit",
+          "C4Spec.Proofs.ItemSchema.firstRecipeByScroll_cons_miss",
+          "C4Spec.Proofs.ItemSchema.firstRecipeByScroll_found_of_mem",
+          "C4Spec.Proofs.ItemSchema.recipe_scroll_duplicate_first_wins",
+          "C4Spec.Proofs.ItemSchema.recipe_census_anchors",
+          "C4Spec.Proofs.ItemSchema.recipeRowBounds_level",
+          "C4Spec.Proofs.ItemSchema.recipeRowBounds_mpCost",
+          "C4Spec.Proofs.ItemSchema.recipeRowBounds_productCount",
+          "C4Spec.Proofs.ItemSchema.recipeRowBounds_successRate",
+          "C4Spec.Proofs.ItemSchema.recipeRowBounds_ids",
+          "C4Spec.Proofs.ItemSchema.recipeFieldsValid_cons_iff"
         ],
-        "notes": "Data-invariant: Lean parse/lookup/bounds schema plus census anchors (782 rows, 681+101 types, 1+139+15+627 success-rate census); concrete rows and loader/CSV wiring remain data-audited/tested-only (issue 318)."
+        "notes": "Data-invariant: Lean parse/lookup/bounds schema plus census anchors (782 rows, 681+101 types, 1+139+15+627 success-rate census); concrete rows and loader/CSV wiring remain data-audited/tested-only (issue 318).",
+        "definitions": [
+          "C4Spec.ItemSchema.RecipeRow",
+          "C4Spec.ItemSchema.recipeRowBoundsValid",
+          "C4Spec.ItemSchema.recipeTypeOf",
+          "C4Spec.ItemSchema.recipeFieldsValid",
+          "C4Spec.ItemSchema.parseRecipeFields",
+          "C4Spec.ItemSchema.firstRecipeByScroll",
+          "C4Spec.ItemSchema.recipe138",
+          "C4Spec.ItemSchema.recipe436"
+        ]
       }
     },
     {
@@ -3985,19 +4036,19 @@
         "l2solo-js-npc-shop-buy-lists",
         "l2solo-rust-data-loader"
       ],
-      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/ItemSchema.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.DataSchema.countBad_eq_zero_of_forall",
-        "C4Spec.Proofs.DataSchema.countBad_eq_zero_iff",
-        "C4Spec.Proofs.DataSchema.firstMatchEntry_cons_hit",
-        "C4Spec.Proofs.DataSchema.firstMatchEntry_cons_miss",
-        "C4Spec.Proofs.DataSchema.firstMatchEntry_found_of_mem",
-        "C4Spec.Proofs.DataSchema.firstMatchEntry_duplicate_earlier_wins",
-        "C4Spec.Proofs.DataSchema.missingReferenceCount_eq_zero_of_resolve",
-        "C4Spec.Proofs.DataSchema.missingReferenceCount_eq_zero_iff",
-        "C4Spec.Proofs.DataSchema.stackableCensus_total",
-        "C4Spec.Proofs.DataSchema.catalogStackableCensus_total",
-        "C4Spec.Proofs.DataSchema.item_catalog_closure_anchors"
+        "C4Spec.Proofs.ItemSchema.countBad_eq_zero_of_forall",
+        "C4Spec.Proofs.ItemSchema.countBad_eq_zero_iff",
+        "C4Spec.Proofs.ItemSchema.firstMatchEntry_cons_hit",
+        "C4Spec.Proofs.ItemSchema.firstMatchEntry_cons_miss",
+        "C4Spec.Proofs.ItemSchema.firstMatchEntry_found_of_mem",
+        "C4Spec.Proofs.ItemSchema.firstMatchEntry_duplicate_earlier_wins",
+        "C4Spec.Proofs.ItemSchema.missingReferenceCount_eq_zero_of_resolve",
+        "C4Spec.Proofs.ItemSchema.missingReferenceCount_eq_zero_iff",
+        "C4Spec.Proofs.ItemSchema.stackableCensus_total",
+        "C4Spec.Proofs.ItemSchema.catalogStackableCensus_total",
+        "C4Spec.Proofs.ItemSchema.item_catalog_closure_anchors"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -4078,22 +4129,29 @@
       "gapNotes": "Schema/closure/census predicates and pinned anchors modeled; read-only data audit and C4 numeric audit remain tracked in issue 318.",
       "leanSpec": {
         "crate": "crates/l2-c4-spec-lean",
-        "module": "C4Spec/DataSchema.lean",
+        "module": "C4Spec/ItemSchema.lean",
         "status": "data-invariant",
         "theorems": [
-          "C4Spec.Proofs.DataSchema.countBad_eq_zero_of_forall",
-          "C4Spec.Proofs.DataSchema.countBad_eq_zero_iff",
-          "C4Spec.Proofs.DataSchema.firstMatchEntry_cons_hit",
-          "C4Spec.Proofs.DataSchema.firstMatchEntry_cons_miss",
-          "C4Spec.Proofs.DataSchema.firstMatchEntry_found_of_mem",
-          "C4Spec.Proofs.DataSchema.firstMatchEntry_duplicate_earlier_wins",
-          "C4Spec.Proofs.DataSchema.missingReferenceCount_eq_zero_of_resolve",
-          "C4Spec.Proofs.DataSchema.missingReferenceCount_eq_zero_iff",
-          "C4Spec.Proofs.DataSchema.stackableCensus_total",
-          "C4Spec.Proofs.DataSchema.catalogStackableCensus_total",
-          "C4Spec.Proofs.DataSchema.item_catalog_closure_anchors"
+          "C4Spec.Proofs.ItemSchema.countBad_eq_zero_of_forall",
+          "C4Spec.Proofs.ItemSchema.countBad_eq_zero_iff",
+          "C4Spec.Proofs.ItemSchema.firstMatchEntry_cons_hit",
+          "C4Spec.Proofs.ItemSchema.firstMatchEntry_cons_miss",
+          "C4Spec.Proofs.ItemSchema.firstMatchEntry_found_of_mem",
+          "C4Spec.Proofs.ItemSchema.firstMatchEntry_duplicate_earlier_wins",
+          "C4Spec.Proofs.ItemSchema.missingReferenceCount_eq_zero_of_resolve",
+          "C4Spec.Proofs.ItemSchema.missingReferenceCount_eq_zero_iff",
+          "C4Spec.Proofs.ItemSchema.stackableCensus_total",
+          "C4Spec.Proofs.ItemSchema.catalogStackableCensus_total",
+          "C4Spec.Proofs.ItemSchema.item_catalog_closure_anchors"
         ],
-        "notes": "Data-invariant: Lean integrity predicates plus closure/partition anchors; concrete 6,087-item catalog, 7,779 recipe references and 634 missing ids are audited by the committed baseline/vectors; canonical C4 numeric audit remains open (issue 318)."
+        "notes": "Data-invariant: Lean integrity predicates plus closure/partition anchors; concrete 6,087-item catalog, 7,779 recipe references and 634 missing ids are audited by the committed baseline/vectors; canonical C4 numeric audit remains open (issue 318).",
+        "definitions": [
+          "C4Spec.ItemSchema.ItemCatalogEntry",
+          "C4Spec.ItemSchema.firstMatchEntry",
+          "C4Spec.ItemSchema.missingReferenceCount",
+          "C4Spec.ItemSchema.countBad",
+          "C4Spec.ItemSchema.stackableCensus"
+        ]
       }
     },
     {
@@ -11831,13 +11889,13 @@
         "C4Spec.Proofs.Drops.hasAdenaId_iff",
         "C4Spec.Proofs.Drops.groupRate_selector",
         "C4Spec.Proofs.Drops.groupRate_epic_precedence",
-        "C4Spec.Drops.groupRate_drop_epic",
-        "C4Spec.Drops.groupRate_drop_epic_adena",
-        "C4Spec.Drops.groupRate_drop_adena",
-        "C4Spec.Drops.groupRate_drop_plain",
-        "C4Spec.Drops.groupRate_spoil_plain",
-        "C4Spec.Drops.groupRate_spoil_adena",
-        "C4Spec.Drops.groupRate_spoil_epic_ignored"
+        "C4Spec.Proofs.Drops.groupRate_drop_epic",
+        "C4Spec.Proofs.Drops.groupRate_drop_epic_adena",
+        "C4Spec.Proofs.Drops.groupRate_drop_adena",
+        "C4Spec.Proofs.Drops.groupRate_drop_plain",
+        "C4Spec.Proofs.Drops.groupRate_spoil_plain",
+        "C4Spec.Proofs.Drops.groupRate_spoil_adena",
+        "C4Spec.Proofs.Drops.groupRate_spoil_epic_ignored"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -11905,15 +11963,24 @@
           "C4Spec.Proofs.Drops.hasAdenaId_iff",
           "C4Spec.Proofs.Drops.groupRate_selector",
           "C4Spec.Proofs.Drops.groupRate_epic_precedence",
-          "C4Spec.Drops.groupRate_drop_epic",
-          "C4Spec.Drops.groupRate_drop_epic_adena",
-          "C4Spec.Drops.groupRate_drop_adena",
-          "C4Spec.Drops.groupRate_drop_plain",
-          "C4Spec.Drops.groupRate_spoil_plain",
-          "C4Spec.Drops.groupRate_spoil_adena",
-          "C4Spec.Drops.groupRate_spoil_epic_ignored"
+          "C4Spec.Proofs.Drops.groupRate_drop_epic",
+          "C4Spec.Proofs.Drops.groupRate_drop_epic_adena",
+          "C4Spec.Proofs.Drops.groupRate_drop_adena",
+          "C4Spec.Proofs.Drops.groupRate_drop_plain",
+          "C4Spec.Proofs.Drops.groupRate_spoil_plain",
+          "C4Spec.Proofs.Drops.groupRate_spoil_adena",
+          "C4Spec.Proofs.Drops.groupRate_spoil_epic_ignored"
         ],
-        "notes": "Exhaustive group-classification spec with selector, precedence and 15 known vector cases (epic/adena/spoil/drop, zero and custom rates); rate-profile composition is modeled by rates.progression_profile."
+        "notes": "Exhaustive group-classification spec with selector, precedence and 15 known vector cases (epic/adena/spoil/drop, zero and custom rates); rate-profile composition is modeled by rates.progression_profile.",
+        "definitions": [
+          "C4Spec.Drops.DropKind",
+          "C4Spec.Drops.DropGroupShape",
+          "C4Spec.Drops.groupRate",
+          "C4Spec.Drops.hasAdenaId",
+          "C4Spec.Drops.DropItem",
+          "C4Spec.Drops.DropGroup",
+          "C4Spec.Drops.groupRateOf"
+        ]
       }
     },
     {
@@ -12041,7 +12108,15 @@
           "C4Spec.Proofs.Drops.chance_item_x1_gap10",
           "C4Spec.Proofs.Drops.chance_multi_attacker_gap10"
         ],
-        "notes": "Hit iff, chance bounds, tie/miss boundaries, Deep Blue minimum-chance hit, amount multiplier and 15 known outcomes proven; runtime f64 rate and RNG draw remain oracle-vector pinned."
+        "notes": "Hit iff, chance bounds, tie/miss boundaries, Deep Blue minimum-chance hit, amount multiplier and 15 known outcomes proven; runtime f64 rate and RNG draw remain oracle-vector pinned.",
+        "definitions": [
+          "C4Spec.Drops.nonNegOr",
+          "C4Spec.Drops.adjustedGroupRate",
+          "C4Spec.Drops.amountMultiplier",
+          "C4Spec.Drops.GroupRollOutcome",
+          "C4Spec.Drops.groupChance",
+          "C4Spec.Drops.rewardGroupRoll"
+        ]
       }
     },
     {
@@ -12152,7 +12227,14 @@
           "C4Spec.Proofs.Drops.selection_zero_and_duplicate_cases",
           "C4Spec.Proofs.Drops.selection_fractional_and_base_cap"
         ],
-        "notes": "Weight bounds, total=sum identity, draw-count contract and 23 known selection cases (tie boundary, caps, zero-weight, all-zero, duplicates, fractional) proven; runtime f64 weights/RNG remain oracle-vector pinned."
+        "notes": "Weight bounds, total=sum identity, draw-count contract and 23 known selection cases (tie boundary, caps, zero-weight, all-zero, duplicates, fractional) proven; runtime f64 weights/RNG remain oracle-vector pinned.",
+        "definitions": [
+          "C4Spec.Drops.selectionWeight",
+          "C4Spec.Drops.groupWeights",
+          "C4Spec.Drops.weightedPairs",
+          "C4Spec.Drops.SelectionResult",
+          "C4Spec.Drops.selectDropItem"
+        ]
       }
     },
     {
@@ -12265,7 +12347,17 @@
           "C4Spec.Proofs.Drops.rangeDraw_0_2_half",
           "C4Spec.Proofs.Drops.amount_known_floor_plans"
         ],
-        "notes": "Floor-plan guarantee, remainder repeat semantics, range-draw bounds/known values and 10 known amount/draw-count vector cases proven; runtime f64 floor/round and RNG draws remain oracle-vector pinned."
+        "notes": "Floor-plan guarantee, remainder repeat semantics, range-draw bounds/known values and 10 known amount/draw-count vector cases proven; runtime f64 floor/round and RNG draws remain oracle-vector pinned.",
+        "definitions": [
+          "C4Spec.Drops.dropAmountFloor",
+          "C4Spec.Drops.DropAmountPlan",
+          "C4Spec.Drops.dropAmountPlan",
+          "C4Spec.Drops.dropRepeats",
+          "C4Spec.Drops.rangeDraw",
+          "C4Spec.Drops.rollDropAmount",
+          "C4Spec.Drops.dropAmountDraws",
+          "C4Spec.Drops.rollDropAmountWith"
+        ]
       }
     },
     {
@@ -12926,7 +13018,8 @@
         "C4Spec.Proofs.Inventory.inventoryCapacityFor_le_max",
         "C4Spec.Proofs.Inventory.inventoryCapacityFor_mono_level",
         "C4Spec.Proofs.Inventory.inventoryCapacityFor_step",
-        "C4Spec.Proofs.Inventory.inventoryCapacityFor_at_cap"
+        "C4Spec.Proofs.Inventory.inventoryCapacityFor_at_cap",
+        "C4Spec.Proofs.Inventory.inventoryMaxCapacity_eq_capacity"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -12960,7 +13053,7 @@
       },
       "dataAudit": "inventory-capacity.json vectors: races 0/1/2/3/4/5/7 and string/null races, skill levels -1/0/1/2/4/8/9/8.5/string/null, dwarf vs non-dwarf and MAX_CAPACITY 148; cross-checked against real InventoryLimits.capacity.",
       "gapStatus": "closed",
-      "gapNotes": "Inventory capacity formula matches C4/JS exactly (clamp 0..8, race 4 dwarf, +6/level) and MAX_CAPACITY = 148; vectors pin the matrix. C4 patch-notes URL remains pending; public C4 skill 1372 citation added. ExStorageMaxCount warehouse field follows warehouse.capacity (C4 formula or legacy override) and the clan field matches the JS packet 20+6*1371 with no native clan warehouse runtime (issue 339).",
+      "gapNotes": "Inventory capacity formula matches C4/JS exactly (clamp 0..8, race 4 dwarf, +6/level) and MAX_CAPACITY = 148; vectors pin the matrix. Authority is explicitly bounded: no content-verified public C4 patch-notes URL is claimed; the public C4 skill 1372 (Expand Inventory) citation is the bounded authority for the +6/level capacity and Lisvus 1372 symbol verification remains pending (see known divergences). ExStorageMaxCount warehouse field follows warehouse.capacity (C4 formula or legacy override) and the clan field matches the JS packet 20+6*1371 with no native clan warehouse runtime (issue 339).",
       "owner": "m3-d2",
       "issue": null,
       "crossDomains": [
@@ -12980,9 +13073,19 @@
           "C4Spec.Proofs.Inventory.inventoryCapacityFor_le_max",
           "C4Spec.Proofs.Inventory.inventoryCapacityFor_mono_level",
           "C4Spec.Proofs.Inventory.inventoryCapacityFor_step",
-          "C4Spec.Proofs.Inventory.inventoryCapacityFor_at_cap"
+          "C4Spec.Proofs.Inventory.inventoryCapacityFor_at_cap",
+          "C4Spec.Proofs.Inventory.inventoryMaxCapacity_eq_capacity"
         ],
-        "notes": "Full integer capacity spec with 17 known vector values, race-specific bounds, max 148, +6 step, monotonicity and cap saturation; JS input coercion (string/null/fractional levels) remains oracle-vector pinned."
+        "notes": "Full integer capacity spec with 17 known vector values, race-specific bounds, max 148, +6 step, monotonicity and cap saturation; JS input coercion (string/null/fractional levels) remains oracle-vector pinned.",
+        "definitions": [
+          "C4Spec.Inventory.inventoryBaseNoDwarf",
+          "C4Spec.Inventory.inventoryBaseDwarf",
+          "C4Spec.Inventory.inventorySlotsPerLevel",
+          "C4Spec.Inventory.inventoryExpandMaxLevel",
+          "C4Spec.Inventory.inventoryCapacityAt",
+          "C4Spec.Inventory.inventoryCapacityFor",
+          "C4Spec.Inventory.inventoryMaxCapacity"
+        ]
       }
     },
     {
@@ -13458,22 +13561,22 @@
         "l2solo-js-item-template-index",
         "l2solo-js-npc-shop-buy-lists"
       ],
-      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/ItemSchema.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.DataSchema.countBad_eq_zero_of_forall",
-        "C4Spec.Proofs.DataSchema.countBad_eq_zero_iff",
-        "C4Spec.Proofs.DataSchema.itemRowBoundsValid_iff",
-        "C4Spec.Proofs.DataSchema.rewardGroupBoundsValid_overall_nonneg",
-        "C4Spec.Proofs.DataSchema.rewardGroupBoundsValid_item_chance",
-        "C4Spec.Proofs.DataSchema.rewardGroupBoundsValid_item_amounts",
-        "C4Spec.Proofs.DataSchema.overall_over_hundred_is_valid",
-        "C4Spec.Proofs.DataSchema.recipeRowBounds_level",
-        "C4Spec.Proofs.DataSchema.recipeRowBounds_mpCost",
-        "C4Spec.Proofs.DataSchema.recipeRowBounds_productCount",
-        "C4Spec.Proofs.DataSchema.recipeRowBounds_successRate",
-        "C4Spec.Proofs.DataSchema.recipeRowBounds_ids",
-        "C4Spec.Proofs.DataSchema.recipe_census_anchors",
-        "C4Spec.Proofs.DataSchema.item_price_mass_max_anchors"
+        "C4Spec.Proofs.ItemSchema.countBad_eq_zero_of_forall",
+        "C4Spec.Proofs.ItemSchema.countBad_eq_zero_iff",
+        "C4Spec.Proofs.ItemSchema.itemRowBoundsValid_iff",
+        "C4Spec.Proofs.ItemSchema.rewardGroupBoundsValid_overall_nonneg",
+        "C4Spec.Proofs.ItemSchema.rewardGroupBoundsValid_item_chance",
+        "C4Spec.Proofs.ItemSchema.rewardGroupBoundsValid_item_amounts",
+        "C4Spec.Proofs.ItemSchema.overall_over_hundred_is_valid",
+        "C4Spec.Proofs.ItemSchema.recipeRowBounds_level",
+        "C4Spec.Proofs.ItemSchema.recipeRowBounds_mpCost",
+        "C4Spec.Proofs.ItemSchema.recipeRowBounds_productCount",
+        "C4Spec.Proofs.ItemSchema.recipeRowBounds_successRate",
+        "C4Spec.Proofs.ItemSchema.recipeRowBounds_ids",
+        "C4Spec.Proofs.ItemSchema.recipe_census_anchors",
+        "C4Spec.Proofs.ItemSchema.item_price_mass_max_anchors"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -13535,25 +13638,36 @@
       ],
       "leanSpec": {
         "crate": "crates/l2-c4-spec-lean",
-        "module": "C4Spec/DataSchema.lean",
+        "module": "C4Spec/ItemSchema.lean",
         "status": "data-invariant",
         "theorems": [
-          "C4Spec.Proofs.DataSchema.countBad_eq_zero_of_forall",
-          "C4Spec.Proofs.DataSchema.countBad_eq_zero_iff",
-          "C4Spec.Proofs.DataSchema.itemRowBoundsValid_iff",
-          "C4Spec.Proofs.DataSchema.rewardGroupBoundsValid_overall_nonneg",
-          "C4Spec.Proofs.DataSchema.rewardGroupBoundsValid_item_chance",
-          "C4Spec.Proofs.DataSchema.rewardGroupBoundsValid_item_amounts",
-          "C4Spec.Proofs.DataSchema.overall_over_hundred_is_valid",
-          "C4Spec.Proofs.DataSchema.recipeRowBounds_level",
-          "C4Spec.Proofs.DataSchema.recipeRowBounds_mpCost",
-          "C4Spec.Proofs.DataSchema.recipeRowBounds_productCount",
-          "C4Spec.Proofs.DataSchema.recipeRowBounds_successRate",
-          "C4Spec.Proofs.DataSchema.recipeRowBounds_ids",
-          "C4Spec.Proofs.DataSchema.recipe_census_anchors",
-          "C4Spec.Proofs.DataSchema.item_price_mass_max_anchors"
+          "C4Spec.Proofs.ItemSchema.countBad_eq_zero_of_forall",
+          "C4Spec.Proofs.ItemSchema.countBad_eq_zero_iff",
+          "C4Spec.Proofs.ItemSchema.itemRowBoundsValid_iff",
+          "C4Spec.Proofs.ItemSchema.rewardGroupBoundsValid_overall_nonneg",
+          "C4Spec.Proofs.ItemSchema.rewardGroupBoundsValid_item_chance",
+          "C4Spec.Proofs.ItemSchema.rewardGroupBoundsValid_item_amounts",
+          "C4Spec.Proofs.ItemSchema.overall_over_hundred_is_valid",
+          "C4Spec.Proofs.ItemSchema.recipeRowBounds_level",
+          "C4Spec.Proofs.ItemSchema.recipeRowBounds_mpCost",
+          "C4Spec.Proofs.ItemSchema.recipeRowBounds_productCount",
+          "C4Spec.Proofs.ItemSchema.recipeRowBounds_successRate",
+          "C4Spec.Proofs.ItemSchema.recipeRowBounds_ids",
+          "C4Spec.Proofs.ItemSchema.recipe_census_anchors",
+          "C4Spec.Proofs.ItemSchema.item_price_mass_max_anchors"
         ],
-        "notes": "Data-invariant: Lean numeric/structural bound predicates and known anchors; concrete bounds/census verified by d2-baseline and item-rules vectors; loaders clamp/cast without validation layer (issue 318)."
+        "notes": "Data-invariant: Lean numeric/structural bound predicates and known anchors; concrete bounds/census verified by d2-baseline and item-rules vectors; loaders clamp/cast without validation layer (issue 318).",
+        "definitions": [
+          "C4Spec.ItemSchema.ItemRow",
+          "C4Spec.ItemSchema.itemRowBoundsValid",
+          "C4Spec.ItemSchema.RewardItemRow",
+          "C4Spec.ItemSchema.rewardItemBoundsValid",
+          "C4Spec.ItemSchema.RewardGroupRow",
+          "C4Spec.ItemSchema.rewardGroupBoundsValid",
+          "C4Spec.ItemSchema.RecipeRow",
+          "C4Spec.ItemSchema.recipeRowBoundsValid",
+          "C4Spec.ItemSchema.countBad"
+        ]
       }
     },
     {
@@ -14051,7 +14165,17 @@
           "C4Spec.Proofs.Drops.rollsRewards_known_values",
           "C4Spec.Proofs.Drops.rollsRewards_killer_independent"
         ],
-        "notes": "Instance split conservation/known values, scatter draw-order swap and coordinate bounds (conditioned on the abstract radius projection), and reward-roll guard proven; f64 trig/sqrt/round geometry, exact coordinates and geodata landing remain oracle-vector pinned."
+        "notes": "Instance split conservation/known values, scatter draw-order swap and coordinate bounds (conditioned on the abstract radius projection), and reward-roll guard proven; f64 trig/sqrt/round geometry, exact coordinates and geodata landing remain oracle-vector pinned.",
+        "definitions": [
+          "C4Spec.Drops.ScatterOrder",
+          "C4Spec.Drops.scatterDraws",
+          "C4Spec.Drops.ScatterOffset",
+          "C4Spec.Drops.scatterOffset",
+          "C4Spec.Drops.scatterWithinBounds",
+          "C4Spec.Drops.dropInstances",
+          "C4Spec.Drops.dropInstanceAmount",
+          "C4Spec.Drops.rollsRewards"
+        ]
       }
     },
     {
@@ -14343,7 +14467,17 @@
           "C4Spec.Proofs.Warehouse.warehouseWithdrawAllowed_iff",
           "C4Spec.Proofs.Warehouse.warehouseNpcAllowed_out_of_range"
         ],
-        "notes": "Full guard-table spec: deposit/withdraw iff characterizations, blocked-state and NPC/window/distance-300 guards, combined admission iff, and the 28-case vector matrix; runtime wiring gaps remain (issue 337)."
+        "notes": "Full guard-table spec: deposit/withdraw iff characterizations, blocked-state and NPC/window/distance-300 guards, combined admission iff, and the 28-case vector matrix; runtime wiring gaps remain (issue 337).",
+        "definitions": [
+          "C4Spec.Warehouse.WarehouseItem",
+          "C4Spec.Warehouse.warehouseCanDeposit",
+          "C4Spec.Warehouse.WithdrawRow",
+          "C4Spec.Warehouse.warehouseCanWithdraw",
+          "C4Spec.Warehouse.warehouseBlocked",
+          "C4Spec.Warehouse.warehouseNpcAllowed",
+          "C4Spec.Warehouse.warehouseDepositAllowed",
+          "C4Spec.Warehouse.warehouseWithdrawAllowed"
+        ]
       }
     },
     {
@@ -14452,7 +14586,18 @@
           "C4Spec.Proofs.Trade.tradeLineLimit_policy_delta",
           "C4Spec.Proofs.Trade.offerAllowed_line_limit_boundary"
         ],
-        "notes": "Full Boolean tradability and offer-admission spec with rejection reasons and known vector cases; C4 line limit 64 vs bot-trade 8 policy delta documented; runtime player/bot trade wiring remains issue 337."
+        "notes": "Full Boolean tradability and offer-admission spec with rejection reasons and known vector cases; C4 line limit 64 vs bot-trade 8 policy delta documented; runtime player/bot trade wiring remains issue 337.",
+        "definitions": [
+          "C4Spec.Trade.TradeItem",
+          "C4Spec.Trade.tradeTradable",
+          "C4Spec.Trade.OfferRejection",
+          "C4Spec.Trade.offerCheckLines",
+          "C4Spec.Trade.offerAllowed",
+          "C4Spec.Trade.nativeTradeLineLimit",
+          "C4Spec.Trade.jsBotTradeLineLimit",
+          "C4Spec.Trade.botTradeMinAdenaRetain",
+          "C4Spec.Trade.botTradeMaxItemAmount"
+        ]
       }
     },
     {
@@ -22442,7 +22587,7 @@
       "title": "Party-only reward sharing scope (no command-channel or raid-group share)",
       "inScope": true,
       "formula": "rewardScope = attacker party roster only (max 9); commandChannelMembers contribute 0 to bonus, cutoff weights and shares; raidBoss uses the ordinary party pipeline",
-      "model": "C4Spec.Party.rewardScopeLevels/scope* plus RewardNpcKind/rewardPipelineLevels: reward scope is the attacker party roster only; command-channel entries contribute zero weight and are ignored; raid-boss kills use the ordinary party pipeline.",
+      "model": "Reward scope component: rewardScopeLevels/scope* wrappers over the party-only pipeline (channel entries are discarded / contribute zero by construction), equality with the party-only pipeline and the reused party invariants (9-member cap, 1.71 bonus bound, raw-share sum, valid-member count); channel-zero and raid-boss scope are pinned by party-scope.json vectors; no non-definitional channel candidate/weight derivation is proven.",
       "c4Authority": "C4/Lisvus party-only reward scope (L2Attackable/L2Party) > pre-cutover L2Solo JS NpcDied/PartyRewardMath at commit b7df731ac",
       "semanticOwner": "l2-party-core shares + l2-server party reward paths",
       "publicCitations": [
@@ -22462,7 +22607,6 @@
         "C4Spec.Proofs.Party.scope_roundedShare_eq",
         "C4Spec.Proofs.Party.scope_channel_independent",
         "C4Spec.Proofs.Party.commandChannelWeight_zero",
-        "C4Spec.Proofs.Party.commandChannelWeight_length",
         "C4Spec.Proofs.Party.validCount_le_length",
         "C4Spec.Proofs.Party.scopeValidCount_le_partyLength",
         "C4Spec.Proofs.Party.scopeValidCount_le_nine",
@@ -22476,7 +22620,7 @@
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -22510,15 +22654,26 @@
       },
       "dataAudit": "Vectors pin the 9-entry bonus table (1.71 at 9 members; synthetic 10-entry clamp at 1.71), party-only cutoff/shares with 4 extra channel-like levels ignored, a 9-member 9000/900 split, and a raid-boss kill using the ordinary party pipeline; bonus/cutoff/shares cross-checked against real PartyRewardMath.",
       "gapStatus": "closed",
-      "gapNotes": "Scope model and invariants proven; concrete party-share rounding is covered by exp.party_shares/exp.party_valid_cutoff models and party-scope.json vectors; runtime roster has no command-channel module.",
+      "gapNotes": "Component scope model: scope wrappers are definitional over the party-only pipeline (rewardScopeLevels discards channel entries by construction); channel-zero and raid-boss-pipeline scope are pinned by party-scope.json vectors, not derived from a non-definitional candidate/weight model. Reused party invariants (count cap/1.71 bound/share sum) back exp.party_bonus_table/exp.party_shares/exp.party_valid_cutoff; runtime roster has no command-channel module.",
       "owner": "cov-d1d8",
       "issue": null,
       "crossDomains": [
         "D5"
       ],
       "leanSpec": {
-        "status": "proven",
-        "definitions": [],
+        "status": "proven-component",
+        "definitions": [
+          "C4Spec.Party.rewardScopeLevels",
+          "C4Spec.Party.scopeValidMemberIndexes",
+          "C4Spec.Party.scopeValidCount",
+          "C4Spec.Party.scopeValidBonus",
+          "C4Spec.Party.scopeValidWeightTotal",
+          "C4Spec.Party.scopeRawShare",
+          "C4Spec.Party.scopeRoundedShare",
+          "C4Spec.Party.RewardNpcKind",
+          "C4Spec.Party.rewardPipelineLevels",
+          "C4Spec.Party.commandChannelWeight"
+        ],
         "theorems": [
           "C4Spec.Proofs.Party.rewardScopeLevels_eq",
           "C4Spec.Proofs.Party.scope_validMemberIndexes_eq",
@@ -22529,7 +22684,6 @@
           "C4Spec.Proofs.Party.scope_roundedShare_eq",
           "C4Spec.Proofs.Party.scope_channel_independent",
           "C4Spec.Proofs.Party.commandChannelWeight_zero",
-          "C4Spec.Proofs.Party.commandChannelWeight_length",
           "C4Spec.Proofs.Party.validCount_le_length",
           "C4Spec.Proofs.Party.scopeValidCount_le_partyLength",
           "C4Spec.Proofs.Party.scopeValidCount_le_nine",
@@ -22541,7 +22695,7 @@
           "C4Spec.Proofs.Party.raidBoss_uses_party_pipeline",
           "C4Spec.Proofs.Party.scope_sum_rawShares_eq"
         ],
-        "notes": "Full scope specification: scope indexes/bonus/weights/shares equal the party-only pipeline for arbitrary channel rosters; 9-member cap/1.71 bound and raid-boss pipeline equality proven; concrete share values pinned by party-scope.json.",
+        "notes": "M2 review fix: downgraded to B + limit (component). scope_*_eq/scope_channel_independent/raidBoss_uses_party_pipeline are definitional restatements; removed the unrelated commandChannelWeight_length claim; channel-zero/raid-boss scope pinned by party-scope.json vectors.",
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/Party.lean"
       }
@@ -22616,7 +22770,15 @@
       "plan": "Decide whether L2Solo should implement the C4/Lisvus non-karma NPC-killer drop branch or record it as a documented divergence. If implemented: add a pure planner in l2-cold-world-core matching the non-vacuous plan vectors (guards/chance classes/3-item limit/ineligible skip/RNG draw order), add D2 item exclusion taxonomy metadata, wire it after the karma branch in death.rs with runtime tests, and keep the karma branch order unchanged.",
       "leanSpec": {
         "status": "math-model",
-        "definitions": [],
+        "definitions": [
+          "C4Spec.Drops.KillerKind",
+          "C4Spec.Drops.DeathDropBranch",
+          "C4Spec.Drops.NpcDropGuards",
+          "C4Spec.Drops.deathDropBranch",
+          "C4Spec.Drops.NpcDropCandidate",
+          "C4Spec.Drops.NpcDropPlan",
+          "C4Spec.Drops.rollNpcKillDrop"
+        ],
         "theorems": [
           "C4Spec.Proofs.Drops.deathDropBranch_player",
           "C4Spec.Proofs.Drops.deathDropBranch_none",
@@ -23616,7 +23778,7 @@
       },
       "dataAudit": "Vectors pin pipeline ordering for solo no-pet control, solo damage pet (100/1000 share -> pet 100, player 900), owner-share 0.1 baby (pet 100, owner 900), party2 owner-share split (1300 -> owner 1170 + pet 130), servitor penalty 0.3 (owner EXP 700, SP 100), overhit 250 + damage pet (adjusted 1250 -> pet 125, player 1125/90) and rate/expMul 3/2/0.22; gap/overhit/shares cross-checked against real modules.",
       "gapStatus": "open",
-      "gapNotes": "Native player pipeline (kill/party/overhit/shares/rates/cap/karma) is wired, but pet damage shares, owner shares, servitor penalty and pet awards are absent from NpcDied-equivalent paths (G-05, issue #322); servitor_exp_penalty_pct has no runtime call site and SummonState lacks the summon skill id. Pet reward ordering is documented here as the reference pipeline for a future pet/servitor slice.",
+      "gapNotes": "Pipeline composition is definition-unfold over ownerAwardExpBase/partyBaseExp (petRewardPipelineOwnerBase_eq/PetBase_eq); damage-share/remaining/party-base factors are proven separately; end-to-end gap -> overhit -> awards f64 ordering remains vector-pinned and runtime pet/servitor stages are absent (G-05, issue #322).",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "crossDomains": [
@@ -23655,7 +23817,7 @@
           "C4Spec.Proofs.Pet.ownerAwardExpBase_nonneg"
         ],
         "status": "math-model",
-        "notes": "M5 evidence fix: pipeline composition lemmas now compose adjusted base EXP with remaining share and owner/pet shares (petRewardPipelineOwnerBase/PetBase), alongside damage-share and party-base lemmas; end-to-end gap->overhit numerical ordering remains oracle-vector pinned."
+        "notes": "M5 evidence + L4 review fix: pipeline composition lemmas now compose adjusted base EXP with remaining share and owner/pet shares (petRewardPipelineOwnerBase/PetBase); those two equalities are definition-unfold over ownerAwardExpBase/partyBaseExp, while damage-share/remaining/party-base factors are proven separately; end-to-end gap -> overhit -> awards numerical ordering remains oracle-vector pinned."
       }
     },
     {
@@ -23736,7 +23898,15 @@
       "plan": "When Seven Signs festival run/runtime is ported (#333), add the festivalRun tag and route Tagged NPC deaths to a Festival.kill handler that skips normal EXP/SP/drops and adds offerings; wire the festival death context so death.quarter_penalty applies; keep Spoil Festival separate and add runtime tests for eligibility/offerings.",
       "leanSpec": {
         "status": "proven",
-        "definitions": [],
+        "definitions": [
+          "C4Spec.SevenSigns.FestivalNpcKind",
+          "C4Spec.SevenSigns.festivalOffering",
+          "C4Spec.SevenSigns.FestivalTag",
+          "C4Spec.SevenSigns.FestivalRound",
+          "C4Spec.SevenSigns.FestivalOutcome",
+          "C4Spec.SevenSigns.festivalEligible",
+          "C4Spec.SevenSigns.festivalKill"
+        ],
         "theorems": [
           "C4Spec.Proofs.SevenSigns.festivalOffering_known_values",
           "C4Spec.Proofs.SevenSigns.festivalOffering_le_five",
@@ -24039,21 +24209,21 @@
         "l2solo-js-npc-skills-data",
         "l2solo-js-datacache"
       ],
-      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/ItemSchema.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.DataSchema.experienceSchema_strict_mono",
-        "C4Spec.Proofs.DataSchema.experienceSchema_increasing",
-        "C4Spec.Proofs.DataSchema.experienceSchema_maxAllowedExp",
-        "C4Spec.Proofs.DataSchema.experienceSchema_level78_interval",
-        "C4Spec.Proofs.DataSchema.petStatsSchema_totalRows",
-        "C4Spec.Proofs.DataSchema.petMaxExp_sentinel_known",
-        "C4Spec.Proofs.DataSchema.activeSkillsSchema_count",
-        "C4Spec.Proofs.DataSchema.activeSkillsSchema_unique_ids",
-        "C4Spec.Proofs.DataSchema.activeSkillsSchema_powers",
-        "C4Spec.Proofs.DataSchema.skillTreeSchema_missing_zero",
-        "C4Spec.Proofs.DataSchema.skillTreeSchema_all_resolve",
-        "C4Spec.Proofs.DataSchema.skillTreeSchema_counts",
-        "C4Spec.Proofs.DataSchema.d2_audit_manifest_anchors"
+        "C4Spec.Proofs.ItemSchema.experienceSchema_strict_mono",
+        "C4Spec.Proofs.ItemSchema.experienceSchema_increasing",
+        "C4Spec.Proofs.ItemSchema.experienceSchema_maxAllowedExp",
+        "C4Spec.Proofs.ItemSchema.experienceSchema_level78_interval",
+        "C4Spec.Proofs.ItemSchema.petStatsSchema_totalRows",
+        "C4Spec.Proofs.ItemSchema.petMaxExp_sentinel_known",
+        "C4Spec.Proofs.ItemSchema.activeSkillsSchema_count",
+        "C4Spec.Proofs.ItemSchema.activeSkillsSchema_unique_ids",
+        "C4Spec.Proofs.ItemSchema.activeSkillsSchema_powers",
+        "C4Spec.Proofs.ItemSchema.skillTreeSchema_missing_zero",
+        "C4Spec.Proofs.ItemSchema.skillTreeSchema_all_resolve",
+        "C4Spec.Proofs.ItemSchema.skillTreeSchema_counts",
+        "C4Spec.Proofs.ItemSchema.d2_audit_manifest_anchors"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -24100,25 +24270,41 @@
       "plan": "Extend table-schema-inventory.json and c4-table-schema.json when new C4 tables become rule inputs; keep item/recipe/reward/shop/NPC audits authoritative in verification/c4/data-audit and D2/D7 vectors; track broader data/schema coverage in issue 288 and recipe closure in issue 318.",
       "leanSpec": {
         "status": "data-invariant",
-        "definitions": [],
+        "definitions": [
+          "C4Spec.ItemSchema.experienceSchema",
+          "C4Spec.ItemSchema.PetRow",
+          "C4Spec.ItemSchema.PetStatsTable",
+          "C4Spec.ItemSchema.petStatsSchema",
+          "C4Spec.ItemSchema.petMaxExp",
+          "C4Spec.ItemSchema.SkillRow",
+          "C4Spec.ItemSchema.lookupSkillPowers",
+          "C4Spec.ItemSchema.activeSkillsSchema",
+          "C4Spec.ItemSchema.SkillTreeEntry",
+          "C4Spec.ItemSchema.treeSkillIds",
+          "C4Spec.ItemSchema.distinctTreeSkillIds",
+          "C4Spec.ItemSchema.missingTreeDefinitions",
+          "C4Spec.ItemSchema.skillTreeSchema",
+          "C4Spec.ItemSchema.D2AuditManifest",
+          "C4Spec.ItemSchema.d2ManifestValid"
+        ],
         "theorems": [
-          "C4Spec.Proofs.DataSchema.experienceSchema_strict_mono",
-          "C4Spec.Proofs.DataSchema.experienceSchema_increasing",
-          "C4Spec.Proofs.DataSchema.experienceSchema_maxAllowedExp",
-          "C4Spec.Proofs.DataSchema.experienceSchema_level78_interval",
-          "C4Spec.Proofs.DataSchema.petStatsSchema_totalRows",
-          "C4Spec.Proofs.DataSchema.petMaxExp_sentinel_known",
-          "C4Spec.Proofs.DataSchema.activeSkillsSchema_count",
-          "C4Spec.Proofs.DataSchema.activeSkillsSchema_unique_ids",
-          "C4Spec.Proofs.DataSchema.activeSkillsSchema_powers",
-          "C4Spec.Proofs.DataSchema.skillTreeSchema_missing_zero",
-          "C4Spec.Proofs.DataSchema.skillTreeSchema_all_resolve",
-          "C4Spec.Proofs.DataSchema.skillTreeSchema_counts",
-          "C4Spec.Proofs.DataSchema.d2_audit_manifest_anchors"
+          "C4Spec.Proofs.ItemSchema.experienceSchema_strict_mono",
+          "C4Spec.Proofs.ItemSchema.experienceSchema_increasing",
+          "C4Spec.Proofs.ItemSchema.experienceSchema_maxAllowedExp",
+          "C4Spec.Proofs.ItemSchema.experienceSchema_level78_interval",
+          "C4Spec.Proofs.ItemSchema.petStatsSchema_totalRows",
+          "C4Spec.Proofs.ItemSchema.petMaxExp_sentinel_known",
+          "C4Spec.Proofs.ItemSchema.activeSkillsSchema_count",
+          "C4Spec.Proofs.ItemSchema.activeSkillsSchema_unique_ids",
+          "C4Spec.Proofs.ItemSchema.activeSkillsSchema_powers",
+          "C4Spec.Proofs.ItemSchema.skillTreeSchema_missing_zero",
+          "C4Spec.Proofs.ItemSchema.skillTreeSchema_all_resolve",
+          "C4Spec.Proofs.ItemSchema.skillTreeSchema_counts",
+          "C4Spec.Proofs.ItemSchema.d2_audit_manifest_anchors"
         ],
         "notes": "Data-invariant: Lean schema predicates and structural theorems; full table rows pinned by c4-table-schema vectors and table-schema-inventory hashes, not formalized row-by-row; canonical data audit open (issue 288).",
         "crate": "crates/l2-c4-spec-lean",
-        "module": "C4Spec/DataSchema.lean"
+        "module": "C4Spec/ItemSchema.lean"
       }
     },
     {

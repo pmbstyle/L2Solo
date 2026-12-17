@@ -1037,10 +1037,12 @@ theorem jsFloor_eq_of_bounds {x : Rat} {n : Int} (h1 : (n : Rat) ≤ x)
   have hb : x.floor < n + 1 := by rw [Rat.floor_lt_iff]; simpa using h2
   omega
 
-@[simp] theorem jsFloor_299_100 : jsFloor (299 / 100 : Rat) = 2 :=
+@[simp]
+theorem jsFloor_299_100 : jsFloor (299 / 100 : Rat) = 2 :=
   jsFloor_eq_of_bounds (by grind) (by grind)
 
-@[simp] theorem jsFloor_59_10 : jsFloor (59 / 10 : Rat) = 5 :=
+@[simp]
+theorem jsFloor_59_10 : jsFloor (59 / 10 : Rat) = 5 :=
   jsFloor_eq_of_bounds (by grind) (by grind)
 
 theorem dropRepeats_floor_plan (lo hi : Nat) (r : Rat) (hr : 0 ≤ r) :
@@ -1063,7 +1065,8 @@ theorem rollDropAmount_floor_plan (lo hi : Nat) (r : Rat) (hr : 0 ≤ r) (rng : 
   rw [show List.range 1 = [0] from rfl]
   simp [List.map, List.sum]
 
-@[simp] theorem rangeDraw_3_5_half : rangeDraw 3 5 (1 / 2) = 4 := by
+@[simp]
+theorem rangeDraw_3_5_half : rangeDraw 3 5 (1 / 2) = 4 := by
   unfold rangeDraw
   have hm : (1 / 2 : Rat) * ((5 - 3 + 1 : Nat) : Rat) = 3 / 2 := by push_cast; grind
   have hf : jsFloor ((1 / 2 : Rat) * ((5 - 3 + 1 : Nat) : Rat)) = 1 := by
@@ -1072,7 +1075,8 @@ theorem rollDropAmount_floor_plan (lo hi : Nat) (r : Rat) (hr : 0 ≤ r) (rng : 
   rw [hf]
   decide
 
-@[simp] theorem rangeDraw_1_3_endpoint : rangeDraw 1 3 (999 / 1000) = 3 := by
+@[simp]
+theorem rangeDraw_1_3_endpoint : rangeDraw 1 3 (999 / 1000) = 3 := by
   unfold rangeDraw
   have hm : (999 / 1000 : Rat) * ((3 - 1 + 1 : Nat) : Rat) = 2997 / 1000 := by push_cast; grind
   have hf : jsFloor ((999 / 1000 : Rat) * ((3 - 1 + 1 : Nat) : Rat)) = 2 := by
@@ -1081,7 +1085,8 @@ theorem rollDropAmount_floor_plan (lo hi : Nat) (r : Rat) (hr : 0 ≤ r) (rng : 
   rw [hf]
   decide
 
-@[simp] theorem rangeDraw_2_5_three_quarters : rangeDraw 2 5 (3 / 4) = 5 := by
+@[simp]
+theorem rangeDraw_2_5_three_quarters : rangeDraw 2 5 (3 / 4) = 5 := by
   unfold rangeDraw
   have hm : (3 / 4 : Rat) * ((5 - 2 + 1 : Nat) : Rat) = 3 := by push_cast; grind
   have hf : jsFloor ((3 / 4 : Rat) * ((5 - 2 + 1 : Nat) : Rat)) = 3 := by
@@ -1090,7 +1095,8 @@ theorem rollDropAmount_floor_plan (lo hi : Nat) (r : Rat) (hr : 0 ≤ r) (rng : 
   rw [hf]
   decide
 
-@[simp] theorem rangeDraw_0_2_half : rangeDraw 0 2 (1 / 2) = 1 := by
+@[simp]
+theorem rangeDraw_0_2_half : rangeDraw 0 2 (1 / 2) = 1 := by
   unfold rangeDraw
   have hm : (1 / 2 : Rat) * ((2 - 0 + 1 : Nat) : Rat) = 3 / 2 := by push_cast; grind
   have hf : jsFloor ((1 / 2 : Rat) * ((2 - 0 + 1 : Nat) : Rat)) = 1 := by
@@ -1540,5 +1546,40 @@ theorem rollNpcKillDrop_no_branch_empty (killer : KillerKind) (level : Nat)
   | none => simp
   | karma => simp
   | npcNonKarma => exact absurd hb h
+
+-- Group classification theorems (moved from the model module so every public
+-- theorem is axiom-audited in `C4Spec/CheckAxioms.lean`).
+theorem groupRate_drop_epic (group : DropGroupShape) (profile : RateProfile)
+    (he : group.epic = true) :
+    groupRate .drop group profile = profile.epicDrop := by
+  simp [groupRate, he]
+
+theorem groupRate_drop_epic_adena (profile : RateProfile) :
+    groupRate .drop { epic := true, hasAdena := true } profile = profile.epicDrop := by
+  simp [groupRate]
+
+theorem groupRate_drop_adena (group : DropGroupShape) (profile : RateProfile)
+    (he : group.epic = false) (ha : group.hasAdena = true) :
+    groupRate .drop group profile = profile.adena := by
+  simp [groupRate, he, ha]
+
+theorem groupRate_drop_plain (group : DropGroupShape) (profile : RateProfile)
+    (he : group.epic = false) (ha : group.hasAdena = false) :
+    groupRate .drop group profile = profile.drop := by
+  simp [groupRate, he, ha]
+
+theorem groupRate_spoil_plain (group : DropGroupShape) (profile : RateProfile)
+    (ha : group.hasAdena = false) :
+    groupRate .spoil group profile = profile.spoil := by
+  simp [groupRate, ha]
+
+theorem groupRate_spoil_adena (group : DropGroupShape) (profile : RateProfile)
+    (ha : group.hasAdena = true) :
+    groupRate .spoil group profile = profile.adena := by
+  simp [groupRate, ha]
+
+theorem groupRate_spoil_epic_ignored (profile : RateProfile) :
+    groupRate .spoil { epic := true, hasAdena := false } profile = profile.spoil := by
+  simp [groupRate]
 
 end C4Spec.Proofs.Drops
