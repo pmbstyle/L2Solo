@@ -13347,7 +13347,7 @@
           "C4Spec.Proofs.Restart.townReviveState_known"
         ],
         "status": "math-model",
-        "notes": "C4Spec depth-round math model (target C): general rational/integer specs proved and audited via CheckAxioms; f64/RNG boundary pinned by oracle vectors and recorded in the restart.revive_state/zone.siege_battlefield limit."
+        "notes": "C4Spec depth-round math model (target C): general rational/integer specs proved and audited via CheckAxioms; the runtime/Rust f64 boundary is documented in the restart.revive_state limit and reference divergence restart.revive_state#4 (oracle vectors pin only agreeing maxHp values) and, for zone.siege_battlefield, in its limit."
       },
       "knownDivergences": [
         {
@@ -13376,6 +13376,16 @@
             "l2solo-js-restart-point",
             "l2solo-js-revive"
           ]
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "medium",
+          "summary": "Runtime-vs-model revive HP divergence: runtime JS and both Rust helpers (l2-world-data::restart::respawn_hp and the stacked l2-cold-world-core::resurrect::respawn_hp) evaluate max(1, Math.round(maxHp * 0.7)) in IEEE-754 f64 (e.g. 45 -> 31, 85 -> 59, 165 -> 115, 175 -> 122, 325 -> 227), while the C4Spec exact-rational respawnHp model uses round-half-up max(1, floor((maxHp * 7 + 5) / 10)) (45 -> 32, 85 -> 60, 165 -> 116, 175 -> 123, 325 -> 228). 36 mismatches in maxHp 1..2000 at binary half boundaries. Oracle vectors are restricted to values where runtime/Rust f64 and the rational model agree (maxHp 1, 5, 10, 15, 100, 101, 1000); the runtime f64 fix is out of model scope.",
+          "citations": [
+            "l2solo-js-formulas",
+            "l2solo-js-revive",
+            "l2solo-js-restart-point"
+          ]
         }
       ],
       "citationIds": [
@@ -13388,7 +13398,7 @@
       "inScope": true,
       "semanticOwner": "l2-server RestartPoint revive path + l2-world-data respawn HP helper",
       "c4Authority": "C4/Lisvus doRevive (70% HP) and RequestRestartPoint > pre-cutover L2Solo JS RestartPoint/Revive/Formulas > C4 public reference emulators",
-      "model": "Town revive state in C4Spec/Restart.lean: respawnHp = max(1, floor((maxHp*7+5)/10)) = exact-rational round-half-up of maxHp*7/10, plus SocialAction 9, restart_to_town recovery reason, no EXP restore and full townReviveState field/known specs. The runtime evaluates Math.round(maxHp*0.7) in IEEE-754 f64; 36 of maxHp=1..2000 differ at binary half boundaries (45->32 model vs 31 runtime, 85->60/59, 165->116/115, 175->123/122, 325->228/227; see limit and counterexample vectors).",
+      "model": "Town revive state in C4Spec/Restart.lean: respawnHp = max(1, floor((maxHp*7+5)/10)) = exact-rational round-half-up of maxHp*7/10, plus SocialAction 9, restart_to_town recovery reason, no EXP restore and full townReviveState field/known specs. Runtime JS and both Rust helpers (l2-world-data::restart::respawn_hp and the stacked l2-cold-world-core::resurrect::respawn_hp) evaluate max(1, Math.round(maxHp*0.7)) in IEEE-754 f64; for 36 of maxHp=1..2000 (e.g. 45, 85, 165, 175, 325) the binary product falls just below the exact half and rounds down, so the rational half-up value is the C4Spec math model (target C). The runtime/Rust f64 difference is recorded as reference divergence restart.revive_state#4 and in the restart.revive_state limit; oracle vectors pin only maxHp values where both agree (1, 5, 10, 15, 100, 101, 1000).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-world-data/src/restart.rs::respawn_hp",
@@ -13413,14 +13423,14 @@
           "respawnHp"
         ]
       },
-      "dataAudit": "restart-destination.json pins HP for maxHp 1/5/10/15/100/101/1000 plus f64 half-boundary counterexamples 45/85/165/175/325 (runtime 31/59/115/122/227 vs rational half-up 32/60/116/123/228) and cross-checks Formulas.respawnHp; the 36 mismatches in 1..2000 are documented in the restart.revive_state limit. Rust unit and live tests pin the Revive -> SocialAction 9 -> UserInfo -> TeleportTo order and the restart_to_town pending record; the Rust oracle consumer asserts finite parity between l2_world_data::restart::respawn_hp and the l2_cold_world_core::resurrect::respawn_hp runtime helper (both f64).",
+      "dataAudit": "restart-destination.json pins HP for the agreeing maxHp values 1/5/10/15/100/101/1000 (where runtime/Rust f64 Math.round(maxHp*0.7) and the C4Spec rational half-up model agree) and cross-checks Formulas.respawnHp; the 36 mismatches in 1..2000 are recorded in the restart.revive_state limit and reference divergence restart.revive_state#4, not vector-pinned. Rust unit and live tests pin the Revive -> SocialAction 9 -> UserInfo -> TeleportTo order and the restart_to_town pending record; the Rust oracle consumer asserts finite parity between l2_world_data::restart::respawn_hp and the l2_cold_world_core::resurrect::respawn_hp runtime helper (both f64 Math.round semantics) for every committed vector.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Restart.lean",
       "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "HP = max(1, round(maxHp * 0.7)) evaluated in f64 at runtime; the Lean model is the exact-rational half-up math model (target C), and the f64/table boundary is pinned by the counterexample vectors and oracle consumer, not claimed bit-exact. MP/CP retention, pending entitlement clear (restart_to_town, no EXP restore) and SocialAction 9 wire order are wired and tested. The post-restart UserInfo carries destination coordinates before TeleportTo while JS UserInfo carries the death position (pre-existing native ordering, recorded in knownDivergences; TeleportTo is authoritative). falling_until_ms is not reset by restart, matching JS actor.fallingUntil. Clan-hall/castle EXP recovery, finishRevive party/raid markers and arena/other destinations remain issue 295/323; runtime reuses the stacked M2-3 l2_cold_world_core::resurrect::respawn_hp helper; the D4 restart::respawn_hp helper is kept as the oracle/rule helper.",
+      "gapNotes": "HP = max(1, Math.round(maxHp * 0.7)) evaluated in IEEE-754 f64 at runtime and by both Rust helpers; the Lean model is the exact-rational half-up math model (target C). Runtime/Rust f64 differs from the rational model for 36 of maxHp=1..2000 at binary half boundaries (45 -> 31 runtime vs 32 model; 85 -> 59 vs 60; 165 -> 115 vs 116; 175 -> 122 vs 123; 325 -> 227 vs 228); this is recorded as reference divergence restart.revive_state#4 and in the restart.revive_state limit, not pinned by oracle vectors (vectors cover only agreeing values 1/5/10/15/100/101/1000). MP/CP retention, pending entitlement clear (restart_to_town, no EXP restore) and SocialAction 9 wire order are wired and tested. The post-restart UserInfo carries destination coordinates before TeleportTo while JS UserInfo carries the death position (pre-existing native ordering, recorded in knownDivergences; TeleportTo is authoritative). falling_until_ms is not reset by restart, matching JS actor.fallingUntil. Clan-hall/castle EXP recovery, finishRevive party/raid markers and arena/other destinations remain issue 295/323; runtime reuses the stacked M2-3 l2_cold_world_core::resurrect::respawn_hp helper; the D4 restart::respawn_hp helper is kept as the oracle/rule helper. The runtime f64 fix is out of model scope.",
       "owner": "m5-world",
       "issue": "https://github.com/TON14/L2Solo/issues/323",
       "oracleVectors": [
@@ -61627,7 +61637,7 @@
       ]
     },
     "oracle-vectors/restart-destination.json": {
-      "sha256": "10776573f7809c4f383c59e4e0bb269deee786be589662281e6a5822d9682086",
+      "sha256": "4e8ae5945090fd033b78df15ffe5889cc7c8e81b419ded8be8838beba61c6a4c",
       "rules": [
         "restart.town_destination",
         "restart.chaotic_point",
