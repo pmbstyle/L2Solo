@@ -78,3 +78,6 @@ import C4Spec.WorldRules
 import C4Spec.PvpParty
 import C4Spec.Proofs.WorldRules
 import C4Spec.Proofs.PvpParty
+
+import C4Spec.Rates
+import C4Spec.Proofs.Rates
