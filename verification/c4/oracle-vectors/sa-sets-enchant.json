@@ -895,7 +895,7 @@
       },
       "expected": {
         "facing": false,
-        "expectedFacing": true
+        "expectedFacing": false
       },
       "provenance": {
         "method": "reference_formula",

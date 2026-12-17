@@ -161,9 +161,11 @@ def castHitTime (baseHitTime speed : Nat) (magic spiritshot staticHitTime : Bool
 
 /-- Skill cooldown: floor(base * 333 / speed), then floor of 0.70 for magic
 spiritshot. -/
-def castCoolTime (baseCoolMs speed : Nat) (magic spiritshot : Bool) : Nat :=
-  let scaled := (baseCoolMs * 333) / speed
-  if magic && spiritshot then (scaled * 7) / 10 else scaled
+def castCoolTime (baseCoolMs speed : Nat) (magic spiritshot staticHitTime : Bool) : Nat :=
+  if baseCoolMs = 0 || staticHitTime then baseCoolMs
+  else
+    let scaled := (baseCoolMs * 333) / speed
+    if magic && spiritshot then (scaled * 7) / 10 else scaled
 
 /-- Skill MP cost: floor(baseMp * mpMul * mpRate + 1e-9). -/
 def skillMpCost (baseMp mpMul mpRate : Rat) : Int :=

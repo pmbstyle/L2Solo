@@ -322,6 +322,75 @@ theorem castTimeMul_bounds (spiritshot : Bool) :
 theorem castTimeMul_ordering : castTimeMul true ≤ castTimeMul false := by
   unfold castTimeMul; grind
 
+theorem shot_damage_heal_multipliers_all_cases :
+    meleePAtkMul false = 1 ∧ meleePAtkMul true = 2 ∧
+      magicMAtkMul false false = 1 ∧ magicMAtkMul true false = 2 ∧
+      magicMAtkMul false true = 4 ∧ magicMAtkMul true true = 4 ∧
+      healPowerMul false false = 1 ∧ healPowerMul true false = 13 / 10 ∧
+      healPowerMul false true = 3 / 2 ∧ healPowerMul true true = 3 / 2 ∧
+      castTimeMul true = 7 / 10 ∧ castTimeMul false = 1 := by
+  unfold meleePAtkMul magicMAtkMul healPowerMul castTimeMul; grind
+
+theorem effectLandModifier_all_cases :
+    effectLandModifier false false false = 100 ∧
+      effectLandModifier true false false = 150 ∧
+      effectLandModifier false true false = 150 ∧
+      effectLandModifier true true false = 150 ∧
+      effectLandModifier false false true = 200 ∧
+      effectLandModifier true false true = 200 ∧
+      effectLandModifier false true true = 200 ∧
+      effectLandModifier true true true = 200 := by
+  decide
+
+theorem setLoaded_isLoaded (l : LoadedShots) (kind : ShotKind) :
+    (l.setLoaded kind).isLoaded kind = true := by
+  cases kind <;> simp [LoadedShots.setLoaded, LoadedShots.isLoaded]
+
+theorem setLoaded_soulshot_preserves_spiritshot (l : LoadedShots) :
+    ((l.setLoaded .soulshot).spiritshot = l.spiritshot) ∧
+      ((l.setLoaded .soulshot).blessed = l.blessed) := by
+  simp [LoadedShots.setLoaded]
+
+theorem setLoaded_spiritshot_preserves_soulshot (l : LoadedShots) :
+    (l.setLoaded .spiritshot).soulshot = l.soulshot ∧
+      (l.setLoaded .blessedSpiritshot).soulshot = l.soulshot := by
+  simp [LoadedShots.setLoaded]
+
+theorem setLoaded_idempotent (l : LoadedShots) (kind : ShotKind) :
+    (l.setLoaded kind).setLoaded kind = l.setLoaded kind := by
+  cases kind <;> simp [LoadedShots.setLoaded]
+
+theorem setLoaded_known :
+    emptyLoaded.setLoaded .soulshot = { soulshot := true, spiritshot := false, blessed := false } ∧
+      emptyLoaded.setLoaded .spiritshot = { soulshot := false, spiritshot := true, blessed := false } ∧
+      emptyLoaded.setLoaded .blessedSpiritshot = { soulshot := false, spiritshot := true, blessed := true } ∧
+      ({ soulshot := false, spiritshot := true, blessed := true } : LoadedShots).setLoaded .soulshot =
+        { soulshot := true, spiritshot := true, blessed := true } := by
+  decide
+
+theorem tryCharge_not_charged_state_eq (kind : ShotKind) (owned cost : Nat) (loaded : LoadedShots) :
+    (tryCharge kind owned cost loaded).charged = false →
+      (tryCharge kind owned cost loaded).state = loaded := by
+  unfold tryCharge
+  by_cases h1 : loaded.isLoaded kind <;> by_cases h2 : cost = 0 <;>
+    by_cases h3 : owned < cost <;> simp [h1, h2, h3]
+
+theorem tryCharge_charged_state_eq (kind : ShotKind) (owned cost : Nat) (loaded : LoadedShots) :
+    (tryCharge kind owned cost loaded).charged = true →
+      (tryCharge kind owned cost loaded).state = loaded.setLoaded kind := by
+  unfold tryCharge
+  by_cases h1 : loaded.isLoaded kind <;> by_cases h2 : cost = 0 <;>
+    by_cases h3 : owned < cost <;> simp [h1, h2, h3]
+
+theorem tryCharge_state_known :
+    (tryCharge .soulshot 10 1 emptyLoaded).state =
+        { soulshot := true, spiritshot := false, blessed := false } ∧
+      (tryCharge .soulshot 10 1 { soulshot := true, spiritshot := true, blessed := false }).state =
+        { soulshot := true, spiritshot := true, blessed := false } ∧
+      (tryCharge .spiritshot 10 1 emptyLoaded).state =
+        { soulshot := false, spiritshot := true, blessed := false } ∧
+      (tryCharge .blessedSpiritshot 10 1 emptyLoaded).state =
+        { soulshot := false, spiritshot := true, blessed := true } := by
+  decide
+
 end C4Spec.Proofs.Shots
-
-

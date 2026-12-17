@@ -35,16 +35,20 @@ namespace C4Spec.Effects
 
 /-! ## Impairment flags and action gates -/
 
-/-- One active effect as seen by the impairment and abnormal-mask logic. -/
+/-- One active effect as seen by the impairment and abnormal-mask logic.
+    debuff distinguishes active debuffs (the only source of impairment flags)
+    from buffs, which still participate in the all-effects boolean-immobile
+    movement gate and in abnormal masks. Numeric immobile stats are ignored by
+    the reference movement gate. -/
 structure Effect where
   key : String := ""
   category : String := ""
   boolStats : List (String × Bool) := []
-  immobileNonzero : Bool := false
+  debuff : Bool := true
   deriving DecidableEq, Repr
 
 /-- Control/impairment flags derived from active debuffs
-(`EffectStore.impairments` / `EffectImpairments`). -/
+(EffectStore.impairments / EffectImpairments); includes slowed. -/
 structure Impairments where
   disabled : Bool := false
   afraid : Bool := false
@@ -53,7 +57,7 @@ structure Impairments where
   silenced : Bool := false
   physicalMuted : Bool := false
   magicMuted : Bool := false
-  immobile : Bool := false
+  slowed : Bool := false
   deriving DecidableEq, Repr
 
 def defaultImpairments : Impairments := {}
@@ -68,18 +72,18 @@ def boolStat (e : Effect) (name : String) : Bool :=
 def isControl (e : Effect) (name : String) : Bool :=
   e.key == name || e.category == name
 
-/-- One debuff folded into impairment flags. `stunned` is the boolean control
-stat; `physicalMute`/`magicMute` are kept separate from auto-attacks. -/
+/-- One active debuff folded into impairment flags. disabled is the reference
+control set {stun,sleep,paralyze,fear}; the boolean stunned stat is not part of
+the reference impairment flags, and numeric immobile is ignored. -/
 def impairmentOf (e : Effect) : Impairments :=
   { disabled := (["stun", "sleep", "paralyze", "fear"] : List String).any (fun n => isControl e n)
-      || boolStat e "stunned"
     afraid := isControl e "fear"
     confused := isControl e "confusion"
     rooted := isControl e "root"
     silenced := isControl e "silence"
     physicalMuted := boolStat e "physicalMute"
     magicMuted := boolStat e "magicMute"
-    immobile := boolStat e "immobile" || e.immobileNonzero }
+    slowed := isControl e "slow" }
 
 /-- Componentwise OR of two impairment flag sets (order-independent merge). -/
 def mergeImpairments (a b : Impairments) : Impairments :=
@@ -90,7 +94,7 @@ def mergeImpairments (a b : Impairments) : Impairments :=
     silenced := a.silenced || b.silenced
     physicalMuted := a.physicalMuted || b.physicalMuted
     magicMuted := a.magicMuted || b.magicMuted
-    immobile := a.immobile || b.immobile }
+    slowed := a.slowed || b.slowed }
 
 /-- Fold one effect into an accumulated impairment set. -/
 def absorb (a : Impairments) (e : Effect) : Impairments :=
@@ -100,21 +104,36 @@ def absorb (a : Impairments) (e : Effect) : Impairments :=
 def impairmentsOf (es : List Effect) : Impairments :=
   es.foldl absorb defaultImpairments
 
-/-- Normal auto-attack / monster AI attack permission. -/
-def canAttack (i : Impairments) : Bool := !i.disabled
+/-- Active debuffs used by EffectStore.impairments; buffs are excluded. -/
+def activeDebuffs (es : List Effect) : List Effect :=
+  es.filter (fun e => e.debuff)
 
-/-- Movement permission: control, root and immobile stop travel. -/
-def canMove (i : Impairments) : Bool := !(i.disabled || i.rooted || i.immobile)
+/-- Any active effect (buff or debuff) with a boolean immobile stat. -/
+def activeImmobile (es : List Effect) : Bool :=
+  es.any (fun e => boolStat e "immobile")
 
-/-- Skill cast permission: control or silence blocks all casts; `magicMute`
-blocks magic skills and `physicalMute` blocks physical skills only. -/
-def canCast (i : Impairments) (magic : Bool) : Bool :=
-  !(i.disabled || i.silenced) && (if magic then !i.magicMuted else !i.physicalMuted)
+/-- Attack permission (EffectRestrictions.canAttack): fake-death, control and
+physical mute block; magic mute, silence and root do not. -/
+def canAttack (fakeDeath : Bool) (i : Impairments) : Bool :=
+  !fakeDeath && !(i.disabled || i.physicalMuted)
 
-/-- Basic social/pickup action permission. -/
-def canBasic (i : Impairments) : Bool := !i.disabled
+/-- Movement permission (EffectRestrictions.canMove): fake-death, any active
+effect with boolean immobile, control and root block. Numeric immobile does not
+block in the reference. -/
+def canMove (fakeDeath : Bool) (es : List Effect) (i : Impairments) : Bool :=
+  !fakeDeath && !(activeImmobile es) && !(i.disabled || i.rooted)
 
-/-- The four action gates over one impairment state. -/
+/-- Skill cast permission (EffectRestrictions.canCast): fake-death, control,
+silence and magic mute block every skill (physical mute does not block casts). -/
+def canCast (fakeDeath : Bool) (i : Impairments) : Bool :=
+  !fakeDeath && !(i.disabled || i.silenced || i.magicMuted)
+
+/-- Basic social/pickup action permission (EffectRestrictions.canUseBasicAction). -/
+def canBasic (fakeDeath : Bool) (i : Impairments) : Bool :=
+  !fakeDeath && !i.disabled
+
+/-- The shared gate matrix over all active effects and the active-debuff
+impairments. -/
 structure Gates where
   canAttack : Bool := false
   canMove : Bool := false
@@ -123,12 +142,13 @@ structure Gates where
   canBasic : Bool := false
   deriving DecidableEq, Repr
 
-def gatesOf (i : Impairments) : Gates :=
-  { canAttack := canAttack i
-    canMove := canMove i
-    canCastPhysical := canCast i false
-    canCastMagic := canCast i true
-    canBasic := canBasic i }
+def gatesOf (fakeDeath : Bool) (es : List Effect) : Gates :=
+  let i := impairmentsOf (activeDebuffs es)
+  { canAttack := canAttack fakeDeath i
+    canMove := canMove fakeDeath es i
+    canCastPhysical := canCast fakeDeath i
+    canCastMagic := canCast fakeDeath i
+    canBasic := canBasic fakeDeath i }
 
 /-! ## Abnormal visual masks -/
 
@@ -160,33 +180,62 @@ def abnormalMask (es : List Effect) : Nat :=
 
 /-! ## Stack displacement and stack-order resolution -/
 
-/-- Stack metadata of one effect for the CancelLesserEffect rule. -/
+/-- Stack metadata of one effect for the CancelLesserEffect rule.
+    order is the raw explicit stack order (absent falls back to level); level
+    defaults to 0 for existing effects, while the incoming level fallback uses
+    DEFAULT_EFFECT_LEVEL = 1 in the no-family branch. -/
 structure StackEffect where
   key : String
   family : Option String := none
-  order : Int := 0
+  order : Option Int := none
   debuff : Bool := false
-  level : Int := 1
+  level : Int := 0
   deriving DecidableEq, Repr
 
-/-- `displacedBy`: `none` when the incoming effect is blocked; otherwise the
-existing effects it displaces (`some []` when none). -/
+/-- Stack order used by family comparison: explicit order if present, otherwise
+raw level (order ?? level || 0). -/
+def resolvedOrder (e : StackEffect) : Int :=
+  match e.order with
+  | some o => o
+  | none => e.level
+
+/-- DEFAULT_EFFECT_LEVEL from EffectStore (incoming no-family level fallback). -/
+def defaultEffectLevel : Int := 1
+
+/-- displacedBy family branch: same-family higher order blocks; equal-order
+debuff blocks; otherwise all same-family members are displaced. -/
 def displacedByFamily (existing : List StackEffect) (next : StackEffect) (fam : String) :
     Option (List StackEffect) :=
   if (existing.filter (fun e => decide (e.family = some fam))).any
-      (fun e => decide (e.order > next.order)) then none
+      (fun e => decide (resolvedOrder e > resolvedOrder next)) then none
   else if next.debuff && (existing.filter (fun e => decide (e.family = some fam))).any
-      (fun e => e.debuff && decide (e.order = next.order)) then none
+      (fun e => e.debuff && decide (resolvedOrder e = resolvedOrder next)) then none
   else some (existing.filter (fun e => decide (e.family = some fam)))
 
+/-- Maximum raw level of a non-empty same-key list (Math.max over level || 0). -/
+def maxLevelOf (es : List StackEffect) (d : Int) : Int :=
+  es.foldl (fun acc e => max acc e.level) d
+
+/-- Incoming no-family level: Number(level || DEFAULT_EFFECT_LEVEL) (0 -> 1). -/
+def incomingLevel (level : Int) : Int :=
+  if level = 0 then defaultEffectLevel else level
+
+/-- displacedBy no-family branch: only same-key effects compete. Existing level
+is level || 0; incoming level falls back to DEFAULT_EFFECT_LEVEL. A debuff is
+blocked when the highest existing level >= incoming level; a buff is blocked
+when the highest existing level > incoming level; otherwise all same-key entries
+are replaced. -/
 def displacedByNoFamily (existing : List StackEffect) (next : StackEffect) :
     Option (List StackEffect) :=
-  match existing.find? (fun e => decide (e.key = next.key)) with
-  | none => some []
-  | some e =>
-      if next.debuff && decide (e.level ≥ next.level) then none
-      else if !next.debuff && decide (e.level > next.level) then none
-      else some [e]
+  let same := existing.filter (fun e => decide (e.key = next.key))
+  match same with
+  | [] => some []
+  | first :: _ =>
+      let maxL := maxLevelOf same first.level
+      let nextL := incomingLevel next.level
+      if next.debuff && decide (maxL ≥ nextL) then none
+      else if !next.debuff && decide (maxL > nextL) then none
+      else some same
 
 def displacedBy (existing : List StackEffect) (next : StackEffect) : Option (List StackEffect) :=
   match next.family with

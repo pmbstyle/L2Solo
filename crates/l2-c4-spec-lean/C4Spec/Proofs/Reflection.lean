@@ -8,41 +8,74 @@ namespace C4Spec.Proofs.Reflection
 
 open C4Spec.Reflection
 open C4Spec.Rewards
+open C4Spec.Rounding
 
-/-! Clean-room proofs for the effect reflection split, bow guard, skill roll
-boundary and redirect gates. -/
+/-! Clean-room proofs for the reference melee reflection split (redirect first,
+    then cap the reflected share at maxHp), bow/zero guards, skill roll boundary
+    and redirect gates. -/
 
-theorem meleeReflected_le_max (damage maxHp pct : Nat) :
-    meleeReflected damage maxHp pct ≤ maxHp := by
+theorem meleeRedirected_le_damage (damage pct : Nat) (bow : Bool) :
+    meleeRedirected damage pct bow ≤ damage := by
+  unfold meleeRedirected
+  by_cases hb : bow = true
+  · simp [hb]
+  · by_cases hp : pct = 0
+    · simp [hb, hp]
+    · by_cases hd : damage = 0
+      · simp [hb, hp, hd]
+      · simp [hb, hp, hd]
+        exact Nat.min_le_left _ _
+
+theorem meleeRedirected_floor (damage pct : Nat) (bow : Bool) :
+    meleeRedirected damage pct bow =
+      if bow || pct = 0 || damage = 0 then 0 else min damage (damage * pct / 100) := rfl
+
+theorem meleeReflected_le_max (damage pct maxHp : Nat) (bow : Bool) :
+    meleeReflected damage pct maxHp bow ≤ maxHp := by
+  unfold meleeReflected; exact Nat.min_le_right _ _
+
+theorem meleeReflected_le_redirected (damage pct maxHp : Nat) (bow : Bool) :
+    meleeReflected damage pct maxHp bow ≤ meleeRedirected damage pct bow := by
   unfold meleeReflected; exact Nat.min_le_left _ _
 
-theorem meleeReflected_le_damage (damage maxHp pct : Nat) (hpct : pct ≤ 100) :
-    meleeReflected damage maxHp pct ≤ damage := by
-  unfold meleeReflected
-  apply Nat.le_trans (Nat.min_le_right maxHp (damage * pct / 100))
-  have h1 : damage * pct ≤ damage * 100 := Nat.mul_le_mul_left damage hpct
-  have h2 : damage * pct / 100 ≤ damage * 100 / 100 := Nat.div_le_div_right h1
-  simpa using h2
-
-theorem melee_split_conservation (damage maxHp pct : Nat) (hpct : pct ≤ 100) :
-    meleeKept damage maxHp pct + meleeReflected damage maxHp pct = damage := by
+theorem melee_split_conservation (damage pct : Nat) (bow : Bool) :
+    meleeKept damage pct bow + meleeRedirected damage pct bow = damage := by
   unfold meleeKept
-  have h := meleeReflected_le_damage damage maxHp pct hpct
+  have h := meleeRedirected_le_damage damage pct bow
+  omega
+
+theorem melee_kept_add_reflected_le (damage pct maxHp : Nat) (bow : Bool) :
+    meleeKept damage pct bow + meleeReflected damage pct maxHp bow ≤ damage := by
+  have hcons := melee_split_conservation damage pct bow
+  have hle := meleeReflected_le_redirected damage pct maxHp bow
   omega
 
 theorem meleeBow_no_reflect (damage maxHp pct : Nat) :
     bowReflected true damage maxHp pct = 0 := by
-  unfold bowReflected; simp
+  unfold bowReflected meleeReflected meleeRedirected; simp
 
-theorem melee_nonbow_reflects (damage maxHp pct : Nat) :
-    bowReflected false damage maxHp pct = meleeReflected damage maxHp pct := by
-  unfold bowReflected; simp
+theorem melee_zero_pct_no_reflect (damage maxHp : Nat) (bow : Bool) :
+    meleeReflected damage 0 maxHp bow = 0 := by
+  unfold meleeReflected meleeRedirected; simp
+
+theorem melee_zero_damage_no_reflect (pct maxHp : Nat) (bow : Bool) :
+    meleeReflected 0 pct maxHp bow = 0 := by
+  unfold meleeReflected meleeRedirected; simp
 
 theorem melee_known :
-    meleeReflected 200 1000 5 = 10 ∧ meleeKept 200 1000 5 = 190 ∧
-      meleeReflected 200 1000 9 = 18 ∧ meleeKept 200 1000 9 = 182 ∧
-      meleeReflected 2000 500 100 = 500 ∧ meleeKept 2000 500 100 = 1500 ∧
-      bowReflected true 200 1000 9 = 0 := by
+    meleeRedirected 200 5 false = 10 ∧ meleeReflected 200 5 1000 false = 10 ∧
+      meleeKept 200 5 false = 190 ∧
+      meleeRedirected 200 9 false = 18 ∧ meleeReflected 200 9 1000 false = 18 ∧
+      meleeKept 200 9 false = 182 ∧
+      meleeRedirected 2000 100 false = 2000 ∧ meleeReflected 2000 100 500 false = 500 ∧
+      meleeKept 2000 100 false = 0 ∧
+      meleeRedirected 200 9 true = 0 ∧ meleeReflected 200 9 1000 true = 0 := by
+  decide
+
+theorem melee_cap_known :
+    meleeReflected 2000 100 500 false = 500 ∧
+      meleeKept 2000 100 false + meleeReflected 2000 100 500 false = 500 ∧
+      meleeKept 2000 100 false = 0 := by
   decide
 
 theorem reflectsSkill_iff (stat roll : Rat) :

@@ -35,7 +35,7 @@ inductive Failure where
   | weapon
   | shield
   | standing
-  | hpPercent
+  | hpPercent (pct : Nat)
   | clanLeader
   | elementalSeeds
   | night
@@ -48,6 +48,7 @@ structure CastState where
   mounted : Bool := false
   spell : Bool := false
   skillId : Nat := 0
+  isSummon : Bool := false
   summonValid : Bool := false
   itemCount : Nat := 0
   materialCount : Nat := 0
@@ -86,8 +87,8 @@ def weaponMaskOf (s : CastState) : Nat :=
 
 /-- Ordered active-cast requirement evaluation; the first failing check wins. -/
 def checkRequirements (s : CastState) (r : CastReq) : Option Failure :=
-  if 0 < r.hpCost ∧ s.hp ≤ r.hpCost then some .hpCost
-  else if r.physicalSkill && s.mounted && !r.spell && (s.skillId != 325) then some .mounted
+  if 0 < r.hpCost ∧ s.isSummon = true ∧ s.hp ≤ r.hpCost then some .hpCost
+  else if s.mounted = true ∧ r.spell = false ∧ s.skillId ≠ 325 then some .mounted
   else if r.summon && !s.summonValid then some .summon
   else if r.genericReagent && s.itemCount < r.itemCount then some .items
   else if r.createItemMaterial && s.materialCount < r.materialCount then some .material
@@ -98,7 +99,7 @@ def checkRequirements (s : CastState) (r : CastReq) : Option Failure :=
   else
     match r.hpPercentAtMost with
     | some pct =>
-        if s.maxHp = 0 ∨ s.maxHp * pct < s.hp * 100 then some .hpPercent
+        if 0 < s.maxHp ∧ s.maxHp * pct < s.hp * 100 then some (.hpPercent pct)
         else if r.clanLeader && !s.clanLeader then some .clanLeader
         else if r.elementalSeeds && !s.elementalSeeds then some .elementalSeeds
         else if r.night && !s.isNight then some .night
@@ -111,14 +112,33 @@ def checkRequirements (s : CastState) (r : CastReq) : Option Failure :=
         else if r.siegeAttacker && !s.siegeAttacker then some .siegeAttacker
         else none
 
+/-- HP cost payment at cast start: max(1, hp - cost), matching the reference
+setHp(max(1, hp - consumedHp)); non-summons are never rejected by the gate. -/
+def applyHpCost (hp cost : Nat) : Nat :=
+  if 0 < cost then max 1 (hp - cost) else hp
+
+/-- Charge expiry after 10 minutes clears the stack. -/
+def expireCharges (_current : Nat) : Nat := 0
+
+/-- Character death clears the charge stack. -/
+def clearChargesOnDeath (_current : Nat) : Nat := 0
+
+/-- Parameterized HP-percent gate message (reference string). -/
+def hpPercentMessage (pct : Nat) : String :=
+  "Can only be used when one's own remaining HP is " ++ toString pct ++ "% or less."
+
 /-- Human-readable message for a failure reason (runtime strings). -/
 def failureMessage : Failure → Option String
+  | .hpCost => some "Not enough HP."
+  | .mounted => some "Physical skills cannot be used while riding a strider."
   | .items => some "Not enough required items."
   | .material => some "Not enough required items."
   | .charges => some "Not enough charges."
   | .weapon => some "Incorrect weapon."
   | .shield => some "A shield must be equipped."
   | .standing => some "Cannot use while sitting."
+  | .hpPercent pct => some (hpPercentMessage pct)
+  | .elementalSeeds => some "Proper elemental seeds required."
   | _ => none
 
 /-- Charge lifecycle: add one charge with an optional cap (0 = uncapped). -/

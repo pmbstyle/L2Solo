@@ -3497,7 +3497,7 @@
           "pvpMultiplier"
         ]
       },
-      "dataAudit": "hit-crit.json (stats.effect_stat_keys vectors): data-audit-crit-stat-keys (skill pCritDamageAdd 193/312; 9 base pCritDamageMul skills plus 355/357/1348/1357 in SituationalStats only; 10 mCritRateMul skills; 0 mCritRateAdd skills; 13 equipment pCritDamageAdd items; 16 weapon_sa.json pCritDamageAdd entries = 2 unconditional inline + 14 minEnchantLevel-4 conditional; 4681 Critical Anger passive 3026 with +248 at HP > 12; residual flat mCritRate items 6657/6616 (skills 3557/3595)) and stat-aggregate vectors for Vicious Stance + Ring of Baium, Wild Magic + Prophecy of Water and add/mul combinations; crate tests also pin the runtime stat_sources values. damage-modifiers.json: multiplicative and additive accumulation vectors plus a data-audit-modifier-key-domain census of handled and unhandled modifier-family keys in data/Items/weapon_sa.json, crates/l2-items-core/src/equipment_skills_data.rs, crates/l2-items-core/src/armor_sets.rs and crates/l2-skills-core/src/skill_rules_data.rs (48 weapon SA occurrences each of pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg; 68 equipment item skill occurrences each; 1 armor-set daggerWpnVuln; 1 skill-rule pvpMagicalDmg; target/race/vulnerability/resist occurrences listed per key; reflectDam is already handled by apply_stat and reported separately \u2014 0 weapon SA, 3 equipment item skill, 1 armor-set and 14 skill-rule occurrences; unhandled armor-set keys include absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln; skill rules add valakasVuln/valakasPhysDmg; physicalDmg/magicalDmg do not occur in these sources). Only 6 of the 13 resist keys (bleed, poison, root, sleep, mental and stun) have a current data source; cancelResist and the six elemental resists are accumulated for the snapshot only. Core tests pin EffectStatModifiers accumulation and PlayerCombatStats snapshot exposure; stat_sources tests pin 6602 Demon Splinter - Focus pvp 1.05 and 6657 Necklace of Valakas fireVuln 0.85.",
+      "dataAudit": "hit-crit.json (stats.effect_stat_keys vectors): data-audit-crit-stat-keys (skill pCritDamageAdd 193/312; 9 base pCritDamageMul skills plus 355/357/1348/1357 in SituationalStats only; 10 mCritRateMul skills; 0 mCritRateAdd skills; 13 equipment pCritDamageAdd items; 16 weapon_sa.json pCritDamageAdd entries = 2 unconditional inline + 14 minEnchantLevel-4 conditional; 4681 Critical Anger passive 3026 with +248 at HP > 12; residual flat mCritRate items 6657/6616 (skills 3557/3595)) and stat-aggregate vectors for Vicious Stance + Ring of Baium, Wild Magic + Prophecy of Water and add/mul combinations; crate tests also pin the runtime stat_sources values. damage-modifiers.json: multiplicative and additive accumulation vectors plus a data-audit-modifier-key-domain census of handled and unhandled modifier-family keys in data/Items/weapon_sa.json, crates/l2-items-core/src/equipment_skills_data.rs, crates/l2-items-core/src/armor_sets.rs and crates/l2-skills-core/src/skill_rules_data.rs (48 weapon SA occurrences each of pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg; 68 equipment item skill occurrences each; 1 armor-set daggerWpnVuln; 1 skill-rule pvpMagicalDmg; target/race/vulnerability/resist occurrences listed per key; reflectDam is already handled by apply_stat and reported separately — 0 weapon SA, 3 equipment item skill, 1 armor-set and 14 skill-rule occurrences; unhandled armor-set keys include absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln; skill rules add valakasVuln/valakasPhysDmg; physicalDmg/magicalDmg do not occur in these sources). Only 6 of the 13 resist keys (bleed, poison, root, sleep, mental and stun) have a current data source; cancelResist and the six elemental resists are accumulated for the snapshot only. Core tests pin EffectStatModifiers accumulation and PlayerCombatStats snapshot exposure; stat_sources tests pin 6602 Demon Splinter - Focus pvp 1.05 and 6657 Necklace of Valakas fireVuln 0.85.",
       "gapStatus": "partial",
       "gapNotes": "Crit modifier keys pCritDamageMul/Add and mCritRateMul/Add are accumulated through the full stat snapshot and consumed by melee, blow, physical-skill and magic paths; bot melee Critical Anger is derived from the cached view equipped 4681 and bot HP. Skill base Stats and SituationalStats are separated in the audit (355/357/1348/1357 pCritDamageMul is situational only). The wider stat-key domain remains open in the D3 stats/modifiers row; flat item key mCritRate (items 6657/6616) is a documented residual. Tracked under issue 330, cross-link issue 293. Target/PvP/race/undead/weapon+element vulnerability and data-present trait resist keys are accumulated by EffectStatModifiers and exposed through PlayerCombatStats.damage_modifiers and NpcTemplate passive modifiers; remaining modifier-family keys (armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, shieldDefAngle, absorbDamMul, atkReuseMul, flat mCritRate, reflectSkill*, cancelAdd and trait effect vulnerabilities, skill-rule valakasVuln/valakasPhysDmg) stay residual under https://github.com/TON14/L2Solo/issues/330 and the effect-land/shield/reflection slices; reflectDam is already handled by apply_stat. Only 6 of 13 resist keys have a current data source (cancelResist and the six elemental resists do not); cross-link https://github.com/TON14/L2Solo/issues/293.",
       "owner": "m4-combat-crit",
@@ -4021,11 +4021,34 @@
           "weaponPlan"
         ]
       },
-      "dataAudit": "Weapon scan in oracle-vectors/shots.json provenance: 862 weapon rows across data/Items/Weapons files (soulshot counts 1:360, 2:251, 3:217, 6:6, 7:4, 8:13, 9:5, 10:6; spiritshot 1:379, 2:263, 3:220; ranks none 137, d 122, c 304, b 146, a 100, s 53; every weapon has cost >= 1 for both kinds). Representative rows Long Sword 2 (none, 2/2), Bastard Sword 69 (d, 2/2), Dagger 10 (none, 1/1), Squire's Sword 2369 (none, 1/1), Apprentice's Wand 6 (none, 1/1), Heavy Sword 5285 (d, 2/2), Hunting Bow 271 (none, 6/2) and Eminence Bow - Cheap Shot 4824 (c, 10/3).",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/shots.json (86 vectors): table-soulshot-none, compat-soulshot-none-match, table-soulshot-d, compat-soulshot-d-match, table-soulshot-c, compat-soulshot-c-match, table-soulshot-b, compat-soulshot-b-match, table-soulshot-a, compat-soulshot-a-match, table-soulshot-s, compat-soulshot-s-match, table-spiritshot-none, compat-spiritshot-none-match, table-spiritshot-d, compat-spiritshot-d-match, table-spiritshot-c, compat-spiritshot-c-match, table-spiritshot-b, compat-spiritshot-b-match, table-spiritshot-a, compat-spiritshot-a-match, table-spiritshot-s, compat-spiritshot-s-match .... Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "closed",
       "gapNotes": "Registration, compatibility, action selection, weapon per-action cost and player attack grade flags are implemented and tested (auto enable, manual use, melee hit/miss, D-grade flag, incompatible grade). Miser/Cheap Shot cost modifiers are tracked separately as shot.cost_modifiers (B4, open gap under issue 331).",
       "owner": "d3b-shots",
-      "issue": "https://github.com/TON14/L2Solo/issues/331"
+      "issue": "https://github.com/TON14/L2Solo/issues/331",
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "Fixed in this branch (feat/c4-shots): before this slice hot combat never loaded or consumed soulshots/spiritshots. ExtendedAutoSoulShot only toggled the auto set and replied ExAutoSoulShot, manual shot UseItem was rejected with ActionFailed, every hot melee/physical-skill/blow/magic/effect-land call site hard-coded shot flags false, and attack packets always sent soulshot grade 0. Enabling a compatible shot now charges the first shot, attacks/casts reload and discharge it, damage/cast-time/effect-land receive the loaded flags and the attack packet carries HITFLAG_USESS | weapon grade. RED is the pre-slice behavior (enable leaves the stack unchanged, no 0x48 charge, cooldown ignored, damage unboosted); GREEN is covered by the shot load/consume and multiplier tests plus the oracle vectors.",
+          "citations": [
+            "l2solo-js-auto-soulshot",
+            "l2solo-js-backpack",
+            "l2solo-js-attack",
+            "l2solo-js-shot-stock"
+          ]
+        },
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "Runtime f64 evaluation order (cast hit time/cool time), JSON item-template lookup, SQLite item consumption and packet timing are tested-only; C4Spec/Shots.lean proves the integer/rational catalog, compatibility, load/consume state machine, melee discharge, grade flags and multiplier values. Oracle vectors pin the f64 formula outputs from the pinned reference formulas."
+        },
+        {
+          "classification": "documented_exception",
+          "severity": "low",
+          "summary": "WeaponRank::parse trims surrounding whitespace and lowercases the rank token while pre-cutover ShotStock.normalizeRank only lowercases (no trim); item meta rank strings are clean, and unknown ranks fall back to none in both. The runtime auto-shot set is unordered and selects the lowest compatible item id per kind, whereas JS fetchAutoShot walks insertion order; with one enabled shot per kind the selection is identical."
+        }
+      ]
     },
     {
       "rowId": "shot.loading_consumption",
@@ -4134,11 +4157,34 @@
           "useItem"
         ]
       },
-      "dataAudit": "State-machine vectors in oracle-vectors/shots.json (load/charge, melee hit/miss discharge, cast clear) include the pre-cutover JS test fixtures (first charge 10 with cost 2 -> 8, low stack 2 with cost 3 unchanged, zero cost no charge, beginner 2 with cost 1 -> 1, spirit 4 with cost 2 -> 2, blessed 3 with cost 1 -> 1); l2-server integration tests cover auto enable, manual UseItem, melee hit/miss/grade flags, Power Strike, Mortal Blow, Wind Strike, resisted Poison and relogin.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/shots.json (25 vectors): charge-first-soulshot-10-cost2, charge-first-soulshot-exact-cost, charge-first-spiritshot-4-cost2, charge-first-blessed-3-cost1, charge-first-beginner-3-cost1, charge-already-loaded-soulshot, charge-already-loaded-spiritshot, charge-already-loaded-blessed, charge-insufficient-soulshot-2-cost3, charge-insufficient-spiritshot-2-cost3, charge-zero-cost-soulshot, charge-zero-cost-spiritshot, charge-zero-owned, charge-spiritshot-while-soulshot-loaded, charge-blessed-while-soulshot-loaded, melee-hit-soulshot, melee-miss-soulshot, melee-hit-no-shot, melee-miss-no-shot, melee-hit-spiritshot-preserved, melee-miss-spiritshot-preserved, clear-cast-magic-all-loaded, clear-cast-physical-all-loaded, clear-cast-magic-soulshot-only .... Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Player hot loading/consumption is implemented for auto enable (first charge), manual UseItem, melee reload/discharge, physical and magic skill reload, resisted/missed landing clear, insufficient/zero-cost/wrong-grade no-charge and relogin reset. A charge-spender landing rejected for missing charges ends the cast without clearing a loaded soulshot, matching pre-cutover JS (tested by hot_charge_spender_uses_loaded_soulshot_and_charge_failure_keeps_it). Remaining: Miser/Cheap Shot cost modifiers belong to shot.cost_modifiers (B4 open gap, issue 331); pet/NPC soulshot loading and cold-bot shot supply are outside this hot player slice (issue 293); auto-shot set selection is deterministic ascending id rather than JS Set insertion order.",
       "owner": "d3b-shots",
-      "issue": "https://github.com/TON14/L2Solo/issues/331"
+      "issue": "https://github.com/TON14/L2Solo/issues/331",
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "Fixed in this branch (feat/c4-shots): before this slice hot combat never loaded or consumed soulshots/spiritshots. ExtendedAutoSoulShot only toggled the auto set and replied ExAutoSoulShot, manual shot UseItem was rejected with ActionFailed, every hot melee/physical-skill/blow/magic/effect-land call site hard-coded shot flags false, and attack packets always sent soulshot grade 0. Enabling a compatible shot now charges the first shot, attacks/casts reload and discharge it, damage/cast-time/effect-land receive the loaded flags and the attack packet carries HITFLAG_USESS | weapon grade. RED is the pre-slice behavior (enable leaves the stack unchanged, no 0x48 charge, cooldown ignored, damage unboosted); GREEN is covered by the shot load/consume and multiplier tests plus the oracle vectors.",
+          "citations": [
+            "l2solo-js-auto-soulshot",
+            "l2solo-js-backpack",
+            "l2solo-js-attack",
+            "l2solo-js-shot-stock"
+          ]
+        },
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "Runtime f64 evaluation order (cast hit time/cool time), JSON item-template lookup, SQLite item consumption and packet timing are tested-only; C4Spec/Shots.lean proves the integer/rational catalog, compatibility, load/consume state machine, melee discharge, grade flags and multiplier values. Oracle vectors pin the f64 formula outputs from the pinned reference formulas."
+        },
+        {
+          "classification": "simplification",
+          "severity": "low",
+          "summary": "Weapon SA Miser/Cheap Shot cost modifiers are deferred to the separate shot.cost_modifiers rule (B4 open gap); this slice always consumes the weapon etc.soulshot/etc.spiritshot count. Pet/NPC soulshot loading in JS prepareNpcMeleeHit and the cold-bot simplified one-shot-per-action supply (D3b-15, issue 293) are outside this hot player slice; NPC/bot hot melee keeps soulshot false as in JS for non-pets."
+        }
+      ]
     },
     {
       "rowId": "shot.damage_heal_multipliers",
@@ -4178,7 +4224,9 @@
         "C4Spec.Proofs.Shots.healPowerMul_ordering",
         "C4Spec.Proofs.Shots.effectLandModifier_bounds",
         "C4Spec.Proofs.Shots.castTimeMul_bounds",
-        "C4Spec.Proofs.Shots.castTimeMul_ordering"
+        "C4Spec.Proofs.Shots.castTimeMul_ordering",
+        "C4Spec.Proofs.Shots.shot_damage_heal_multipliers_all_cases",
+        "C4Spec.Proofs.Shots.effectLandModifier_all_cases"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -4236,11 +4284,34 @@
           "soulshotFlags"
         ]
       },
-      "dataAudit": "Multiplier vectors in oracle-vectors/shots.json are cross-checked against real pre-cutover Formulas.js: melee P.Atk x2 (100/0/100 -> 70/140), blow 500/0/70/1000 rng 0 -> 1500/2000 (JS shot-multiplier test), magic mAtk 100 power 10 mDef 50 -> 182/257.3868683519033/364, heal 100 -> 100/130/150 (JS shot-multiplier test), cast hit time 4000@333 -> 3999.9999999999995/2799 and lower-bound/static cases. Effect-land modifier 100/150/150/200 and cooldown floor(scaled*0.70) are reference-formula vectors from HitRules.js and Attack.calculatedSkillCoolTime; runtime integration covers Wind Strike (spiritshot damage + cast time), Power Strike/Mortal Blow/Sonic Blaster loaded-shot damage, a level-1 Poison roll between plain and shot effect-land chances, and the cooldown branch via a direct magic nextActionAttack semantic.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/shots.json (23 vectors): melee-mul-no-shot, melee-mul-soulshot, blow-mul-no-shot, blow-mul-soulshot, magic-mul-none, magic-mul-spiritshot, magic-mul-blessed, heal-mul-none, heal-mul-spiritshot, heal-mul-blessed, effect-land-mod-none, effect-land-mod-soulshot, effect-land-mod-spiritshot, effect-land-mod-blessed, cast-hit-4000-speed333-noshot, cast-hit-4000-speed333-spiritshot, cast-hit-4000-speed333-physical-spiritshot, cast-hit-500-speed500-spiritshot-min500, cast-hit-400-speed500-spiritshot-no-min, cast-hit-static-4000, cool-3000-speed333-noshot, cool-3000-speed333-spiritshot, cool-3000-speed333-physical-spiritshot. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "General multiplier bounds/ordering (P.Atk in [1,2], M.Atk in [1,4], heal in [1,3/2], effect-land in [100,200], cast-time in [7/10,1]) and known values are proved. No general functional equivalence to f64 evaluation (sqrt/floor/effect-land roll/cooldown) is claimed; hitTime/coolTime formulas are owned by skill.cast_timeline and effect-land runtime branches remain f64/vector-pinned; hot heal execution absent (#293 item 1).",
       "owner": "d3b-shots",
-      "issue": "https://github.com/TON14/L2Solo/issues/331"
+      "issue": "https://github.com/TON14/L2Solo/issues/331",
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "Fixed in this branch (feat/c4-shots): before this slice hot combat never loaded or consumed soulshots/spiritshots. ExtendedAutoSoulShot only toggled the auto set and replied ExAutoSoulShot, manual shot UseItem was rejected with ActionFailed, every hot melee/physical-skill/blow/magic/effect-land call site hard-coded shot flags false, and attack packets always sent soulshot grade 0. Enabling a compatible shot now charges the first shot, attacks/casts reload and discharge it, damage/cast-time/effect-land receive the loaded flags and the attack packet carries HITFLAG_USESS | weapon grade. RED is the pre-slice behavior (enable leaves the stack unchanged, no 0x48 charge, cooldown ignored, damage unboosted); GREEN is covered by the shot load/consume and multiplier tests plus the oracle vectors.",
+          "citations": [
+            "l2solo-js-auto-soulshot",
+            "l2solo-js-backpack",
+            "l2solo-js-attack",
+            "l2solo-js-shot-stock"
+          ]
+        },
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "Runtime f64 evaluation order (cast hit time/cool time), JSON item-template lookup, SQLite item consumption and packet timing are tested-only; C4Spec/Shots.lean proves the integer/rational catalog, compatibility, load/consume state machine, melee discharge, grade flags and multiplier values. Oracle vectors pin the f64 formula outputs from the pinned reference formulas."
+        },
+        {
+          "classification": "implementation_bug",
+          "severity": "medium",
+          "summary": "Remaining S2 gap: hot heal execution does not yet exist, so the 1.3/1.5 heal multiplier is proven and vector-pinned but not applied by a hot heal branch; casting a heal with an auto spiritshot currently consumes and clears the shot and applies the 0.70 cast-time rule. The heal boost is tracked under issue 293 item 1/S2 and issue 331."
+        }
+      ]
     },
     {
       "rowId": "D3.regen",
@@ -5094,7 +5165,7 @@
       "area": "Movement, geodata and pathfinding rules",
       "title": "Castle siege door barrier planes and closed-mask blocking",
       "inScope": true,
-      "formula": "footprintFor(bounds, footprint, group, position): choose longest of edge(0,1)/edge(1,2), normal = (-ty,tx), along=min/max(points\u00b7t) with padding 0 for wall else 1, plane=(min+max)/2 across; closed-mask door blocks when AABB overlap, delta!=0, 0<=ratio<=1, height in [minZ,maxZ], along in [min,max]; allowDoorTarget skips door-position endpoints",
+      "formula": "footprintFor(bounds, footprint, group, position): choose longest of edge(0,1)/edge(1,2), normal = (-ty,tx), along=min/max(points·t) with padding 0 for wall else 1, plane=(min+max)/2 across; closed-mask door blocks when AABB overlap, delta!=0, 0<=ratio<=1, height in [minZ,maxZ], along in [min,max]; allowDoorTarget skips door-position endpoints",
       "model": "Pure geometry/predicate transcribed from Siege/Barriers.js and tested by vectors with synthetic wall/outer gates (closed/open mask, door-target bypass, bounds/height misses) plus the 7-castle catalogue audit. l2-geodata-core has set_siege_castles and an A* barrier test; hot server passes empty siege masks and has no door runtime state (#357/#334).",
       "c4Authority": "C4/Lisvus castle door/siege geometry > pre-cutover Siege/Barriers.js + generated typed C4 castle catalog",
       "semanticOwner": "l2-siege-core castle catalog + l2-geodata-core siege barrier predicates + siege runtime door state",
@@ -16149,7 +16220,7 @@
       "domain": "D6",
       "inScope": true,
       "title": "Castle lord services, fees, regalia and recovery scope",
-      "formula": "Functions hp/mp/exp/teleport/support with fee-by-level tables and periods (daily; teleport weekly): HP {80:1000,120:1500,180:2250,240:3270,300:5166}, MP {5:2000,15:6500,30:13750,40:20000}, EXP {15:9000,25:15000,35:21000,50:30000}, teleport {1:7000,2:14000}, support {1:7000,2:21000,3:37000,4:52000}; level 0..300 with 0 disabling; expired functions are auto-renewed from treasury spendable for fee * missedPeriods (missedPeriods = floor((now - until) / period) + 1); if spendable does not cover that due total the function is deleted \u2014 castle renewal has no weekly-rent reserve (unlike clan-hall functions); exp recovery works in territory while hp/mp apply only inside castleGrounds; support buffs by tier 1-4 (Bless Shield 1243 L2=200MP/L6=400MP in tiers 2/3/4); regalia 6834-6840 for owner-clan members and crown 6841 for the lord only; mercenary ticket posting by lord in mercenaryZone within 60, not during siege; mass teleporter delay 30s if any life tower alive else 8min (D2 kernel).",
+      "formula": "Functions hp/mp/exp/teleport/support with fee-by-level tables and periods (daily; teleport weekly): HP {80:1000,120:1500,180:2250,240:3270,300:5166}, MP {5:2000,15:6500,30:13750,40:20000}, EXP {15:9000,25:15000,35:21000,50:30000}, teleport {1:7000,2:14000}, support {1:7000,2:21000,3:37000,4:52000}; level 0..300 with 0 disabling; expired functions are auto-renewed from treasury spendable for fee * missedPeriods (missedPeriods = floor((now - until) / period) + 1); if spendable does not cover that due total the function is deleted — castle renewal has no weekly-rent reserve (unlike clan-hall functions); exp recovery works in territory while hp/mp apply only inside castleGrounds; support buffs by tier 1-4 (Bless Shield 1243 L2=200MP/L6=400MP in tiers 2/3/4); regalia 6834-6840 for owner-clan members and crown 6841 for the lord only; mercenary ticket posting by lord in mercenaryZone within 60, not during siege; mass teleporter delay 30s if any life tower alive else 8min (D2 kernel).",
       "model": "Clean-room C4Spec.Siege component model: auto-renew affordability (autoRenewAllowed), unaffordable renewal deletion (serviceDisable: spendable < due, with no weekly-rent reserve), mass teleporter delay (30s/480s), regalia goods/crown permissions and mercenary posting; runtime f64/treasury/data tables remain pinned by oracle vectors and no Aeneas refinement is claimed.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",
@@ -17803,7 +17874,7 @@
       "domain": "D6",
       "inScope": true,
       "title": "Extractable container CSV parsing and product rolling",
-      "formula": "The extractable CSV has 246 data rows; each entry has 1..N product groups, each a single product (item, count, chance%) or bracket product list with a chance; the parser rejects rows whose summed chance > 100. roll_products(products, rng) computes roll = floor(rng * 100) and walks groups with an inclusive cumulative chance range (roll >= chance_from && roll <= chance_from + chance; first matching group wins, boundaries are inclusive at both ends); a single product is returned if item/amount are positive, bracket groups return all positive items, and no matching group (or an invalid/zero single) yields an empty list \u2014 there is no fallback group. Pre-cutover JS resolves/rolls through the native parser and Backpack.useExtractableItem consumes the container and grants products with capacity/weight checks.",
+      "formula": "The extractable CSV has 246 data rows; each entry has 1..N product groups, each a single product (item, count, chance%) or bracket product list with a chance; the parser rejects rows whose summed chance > 100. roll_products(products, rng) computes roll = floor(rng * 100) and walks groups with an inclusive cumulative chance range (roll >= chance_from && roll <= chance_from + chance; first matching group wins, boundaries are inclusive at both ends); a single product is returned if item/amount are positive, bracket groups return all positive items, and no matching group (or an invalid/zero single) yields an empty list — there is no fallback group. Pre-cutover JS resolves/rolls through the native parser and Backpack.useExtractableItem consumes the container and grants products with capacity/weight checks.",
       "model": "No Lean model: CSV parse census, roll = floor(rng*100), inclusive range boundaries, no-match empty output and error rows are pinned by oracle-vectors/manor-fishing-rift.json and the read-only parser/roller tests.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
@@ -24318,7 +24389,7 @@
       "area": "Skills, effects and summons",
       "title": "Skill cast timeline: hit time, spiritshot cast cut, reuse, MP cost and cooldown persistence",
       "inScope": true,
-      "formula": "hitTime = static ? base : (base/speed)*333; magic && spiritshot -> floor(hitTime*0.70); base>=500 -> max(500,hitTime); coolTime = staticReuse ? baseReuse : floor((baseReuse/speed)*333); magic && spiritshot -> floor(coolTime*0.70); mpCost = floor(baseMp*mpMul*mpRateMul + 1e-9)",
+      "formula": "hitTime = staticHitTime ? base : (base/speed)*333; magic && spiritshot -> floor(hitTime*0.70); base>=500 -> max(500,hitTime); coolTime = (baseReuse = 0 || staticHitTime) ? baseReuse : floor((baseReuse*333)/speed); magic && spiritshot -> floor(coolTime*0.70); mpCost = floor(baseMp*mpMul*mpRateMul + 1e-9)",
       "model": "C4Spec/Skills.lean exact-rational cast timeline: static hit time, (base/speed)*333, magic-spiritshot 0.70 floor cut, base>=500 min-500 clamp, cooldown floor((base*333/speed), 0.70) and MP cost floor(baseMp*mpMul*mpRate + 1e-9); 15 vectors pinned.",
       "c4Authority": "C4/Lisvus L2Character.doCast and pre-cutover L2Solo JS Formulas cast/reuse helpers",
       "semanticOwner": "l2-hot-combat-core cast/reuse/MP helpers + l2-server skills begin/tick cast and skills_list cooldown persistence",
@@ -24331,9 +24402,11 @@
       ],
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Skills.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.Skills.jsFloor_eq_of_bounds",
         "C4Spec.Proofs.Skills.castHitTime_static",
         "C4Spec.Proofs.Skills.castHitTime_min500",
+        "C4Spec.Proofs.Skills.castHitTime_under500",
+        "C4Spec.Proofs.Skills.castCoolTime_static",
+        "C4Spec.Proofs.Skills.castCoolTime_zero_base",
         "C4Spec.Proofs.Skills.castCoolTime_known",
         "C4Spec.Proofs.Skills.castCoolTime_nonneg",
         "C4Spec.Proofs.Skills.skillMpCost_known"
@@ -24377,7 +24450,7 @@
           "skillMpCost"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-restore.json cast-timeline vectors: static/non-static base hit times, base 499/500/501 min-500, magic+spiritshot 0.70 floor, cast speeds 100/333/500/1000, reuse and MP cost rounding ties; 7 QA attackTimes skillHitTime cases migrated and extended; data audit list of representative active skill MP/hit/reuse rows.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (17 vectors): cast-hit-cast-static, cast-hit-cast-remote, cast-hit-cast-spiritshot-70, cast-hit-cast-physical-no-cut, cast-hit-cast-min500, cast-hit-cast-under500, cool-cool-3000, cool-cool-3000-spiritshot, cool-cool-3000-physical, cool-cool-1000-speed500, cool-cool-3000-static, cool-cool-zero, mp-9-1-1, mp-10.5-1-1, mp-10-1.2-1, mp-10-1-0.5, mp-77-1-1. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Static hit time, min-500 guarantee, under-500 bound, cooldown known values/nonneg and MP cost known values are proved; the f64 vectors for speed 333 show last-bit differences from the exact rational model (e.g. 4000/333*333 vs 3999.9999999999995, floor 0.70 vs 2799) and are pinned by skill-restore.json. Cast-break/interruption (#345), queued skill/move and magic launch thresholds remain runtime gaps.",
       "owner": "cov-d3",
@@ -24396,7 +24469,8 @@
           "rust": "crates/l2-hot-combat-core/src/lib.rs::calc_skill_mp_cost",
           "note": "No pre-cutover calcSkillMpCost helper; Attack.js skillMpCost computes MP cost; current Rust pure helper is calc_skill_mp_cost."
         }
-      ]
+      ],
+      "knownDivergences": []
     },
     {
       "rowId": "skill.area_and_party_targets",
@@ -24464,7 +24538,7 @@
           "hitsArea"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-targets-summon.json area/party predicate and representative data vectors: hits_area truth table for area/front_area/aura/self/party/ally; target-set examples and radius/facing boundaries; discovery census: area 37, front_area 3, aura 52, party 51, ally 13 entries in the embedded rule table (e.g., Sonic Storm 7, Sonic Buster 9, Whirlwind 36, Corpse Burst 1155, Song of Earth 264, Dance of Warrior 271).",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-targets-summon.json (15 vectors): hits-area-area, hits-area-front_area, hits-area-aura, hits-area-self, hits-area-party, hits-area-ally, hits-area-corpse_ally, hits-area-target, hits-area-enemy, targets-area-radius-100, targets-area-radius-600, targets-party-radius-200, targets-party-radius-0, targets-front-area-100, targets-front-area-behind-caster. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "Source-target classification, radius membership, cone membership, 6 target vectors, subset/radius-monotonicity, enemy-only/party-only filters and radius-0 party rule are proved. Heading is an integer direction vector (f64 atan2/heading quantization and radius math pinned by vectors); party/ally-clan list ownership, corpse centers, dedupe beyond unique actor ids and hot fanout absence remain runtime/open (#331).",
       "owner": "cov-d3",
@@ -24473,6 +24547,18 @@
       "crossDomains": [
         "D4",
         "D5"
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "high",
+          "summary": "D3b-4: hot hot collapses party/ally/aura/corpse_ally to self and never fans out area/front_area beyond the primary target; party buffs/heals and enemy AoE are wrong for players and NPCs."
+        },
+        {
+          "classification": "simplification",
+          "severity": "low",
+          "summary": "R-D3b-8: solo-player-core currently treats party/ally target kinds as self; JS resolves party/clan/ally lists. Recorded as deliberate scope simplification until party runtime lands."
+        }
       ]
     },
     {
@@ -24496,7 +24582,6 @@
       ],
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Skills.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.Skills.jsRound_eq_of_bounds",
         "C4Spec.Proofs.Skills.healShotMul_known",
         "C4Spec.Proofs.Skills.shotBoostsHeal_known",
         "C4Spec.Proofs.Skills.healAmount_plain",
@@ -24547,7 +24632,7 @@
           "useSkillItem"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-restore.json heal vectors: power 0/1/100, spiritshot x1.3, blessed x1.5, both flags -> x1.5, zero/negative -> 0, gainHpMul 1/1.2/2, round ties, healPercent 5/10/50%, healStatic ignoring gainHpMul, maxHp clamp and missing-HP cap; 6 QA healAmount cases migrated and extended. Data census: heal 24, healPercent 9, healStatic 2, healCleanse 1 rule entries; no healHot entry in current data.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (18 vectors): heal-100-n-n, heal-100-s-n, heal-100-n-b, heal-100-s-b, heal-0-n-n, heal--5-n-n, heal-gain-hp-1.2, heal-gain-hp-cap, heal-tie-round, heal-zero-power, heal-negative-power, heal-healpercent-10, heal-healpercent-33, heal-healpercent-round, heal-heal-static-ignores-gain, heal-heal-cleans-before, heal-heal-clamp-to-max, heal-heal-overshoot-clamp. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "Shot multipliers, Math.round half-up via bounds, gainHpMul, negative/zero, healPercent/healStatic/healCleanse known values and max-HP clamp bounds are proved. Runtime hot has no heal/healPercent/healStatic/healCleanse/healHot handler and potions are rejected (#331, #293 item 1); f64 evaluation is oracle-pinned.",
       "owner": "cov-d3",
@@ -24555,6 +24640,18 @@
       "plan": "Expose a shared calc_heal_amount helper for hot/cold; implement heal, healPercent, healStatic, healCleanse and healHot branches in skills/effects with Dead/cap/gainHpMul/shot-boost handling; add oracle vectors for multipliers, gainHpMul, rounding, healPercent/healStatic, caps and zero/negative; add runtime tests for self/friendly heal and potion heal; cross-link D2 consumables and D1 giveSp/resurrection.",
       "crossDomains": [
         "D2"
+      ],
+      "knownDivergences": [
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "R-D3b-3: C4/Lisvus calcHealAmount is power*1.3/1.5 with no M.Atk; Mobius C4 uses sqrt(M.Atk) from a later chronicle and is not canonical."
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "R-D3b-6: healHot is included in is_effect_skill_type for forward compatibility but no current rule entry uses it; JS HEAL_HOT would apply an immediate heal plus the periodic effect."
+        }
       ]
     },
     {
@@ -24618,7 +24715,7 @@
           "applyManaHealPercent"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-restore.json mana-restore vectors: power 0/50/200, gainMp 0/20/100, levelDiff 0/5/6/10/-3, amount clamp 0 and max MP clamp, rounding ties, manaHeal and manaHealPercent examples; data census lists manaRecharge 3 entries (1013, 1126, 4025) and manaHeal 2 entries (1157, 2005).",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (13 vectors): mana-recharge-base, mana-recharge-gain-mp, mana-recharge-diff-5-no-penalty, mana-recharge-diff-6-penalty, mana-recharge-diff-10-penalty, mana-recharge-lower-target, mana-recharge-zero-power, mana-recharge-negative-power, mana-heal-mana-heal-percent-10, mana-heal-mana-heal-percent-33, mana-heal-mana-heal-percent-round, mana-heal-mana-heal-100, mana-heal-mana-heal-cap. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "No-penalty/penalty/penalty-nonpos characterizations, nonneg, level-diff known values (5/6/10), zero/negative power, manaHeal/manaHealPercent known values and max-MP clamp are proved. Runtime hot has no manaRecharge/manaHeal/manaHealPercent handler (#331); issue #192 Master Recharge data/template gap is separate; f64 pinned by vectors.",
       "owner": "cov-d3",
@@ -24626,6 +24723,13 @@
       "plan": "Implement mana restore branches sharing the heal dispatch; add vectors for power/gainMp/levelDiff 5/6 boundaries, rounding, max-MP clamp, manaHeal/manaHealPercent; add Recharge/Mana potion runtime tests; cross-link issue 192 for missing summon templates and Master Recharge data.",
       "relatedIssues": [
         192
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "high",
+          "summary": "D3b-2: hot skill dispatch has no manaRecharge/manaHeal/manaHealPercent branch, so Recharge/MP-restore skills do nothing; issue 192 also notes Master Recharge 4025 data/template gaps."
+        }
       ]
     },
     {
@@ -24685,7 +24789,7 @@
           "applyGiveSp"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-restore.json CP/balance vectors: power 0/50/150/999, maxCp 100/1000, currentCp 0/50/1000, cpDamagePercent 0/10/150, balance-life member sets (0/1/2/3 members with mixed HP ratios, dead excluded, floor rounding); data census: combatPointHeal 3 (1305/1306/2166), combatPointDamage 1, balanceLife 1 (1335), giveSp 1 (2167, D1).",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (9 vectors): cp-heal-cp-heal-50, cp-heal-cp-heal-cap, cp-damage-cp-damage-10, cp-damage-cp-damage-cap, cp-damage-cp-damage-zero, balance-balance-two-members, balance-balance-mixed, balance-balance-dead-excluded, balance-balance-empty. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "CP heal/damage known/clamp/nonneg, BalanceLife dead/empty and floor known values, GiveSp known values are proved; BalanceLife multi-member average is pinned by vectors and balanceHp_alive_known covers any average with bounds (concrete average computation deferred to vectors). Runtime hot has no combatPointHeal/combatPointDamage/balanceLife handler (#331), CP potion item 2166 rejected; f64 pinned by vectors.",
       "owner": "cov-d3",
@@ -24693,6 +24797,13 @@
       "plan": "Implement CP heal/damage after the heal/restore dispatch and wire item 2166; implement balanceLife after party/ally resolution; add vectors for CP heal/damage rounding/caps and mean-HP balance; coordinate giveSp with D1; cross-link D5 party.",
       "crossDomains": [
         "D5"
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "D3b-2: combatPointHeal/combatPointDamage/balanceLife branches and CP potion use are absent on hot; balanceLife depends on missing party target fanout."
+        }
       ]
     },
     {
@@ -24761,12 +24872,24 @@
           "MANA_HOT"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-restore.json hot/mana-hot vectors: tick counts/intervals/amounts from representative skills/items (Chant of Life 1229, Heart of Paagrio 1256, potions 2001/2002/2031/2032/2037, mana drug 2003, NPC 4210/4784-4788), level-array/fixed/power fallback, expiry boundary and final tick, cap at max HP/MP; source: embedded rule table and pre-cutover effect lifetime fixture values. Data census: hot 13, manaHot 1, healHot 0 entries.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (19 vectors): hot-tick-1229, hot-tick-1256, hot-tick-2001, hot-tick-2002, hot-tick-2031, hot-tick-2032, hot-tick-2037, hot-tick-4097, hot-tick-4210, hot-tick-4784, hot-tick-4785, hot-tick-4786, hot-tick-4788, manahot-tick-2003, tick-schedule-hot-schedule, tick-schedule-hot-partial, tick-schedule-manahot-schedule, tick-schedule-hot-cap, tick-schedule-hot-stalled-once-per-tick. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Fixed/array/power amount resolution, tick-count identity, stalled-once, final-tick and clamp known outcomes are proved on the shared Effects tick engine. Party/ally fanout is collapsed to self (#331), item-skill/potion reachability is missing, tick state is not persisted and healHot immediate part is R-D3b-6 (#293 items 3/4/10).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
-      "plan": "Add party/ally targeting and item-skill reachability, pin tick amount/interval/count vectors for 1229/1256/2001/2002/2003/2031/2032/2037/4097/4210/4784-4788, add runtime tests for HoT/manaHot self and party and final tick at expiry; cross-link effect.periodic_ticks and issue 293."
+      "plan": "Add party/ally targeting and item-skill reachability, pin tick amount/interval/count vectors for 1229/1256/2001/2002/2003/2031/2032/2037/4097/4210/4784-4788, add runtime tests for HoT/manaHot self and party and final tick at expiry; cross-link effect.periodic_ticks and issue 293.",
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "Party/ally-target HoTs (Chant of Life/Heart of Paagrio) heal only the caster/primary target because target fanout is missing; potion item skills are unreachable."
+        },
+        {
+          "classification": "simplification",
+          "severity": "low",
+          "summary": "R-D3b-6: healHot is accepted by is_effect_skill_type but has no current rule entry; JS HEAL_HOT would also apply an immediate heal, which the native branch does not."
+        }
+      ]
     },
     {
       "rowId": "skill.item_skill_use",
@@ -24830,7 +24953,7 @@
           "resolve"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-restore.json item-skill vectors: catalog lookups across representative selfIds (potions 2001/2002/2003/2031/2032/2037, escape scrolls 2013/2036/2040/2041/2099, SP scroll 2167, resurrection items 2014/2049/2062, recipe/enchant/utility), missing-item null, teleport/consume/handler fields; plus potion outcome vectors. Data census: 431 item-skill entries in item_skills.rs; items.rs negative-control test confirms potion UseItem ActionFailed today.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (16 vectors): item-skill-65, item-skill-725, item-skill-726, item-skill-736, item-skill-737, item-skill-1060, item-skill-1061, item-skill-1062, item-skill-1538, item-skill-1539, item-skill-1540, item-skill-5587, item-skill-audit-totals, item-use-potion-hot-2031, item-use-potion-fail-no-consume, item-use-potion-success-consume-one. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "Catalog lookup/ids/consume flags, consume conservation/failure preservation, at-most-one consumption and hot potion 2031 total are proved. Full 431-row catalog, item counts/handlers, dispatch execution order, packets and the absent hot item-skill caller remain vector/runtime-pinned (#331, #293 item 1).",
       "owner": "cov-d3",
@@ -24842,6 +24965,18 @@
       ],
       "relatedIssues": [
         192
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "high",
+          "summary": "D3b-2: consumables, escape scrolls, SP scroll, pet food and utility items fail with ActionFailed; the 431-entry catalog is unused by hot."
+        },
+        {
+          "classification": "simplification",
+          "severity": "low",
+          "summary": "Manual shot load is now wired by the D3b hot shot slice; other item-skill handlers remain deferred to D2/D1 slices where noted."
+        }
       ]
     },
     {
@@ -24919,7 +25054,7 @@
           "removeBySkillId"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-restore.json cleanse/cancel/bane vectors: cleanse matching by category/key and skill-id, max-level cap, per-level cap, non-dispellable effect removed (no dispellable filter), non-matching preserved; cancel buff-only traversal with rate clamp 25/50/75 at levels 1/2/6, maxCancelled 0=unlimited and N limit, dispellable:false/debuff skipped, magicLevel/negatePower ignored, land-fail no removal; negate type matches (BUFF, STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), negatePower 0/6/9 gate, dispellable:false skipped, maxCancelled ignored, land-fail no removal; bane rate at levels 0/1/2/5/10 -> 95/90/60/40 clamp, family matching, buffs-only and dispellable:false skipped; data census: RuleAttr::Cleanse 16 entries = 15 SkillType cleanse + 1 healCleanse; cancel 3 entries; bane 4 entries.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (27 vectors): cleanse-category, cleanse-skill-id, cleanse-max-level, cleanse-removes-non-dispellable, cleanse-skill-id-non-dispellable, cleanse-max-level-inclusive, bane-level-0, bane-level-1, bane-level-2, bane-level-5, bane-level-10, bane-roll-fail, cancel-buff-rate-rolls, cancel-maxcancelled-1, cancel-maxcancelled-2-roll-fail, cancel-skip-nondispellable-and-debuff, cancel-zero-maxcancelled-unlimited, cancel-magiclevel-ignored, cancel-land-fail, negate-stun-shock, negate-mute-both, negate-buff-power-0-all, negate-buff-power-6, negate-buff-power-9 .... Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Cleanse selection known values/level boundary/dispellable ignore, negate inference/type/power/dispellable, cancel/bane rate known/bounds, roll iff and single-effect hit/miss are proved. Full per-list cancel/bane iteration with roll stream ordering and maxCancelled stopping is pinned by vectors; runtime cancel/bane branches are absent from hot (#331).",
       "owner": "cov-d3",
@@ -24927,6 +25062,18 @@
       "plan": "Implement cancel/bane branches in skills/effects following the pinned JS/native split (applyNegate when negateStats is present; applyCancel buff-only per-effect rate clamp 25..75 with maxCancelled; bane buff-only family rate clamp 40..95) with land/reflect and selection rules; add runtime tests for cleanse (including non-dispellable removal), cancel maxCancelled/rate boundaries, negate type/power matching, bane family/rate and dispellable:false skips; resolve the C4/Lisvus dispellable/cancel divergence with a documented canonical decision; keep vectors in sync; coordinate reflect/cancel PvP semantics with D5.",
       "crossDomains": [
         "D5"
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "D3b-2: cancel and bane casts execute no effect branch on hot; cleanse is implemented and tested per JS/native semantics (no dispellable filter)."
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "medium",
+          "summary": "C4/Lisvus effect-removal semantics vs pre-cutover JS/native: JS removeByCategory/removeBySkillId and native apply_skill_cleanse have NO dispellable check (non-dispellable matching effects are removed), while C4/Lisvus handlers can gate removal by a dispellable flag; JS cancel is split into applyNegate (negateStats present: type match + negatePower gate, no maxCancelled) and applyCancel (buff-only per-effect rate clamp(150/(1+level),25,75) with maxCancelled), which may differ from C4/Lisvus cancel rules. Vectors pin pre-cutover JS/native behavior; canonical decision belongs with the cancel/bane implementation slice."
+        }
       ]
     },
     {
@@ -24992,7 +25139,7 @@
           "turnBack"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-targets-summon.json aggro vectors: hate formula for points 10/100/150/500 and NPC levels 1/20/43/78, integer floor boundaries (e.g., 150*150/(level+7)); aggro damage/remove/reduce semantics; provokesNpc truth table by target/sourceTarget/skillType. Data census: 18 aggro* rule entries at discovery; NPC hate list absent on hot.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-targets-summon.json (15 vectors): aggro-hate-10-1, aggro-hate-100-20, aggro-hate-150-43, aggro-hate-500-78, aggro-hate-0-20, provokes-enemy-effect, provokes-enemy-aggro-remove, provokes-enemy-aggro-reduce, provokes-enemy-aggro-reduce-char, provokes-enemy-blow, provokes-self-effect, provokes-party-ally, aggro-reduce-reduce-50, aggro-reduce-reduce-to-zero, aggro-reduce-reduce-zero-removes-all. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "Hate formula known/monotone/zero/bound, aggroDamage nonneg, aggroReduce known/zero-clears/saturation/le, provokesNpc known/iff are proved. D4 owns the hate table/target selection; all 18 hot aggro branches, land rolls, resist reflect, turnBack and NpcAttacked application are runtime-absent (#331, D4 #296).",
       "owner": "cov-d3",
@@ -25000,6 +25147,13 @@
       "plan": "Coordinate with D4 when a hate list lands; implement aggro skill branches and use provokes_npc; add vectors for hate = floor(150*points/(level+7)) and class/selection cases; tests for Aggression/Provoke/Veil/Trick/Bluff; cross-link issue 296. Do not create a rival aggro model in D3b.",
       "crossDomains": [
         "D4"
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "D3b-2: aggro skill types and aggroPoints are absent, and hot NPCs keep no hate list, so aggro skills cannot affect targeting until D4 lands a hate model."
+        }
       ]
     },
     {
@@ -25057,7 +25211,7 @@
           "teleport"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-targets-summon.json recall/escape vectors: teleportWhereType Town/ClanHall/Castle selection, blocked-state gates (dead/private store/olympiad), karma PK-point destination selection, scroll item->teleport mapping examples; data census: 11 recall rule entries and 9+ escape scroll item-skill entries.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-targets-summon.json (11 vectors): recall-town, recall-town-karma-pk-point, recall-clan-hall, recall-clan-hall-fallback, recall-castle, recall-castle-fallback, recall-dead, recall-private-store, recall-olympiad, recall-no-session, recall-invalid-where. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "All 11 gate/destination vectors, gate order lemmas (no_session first, dead/store/olympiad) and town karma routing are proved. Teleport coordinate tables and region/PK-point destinations are D4/D6; followCompanions, shot clearing, scroll consumption and the absent hot recall branch remain runtime/open (#331).",
       "owner": "cov-d3",
@@ -25065,6 +25219,13 @@
       "plan": "Wire escape scrolls through skill.item_skill_use to D4 town/restart destination; then implement skills 1050/1255 (party recall requires D5 party); tests for Town/ClanHall/Castle selection, karma PK point, blocked states and item consumption; vectors for destination selection; cross-link D4 and D2.",
       "crossDomains": [
         "D4"
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "D3b-2: recall/escape skills and scrolls are unimplemented on hot; escape scrolls fail UseItem with ActionFailed."
+        }
       ]
     },
     {
@@ -25128,12 +25289,19 @@
           "forceLethalVitals"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-restore.json lethal-application vectors: Lethal Blow/Shot sourceFormula outcomes to 1 HP/1 CP, guarded target no-proc, maxHp<=1/hp<=1 guards, killChance -> 1 HP, halfKillChance -> floor(maxHp/2) (odd/even maxHp), damage adjustment examples; source data: LethalDef entries for skills 343/344 in the embedded rule table and active.json; 8 QA lethalStrikeChance cases remain chance-only under hit.lethal_strike.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (7 vectors): lethal-app-lethal-sourceformula, lethal-app-lethal-sourceformula-miss, lethal-app-lethal-guarded, lethal-app-lethal-hp1, lethal-app-lethal-killchance, lethal-app-lethal-half-odd, lethal-app-lethal-half-even. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "Chance values, all 7 application vectors, no-proc at 1 HP, guarded no-proc, CP handling for kill/half and floor(maxHp/2) are proved. D3a hit.lethal_strike owns the full chance formula (magic delta/trunc branches), guards and cold helper; damage adjustment so the blow lands on the strike HP and hot consumer wiring remain absent (#293 item 5).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
-      "plan": "Wire semantic.lethal into hot blow/damage landing using a shared lethal_strike helper; add guarded-target and 1 HP/1 CP outcome vectors and runtime tests for Lethal Blow 344 and Lethal Shot 343; cross-link D3a hit.lethal_strike and D5 PvP context."
+      "plan": "Wire semantic.lethal into hot blow/damage landing using a shared lethal_strike helper; add guarded-target and 1 HP/1 CP outcome vectors and runtime tests for Lethal Blow 344 and Lethal Shot 343; cross-link D3a hit.lethal_strike and D5 PvP context.",
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "D3b-8: hot blow/damage never applies lethal; only cold hit_rules/fight_loop implement it. Lethal Blow 344 currently deals normal blow damage on hot."
+        }
+      ]
     },
     {
       "rowId": "skill.toggle_lifecycle",
@@ -25210,7 +25378,7 @@
           "stopFakeDeath"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-restore.json toggle vectors: toggle effect stats and drains at levels 1/8/15/40/78, 3000 ms interval, per-level drain formula ties, stopAtFullHp/requiresSeated/MP-insufficient/HP-floor-1 stop cases, toggle requirement shield/dual-fist cases, charge expiry; data census: 23 entries in data/Skills/Switch/switch.json; existing runtime tests cover relax drain, mute/control, Fake Death toggle-off and logout drop.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-restore.json (13 vectors): toggle-data-audit, toggle-drain-level-1, toggle-drain-level-8, toggle-drain-level-15, toggle-drain-level-40, toggle-drain-level-78, toggle-drain-flat, toggle-drain-interval-1500, toggle-stop-seated, toggle-stop-full-hp, toggle-stop-mp-insufficient, toggle-stop-hp-floor, toggle-continue. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Drain known values, stop-condition known/general lemmas, activation known/insufficient-MP are proved. Full activate/deactivate/Fake Death/equipment-sync transition state machine, periodic tick state and packet flow remain runtime-tested; is_relaxing consumer (#297) and Fake Death/CP routing (#293 items 9/10) remain open.",
       "owner": "cov-d3",
@@ -25238,7 +25406,8 @@
           "rust": "crates/l2-server/src/game_server/toggle_skills.rs::is_relaxing",
           "note": "No pre-cutover isRelaxing helper; relaxing toggles carry semantic.stats.relaxing and ToggleSkills.activate seats the body through Posture; current Rust helper is is_relaxing."
         }
-      ]
+      ],
+      "knownDivergences": []
     },
     {
       "rowId": "skill.npc_skill_execution",
@@ -25296,7 +25465,7 @@
           "maxHpMultiplierFor"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-targets-summon.json NPC-caster vectors: NPC skill data audit list (representative combat/passive bindings from data/Npcs/Skills), caster/target stat inputs for a poison/stun land example, and expected land result with fixed stats; discovery census notes 584+ NPC Strong Type bindings and 109 RequiresDef/other skill data; full NPC combat-skill data audit remains D7/D3b work.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-targets-summon.json (2 vectors): npc-skill-data-audit, npc-caster-land-example. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "Stage ordering/abort-before-land/finality and skill-kind classification are proved. D4 owns target selection/timing; effect-land f64 formula (mAtk/mDef^0.2, level/resist) and 74 NPC skill files / 51 skill defs are vector-pinned; passive Strong Type max HP is npc.strong_type_max_hp; no hot NPC active-skill runner exists (#343).",
       "owner": "cov-d3",
@@ -25308,6 +25477,18 @@
       "relatedIssues": [
         191,
         192
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "D3b-12: native hot NPCs execute no active skills; NPC skill data is used only for Strong Type max HP/reward multipliers."
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "D3b-11: effect-land target/caster data parity for NPCs/bots is incomplete (base template M.Def, fixed bot stats, player-only caster stats)."
+        }
       ]
     },
     {
@@ -25391,7 +25572,7 @@
           "unsummon"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-targets-summon.json servitor vectors: summon skill data audit (template npcId, item cost, lifetime/consume fields for representative summon skills), follow/expiry timeline examples and action-code mapping; data source data/Skills/Active/active.json and NPC templates; discovery census of summon skill entries 25/283/1129/1334 etc. and D1 servitor EXP penalty table.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-targets-summon.json (8 vectors): summon-skill-data-audit, summon-item-cost-1111, summon-item-cost-1129, summon-item-cost-1276, summon-item-cost-1277, summon-item-cost-1278, summon-item-cost-1334, summon-action-map. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Sampled summon costs/names, validation iff/cubic rejection, opcode map/disjointness and phase transitions/control availability are proved. Full 35-id summon catalog, item consumption on landing, placement/follow/lifetime timers, PetInfo packets, summon-skill action port and Attack mode remain vector/runtime-pinned (#344, #331).",
       "owner": "cov-d3",
@@ -25400,6 +25581,13 @@
       "crossDomains": [
         "D1",
         "D4"
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "Servitor Attack mode and summon-specific skill actions are not ported; cubics are rejected; D1 servitor EXP penalty is proven but unwired in kill rewards."
+        }
       ]
     },
     {
@@ -25465,7 +25653,7 @@
           "die"
         ]
       },
-      "dataAudit": "oracle-vectors/skill-targets-summon.json pet/cubic vectors: cubic slot count from mastery 143 levels 0..5, CubicSkills table entries 1..8, action timer 10-15s and expiry, pet stats rows from data/Pets/c4-stats.json, pet item ids and feed item mapping (2048/2063/2101/2102/2180/2188/2189); source pre-cutover CubicControl/SummonControl/PetRuntime and data/Pets.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skill-targets-summon.json (15 vectors): cubic-slots-0, cubic-slots-1, cubic-slots-2, cubic-slots-3, cubic-slots-5, cubic-skill-table-audit, pet-stats-data-audit, pet-item-2046, pet-item-2048, pet-item-2063, pet-item-2101, pet-item-2102, pet-item-2180, pet-item-2188, pet-item-2189. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "Slot formula/known/ge-one/monotonicity, cubic skill ids/type completeness, buff durations and pet item mapping are proved. 972-row pet stats table, full cubic skill power arrays/timers, pet/cubic lifecycle and packets remain vector-pinned; no native pet/cubic implementation exists (#344).",
       "owner": "cov-d3",
@@ -25493,6 +25681,13 @@
         192,
         291,
         322
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "Native runtime has no pet or cubic domain; cubic summons are rejected and pet control/feed/revive are absent. Feature gap, not a numeric formula bug."
+        }
       ]
     },
     {
@@ -25502,8 +25697,8 @@
       "area": "Skills, effects and summons",
       "title": "Effect stack displacement and stack-order resolution (CancelLesserEffect)",
       "inScope": true,
-      "formula": "if family: if any existing same-family order > new.order -> blocked; if new debuff && existing same-family order == new.order -> blocked; else remove all same-family members; if no family: same key; debuff blocked if existing.level >= new.level; non-debuff blocked if existing.level > new.level; else replace; stackOrder = explicit ?? familyStat ?? level; HP_REGEN_UP ids {1044,2139,4326}",
-      "model": "C4Spec/Effects.lean exact stack state transition: same-family higher-order block, equal-order debuff block, all same-family displacement, no-family same-key level rules, stack-order resolution (HP_REGEN_UP regHp, explicit, family stat, level) and HP_REGEN_UP skill ids.",
+      "formula": "if family: if any existing same-family resolvedOrder > new resolvedOrder -> blocked; if new debuff && existing same-family resolvedOrder == new resolvedOrder -> blocked; else remove all same-family members; resolvedOrder = explicit order ?? raw level; if no family: only same-key effects compete; existingLevel = existing.level || 0; incomingLevel = new.level || DEFAULT_EFFECT_LEVEL (1); debuff blocked if max existing level >= incomingLevel; non-debuff blocked if max existing level > incomingLevel; else replace all same-key entries; stackOrder = explicit ?? familyStat ?? level-fallback; HP_REGEN_UP ids {1044,2139,4326}",
+      "model": "C4Spec/Effects.lean exact stack state transition aligned to EffectStore.displacedBy: family branch with resolved order (explicit order else raw level) higher block / equal-order debuff block / all same-family displacement; no-family branch over all same-key entries with existing level||0, incoming level||DEFAULT_EFFECT_LEVEL, debuff >= and non-debuff > block branches; stack-order resolution (HP_REGEN_UP regHp, explicit, family stat, level fallback) and HP_REGEN_UP ids.",
       "c4Authority": "C4/Lisvus CharEffectList stack types/order and CancelLesserEffect > pre-cutover L2Solo JS EffectStore/C4SkillRules stack model",
       "semanticOwner": "l2-hot-combat-core resolve_effect_stack_order/check_effect_displacement + l2-server effects apply_to_store/build_effect_from_semantic",
       "publicCitations": [
@@ -25522,6 +25717,14 @@
         "C4Spec.Proofs.Effects.stack_same_key_debuff_higher_replaces",
         "C4Spec.Proofs.Effects.stack_same_key_buff_same_level_replaces",
         "C4Spec.Proofs.Effects.stack_same_key_buff_higher_replaces",
+        "C4Spec.Proofs.Effects.stack_no_family_debuff_higher_blocks",
+        "C4Spec.Proofs.Effects.stack_no_family_buff_higher_blocks",
+        "C4Spec.Proofs.Effects.stack_no_family_buff_equal_replaces",
+        "C4Spec.Proofs.Effects.stack_no_family_debuff_equal_blocks",
+        "C4Spec.Proofs.Effects.stack_no_family_level_zero_fallback",
+        "C4Spec.Proofs.Effects.stack_no_family_multiple_same_key",
+        "C4Spec.Proofs.Effects.stack_family_level_fallback",
+        "C4Spec.Proofs.Effects.stack_family_order_overrides_level",
         "C4Spec.Proofs.Effects.stack_blocked_keeps_all",
         "C4Spec.Proofs.Effects.stack_applied_removes_only_existing",
         "C4Spec.Proofs.Effects.displacedBy_family_higher_blocks",
@@ -25530,6 +25733,10 @@
         "C4Spec.Proofs.Effects.displacedBy_family_removed_same_family",
         "C4Spec.Proofs.Effects.displacedBy_no_family_removed_same_key",
         "C4Spec.Proofs.Effects.displacedBy_no_family_other_key_empty",
+        "C4Spec.Proofs.Effects.displacedBy_no_family_debuff_higher_blocks",
+        "C4Spec.Proofs.Effects.displacedBy_no_family_buff_higher_blocks",
+        "C4Spec.Proofs.Effects.displacedBy_no_family_debuff_lower_replaces",
+        "C4Spec.Proofs.Effects.displacedBy_no_family_buff_equal_replaces",
         "C4Spec.Proofs.Effects.stackOrder_hpRegen_ignores_explicit",
         "C4Spec.Proofs.Effects.stackOrder_explicit_priority",
         "C4Spec.Proofs.Effects.stackOrder_family_known",
@@ -25567,7 +25774,7 @@
           "apply"
         ]
       },
-      "dataAudit": "oracle-vectors/effects.json stack vectors: same-family higher/equal/lower order, debuff vs buff equal-order rules, no-family same-key level rules, HP_REGEN_UP ids 1044/2139/4326, family-stat stack order (SpeedUp/pAtk/pDef/pAtkSpeedUp/mAtkSpeedUp/mAtk), explicit order and level fallback, displacement sequences; source: pre-cutover EffectStore/C4SkillRules stack semantics; data census of stack families in the embedded rule table.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/effects.json (16 vectors): stack-higher-existing-blocks, stack-lower-existing-displaced, stack-equal-debuff-blocked, stack-equal-buff-displaces, stack-same-key-debuff-same-level-blocked, stack-same-key-debuff-higher-replaces, stack-same-key-buff-higher-only-blocks, stack-same-key-buff-replace-equal, stack-no-family-debuff-higher-blocks, stack-no-family-buff-higher-blocks, stack-no-family-buff-equal-replaces, stack-no-family-level-zero-fallback, stack-no-family-multiple-same-key, stack-family-level-fallback-blocks, stack-family-order-overrides-level, stack-family-order-audit. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Full displacement outcome, blocked/applied invariants, family/no-family case lemmas, order resolution priority and HP_REGEN_UP ids are proved; 8 stack vectors and the family-order audit are matched. Store key-overwrite edge and packet refresh ordering remain runtime-tested; family-stat stats are passed in by the caller.",
       "owner": "cov-d3",
@@ -25575,7 +25782,8 @@
       "plan": "Add C4Spec/Effects stack-displacement model and proofs; add vectors for family order/equal-debuff block/level blocks/HP_REGEN_UP/explicit order/sequence; cross-link effect.buff_slot_limits/effect.expiry_persistence; tracked in issue 287.",
       "crossDomains": [
         "D8"
-      ]
+      ],
+      "knownDivergences": []
     },
     {
       "rowId": "effect.buff_slot_limits",
@@ -25682,7 +25890,7 @@
           "limitPacketEffects"
         ]
       },
-      "dataAudit": "oracle-vectors/effects.json slot vectors: 0..25 counted buffs with 0..15 debuffs, item passive/toggle/hp_recover/life_force_orc exclusions, ordered eviction with mixed sequence/category, packet limit circular overwrite, abnormal mask mapping for 8 families and unknown key, short-buff/4361-4366 ordering; source pre-cutover EffectStore/BuffCatalog semantics.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/effects.json (17 vectors): slots-20-buffs-no-eviction, slots-21-buffs-evict-oldest, slots-25-buffs-evict-five, slots-10-debuffs-still-20-buffs, slots-11-debuffs-reserve-one, slots-15-debuffs-reserve-five, slots-item-passive-toggle-excluded, mask-bleed, mask-poison, mask-stun, mask-sleep, mask-silence, mask-root, mask-paralyze, mask-petrification, mask-unknown, slot-constants. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Capacity formula, counted classification, exclusion classes, eviction subset/prefix/sorted-group invariants, remainingCount identity, packet-limit length/identity and abnormal masks are proved. General oldest-first ordering across the common/special groups and runtime packet/UI ordering are pinned by vectors/runtime; C4 buff catalog is embedded data.",
       "owner": "cov-d3",
@@ -25690,7 +25898,8 @@
       "plan": "Add C4Spec/Effects slot-count/eviction theorems and Aeneas or direct proofs where feasible; add vectors for eviction sequences, excluded categories, packet circular limits and abnormal masks; add runtime tests for 20-buff cap with 10+ debuffs and short-buff overlay; cross-link effect.stack_displacement/effect.expiry_persistence.",
       "crossDomains": [
         "D8"
-      ]
+      ],
+      "knownDivergences": []
     },
     {
       "rowId": "effect.expiry_persistence",
@@ -25762,12 +25971,19 @@
           "restoreEffects"
         ]
       },
-      "dataAudit": "oracle-vectors/effects.json persistence/expiry vectors: serialized buff schema fields, conditional/bool stats round-trip, expired-effect filtering, expiry boundary expiresAt<=now, prune ordering, sequence restore and stack re-application, expiry packet/refresh triggers; no C4 reference vector exists for the L2Solo persistence schema itself, so these vectors pin the documented policy. Existing runtime tests cover self-buff persist/expire and conditional-stat Bison persistence.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/effects.json (6 vectors): persist-schema-filter, restore-filter-expired, persist-gap-audit, prune-expired-before, prune-expires-at-now, prune-active. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Active/persist/prune/restore characterizations, schema field preservation, expired-boundary exclusion and restore-after-persist completeness are proved. Restore stack re-application ordering, periodic slots None, packet refresh triggers and SQLite/JSON parse remain runtime-tested; debuff/toggle/periodic tick persistence gaps remain open (#293 items 3/4/10, #331).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
-      "plan": "Decide debuff and periodic-tick persistence policy; if persisting, add remaining/next-tick/expires fields to schema and restore, plus tests for relogin with active buff+DoT/HoT and expiry while offline; if not persisting, encode the explicit policy in vectors/docs; correct regression-matrix wording; cross-link issue 293 items 3/4/10."
+      "plan": "Decide debuff and periodic-tick persistence policy; if persisting, add remaining/next-tick/expires fields to schema and restore, plus tests for relogin with active buff+DoT/HoT and expiry while offline; if not persisting, encode the explicit policy in vectors/docs; correct regression-matrix wording; cross-link issue 293 items 3/4/10.",
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "D3b-5: debuffs, toggles and DoT/HoT/mana tick state are not persisted across relogin; regression-matrix wording claims DoT fields round-trip."
+        }
+      ]
     },
     {
       "rowId": "effect.periodic_ticks",
@@ -25874,7 +26090,7 @@
           "dotTickDamage"
         ]
       },
-      "dataAudit": "oracle-vectors/effects.json periodic vectors: tick counts/intervals/amounts from representative DoT/HoT/mana skills and potions (Inferno, Poison 4035, Bleed 4188, Life Chant 4210, Chant of Life 1229, potions 2001/2002/2003/2031/2032/2037), level-array/fixed/power fallback, stalled-tick once, final tick at expiry, 1-HP floor and kills flag, player sleep wake vs NPC sleep non-wake; source pre-cutover c4_effect_lifetimes fixture and rule table.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/effects.json (13 vectors): dot-tick-normal, dot-tick-floor-1, dot-tick-at-1, dot-tick-kills, dot-tick-zero-damage, schedule-dot-count-10, schedule-dot-partial, schedule-dot-floor, schedule-dot-kills-flag, schedule-stalled-once, schedule-hot-final-tick, schedule-manadot-ticks, dot-data-audit. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Schedule bounds/stalled-once, 1-HP floor, kills flag, hot/mana clamp, iterated closed forms and tick outcomes are proved. Player DoT CP/receivedHit/Fake Death routing, sleep wake rules, tick state persistence and party/toggle wiring remain runtime/open (#293 items 3/4/10, #331).",
       "owner": "cov-d3",
@@ -25882,6 +26098,18 @@
       "plan": "Route player DoT through a shared CP-aware/received-hit damage application honoring Fake Death and kill semantics (coordinate D3a/D5); persist debuffs and periodic state per policy; add kills flag/data audit; add runtime tests for CP absorption, Fake Death + DoT and Poison of Death; pin tick vectors; cross-link effect.expiry_persistence and issue 331.",
       "crossDomains": [
         "D5"
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "D3b-6: player periodic DoT sets HP directly and bypasses CP absorption, receivedHit, Fake Death and kill semantics; JS routes character DoT through receivedHit with kills forwarded."
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "D3b-5: periodic tick state is not persisted across relogin (remaining count/next tick/expires lost)."
+        }
       ]
     },
     {
@@ -25891,8 +26119,8 @@
       "area": "Skills, effects and summons",
       "title": "Effect-driven action impairment gates and abnormal status masks",
       "inScope": true,
-      "formula": "disabled = any effect key/category in {stun,sleep,paralyze,fear} or bool stunned; afraid=fear; confused=confusion; rooted=root; silenced=silence; physicalMuted=bool physicalMute; magicMuted=bool magicMute; immobile=bool/nonzero immobile; canAttack=!disabled; canMove=!(disabled||rooted||immobile); canCast(magic)=!(disabled||silenced)&&(magic?!magicMuted:!physicalMuted); canBasic=!disabled; abnormalMask = OR of family bits",
-      "model": "C4Spec/Effects.lean exact boolean impairment model: flags folded from key/category/bool-stats (order-independent merge), action gates canAttack/canMove/canCast/canBasic and abnormal mask bits; 12 oracle vectors pin the gate matrix.",
+      "formula": "disabled = any active debuff key/category in {stun,sleep,paralyze,fear}; afraid=fear; confused=confusion; rooted=root; silenced=silence; physicalMuted=bool physicalMute; magicMuted=bool magicMute; slowed=slow; canAttack = !fakeDeath && !(disabled||physicalMuted); canMove = !fakeDeath && !(any active effect boolean immobile) && !(disabled||rooted) with numeric immobile ignored; canCast = !fakeDeath && !(disabled||silenced||magicMuted) for all skills; canBasic = !fakeDeath && !disabled; abnormalMask = OR of family bits",
+      "model": "C4Spec/Effects.lean exact boolean impairment model aligned to EffectRestrictions: reference flag set (disabled/afraid/confused/rooted/silenced/physicalMuted/magicMuted/slowed), fake-death guards, canAttack=!(disabled||physicalMuted), canMove=!fakeDeath&&!any-boolean-immobile&&!(disabled||rooted), canCast=!(disabled||silenced||magicMuted) for every skill, canBasic=!disabled, all-effect boolean immobile (buffs included) with numeric immobile ignored, boolean stunned not part of disabled, debuff-only flag folding, and abnormal mask bits; 16 oracle vectors pin the gate matrix.",
       "c4Authority": "C4/Lisvus EffectRestrictions gates and effect types > pre-cutover L2Solo JS EffectRestrictions, EffectStore masks and ToggleSkills",
       "semanticOwner": "l2-hot-combat-core abnormal_mask_for_key/EffectImpairments/can_* + l2-server effects compute_impairments/player_impairments/npc_impairments/interrupts and skill/combat gates",
       "publicCitations": [
@@ -25914,17 +26142,18 @@
         "C4Spec.Proofs.Effects.impairmentsOf_singleton",
         "C4Spec.Proofs.Effects.impairmentsOf_append",
         "C4Spec.Proofs.Effects.impairmentsOf_order_independent",
-        "C4Spec.Proofs.Effects.canAttack_eq_not_disabled",
         "C4Spec.Proofs.Effects.canAttack_iff",
         "C4Spec.Proofs.Effects.canMove_iff",
-        "C4Spec.Proofs.Effects.canCast_physical_iff",
-        "C4Spec.Proofs.Effects.canCast_magic_iff",
+        "C4Spec.Proofs.Effects.canCast_iff",
+        "C4Spec.Proofs.Effects.canBasic_iff",
         "C4Spec.Proofs.Effects.disabled_blocks_all",
+        "C4Spec.Proofs.Effects.fakeDeath_blocks_all",
         "C4Spec.Proofs.Effects.rooted_blocks_move_only",
-        "C4Spec.Proofs.Effects.immobile_blocks_move_only",
         "C4Spec.Proofs.Effects.silence_blocks_cast_only",
-        "C4Spec.Proofs.Effects.physicalMute_blocks_physical_cast_only",
-        "C4Spec.Proofs.Effects.magicMute_blocks_magic_cast_only",
+        "C4Spec.Proofs.Effects.physicalMute_blocks_attack_only",
+        "C4Spec.Proofs.Effects.magicMute_blocks_cast_only",
+        "C4Spec.Proofs.Effects.slowed_does_not_gate",
+        "C4Spec.Proofs.Effects.activeImmobile_blocks_move_only",
         "C4Spec.Proofs.Effects.abnormalMask_single",
         "C4Spec.Proofs.Effects.abnormalMask_nil",
         "C4Spec.Proofs.Effects.abnormalMask_foldr_init",
@@ -25934,8 +26163,12 @@
         "C4Spec.Proofs.Effects.abnormalMask_all_known",
         "C4Spec.Proofs.Effects.impairment_control_known",
         "C4Spec.Proofs.Effects.impairment_mute_immobile_known",
-        "C4Spec.Proofs.Effects.impairment_stunned_stat_disables",
+        "C4Spec.Proofs.Effects.impairment_slowed_flag_known",
+        "C4Spec.Proofs.Effects.impairment_stunned_stat_ignored",
         "C4Spec.Proofs.Effects.impairment_bool_immobile_disables_move",
+        "C4Spec.Proofs.Effects.impairment_numeric_immobile_ignored",
+        "C4Spec.Proofs.Effects.impairment_fake_death_known",
+        "C4Spec.Proofs.Effects.impairment_buff_control_key_ignored",
         "C4Spec.Proofs.Effects.impairment_append_singleton"
       ],
       "refinementModule": null,
@@ -25982,7 +26215,7 @@
           "stopFakeDeath"
         ]
       },
-      "dataAudit": "oracle-vectors/effects.json impairment vectors: abnormal mask for 8 families + unknown, each effect key/category -> impairment flags (stun/sleep/paralyze/fear/confusion/root/silence/physicalMute/magicMute/immobile/slow), canAttack/canMove/canCast(physical/magic)/canUseBasicAction combinations, physicalMute-vs-autoattack split, sleep wake (player vs NPC) and Fake Death gates; source pre-cutover EffectRestrictions/EffectStore.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/effects.json (16 vectors): impairment-stun, impairment-sleep, impairment-paralyze, impairment-fear, impairment-root, impairment-silence, impairment-confusion, impairment-physical-mute, impairment-magic-mute, impairment-immobile-stat, impairment-immobile-bool-buff, impairment-slow, impairment-buff-stun, impairment-stun-plus-root, impairment-fake-death-stun, impairment-fake-death-empty. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Impairment flags, gates and masks are fully modelled and proved (known values, gate iff characterizations, order independence, per-flag isolation). Runtime residuals: fear/confusion movement (#293 item 1), petrification not in the disabled list (matches JS; C4 verification pending), fake-death/cast-interruption/tick wiring and packet refreshes remain tested-only (#293/#331).",
       "owner": "cov-d3",
@@ -25991,6 +26224,13 @@
       "crossDomains": [
         "D4",
         "D8"
+      ],
+      "knownDivergences": [
+        {
+          "classification": "simplification",
+          "severity": "low",
+          "summary": "Reference includes every active effect boolean immobile (buffs such as Snipe/UD) in canMove, ignores numeric immobile and does not list petrification in disabled; C4/Lisvus petrification semantics remain unverified."
+        }
       ]
     },
     {
@@ -26000,8 +26240,8 @@
       "area": "Skills, effects and summons",
       "title": "Skill reflection and runtime reflection application for melee and skill damage",
       "inScope": true,
-      "formula": "melee: reflected = min(max_hp, floor(damage*reflectDam/100)); attacker takes reflected (non-bow normal melee only; dead/petrified guards); skill: reflectsSkill = reflectSkillMagic/Physic > rng*100; if reflected, redirect effectTarget/cancel/damage to caster except raid boss; refresh attacker HP/packets",
-      "model": "C4Spec/Reflection.lean effect-side model: melee split min(maxHp, floor(damage*pct/100)), bow zero, conservation, skill reflection strict roll stat > rng*100 and redirect gates (landed, roll, non-raid-boss, non-self); effect stat sources and RNG stream pinned by effects.json.",
+      "formula": "melee: redirected = (bow || percent<=0 || damage<=0) ? 0 : min(damage, floor(damage*percent/100)); reflected = min(redirected, maxHp); kept = damage - redirected (so kept+reflected <= damage and reflected <= maxHp); non-bow normal melee only; skill: reflectsSkill = reflectSkillMagic/Physic > rng*100; if reflected, redirect effectTarget/cancel/damage to caster except raid boss; refresh attacker HP/packets",
+      "model": "C4Spec/Reflection.lean effect-side model: redirect-first reference split (redirected = min(damage, floor(damage*pct/100)); reflected = min(redirected, maxHp); kept = damage - redirected), bow/zero guards, kept+redirected=damage and kept+reflected<=damage; strict skill-reflection roll stat > rng*100 and redirect gates (landed, roll, non-raid-boss, non-self); effect stat sources and RNG stream pinned by effects.json. Melee split is aligned to reference HitRules and to D3a C4Spec/Combat.lean reflectionSplit (not yet merged at this base); when D3a lands, this module will import C4Spec.Combat for the melee split and keep only the skill-side contract (no duplicate claim).",
       "c4Authority": "C4/Lisvus DmgShield/reflect damage and reflectSkill effect stats > pre-cutover L2Solo JS ReceivedHit/C4SkillEffects reflection; CombatLean split helper",
       "semanticOwner": "l2-server combat.rs melee callers + skills/effects skill-reflection path (absent); split helper shared with D3a damage.reflection",
       "publicCitations": [
@@ -26014,12 +26254,17 @@
       ],
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Reflection.lean",
       "leanTheorems": [
+        "C4Spec.Proofs.Reflection.meleeRedirected_le_damage",
+        "C4Spec.Proofs.Reflection.meleeRedirected_floor",
         "C4Spec.Proofs.Reflection.meleeReflected_le_max",
-        "C4Spec.Proofs.Reflection.meleeReflected_le_damage",
+        "C4Spec.Proofs.Reflection.meleeReflected_le_redirected",
         "C4Spec.Proofs.Reflection.melee_split_conservation",
+        "C4Spec.Proofs.Reflection.melee_kept_add_reflected_le",
         "C4Spec.Proofs.Reflection.meleeBow_no_reflect",
-        "C4Spec.Proofs.Reflection.melee_nonbow_reflects",
+        "C4Spec.Proofs.Reflection.melee_zero_pct_no_reflect",
+        "C4Spec.Proofs.Reflection.melee_zero_damage_no_reflect",
         "C4Spec.Proofs.Reflection.melee_known",
+        "C4Spec.Proofs.Reflection.melee_cap_known",
         "C4Spec.Proofs.Reflection.reflectsSkill_iff",
         "C4Spec.Proofs.Reflection.reflectsSkill_boundary",
         "C4Spec.Proofs.Reflection.reflectsSkill_nonpos",
@@ -26063,7 +26308,7 @@
           "applyReflectedDamage"
         ]
       },
-      "dataAudit": "oracle-vectors/effects.json reflection vectors: split cases (damage 0/1/99/100/1000, percent -5/0/9/20/100, maxHp 0/50/10000, bow true/false), skill reflection chance boundaries 0/0.1/0.99/1 with reflectSkillMagic/Physic 10 and raid-boss guard; data census: 3 equipment reflectSkill entries (e.g., Infinity weapons 3582/3583/3585/3587/3591), armor set 3551 reflectDam 5, 6 equipment reflectSkill occurrences and cold mob_reflect_dam=20 test.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/effects.json (9 vectors): melee-melee-reflect-5, melee-melee-reflect-9, melee-bow-no-reflect, melee-cap-at-maxhp, skill-reflect-reflect-below, skill-reflect-reflect-above, skill-reflect-reflect-zero, skill-reflect-reflect-at-boundary, reflect-source-audit. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "Effect-side melee split/bow/conservation, strict skill-reflection roll boundary, raid-boss/self guards and redirect iff are proved; the shared melee split helper in CombatLean remains the D3a damage.reflection evidence (no duplicate claim). Runtime hot callers still pass reflect_pct=0 and lack skill reflection (#330/#331); f64 stat assembly and RNG stream pinned by vectors.",
       "owner": "cov-d3",
@@ -26074,6 +26319,18 @@
       ],
       "relatedRules": [
         "damage.reflection"
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "G-D3b-7: hot melee passes reflect_pct=0 and reflected damage is never applied; reflectSkillMagic/Physic and reflectsSkill are unimplemented."
+        },
+        {
+          "classification": "simplification",
+          "severity": "low",
+          "summary": "Pre-cutover JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; skill reflection targets the caster except raid bosses. Reflection split aligned to reference HitResult formula."
+        }
       ]
     },
     {
@@ -26147,12 +26404,19 @@
           "soulshotCost"
         ]
       },
-      "dataAudit": "oracle-vectors/shots.json shot-cost vectors: cheapShot/miser entries from weapon_sa.json, chance boundaries 0/49.9/50/99.9/100, normal cost vs min(cost, modifier) clamps, expected-MP formula and no-field default; data audit lists 6 cheapShot and 5 miser entries in data/Items/weapon_sa.json; loader currently ignores both fields.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/shots.json (19 vectors): cheap-shot-mp-cheap-miss, cheap-shot-mp-cheap-hit, cheap-shot-mp-cheap-boundary-below, cheap-shot-mp-cheap-boundary-above, cheap-shot-mp-cheap-cap-normal-smaller, cheap-shot-mp-cheap-zero-chance, cheap-shot-mp-cheap-full-chance, miser-soulshot-miser-miss, miser-soulshot-miser-hit, miser-soulshot-miser-boundary-below, miser-soulshot-miser-boundary-above, miser-soulshot-miser-cap-normal-smaller, miser-soulshot-miser-zero-chance, miser-soulshot-miser-full-chance, miser-expected-mp-10-1-34, miser-expected-mp-10-20-50, miser-expected-mp-5-1-100, miser-expected-mp-10-1-0, shot-cost-audit. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "None/hit/miss/outcome/le-normal/zero-chance/full-chance/cap, expected zero/full/bounds and known values, Miser counterparts and roll-boundary membership are proved. Native weapon SA loader ignores cheapShot/miser and hot shot consumption has no modifier (#329); RNG stream pinned by vectors.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
-      "plan": "Extend WeaponSaDef/loader with cheapShot/miser; apply in hot bow MP cost and soulshot charge; add vectors for chance boundaries 0/49.9/50/99.9/100, min clamps and expected-MP formula; tests for weapon switch and no-modifier defaults; cross-link sa.weapon_procs and shot.loading_consumption."
+      "plan": "Extend WeaponSaDef/loader with cheapShot/miser; apply in hot bow MP cost and soulshot charge; add vectors for chance boundaries 0/49.9/50/99.9/100, min clamps and expected-MP formula; tests for weapon switch and no-modifier defaults; cross-link sa.weapon_procs and shot.loading_consumption.",
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "D3b-3: Cheap Shot and Miser data is ignored by the native loader and hot shot/bow cost paths; hot always consumes the weapon per-action count."
+        }
+      ]
     },
     {
       "rowId": "regen.tick_formula",
@@ -26249,7 +26513,7 @@
           "regenStateMultiplier"
         ]
       },
-      "dataAudit": "oracle-vectors/regen.json regen vectors: revitalize levels 1/2/20/40/78 + out-of-range 0/99, CON/MEN 1/20/43/99, levelMod and base-stat modifier products, regHp/regMp/regCp mul/add sources, CP base, weight multipliers 0.5/0.1, zero/negative clamp; source data/Templates/Revitalize and class-vitals; independent reference formula from pre-cutover Automation/Formulas.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/regen.json (14 vectors): tick-level-1, tick-level-20, tick-level-40, tick-level-78, tick-con-1, tick-con-99, tick-men-99, tick-reg-mul-add, tick-reg-zero, tick-level-0, tick-level-999, weight-grade-0-1, weight-grade-2-3, weight-grade-4. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Exact rational formula, nonneg/zero/out-of-range, multiplier/add monotonicity, CP=HP-base identity, per-second conversion and all 14 rational vector values are proved. Runtime evaluates in f64 (vectors pin last bits); hall/castle recovery multipliers are absent (#297), continuous /3 integration vs 3 s ticks and the weight-grade f64 helper remain runtime gaps.",
       "owner": "cov-d3",
@@ -26257,6 +26521,13 @@
       "plan": "Add C4Spec/Regen rational model and oracle vectors for levels/CON/MEN/reg adds/weight/posture; test partial ticks/LOD cadence and NPC unscaled regen; wire hall/castle recovery when residence runtime exists (#297); cross-link D2 weight and D3a stats.",
       "crossDomains": [
         "D2"
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "Hall/castle recovery multipliers are absent from player regen (#297 item 1); hot integrates per-second while JS ticks every 3 seconds (cadence/partial-tick differences)."
+        }
       ]
     },
     {
@@ -26330,7 +26601,7 @@
           "activate"
         ]
       },
-      "dataAudit": "oracle-vectors/regen.json posture/residence vectors: seated/moving/idle state multipliers for HP/MP/CP, NPC 1.0, cap at max and stop/start boundaries, Relax toggle seated state, hall/castle recovery percent addition formula (reference-only until runtime lands), movement-conditioned stat trigger cases; source pre-cutover Automation/Formulas/Posture.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/regen.json (16 vectors): posture-seated, posture-moving, posture-idle, residence-no-residence, residence-hall-20, residence-castle-30, residence-hall-castle, apply-seated-cap, apply-moving-no-cap, apply-already-full, revitalize-hp-40, revitalize-mp-40, revitalize-hp-1, revitalize-hp-invalid, revitalize-hp-oob, npc-unscaled-audit. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Posture known values/ordering/positivity, NPC 1.0, residence factor known/>=1, effectiveRate known/NPC/monotonicity, applyTick clamp/full/monotonicity and vector cases are proved. Clan-hall/castle runtime recovery is absent (#297), is_relaxing has no consumer (#297), sit/stand packet cadence is a runtime superset; f64 last bits are oracle-pinned.",
       "owner": "cov-d3",
@@ -26346,6 +26617,13 @@
           "referenceJs": null,
           "rust": "crates/l2-server/src/game_server/toggle_skills.rs::is_relaxing",
           "note": "No pre-cutover isRelaxing helper; relaxing is semantic.stats.relaxing acted on by ToggleSkills.activate + Posture, and regen state comes from seated/moving; current Rust helper is is_relaxing."
+        }
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "Hall/castle recovery multipliers are absent (#297 item 1); is_relaxing has no consumer; sit/stand sends a UserInfo/CharInfo superset of JS (#297 item 2)."
         }
       ]
     },
@@ -26504,7 +26782,7 @@
           "HP_DRAIN"
         ]
       },
-      "dataAudit": "oracle-vectors/sa-sets-enchant.json SA-passive vectors: representative weapons (e.g., 4681 Critical Anger, 4688 Critical Damage, 6584/6591/6598 HP Drain absorbDam 3, Rsk. 60% thresholds, 5604/5606, dual-sword +4), passive/inline merge override, conditional HP/enchant gating, hasRisk name match and unknown/unarmed null; data census: 443 weapons, 215 passive links, 62 inline stats, 77 conditionalStats, 2 weapon-SA absorbDam entries (+HP_DRAIN ids), 16 pCritDamageAdd weapons; source data/Items/weapon_sa.json.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/sa-sets-enchant.json (10 vectors): sa-weapon-6584, sa-weapon-6591, sa-weapon-6598, sa-weapon-4681, sa-weapon-4688, sa-weapon-5606, sa-weapon-4824, sa-weapon-2523, sa-conditional-example, sa-catalog-audit. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Name/catalog, HP_DRAIN correction/effective absorbDam, PvP multiplier, passive skills, conditional gate and inline-over-passive merge membership are proved. Full 443-row catalog, 77 conditionals and f64 stat merge into EffectStatModifiers remain vector/runtime-pinned; absorbDam/absorbDamMul and other dropped keys (#330), behind-target conditionals and the missing 6584 correction in runtime remain gaps (#329).",
       "owner": "cov-d3",
@@ -26512,6 +26790,13 @@
       "plan": "Add the HP Drain 6584 absorbDam correction; ensure absorbDam and other keys reach the hot stat engine (issue 330); audit all 443 weapon_sa rows against public data; add vectors for representative SA passives and equip/unequip/HP-crossing tests; cross-link sa.weapon_procs and sets.armor_set_bonus.",
       "crossDomains": [
         "D2"
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats are lost in the hot stat pipeline; active proc/angle fields are ignored."
+        }
       ]
     },
     {
@@ -26585,7 +26870,7 @@
           "CRITICAL_DRAIN"
         ]
       },
-      "dataAudit": "oracle-vectors/sa-sets-enchant.json proc vectors: data audit of 36 procs, 49 oncrit, 55 oncast, Critical Drain map 8 entries, HP Drain ids {6584,6591,6598} absorbDam 3, Critical Anger 4681 hp 12/13 cost/add, 5606 30% power-8 damage example, 3075/3079 15s compatibility, chance boundaries; source data/Items/weapon_sa.json and WEAPON_SA.md.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/sa-sets-enchant.json (13 vectors): sa-proc-audit, sa-proc-samples, proc-chance-proc-chance-pass, proc-chance-proc-chance-fail, proc-chance-proc-chance-boundary, proc-critical-drain-cap, proc-critical-drain-low-damage, proc-critical-drain-missing-hp, proc-hp-drain-3pct, proc-hp-drain-cp-excluded, proc-critical-anger, proc-critical-anger-hp12, proc-5606. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "Chance threshold iff/known/boundary, Critical Drain caps/known, HP-drain floor/known/bound, Critical Anger add/cost/min-1/known, Mother Tree chance/extra known/nonneg/zero are proved. sqrt(mAtk) f64 root and full 36-proc catalog/proc samples are vector-pinned; all native proc callers (oncrit/oncast/hp-drain) remain absent (#329).",
       "owner": "cov-d3",
@@ -26593,6 +26878,18 @@
       "plan": "Extend WeaponSaDef/loader with procs/oncrit/oncast/HP and critical drain maps and Critical Anger; build a small proc runner around the existing effect/skill engines and D3a damage application; hook melee crit impact and magic cast completion; implement HP Drain/Critical Drain/Critical Anger HP floors and no-revive; tests for each proc family, chance boundaries, no-shot/no-MP/no-recursion, switch-weapon guard, 5606 fixed case and 3075/3079 compatibility; vectors for proc data and fixed cases; update WEAPON_SA.md; cross-link D3a/D5.",
       "crossDomains": [
         "D5"
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "high",
+          "summary": "D3b-3: all 36 procs, 49 oncrit and 55 oncast weapon-SA active effects are dead data in native hot; WEAPON_SA.md combat behavior is not implemented."
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "R-D3b-5: skills 3075/3079 (weapon-SA magic paralyze) use a 15s compatibility duration because public C4 sources lack an effect body/duration; treat as policy, not verified retail C4."
+        }
       ]
     },
     {
@@ -26602,7 +26899,7 @@
       "area": "Weapons, armor and Special Abilities",
       "title": "Weapon SA attackAngle (180 degrees) for polearm secondary-target facing",
       "inScope": true,
-      "formula": "angle = weaponSA.attackAngle ?? 120; for each candidate extra target beyond primary within range/Z limits and maxTargets = max(1, 4 + atkCountMaxAdd): if !hitMainTarget and isFacing(actor, target, angle) then include; secondary hit count/fanout applies; shieldDefAngle is separate",
+      "formula": "angle = weaponSA.attackAngle || 120; for each candidate extra target beyond primary within range/Z limits and maxTargets = max(1, 4 + atkCountMaxAdd): if !hitMainTarget and isFacing(actor, target, angle) then include; secondary hit count/fanout applies; shieldDefAngle is separate",
       "model": "C4Spec/WeaponAbilities.lean rational/integer angle model: attackAngle||120, circular degree difference bounded 180, cone half-angle with 360-always-facing, 2*circDiff <= angle necessary condition, false iff angle < 2*circDiff for angle<360, monotone cone, maxTargets=max(1,4+add), fanout eligibility; 5 vectors pinned.",
       "c4Authority": "pre-cutover L2Solo JS C4WeaponSA.attackAngle and Attack.resolveMeleeTargets > data/Items/weapon_sa.json attackAngle entries",
       "semanticOwner": "No native attackAngle/fanout; planned sa.attack_angle loader + D3a/D4 melee multi-target resolution",
@@ -26661,7 +26958,7 @@
           "hitMainTarget"
         ]
       },
-      "dataAudit": "oracle-vectors/sa-sets-enchant.json attack-angle vectors: 7 attackAngle=180 entries from weapon_sa.json, default 120 for weapons without the field, 120/180 facing boundary angles and target-count examples; data census: 7 attackAngle entries in data/Items/weapon_sa.json; loader currently ignores the field.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/sa-sets-enchant.json (5 vectors): attack-angle-audit, angle-180-behind, angle-180-side, angle-120-front, angle-120-behind. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "open",
       "gapNotes": "Circular-difference bound, cone known/360/same-direction/monotonicity, general necessary bound (2*circDiff <= angle), false-iff for angle<360, attack angle known/default/positive, target cap known/ge-one/nonneg-add and fanout eligibility gates are proved. The angle-180-side vector carries a stale expectedFacing=true label; the model follows the computed facing:false (100 deg beyond the 90 deg half-angle). Runtime f64 trig/heading quantization, attackAngle loading and melee fanout remain unimplemented (#329).",
       "owner": "cov-d3",
@@ -26669,6 +26966,13 @@
       "plan": "Include attackAngle in the SA loader; use it in polearm secondary-target facing when melee fanout lands (coordinate D3a/D4); add vectors for 180/120 and a 2-target polearm fanout test; cross-link D3a melee multi-target and skill.area_and_party_targets.",
       "crossDomains": [
         "D4"
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "D3b-3: per-weapon attackAngle data is unused and polearm multi-target fanout is absent on hot; melee is single-target."
+        }
       ]
     },
     {
@@ -26744,7 +27048,7 @@
           "requirementsMet"
         ]
       },
-      "dataAudit": "oracle-vectors/sa-sets-enchant.json armor-set vectors: all-part activation, missing-part inactive, shield-piece bonus, weapon-kind conditional bow bonus, worn-set-kind full-body vs chest+legs match/mismatch, set maxHp affecting HP% threshold, representative set stats (3551 reflectDam 5, 3538 absorbDam 3), passive skill id in SkillsList; data census 45 sets / 55 set skills from l2-items-core/src/armor_sets.rs; public data audit pending.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/sa-sets-enchant.json (14 vectors): armor-set-catalog-audit, armor-set-3500, armor-set-3501, armor-set-3502, armor-set-3506, armor-set-3503, armor-set-3505, armor-set-3504, armor-set-3507, armor-wooden-active, armor-wooden-missing-legs, armor-mithril-shield-pair, armor-brigandine-active, armor-set-conditional-audit. Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Set names/skills/parts, activation iff/monotonicity/known, all set active on own parts, missing-head inactive, activeSets membership/subset, shield selection and stats/conditional markers are proved. Full 45-set/55-skill catalog is hardcoded vector-pinned; absorbDam/pvp/vuln dropped keys (#330), weapon-kind conditional runtime matching and conditional set HP thresholds remain gaps (#329).",
       "owner": "cov-d3",
@@ -26769,7 +27073,8 @@
           "rust": "crates/l2-items-core/src/armor_sets.rs::resolve_skill",
           "note": "Invented name; per-set skills resolve through C4ArmorSets.resolveSkill/effectsForEquippedIds; current Rust helper is resolve_skill."
         }
-      ]
+      ],
+      "knownDivergences": []
     },
     {
       "rowId": "enchant.stat_scaling",
@@ -26848,7 +27153,7 @@
           "gradeOf"
         ]
       },
-      "dataAudit": "oracle-vectors/sa-sets-enchant.json enchant vectors: weapon P.Atk/M.Atk for grades none/D/C/B/A/S, levels -3/0/1/2/3/4/5/10/20, classes 1H/2H/bow/staff; armor P.Def/M.Def levels; weapon_enchant_class across kinds/slots and magic flags; is_magic_weapon known IDs + fallback cases; enchant_stat_bonus integration examples; 300 QA enchantScaling fixture cases migrated into this rule plus 15 new classification/bonus/audit vectors (315 in sa-sets-enchant.json); the 2 fixture chance cases (66/40) are in enchant-rules.json; data audit counts 219 magic weapon ids.",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/sa-sets-enchant.json (315 vectors): patk-0-0--3, patk-0-0-0, patk-0-0-1, patk-0-0-2, patk-0-0-3, patk-0-0-4, patk-0-0-5, patk-0-0-6, patk-0-0-8, patk-0-0-10, patk-0-0-12, patk-0-0-16, patk-0-1--3, patk-0-1-0, patk-0-1-1, patk-0-1-2, patk-0-1-3, patk-0-1-4, patk-0-1-5, patk-0-1-6, patk-0-1-8, patk-0-1-10, patk-0-1-12, patk-0-1-16 .... Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "The three bonus functions and the class/magic-weapon/enchant_stat_bonus integration are implemented and wired into UserInfo/CharInfo stat application; vectors cover the scaling tables and classification, and C4Spec/Enchant proves the integer scaling model (known values, zero, i32 saturation, monotonicity). The 302-case fixture census splits as 300 migrated enchant.stat_scaling cases in sa-sets-enchant.json plus 2 chance cases in enchant-rules.json. Gaps: no refinement theorem linking C4Spec/Enchant to l2-c4-rules-verified; negative levels and weapon-class/magic-weapon classification remain tested-only; full 219-id magic weapon list and all weapon kinds/slots audit is vector-only; enchant target/chance/safe/outcome/crystal are D2 (issue 321 config gap).",
       "owner": "cov-d3",
@@ -26881,6 +27186,13 @@
           "referenceJs": null,
           "rust": "crates/l2-c4-rules-verified/src/lib.rs::armor_enchant_def_bonus",
           "note": "No standalone pre-cutover JS helper; armor/shield P.Def/M.Def scaling is inside C4RulesNative.enchantStatBonus; current Rust helper is armor_enchant_def_bonus."
+        }
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "C4Spec/Enchant proves the scaling model but no refinement theorem links it to the extracted l2-c4-rules-verified functions; classification and negative-level edges are tested-only. Runtime enchant config options (chances/max/safe) are D2 issue 321."
         }
       ]
     },
@@ -26969,8 +27281,8 @@
       "area": "Bitfields, requirements and bv_decide candidates",
       "title": "Active cast conditions, reagent/charge requirements, createItem and charge lifecycle",
       "inScope": true,
-      "formula": "pre-cast checks in order: HP cost; mounted restriction; summon valid; generic reagent (if shouldConsumeSkillItems) count; createItem material count; charges >= requires.charges; weaponsAllowed mask; shield requirement; conditions (standing, HP% <= threshold, clanLeader, seeds, night, siegeAttacker); failure sends specific ActionFailed/console message and no cast; landing consumes reagent/material and produces createItem product; charges increment on use/expire after 10 min/clear on death",
-      "model": "C4Spec/SkillReq.lean exact ordered requirement evaluator (HP cost, mounted, summon, reagent, createItem material, charges, weaponsAllowed mask, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker), charge add/consume lifecycle, reagent consumption and createItem conversion; all 18 requirement + 7 charge + 6 item vectors matched.",
+      "formula": "pre-cast checks in reference order: HP cost (only when actor is a summon and hp <= hpCost; non-summons pass and pay max(1, hp - cost) at cast); mounted restriction (mounted && !spell && skillId != 325); summon valid; generic reagent count; createItem material count; charges >= requires.charges; weaponsAllowed mask; shield requirement; conditions (standing, HP% <= threshold only when maxHp > 0, clanLeader, elementalSeeds abstraction, night, siegeAttacker); failure sends the reference ActionFailed/console message (hpCost, mounted, items/material, charges, weapon, shield, standing, hpPercent with threshold, elemental seeds) and no cast; landing consumes reagent/material and produces createItem product; charges +1/cap, consume, expire after 10 min and clear on death",
+      "model": "C4Spec/SkillReq.lean ordered reference evaluator: summon-only HP gate plus clamped HP payment max(1,hp-cost); mounted (!spell && id != 325); summon; reagent; material; charges; weaponsAllowed; shield; standing; HP% gate with maxHp>0 and zero-maxHp pass; clanLeader; elemental-seed presence abstraction; night; siege attacker; parameterized reference failure messages; charge add/consume/expire/death; reagent consumption and createItem conversion; all 18 original + 8 new requirement and 7 charge and 6 item vectors matched.",
       "c4Authority": "pre-cutover L2Solo JS Attack.skillUseConditionFailure, SkillItemRequirements and ChargeLifecycle > C4 skill reagent/charge/condition behavior",
       "semanticOwner": "l2-server skill_requirements requirement_failure_text/active_skill_requirement_failure/resolve_create_item_spec/apply_create_item + skills skill_item_requirement/should_consume_skill_items + toggle gating",
       "publicCitations": [
@@ -26989,8 +27301,11 @@
         "C4Spec.Proofs.SkillReq.requirements_pass",
         "C4Spec.Proofs.SkillReq.hpCost_first",
         "C4Spec.Proofs.SkillReq.items_precede_weapon",
+        "C4Spec.Proofs.SkillReq.mounted_nonspell_blocks",
         "C4Spec.Proofs.SkillReq.requirements_known",
         "C4Spec.Proofs.SkillReq.failure_messages_known",
+        "C4Spec.Proofs.SkillReq.hpPercentMessage_known",
+        "C4Spec.Proofs.SkillReq.applyHpCost_known",
         "C4Spec.Proofs.SkillReq.addCharge_known",
         "C4Spec.Proofs.SkillReq.addCharge_le_cap",
         "C4Spec.Proofs.SkillReq.addCharge_uncapped",
@@ -26998,7 +27313,8 @@
         "C4Spec.Proofs.SkillReq.consumeCharge_known",
         "C4Spec.Proofs.SkillReq.consumeCharge_fail_preserves",
         "C4Spec.Proofs.SkillReq.consumeCharge_conservation",
-        "C4Spec.Proofs.SkillReq.charge_expire_death_clear",
+        "C4Spec.Proofs.SkillReq.charge_expire_clears",
+        "C4Spec.Proofs.SkillReq.charge_death_clears",
         "C4Spec.Proofs.SkillReq.charge_stack_uncapped_monotone",
         "C4Spec.Proofs.SkillReq.shouldConsumeSkillItems_known",
         "C4Spec.Proofs.SkillReq.reagentConsumed_known",
@@ -27006,12 +27322,11 @@
         "C4Spec.Proofs.SkillReq.reagentConsumed_zero_on_fail",
         "C4Spec.Proofs.SkillReq.reagentConsumed_nonconsuming",
         "C4Spec.Proofs.SkillReq.createItem_known",
-        "C4Spec.Proofs.SkillReq.createItemResult_allowed_iff",
-        "C4Spec.Proofs.SkillReq.createItemResult_conservation"
+        "C4Spec.Proofs.SkillReq.createItemResult_allowed_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -27057,7 +27372,7 @@
           "clear"
         ]
       },
-      "dataAudit": "oracle-vectors/skillreq.json requirement/reagent vectors: failure matrix order/messages for HP/standing/HP%/charges/weaponsAllowed/shield/items/material; charge lifecycle +1/cap/0-uncapped/expiry/death; createItem material/product; reagent consumption triggers; source pre-cutover Attack/SkillItemRequirements/ChargeLifecycle and rule-table RequiresDef/ConditionDef fields (109 RequiresDef, 13 condition fields).",
+      "dataAudit": "Actual oracle-vector coverage: oracle-vectors/skillreq.json (36 vectors): req-pass, req-hp-cost-fail, req-hp-cost-nonsummon-pass, req-hp-cost-summon-pass, req-mounted-physical-fail, req-mounted-spell-pass, req-mounted-nonspell-fail, req-mounted-skill325-pass, req-summon-fail, req-generic-reagent-fail, req-create-item-material-fail, req-charges-fail, req-weapons-allowed-fail, req-shield-fail, req-standing-fail, req-hp-percent-fail, req-hp-percent-pass, req-hp-percent-zero-max-pass, req-clan-leader-fail, req-elemental-seeds-fail, req-night-fail, req-siege-attacker-fail, req-order-items-before-weapon, charge-charge-add-0-to-1 .... Provenance/method/citation ids are recorded per vector in the file and citations.json; expected values come from the reference formulas, pinned reference data or pre-cutover JS as stated there.",
       "gapStatus": "partial",
       "gapNotes": "Ordered first-failure evaluation, item-before-weapon ordering, pass-through with no requirements, weapon/shield-bit gating, charge cap/uncapped/increase/consume conservation, reagent consuming types/zero-on-fail/le-owned, createItem allowed-iff/conservation and messages are proved. Runtime f64/summon/siege wiring, seed effects 1285-1287, RequiresDef condition_value gating and packet ordering remain tested-only/open (#293 item 8).",
       "owner": "cov-d3",
@@ -27081,6 +27396,13 @@
           "referenceJs": "startExpiry/clear (ChargeLifecycle.js)",
           "rust": "crates/l2-server/src/game_server/skill_requirements.rs::tick_charges",
           "note": "No pre-cutover expireCharges helper; ChargeLifecycle.startExpiry schedules expiry and clear cancels it; current Rust expiry tick is tick_charges."
+        }
+      ],
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "condition.elementalSeeds is modelled as presence only (full five-field seed-power allocation and seed effects 1285-1287 missing); clanLeader/siegeAttacker remain siege-runtime gates; RequiresDef.condition/condition_value is unconsumed except blow land."
         }
       ]
     }

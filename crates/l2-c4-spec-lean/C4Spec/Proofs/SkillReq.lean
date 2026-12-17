@@ -33,28 +33,44 @@ theorem weapons_allowed_zero_passes (s : CastState) :
 
 /-! ### Ordered requirement checks -/
 
-theorem requirements_pass (s : CastState) :
+theorem requirements_pass (s : CastState) (hmo : s.mounted = false) :
     checkRequirements s {} = none := by
   unfold checkRequirements
-  simp
+  simp [hmo]
 
 theorem hpCost_first (s : CastState) (r : CastReq)
-    (h1 : 0 < r.hpCost) (h2 : s.hp ≤ r.hpCost) :
+    (h1 : 0 < r.hpCost) (hsummon : s.isSummon = true) (h2 : s.hp ≤ r.hpCost) :
     checkRequirements s r = some .hpCost := by
   unfold checkRequirements
-  rw [if_pos ⟨h1, h2⟩]
+  rw [if_pos ⟨h1, hsummon, h2⟩]
 
 theorem items_precede_weapon (s : CastState) (r : CastReq)
-    (hhp : r.hpCost = 0) (hm : r.physicalSkill = false) (hsu : r.summon = false)
+    (hhp : r.hpCost = 0) (hmo : s.mounted = false) (hsu : r.summon = false)
     (hitem : r.genericReagent = true ∧ s.itemCount < r.itemCount)
     (hweapon : r.weaponsAllowed ≠ 0 ∧ (r.weaponsAllowed &&& weaponMaskOf s) = 0) :
     checkRequirements s r = some .items := by
   unfold checkRequirements
-  simp [hhp, hm, hsu, hitem.1, hitem.2]
+  have h1 : ¬ (0 < r.hpCost ∧ s.isSummon = true ∧ s.hp ≤ r.hpCost) := by simp [hhp]
+  have h2 : ¬ (s.mounted = true ∧ r.spell = false ∧ s.skillId ≠ 325) := by simp [hmo]
+  have h3 : ¬ (r.summon && !s.summonValid) = true := by simp [hsu]
+  rw [if_neg h1, if_neg h2, if_neg h3]
+  simp [hitem.1, hitem.2]
+
+theorem mounted_nonspell_blocks (s : CastState) (r : CastReq)
+    (hmo : s.mounted = true) (hsp : r.spell = false) (hid : s.skillId ≠ 325)
+    (hhp : ¬ (0 < r.hpCost ∧ s.isSummon = true ∧ s.hp ≤ r.hpCost)) :
+    checkRequirements s r = some .mounted := by
+  unfold checkRequirements
+  rw [if_neg hhp, if_pos ⟨hmo, hsp, hid⟩]
 
 theorem requirements_known :
     checkRequirements {} {} = none ∧
-      checkRequirements { hp := 100 } { hpCost := 100 } = some .hpCost ∧
+      checkRequirements { hp := 100, isSummon := true } { hpCost := 100 } = some .hpCost ∧
+      checkRequirements { hp := 50 } { hpCost := 100 } = none ∧
+      checkRequirements { hp := 101, isSummon := true } { hpCost := 100 } = none ∧
+      checkRequirements { hp := 500, mounted := true } {} = some .mounted ∧
+      checkRequirements { hp := 500, mounted := true } { spell := true } = none ∧
+      checkRequirements { hp := 500, mounted := true, skillId := 325 } {} = none ∧
       checkRequirements { hp := 500, mounted := true } { physicalSkill := true } = some .mounted ∧
       checkRequirements { hp := 500, mounted := true } { physicalSkill := true, spell := true } = none ∧
       checkRequirements { hp := 500, summonValid := false } { summon := true } = some .summon ∧
@@ -64,8 +80,9 @@ theorem requirements_known :
       checkRequirements { hp := 500, weaponKind := .bow } { weaponsAllowed := 4 } = some .weapon ∧
       checkRequirements { hp := 500, weaponKind := .sword, hasShield := false } { shield := true } = some .shield ∧
       checkRequirements { hp := 500, seated := true } { standing := true } = some .standing ∧
-      checkRequirements { hp := 60, maxHp := 100 } { hpPercentAtMost := some 50 } = some .hpPercent ∧
+      checkRequirements { hp := 60, maxHp := 100 } { hpPercentAtMost := some 50 } = some (.hpPercent 50) ∧
       checkRequirements { hp := 50, maxHp := 100 } { hpPercentAtMost := some 50 } = none ∧
+      checkRequirements { hp := 50, maxHp := 0 } { hpPercentAtMost := some 50 } = none ∧
       checkRequirements { hp := 500, clanLeader := false } { clanLeader := true } = some .clanLeader ∧
       checkRequirements { hp := 500, elementalSeeds := false } { elementalSeeds := true } = some .elementalSeeds ∧
       checkRequirements { hp := 500, isNight := false } { night := true } = some .night ∧
@@ -81,7 +98,22 @@ theorem failure_messages_known :
       failureMessage .weapon = some "Incorrect weapon." ∧
       failureMessage .shield = some "A shield must be equipped." ∧
       failureMessage .standing = some "Cannot use while sitting." ∧
-      failureMessage .hpCost = none := by
+      failureMessage .hpCost = some "Not enough HP." ∧
+      failureMessage .mounted = some "Physical skills cannot be used while riding a strider." ∧
+      failureMessage (.hpPercent 50) = some "Can only be used when one's own remaining HP is 50% or less." ∧
+      failureMessage .elementalSeeds = some "Proper elemental seeds required." ∧
+      failureMessage .clanLeader = none ∧ failureMessage .night = none ∧
+      failureMessage .siegeAttacker = none ∧ failureMessage .summon = none := by
+  decide
+
+theorem hpPercentMessage_known :
+    hpPercentMessage 50 = "Can only be used when one's own remaining HP is 50% or less." ∧
+      hpPercentMessage 20 = "Can only be used when one's own remaining HP is 20% or less." := by
+  decide
+
+theorem applyHpCost_known :
+    applyHpCost 50 100 = 1 ∧ applyHpCost 2 1 = 1 ∧ applyHpCost 101 100 = 1 ∧
+      applyHpCost 200 100 = 100 ∧ (applyHpCost 50 0) = 50 := by
   decide
 
 /-! ### Charge lifecycle -/
@@ -123,7 +155,9 @@ theorem consumeCharge_conservation (current need : Nat) (h : need ≤ current) :
   have hnot : ¬ current < need := by omega
   simp [hnot]; omega
 
-theorem charge_expire_death_clear (c : Nat) : (0 : Nat) = 0 := rfl
+theorem charge_expire_clears (c : Nat) : expireCharges c = 0 := rfl
+
+theorem charge_death_clears (c : Nat) : clearChargesOnDeath c = 0 := rfl
 
 theorem charge_stack_uncapped_monotone (a b : Nat) (h : a ≤ b) :
     addCharge a 0 ≤ addCharge b 0 := by

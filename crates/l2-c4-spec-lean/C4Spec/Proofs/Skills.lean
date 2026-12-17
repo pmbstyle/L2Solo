@@ -257,15 +257,34 @@ theorem castHitTime_min500 (base speed : Nat) (m sp : Bool) (h : 500 ≤ base) :
   · rw [if_pos hc]; rw [if_pos h]; grind
   · rw [if_neg hc]; rw [if_pos h]; grind
 
+theorem castHitTime_under500 (base speed : Nat) (m sp : Bool) (h : base < 500) :
+    castHitTime base speed m sp false =
+      (if (m && sp) = true then
+        ((Rat.floor ((((base : Rat) / (speed : Rat)) * 333) * 7 / 10) : Int) : Rat)
+       else ((base : Rat) / (speed : Rat)) * 333) := by
+  unfold castHitTime
+  have h500 : ¬ 500 ≤ base := by omega
+  simp [h500]
+
+theorem castCoolTime_static (base speed : Nat) (m sp : Bool) :
+    castCoolTime base speed m sp true = base := by
+  unfold castCoolTime; simp
+
+theorem castCoolTime_zero_base (speed : Nat) (m sp st : Bool) :
+    castCoolTime 0 speed m sp st = 0 := by
+  unfold castCoolTime; simp
+
 theorem castCoolTime_known :
-    castCoolTime 3000 333 true false = 3000 ∧
-      castCoolTime 3000 333 true true = 2100 ∧
-      castCoolTime 3000 333 false true = 3000 ∧
-      castCoolTime 1000 500 true false = 666 := by
+    castCoolTime 3000 333 true false false = 3000 ∧
+      castCoolTime 3000 333 true true false = 2100 ∧
+      castCoolTime 3000 333 false true false = 3000 ∧
+      castCoolTime 1000 500 true false false = 666 ∧
+      castCoolTime 3000 333 true true true = 3000 ∧
+      castCoolTime 0 333 true true false = 0 := by
   unfold castCoolTime; decide
 
-theorem castCoolTime_nonneg (base speed : Nat) (m sp : Bool) :
-    0 ≤ castCoolTime base speed m sp := by
+theorem castCoolTime_nonneg (base speed : Nat) (m sp st : Bool) :
+    0 ≤ castCoolTime base speed m sp st := by
   unfold castCoolTime; dsimp only; split <;> exact Nat.zero_le _
 
 theorem skillMpCost_known :

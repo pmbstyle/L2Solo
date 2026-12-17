@@ -9,16 +9,14 @@
       "priority": "P2",
       "owner": "spec-d3b",
       "justification": "Finite-table known-value evidence; no general iff and runtime rank/data lookup pinned.",
-      "limit": "B",
-      "currentLevel": "B"
+      "limit": "Finite-table known values for 18 grade ids, rank fallback, compatibility, action selection, weapon cost and flags; no general iff for isCompatible/actionShotKind/weaponCost/flags and runtime weapon rank/item lookup remain vector/runtime-pinned (audit target A lowered to B)."
     },
     "shot.loading_consumption": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Complete transition iff/characterization; SQLite/packets/auto-set/relogin pinned.",
-      "limit": "A",
+      "justification": "Complete transition iff/characterization and state/setLoaded lemmas; SQLite/packets/auto-set/relogin pinned.",
       "currentLevel": "A"
     },
     "shot.damage_heal_multipliers": {
@@ -26,16 +24,16 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Exact rational multipliers with general bounds/ordering and known values; f64/sqrt/floor/effect-land/cooldown pinned by vectors and hot heal gap (#293 item 1).",
-      "limit": "Math-model scope: general bounds/ordering and exact rational multipliers; f64 evaluation order, sqrt/floor, effect-land roll and cooldown runtime remain oracle-vector/runtime-pinned, and hot heal execution is absent (#293 item 1)."
+      "justification": "All-combo closed-form multipliers + general bounds/ordering; f64/sqrt/floor/effect-land/cooldown pinned and hot heal gap.",
+      "limit": "Math-model scope: all-combo closed-form multipliers plus general bounds/ordering; f64 evaluation order, sqrt/floor, effect-land roll and cooldown runtime remain oracle-vector/runtime-pinned, and hot heal execution is absent (#293 item 1)."
     },
     "skill.cast_timeline": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Exact rational/floor model; f64 last bits for speed 333, cast-break/queued actions pinned.",
-      "limit": "C"
+      "justification": "Rational/floor model with static hit time, static cool time and base=0 branch, under-500 and nonneg lemmas; speed>0 domain pinned; f64 last bits and cast-break pinned.",
+      "limit": "Math-model scope: rational/floor hit-time model, static cool time and base=0 branch; f64 last bits and speed>0 domain are oracle-pinned (speed=0 undefined in reference); cast-break/queued actions remain runtime gaps (#345)."
     },
     "skill.area_and_party_targets": {
       "formalizability": "f64-rational-rounding",
@@ -50,8 +48,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Exact rational round/clamp model; f64 and missing hot heal handler/potions pinned (issue 331).",
-      "limit": "C"
+      "justification": "Exact rational round/clamp with healHot immediate scope and hot handler limit; healHot tick schedule owned by hot rule.",
+      "limit": "Math-model scope: exact rational round/clamp model and vectors; f64 evaluation and the missing hot heal/healPercent/healStatic/healCleanse/healHot handler/potion path remain runtime/open (#331/#293 item 1); healHot HoT scheduling is modelled by hotTickAmount/hotOutcome in skill.hot_mana_hot."
     },
     "skill.mana_restore": {
       "formalizability": "f64-rational-rounding",
@@ -59,15 +57,15 @@
       "priority": "P1",
       "owner": "spec-d3b",
       "justification": "Exact rational recharge/round/clamp model; f64 and missing hot handler/issue 192 data pinned.",
-      "limit": "C"
+      "limit": "Math-model scope: exact rational recharge/round/clamp model; f64 evaluation, the missing hot handler (#331) and issue #192 template data remain runtime/open."
     },
     "skill.cp_and_balance": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Exact rational round/clamp/floor model; multi-member average arithmetic and missing hot handlers pinned.",
-      "limit": "C"
+      "justification": "CP/balance round/clamp/floor; multi-member average deferred to vectors; missing hot handlers limited.",
+      "limit": "Math-model scope: CP heal/damage round/clamp, BalanceLife average/floor bounds and GiveSp; concrete multi-member BalanceLife average arithmetic is deferred to oracle vectors, and the missing hot combatPointHeal/combatPointDamage/balanceLife handlers/CP potion 2166 remain runtime/open (#331)."
     },
     "skill.hot_mana_hot": {
       "formalizability": "state-pipeline",
@@ -75,7 +73,7 @@
       "priority": "P1",
       "owner": "spec-d3b",
       "justification": "Schedule/amount/clamp proved; party fanout, potion reachability, tick persistence and healHot immediate part pinned.",
-      "limit": "B"
+      "limit": "Component scope: schedule/amount/clamp are proved; party fanout, potion reachability, tick persistence and the healHot immediate part remain vector/runtime-pinned (#331/#293) (audit target A lowered to B)."
     },
     "skill.item_skill_use": {
       "formalizability": "state-pipeline",
@@ -91,7 +89,7 @@
       "priority": "P1",
       "owner": "spec-d3b",
       "justification": "Cleanse/negate selection and cancel/bane rates/guards/roll thresholds proved; multi-effect roll loop/maxCancelled and runtime branches pinned.",
-      "limit": "B"
+      "limit": "Component scope: cleanse and negate selection are modelled, cancel/bane rates/candidates/roll thresholds proved; the multi-effect roll-stream iteration with maxCancelled and runtime cancel/bane branches are vector/runtime-pinned (#331) (audit target A lowered to B)."
     },
     "skill.aggro_effects": {
       "formalizability": "state-pipeline",
@@ -123,7 +121,7 @@
       "priority": "P1",
       "owner": "spec-d3b",
       "justification": "Drain/stop/activation gates proved; full toggle state machine, Fake Death/equipment/packets/tick state pinned.",
-      "limit": "B"
+      "limit": "Component scope: drain/stop/activation arithmetic and gates are proved; the full toggle state machine (Fake Death/equipment sync/packets/tick persistence) is vector/runtime-pinned (#297/#293) (audit target A lowered to B)."
     },
     "skill.npc_skill_execution": {
       "formalizability": "state-pipeline",
@@ -154,8 +152,7 @@
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Full displacement/order model; store overwrite edge and packet refresh are runtime-tested.",
-      "limit": "A",
+      "justification": "Reference-aligned family/no-family stack model with resolved-order fallback, existing level||0 and incoming level||DEFAULT_EFFECT_LEVEL, no-family debuff/buff block branches, max-level over same-key and 16 vectors.",
       "currentLevel": "A"
     },
     "effect.buff_slot_limits": {
@@ -164,7 +161,7 @@
       "priority": "P1",
       "owner": "spec-d3b",
       "justification": "Capacity/classification/eviction prefix/exclusion and packet-limit length proved; oldest-first across groups and UI packets vector/runtime-pinned.",
-      "limit": "B"
+      "limit": "Component scope: capacity/count/eviction prefix/exclusion and packet-limit length are proved; general oldest-first across groups, short-buff overlay and runtime packet/UI ordering are vector/runtime-pinned (audit target A lowered to B)."
     },
     "effect.expiry_persistence": {
       "formalizability": "state-pipeline",
@@ -172,7 +169,7 @@
       "priority": "P1",
       "owner": "spec-d3b",
       "justification": "Persist/prune/restore predicates and schema proved; restore stack re-application, packets, SQLite/JSON and DoT/toggle gaps pinned.",
-      "limit": "B"
+      "limit": "Component scope: persist/prune/restore predicates and serialized schema are proved; restore stack re-application, packet refresh, SQLite/JSON persistence and the DoT/toggle persistence gaps are vector/runtime-pinned (audit target A lowered to B)."
     },
     "effect.periodic_ticks": {
       "formalizability": "state-pipeline",
@@ -180,15 +177,14 @@
       "priority": "P1",
       "owner": "spec-d3b",
       "justification": "Schedule/floor/clamp proved; player DoT CP/receivedHit/Fake Death routing, sleep wake and tick persistence pinned.",
-      "limit": "B"
+      "limit": "Component scope: pure tick schedule/amounts/floor/clamp are proved; player DoT CP/receivedHit/Fake Death routing, sleep wake, toggle drains and tick-state persistence are vector/runtime-pinned (audit target A lowered to B)."
     },
     "effect.impairment_gates": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Full boolean impairment/gate/mask model and known values; fake-death/interrupt/fear movement are runtime-tested.",
-      "limit": "A",
+      "justification": "Reference-aligned gate model (debuff-only flags incl. slowed, fake-death guards, physicalMute attack-only, silence/magicMute all casts, all-effect boolean immobile, numeric immobile/stunned ignored) with 16 vectors and iff/monotonicity proofs.",
       "currentLevel": "A"
     },
     "effect.damage_reflection": {
@@ -196,8 +192,8 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Effect-side melee split/bow/conservation, strict roll boundary and redirect gates modelled; f64 stat assembly/RNG stream and unwired hot path pinned.",
-      "limit": "C"
+      "justification": "Redirect-first reference split with maxHp cap (kept = damage - redirected), cap vector and general conservation/bounds; skill roll/redirect gates; D3a shared split de-dup plan.",
+      "limit": "Math-model scope: redirect-first rational/integer split with maxHp cap, roll boundary and redirect gates; runtime f64 stat assembly and RNG draw order are oracle-pinned, hot melee reflection/skill redirect remain unwired (#330/#331), and melee split de-dup with D3a C4Spec.Combat lands on rebase."
     },
     "shot.cost_modifiers": {
       "formalizability": "rng-roll",
@@ -205,7 +201,7 @@
       "priority": "P2",
       "owner": "spec-d3b",
       "justification": "Strict roll/min/expectation model; RNG stream and missing native consumer pinned (issue 329).",
-      "limit": "C"
+      "limit": "Math-model scope: strict roll thresholds, min clamps and expectation bounds; RNG stream and the missing native cost-modifier consumer (#329) remain oracle/runtime-pinned."
     },
     "regen.tick_formula": {
       "formalizability": "f64-rational-rounding",
@@ -213,7 +209,7 @@
       "priority": "P1",
       "owner": "spec-d3b",
       "justification": "Exact rational formula/tables proved; f64 last bits, hall/castle runtime and weight helper pinned.",
-      "limit": "C"
+      "limit": "Math-model scope: exact rational formula and table values; f64 evaluation order/last bits are oracle-pinned; hall/castle recovery runtime and the weight-grade helper are outside this model (#297/#331)."
     },
     "regen.posture_residence": {
       "formalizability": "f64-rational-rounding",
@@ -221,7 +217,7 @@
       "priority": "P1",
       "owner": "spec-d3b",
       "justification": "Posture/residence arithmetic and clamp proved; f64 last bits and hall/castle/Relax/packet runtime pinned.",
-      "limit": "C"
+      "limit": "Math-model scope: posture/residence arithmetic and clamp; f64 evaluation is oracle-pinned; hall/castle runtime recovery, Relax consumer and packet cadence remain runtime gaps (#297)."
     },
     "sa.weapon_passives": {
       "formalizability": "state-pipeline",
@@ -244,8 +240,8 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Integer-degree cone/cap model with general half-angle bound and false-iff; f64 trig/heading, loader/fanout unwired and stale expectedFacing label pinned (#329).",
-      "limit": "Math-model scope: integer-degree cone geometry, general half-angle bound and target cap; f64 atan2/heading quantization is oracle-pinned and the weapon attackAngle loader/melee fanout remain unwired (#329)."
+      "justification": "Integer cone geometry, general half-angle bound, false-iff, cap; 180-side label corrected; f64 trig/loader/fanout pinned.",
+      "limit": "Math-model scope: integer-degree cone geometry, general half-angle bound and target cap; f64 atan2/heading quantization is oracle-pinned and the weapon attackAngle loader/melee fanout remain unwired (#329); 180-side expectedFacing corrected to false."
     },
     "sets.armor_set_bonus": {
       "formalizability": "state-pipeline",
@@ -261,17 +257,16 @@
       "priority": "P2",
       "owner": "spec-d3b",
       "justification": "Scaling equations/known/zero/saturation/monotonicity proved; class/magic classification, negative levels, bridge and packets pinned.",
-      "limit": "B",
-      "currentLevel": "B"
+      "limit": "Component scope: non-negative-level P.Atk/M.Atk/P.Def scaling equations, known QA values, zero-level, i32 saturation and level monotonicity are proved; weapon-class/magic-weapon classification, the 219-id magic list, negative levels, C4Spec-to-verified Aeneas bridge and packet integration remain vector/runtime/pending (audit target A lowered to B)."
     },
     "skillreq.conditions_and_reagents": {
       "formalizability": "state-pipeline",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Full ordered requirement/charge/reagent/createItem model; runtime summon/siege/seed and packet ordering tested-only.",
-      "limit": "A",
-      "currentLevel": "A"
+      "justification": "B+limit: reference-order checks, summon-only HP gate with clamped payment, mounted spell/325 exceptions, hpPercent maxHp>0, messages, charges expire/death, reagent/createItem; seed five-field allocation and general ordered iff in limit.",
+      "limit": "Component scope: ordered requirement checks (summon-only HP gate + clamped HP payment, mounted spell/325 exceptions, hpPercent maxHp>0, reference messages), charge add/consume/expire/death, reagent/createItem and sampled matrix vectors; general ordered none-iff/first-failure characterization, five-field elemental seed allocation, summon strings, runtime wiring/packets remain unmodeled/vector-pinned (#293 item 8).",
+      "currentLevel": "B"
     }
   }
 }
