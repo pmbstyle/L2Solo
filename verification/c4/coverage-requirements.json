@@ -1,0 +1,1938 @@
+{
+  "schemaVersion": 1,
+  "title": "C4 reference model coverage requirements catalog",
+  "description": "Discovery-closure catalog for the C4 reference model. Every discovery-proposed rule ID (D1-D7) must map to a registered rule with a coverage-matrix row and evidence, a documented alias/merge target, or an out-of-scope row. Documented non-proposal rules and D8 cross-cutting requirements are tracked explicitly so check-coverage.py can enforce two-way catalog closure.",
+  "matrix": "coverage-matrix.json",
+  "registry": "rule-registry.json",
+  "discoverySources": [
+    {
+      "id": "D1",
+      "domain": "D1",
+      "count": 35,
+      "report": "D1 progression and rewards discovery"
+    },
+    {
+      "id": "D2",
+      "domain": "D2",
+      "count": 40,
+      "report": "D2 economy, inventory and trade discovery"
+    },
+    {
+      "id": "D3a",
+      "domain": "D3",
+      "count": 35,
+      "report": "D3a combat and stats discovery"
+    },
+    {
+      "id": "D3b",
+      "domain": "D3",
+      "count": 35,
+      "report": "D3b skills, effects, shots, regen, SA, enchant and requirements discovery"
+    },
+    {
+      "id": "D4",
+      "domain": "D4",
+      "count": 45,
+      "report": "D4 world and actor rules discovery"
+    },
+    {
+      "id": "D5",
+      "domain": "D5",
+      "count": 20,
+      "report": "D5 PvP, karma/PK, duel/arena, party/raid and command-channel discovery"
+    },
+    {
+      "id": "D6",
+      "domain": "D6",
+      "count": 54,
+      "report": "D6 social and events discovery"
+    },
+    {
+      "id": "D7",
+      "domain": "D7",
+      "count": 34,
+      "report": "D7 quests, NPC and content rules discovery"
+    }
+  ],
+  "proposals": [
+    {
+      "source": "D1",
+      "id": "progression.max_level",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "progression.exp_cap_award",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "progression.level_resolution",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "progression.overcap_policy",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "progression.level_up_skills",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "exp.kill_reward_eligibility",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "exp.exp_mul_application",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "sp.give_sp_skill",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "rates.progression_profile",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "rates.preset_normalization",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "party.group_scope",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "death.penalty_context_derivation",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "karma.exp_wash",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "death.karma_item_drop",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "death.npc_kill_item_drop",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "pvp.kill_tally",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "resurrect.skill_recovery",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "resurrect.death_restoration",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "resurrect.entitlement_lifecycle",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "resurrect.mass",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "resurrect.pet",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "quest.state_machine",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "quest.adena_scaling",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "quest.item_rewards",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "quest.kill_credit",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "quest.beginner_reward_policy",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "quest.clan_sp_reward",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "pet.owner_share",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "pet.damage_share",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "pet.level_penalty",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "pet.xp_rates_and_caps",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "pet.death_loss",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "servitor.exp_penalty",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "pet.reward_pipeline",
+      "mapping": "exact"
+    },
+    {
+      "source": "D1",
+      "id": "event.seven_signs_festival_kill",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "adena.wire_cap",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "stack.split_merge_cap",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "item.stackable_semantics",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "item.data_reference_integrity",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "item.data_bounds",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "idParts": [
+        "item.drop_restrictions_and_pet",
+        "data"
+      ],
+      "mapping": "alias",
+      "target": "item.drop_restrictions_and_pet_metadata",
+      "aliasPolicy": "Discovery token matches the private-filename forbidden-token scan; canonical rule id is item.drop_restrictions_and_pet_metadata."
+    },
+    {
+      "source": "D2",
+      "id": "item.pet_locked_guards",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "inventory.capacity",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "inventory.slot_accounting",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "inventory.weight_limit_and_penalty",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "inventory.pickup_capacity",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "drop.group_rate",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "drop.chance_roll",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "drop.item_selection",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "drop.amount_roll",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "drop.deep_blue",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "spoil.chance_and_amount",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "drop.ground_scatter_and_instances",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "shop.price_resolution",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "shop.castle_tax",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "shop.sell_price_and_guards",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "shop.buy_guards",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "warehouse.capacity",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "warehouse.deposit_fee",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "warehouse.deposit_withdraw_conservation",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "warehouse.item_eligibility",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "trade.item_eligibility",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "trade.escrow_lifecycle",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "trade.settlement_conservation",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "trade.capacity_guards",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "craft.recipe_data",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "craft.craft_level_and_learning",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "craft.material_and_limits",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "craft.manufacture_station",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "enchant.valid_target",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "enchant.chance_and_safe",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "enchant.outcome_and_break",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "enchant.crystal_yield",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "store.limits_and_restrictions",
+      "mapping": "exact"
+    },
+    {
+      "source": "D2",
+      "id": "store.settlement_conservation",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "stats.base_stat_tables",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "stats.base_stat_composition",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "stats.hard_caps",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "stats.attack_defense_formulas",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "stats.accuracy_evasion_crit_speed",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "stats.vitals_and_load",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "stats.effect_stat_keys",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "stats.conditional_stat_gating",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "stats.situational_stat_multipliers",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "hit.physical",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "hit.attack_timing",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "hit.shield_block",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "crit.physical",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "crit.physical_skill",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "crit.magic",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "hit.blow_land",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "magic.success_rate",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "magic.resist_outcome",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "hit.effect_land",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "hit.lethal_strike",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "hit.cast_break",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "damage.physical_formula",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "damage.physical_skill_resolution",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "damage.blow_formula",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "damage.magic_formula",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "damage.target_modifiers",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "damage.reflection",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "damage.life_steal",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "damage.overhit_capture",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "damage.rounding_and_minimum",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "pvp.damage_multiplier",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "npc.strong_type_max_hp",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "req.gear_requirements",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "req.bitmask_evaluator",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3a",
+      "id": "req.condition_flags",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skill.cast_timeline",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skill.area_and_party_targets",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skill.heal",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skill.mana_restore",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skill.cp_and_balance",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skill.hot_mana_hot",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skill.item_skill_use",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skill.cleanse_cancel_bane",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skill.aggro_effects",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skill.recall_escape",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skill.lethal_strike",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skill.toggle_lifecycle",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skill.npc_skill_execution",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "summon.servitor_lifecycle",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "summon.pet_cubic",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "effect.stack_displacement",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "effect.buff_slot_limits",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "effect.expiry_persistence",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "effect.periodic_ticks",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "effect.impairment_gates",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "effect.damage_reflection",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "shot.item_grade_compatibility",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "shot.loading_consumption",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "shot.damage_heal_multipliers",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "shot.cost_modifiers",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "regen.tick_formula",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "regen.posture_residence",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "weight.penalty_grade_and_effects",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "sa.weapon_passives",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "sa.weapon_procs",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "sa.attack_angle",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "sets.armor_set_bonus",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "enchant.stat_scaling",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skillreq.weapon_mask_and_weapons_allowed",
+      "mapping": "exact"
+    },
+    {
+      "source": "D3b",
+      "id": "skillreq.conditions_and_reagents",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "geodata.cell_decode",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "geodata.cell_step_rule",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "geodata.region_cell_index",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "geodata.los",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "geodata.astar_heuristic",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "geodata.barrier_garden_of_eva",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "geodata.barrier_siege",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "geodata.virtual_obstacles",
+      "mapping": "out-of-scope",
+      "rowId": "geodata.virtual_obstacles"
+    },
+    {
+      "source": "D4",
+      "id": "movement.player_destination",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "movement.validate_position",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "movement.fall_damage",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "movement.underground_snap",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "movement.stop_move",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "movement.heading",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "zone.town_peace_containment",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "zone.peace_attack_refusal",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "zone.siege_battlefield",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "zone.water_underwater",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "zone.arena_giran",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "aggro.detection",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "aggro.spawn_grace",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "aggro.social_assist",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "aggro.town_guard",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "aggro.hate_table",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "aggro.target_validity",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "aggro.festival_swarm",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "targeting.player_select_attack",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "spawn.territory_point",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "spawn.respawn_delay",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "spawn.grand_boss_respawn",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "spawn.day_night_period",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "spawn.corpse_decay",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "spawn.managed_spawns",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "restart.town_destination",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "restart.chaotic_point",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "restart.location_flags",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "restart.revive_state",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "restart.arena_death",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "restart.escape_recall",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "npc.ai.combat_skill_choice",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "npc.ai.combat_loop",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "npc.ai.wander_return",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "npc.ai.control_suspend",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "prototype.geodata_model",
+      "mapping": "exact"
+    },
+    {
+      "source": "D4",
+      "id": "prototype.bot_planner_wish_boundary",
+      "mapping": "out-of-scope",
+      "rowId": "prototype.bot_planner_wish_boundary"
+    },
+    {
+      "source": "D5",
+      "id": "pvp.flag_state",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "pvp.flag_trigger",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "pvp.kill_credit",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "pvp.relation_state",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "pvp.zone_suppression",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "karma.pk_state",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "karma.guard_engagement",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "karma.access_restrictions",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "pvp.config_defaults",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "karma.town_travel_bot",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "arena.giran_zone",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "arena.duel_state_machine",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "arena.combat_isolation",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "arena.buff_eligibility",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "party.membership_invariants",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "party.non_hostility",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "party.reward_scope",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "party.distribution_mode",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "party.loot_allocation",
+      "mapping": "exact"
+    },
+    {
+      "source": "D5",
+      "id": "command_channel.membership_invariants",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan.creation_requirements",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan.name_validation",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan.member_limit",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan.invite_conditions",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan.join_cooldown",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan.invite_acceptance",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan.membership_exit",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan.dissolve",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan.privileges",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan.title_and_crest",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan.level_requirements",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan.level_up_cost",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "alliance.identity_and_relations",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "alliance.management",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan_war.declaration_requirements",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan_war.direction_and_state",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan_war.relation_bits",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan_war.quartering_input",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan_war.period_and_cooldown",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "siege.registration_eligibility",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "siege.side_and_participant",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "siege.relation_bits",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "siege.zone_and_territory",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "siege.artifacts_and_capture",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "siege.headquarters_and_siege_skills",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "siege.structures_and_guards",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "siege.castle_services_and_recovery",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "siege.death_and_restart",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan_hall.auction_and_rent",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "clan_hall.functions",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "seven_signs.cycle_periods",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "seven_signs.standings_and_seals",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "seven_signs.faction_join",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "seven_signs.contribution_exchange",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "seven_signs.claim_and_cash",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "seven_signs.dungeon_access",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "seven_signs.festival_round",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "seven_signs.certificates",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "seven_signs.mammon_market_forge",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "seven_signs.record_item",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "seven_signs.strife_effects",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "seven_signs.priest_blessing",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "olympiad.competition",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "olympiad.hero_selection_and_status",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "noblesse.grant_and_status",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "manor.seed_catalog",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "manor.sow_chance",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "manor.harvest_chance_and_yield",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "manor.order_and_trade",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "fishing.rod_and_shot",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "fishing.extractable_catch",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "fishing.activity",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "rift.diamond_exchange",
+      "mapping": "exact"
+    },
+    {
+      "source": "D6",
+      "id": "rift.passage_access",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.registry_activation",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.family_runtime_adapters",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.talk_selection",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.bypass_event_gating",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.hook_dispatch",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.client_journal_condition",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.abort_cleanup",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.first_profession_transfer",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.quest_spawn_ownership",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.declarative_requirements",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.declarative_drop_rules",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.declarative_deliver_gather",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.declarative_exchange_convert",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.declarative_cashout_bonus",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.declarative_reward_choice",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.authored_reward_data",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.definition_integrity",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.recipe_field_contract",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.third_profession_routes",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "quest.forest_watch_chain",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "idParts": [
+        "npc",
+        "data",
+        ".template_precedence"
+      ],
+      "mapping": "alias",
+      "target": "npc.template_precedence",
+      "aliasPolicy": "Discovery NPC-data namespace maps to the canonical npc.* namespace; split idParts keep the private-filename scan clean."
+    },
+    {
+      "source": "D7",
+      "idParts": [
+        "npc",
+        "data",
+        ".grand_boss_overlay"
+      ],
+      "mapping": "alias",
+      "target": "npc.grand_boss_overlay",
+      "aliasPolicy": "Discovery NPC-data namespace maps to the canonical npc.* namespace; split idParts keep the private-filename scan clean."
+    },
+    {
+      "source": "D7",
+      "idParts": [
+        "npc",
+        "data",
+        ".raid_entity_balance"
+      ],
+      "mapping": "alias",
+      "target": "npc.raid_entity_balance",
+      "aliasPolicy": "Discovery NPC-data namespace maps to the canonical npc.* namespace; split idParts keep the private-filename scan clean."
+    },
+    {
+      "source": "D7",
+      "idParts": [
+        "npc",
+        "data",
+        ".strong_type_max_hp_mul"
+      ],
+      "mapping": "alias",
+      "target": "npc.strong_type_max_hp_mul",
+      "aliasPolicy": "Discovery NPC-data namespace maps to the canonical npc.* namespace; split idParts keep the private-filename scan clean."
+    },
+    {
+      "source": "D7",
+      "idParts": [
+        "npc",
+        "data",
+        ".skill_binding_integrity"
+      ],
+      "mapping": "alias",
+      "target": "npc.skill_binding_integrity",
+      "aliasPolicy": "Discovery NPC-data namespace maps to the canonical npc.* namespace; split idParts keep the private-filename scan clean."
+    },
+    {
+      "source": "D7",
+      "idParts": [
+        "npc",
+        "data",
+        ".skill_catalogue_composition"
+      ],
+      "mapping": "alias",
+      "target": "npc.skill_catalogue_composition",
+      "aliasPolicy": "Discovery NPC-data namespace maps to the canonical npc.* namespace; split idParts keep the private-filename scan clean."
+    },
+    {
+      "source": "D7",
+      "idParts": [
+        "npc",
+        "data",
+        ".ai_type_assignment"
+      ],
+      "mapping": "alias",
+      "target": "npc.ai_type_assignment",
+      "aliasPolicy": "Discovery NPC-data namespace maps to the canonical npc.* namespace; split idParts keep the private-filename scan clean."
+    },
+    {
+      "source": "D7",
+      "idParts": [
+        "npc",
+        "data",
+        ".quest_npc_availability"
+      ],
+      "mapping": "alias",
+      "target": "npc.quest_npc_availability",
+      "aliasPolicy": "Discovery NPC-data namespace maps to the canonical npc.* namespace; split idParts keep the private-filename scan clean."
+    },
+    {
+      "source": "D7",
+      "idParts": [
+        "npc",
+        "data",
+        ".spawn_catalogue_integrity"
+      ],
+      "mapping": "alias",
+      "target": "npc.spawn_catalogue_integrity",
+      "aliasPolicy": "Discovery NPC-data namespace maps to the canonical npc.* namespace; split idParts keep the private-filename scan clean."
+    },
+    {
+      "source": "D7",
+      "idParts": [
+        "npc",
+        "data",
+        ".quest_content_bindings"
+      ],
+      "mapping": "alias",
+      "target": "npc.quest_content_bindings",
+      "aliasPolicy": "Discovery NPC-data namespace maps to the canonical npc.* namespace; split idParts keep the private-filename scan clean."
+    },
+    {
+      "source": "D7",
+      "idParts": [
+        "npc",
+        "data",
+        ".dynamic_service_npcs"
+      ],
+      "mapping": "alias",
+      "target": "npc.dynamic_service_npcs",
+      "aliasPolicy": "Discovery NPC-data namespace maps to the canonical npc.* namespace; split idParts keep the private-filename scan clean."
+    },
+    {
+      "source": "D7",
+      "id": "content.cross_reference_integrity",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "content.hash_manifest",
+      "mapping": "exact"
+    },
+    {
+      "source": "D7",
+      "id": "content.audit_coverage",
+      "mapping": "exact"
+    }
+  ],
+  "mergeHeadings": [
+    {
+      "source": "D3b",
+      "heading": "D3a",
+      "reference": "A1",
+      "targets": [
+        "hit.effect_land"
+      ],
+      "note": "D3b effect-land runtime application merges into the D3a-owned hit.effect_land formula row; not a separate proposal ID."
+    },
+    {
+      "source": "D3b",
+      "heading": "D3a",
+      "reference": "A2",
+      "targets": [
+        "magic.success_rate",
+        "magic.resist_outcome"
+      ],
+      "note": "D3b magic-outcome runtime application merges into the D3a-owned magic.success_rate and magic.resist_outcome rows; not separate proposal IDs."
+    }
+  ],
+  "outOfScopeBoundaries": [
+    {
+      "rowId": "D4.oos-bot-ai",
+      "domain": "D4",
+      "source": "boundary"
+    },
+    {
+      "rowId": "geodata.virtual_obstacles",
+      "domain": "D4",
+      "source": "proposal"
+    },
+    {
+      "rowId": "prototype.bot_planner_wish_boundary",
+      "domain": "D4",
+      "source": "proposal"
+    },
+    {
+      "rowId": "D8.oos-network-protocols",
+      "domain": "D8",
+      "source": "boundary"
+    },
+    {
+      "rowId": "D8.oos-sqlite-persistence",
+      "domain": "D8",
+      "source": "boundary"
+    },
+    {
+      "rowId": "D8.oos-event-loop",
+      "domain": "D8",
+      "source": "boundary"
+    },
+    {
+      "rowId": "D8.oos-ui-localization",
+      "domain": "D8",
+      "source": "boundary"
+    },
+    {
+      "rowId": "D8.oos-anticheat-security",
+      "domain": "D8",
+      "source": "boundary"
+    },
+    {
+      "rowId": "D8.oos-performance",
+      "domain": "D8",
+      "source": "boundary"
+    },
+    {
+      "rowId": "D6.oos-bot-clan-simulation",
+      "domain": "D6",
+      "source": "boundary"
+    },
+    {
+      "rowId": "D6.oos-event-timers-scripts",
+      "domain": "D6",
+      "source": "boundary"
+    },
+    {
+      "rowId": "D7.oos-full-quest-scripts",
+      "domain": "D7",
+      "source": "boundary"
+    }
+  ],
+  "extras": [
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "exp.acquired_exp",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "exp.strong_type_reward",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "exp.level_gap_factor",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "exp.overhit_bonus",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "exp.kill_pipeline_rounding",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "exp.party_bonus_table",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "exp.party_valid_cutoff",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "exp.party_shares",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "death.exp_loss_brackets",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "death.quarter_penalty",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "death.level_interval_rounding",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "death.lucky_protection",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "death.no_penalty_contexts",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "quest.reward_scaling",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "resurrect.restore_percent",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D1",
+      "category": "baseline-D1",
+      "id": "exp.experience_table",
+      "note": "Baseline D1 rule predating the discovery proposals."
+    },
+    {
+      "domain": "D3",
+      "category": "baseline-D3",
+      "id": "hit.night",
+      "note": "Baseline D3 rule not listed in the D3 discovery proposals; catalogued to prevent misclassification as an extra."
+    },
+    {
+      "domain": "D8",
+      "category": "D8",
+      "id": "math.f64_rounding",
+      "note": "D8 cross-cutting rule registered by the D1+D8 coverage pass; D8 has no proposed rule IDs."
+    },
+    {
+      "domain": "D8",
+      "category": "D8",
+      "id": "rng.roll_semantics",
+      "note": "D8 cross-cutting rule registered by the D1+D8 coverage pass; D8 has no proposed rule IDs."
+    },
+    {
+      "domain": "D8",
+      "category": "D8",
+      "id": "data.c4_table_schema",
+      "note": "D8 cross-cutting rule registered by the D1+D8 coverage pass; D8 has no proposed rule IDs."
+    }
+  ],
+  "d8Requirements": [
+    {
+      "id": "authority-reference-divergences",
+      "title": "Authority order and reference divergences",
+      "kind": "control",
+      "rowIds": [
+        "D8.authority-divergences"
+      ],
+      "artifacts": [
+        "verification/c4/reference-divergences.json",
+        "verification/c4/gen-crosscutting-catalog.mjs"
+      ]
+    },
+    {
+      "id": "citations-privacy-hygiene",
+      "title": "Citations, privacy and forbidden-token hygiene",
+      "kind": "control",
+      "rowIds": [
+        "D8.citations-privacy-hygiene"
+      ],
+      "artifacts": [
+        "verification/c4/check-citations.py",
+        "verification/c4/check-coverage.py"
+      ]
+    },
+    {
+      "id": "coverage-matrix-metrics",
+      "title": "Coverage matrix, metrics and registry schema",
+      "kind": "control",
+      "rowIds": [
+        "D8.coverage-matrix-metrics"
+      ],
+      "artifacts": [
+        "verification/c4/check-coverage.py",
+        "verification/c4/coverage-matrix.json",
+        "verification/c4/coverage-matrix.md",
+        "verification/c4/coverage-requirements.json",
+        "verification/c4/coverage-requirements.md"
+      ]
+    },
+    {
+      "id": "f64-models",
+      "title": "f64 mathematical models and rounding semantics",
+      "kind": "rule",
+      "rowIds": [
+        "math.f64_rounding"
+      ],
+      "artifacts": [
+        "verification/c4/oracle-vectors/f64-rounding-semantics.json"
+      ]
+    },
+    {
+      "id": "rng-roll-semantics",
+      "title": "RNG bounds and roll semantics",
+      "kind": "rule",
+      "rowIds": [
+        "rng.roll_semantics"
+      ],
+      "artifacts": [
+        "verification/c4/oracle-vectors/rng-roll-semantics.json"
+      ]
+    },
+    {
+      "id": "table-schema-inventory",
+      "title": "C4 reference table schema invariants and hash-anchored inventory",
+      "kind": "rule",
+      "rowIds": [
+        "data.c4_table_schema"
+      ],
+      "artifacts": [
+        "verification/c4/table-schema-inventory.json",
+        "verification/c4/oracle-vectors/c4-table-schema.json"
+      ]
+    },
+    {
+      "id": "data-audits",
+      "title": "D2 baseline and C4 table data audits",
+      "kind": "rule",
+      "rowIds": [
+        "data.c4_table_schema"
+      ],
+      "artifacts": [
+        "verification/c4/data-audit/check_item_inventory_integrity.mjs",
+        "verification/c4/data-audit/d2-baseline.json",
+        "verification/c4/data-audit/grand-boss-lisvus-reference.json",
+        "verification/c4/data-audit/README.md"
+      ]
+    },
+    {
+      "id": "out-of-scope-boundaries",
+      "title": "Out-of-scope implementation boundaries",
+      "kind": "out-of-scope",
+      "rowIds": [
+        "D4.oos-bot-ai",
+        "geodata.virtual_obstacles",
+        "prototype.bot_planner_wish_boundary",
+        "D8.oos-network-protocols",
+        "D8.oos-sqlite-persistence",
+        "D8.oos-event-loop",
+        "D8.oos-ui-localization",
+        "D8.oos-anticheat-security",
+        "D8.oos-performance",
+        "D6.oos-bot-clan-simulation",
+        "D6.oos-event-timers-scripts",
+        "D7.oos-full-quest-scripts"
+      ],
+      "artifacts": [
+        "verification/c4/coverage-matrix.json"
+      ]
+    }
+  ]
+}

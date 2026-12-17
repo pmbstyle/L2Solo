@@ -8192,7 +8192,7 @@ Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical
 - Area: Citations, privacy and forbidden-token hygiene
 - In scope: yes
 - Formula: Not a numeric formula: public https citations, hash anchors and forbidden-token hygiene
-- Model: Process control: check-citations.py validates citation closure, public https URLs, hash metadata and scans verification/c4 for forbidden tokens; check-coverage.py scans matrix files with the same patterns.
+- Model: Process control: check-citations.py validates citation closure, public https URLs, hash metadata and scans verification/c4 for forbidden tokens; check-coverage.py scans the coverage matrix, requirements catalog and requirements doc with the same patterns.
 - C4 authority: No C4 numeric authority; public-reference hygiene, coverage metrics and checking policy for the C4 reference model.
 - Semantic owner: verification/c4 tooling (coverage/checkers); row owner: cov-d1d8
 - Public citations: none - No C4 citation applies: this is a verification/process control; evidence is recorded in dataEvidence.
@@ -8201,7 +8201,7 @@ Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical
 - Oracle vectors: none - Not applicable: checker/process evidence, no oracle vectors.
 - Rust implementation: Not applicable: verification tooling (Python checkers).
 - JS reference: Not applicable: verification tooling.
-- Data audit: Verified by verification/c4/check-citations.py --check (citation closure, public https URLs, hash metadata, forbidden-token scan across verification/c4 including reference-divergences.json, table-schema-inventory.json and gen-crosscutting-catalog.mjs) and verification/c4/check-coverage.py --check (forbidden-token scan of matrix files). Evidence: `verification/c4/check-citations.py`, `verification/c4/check-coverage.py`, `verification/c4/gen-crosscutting-catalog.mjs`
+- Data audit: Verified by verification/c4/check-citations.py --check (citation closure, public https URLs, hash metadata, 434 citations, 2,536 jsRef claims, forbidden-token scan across verification/c4 including reference-divergences.json, table-schema-inventory.json, coverage-requirements.json and gen-crosscutting-catalog.mjs) and verification/c4/check-coverage.py --check (forbidden-token scan of the matrix, coverage-requirements catalog and coverage-requirements doc). Evidence: `verification/c4/check-citations.py`, `verification/c4/check-coverage.py`, `verification/c4/gen-crosscutting-catalog.mjs`
 - Gap status: `closed` - Catalog, inventory and oracle vectors must pass the public-citation/forbidden-token checks; verified closed on this branch.
 - Issue: none
 
@@ -8211,7 +8211,7 @@ Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical
 - Area: Coverage matrix, metrics and registry schema
 - In scope: yes
 - Formula: Not a numeric formula: row/domain/status counts and closure checks
-- Model: Process control: check-coverage.py validates 0 unmapped rows, 8 domains, registry/matrix rule closure, status consistency, citation/vector/Lean closure and JSON/MD sync; metrics are rendered in coverage-matrix.md.
+- Model: Process control: check-coverage.py validates 0 unmapped rows, 8 domains, registry/matrix rule closure, requirements catalog closure (298/298 proposed IDs: 284 exact + 12 alias + 2 out-of-scope; extras 20; D8 requirements 8/8; OOS boundaries 12/12; rules 316/316 accounted), hardening conventions (`provenScope`, `nativeRef`, `relatedIssues`, `relatedRules`, `plan`, `dataEvidence`, decision register), status consistency, citation/vector/Lean closure and JSON/MD sync; metrics are rendered in coverage-matrix.md and printed by check-coverage.py.
 - C4 authority: No C4 numeric authority; public-reference hygiene, coverage metrics and checking policy for the C4 reference model.
 - Semantic owner: verification/c4 tooling (coverage/checkers); row owner: cov-d1d8
 - Public citations: none - No C4 citation applies: this is a verification/process control; evidence is recorded in dataEvidence.
@@ -8220,8 +8220,8 @@ Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical
 - Oracle vectors: none - Not applicable: checker/process evidence, no oracle vectors.
 - Rust implementation: Not applicable: verification tooling (Python checkers).
 - JS reference: Not applicable: verification tooling.
-- Data audit: Verified by verification/c4/check-coverage.py --check: 377 rows (316 registry rules, 99 open-gap rows, 27 data-verified rows, 12 out-of-scope boundaries, 32 modeled-invariant rows), 8 domains, 0 unmapped, 313 rows and 266 rules cite 62 open primary issues (all open; 16 rules/19 rows carry relatedIssues; 0 closed primary issue links), registry/citation/vector/Lean closure, status consistency and MD sync; current counts are rendered in coverage-matrix.md and README.md. Evidence: `verification/c4/check-coverage.py`, `verification/c4/coverage-matrix.json`, `verification/c4/coverage-matrix.md`
-- Gap status: `closed` - Coverage metrics and closure checks were refreshed after the stacked D2/D6/D7, D1+D8, D4/D5 and D3 coverage-completion passes and the coverage-hardening pass; 313 rows / 266 rules cite 62 open primary issues, relatedIssues add secondary links, and no closed primary issue links exist; see coverage-matrix.md and README.md for rendered counts.
+- Data audit: Verified by verification/c4/check-coverage.py --check: 377 rows (316 registry rules, 99 open-gap rows, 27 data-verified rows, 12 out-of-scope boundaries, 32 modeled-invariant rows), 8 domains, 0 unmapped, 313 rows and 266 rules cite 62 open primary issues (all open; 16 rules/19 rows carry relatedIssues; 0 closed primary issue links), registry/citation/vector/Lean closure, requirements catalog closure (298/298 proposed IDs: 284 exact + 12 alias + 2 out-of-scope; merge headings 2/2; extras 20; D8 requirements 8/8; out-of-scope boundaries 12/12; rules 316/316 accounted), hardening-convention validation (`provenScope` 14 rules/rows, `nativeRef` 27 rules/45 entries: 42 rust + 3 conceptual, `relatedIssues` 16 rules/19 rows, `relatedRules` 6 rules, `dataEvidence` 38 rules/43 rows, 17 decision entries), 102 vector files / 7,184 vectors, 434 citations, 2,536 jsRef claims, status consistency and MD sync; current counts are rendered in coverage-matrix.md and README.md. Evidence: `verification/c4/check-coverage.py`, `verification/c4/coverage-matrix.json`, `verification/c4/coverage-matrix.md`, `verification/c4/coverage-requirements.json`, `verification/c4/coverage-requirements.md`
+- Gap status: `closed` - Coverage metrics and closure checks were refreshed after the stacked D2/D6/D7, D1+D8, D4/D5 and D3 coverage-completion passes and the coverage-hardening pass; 313 rows / 266 rules cite 62 open primary issues, relatedIssues add secondary links, and no closed primary issue links exist. The discovery-closure catalog (`coverage-requirements.json`/`.md`) and the hardening-convention checks are enforced by check-coverage.py and the catalog metric is printed on every passing run; see coverage-matrix.md, README.md and coverage-requirements.md.
 - Issue: none
 
 ##### `D8.oos-network-protocols` - Network protocols and packet bytes
