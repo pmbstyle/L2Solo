@@ -173,6 +173,8 @@ function buildD67Clan(ctx) {
   // creation requirements
   const creations = [
     ['ok-l10', { level: 10, clanId: 0, name: 'Alpha01', now: 1000, joinExpiry: 0, createExpiry: 0, nameExists: false }],
+    ['ok-padded-name', { level: 10, clanId: 0, name: '  Alpha01  ', now: 1000, joinExpiry: 0, createExpiry: 0, nameExists: false }],
+    ['ok-bom-name', { level: 10, clanId: 0, name: '\uFEFFAlpha01', now: 1000, joinExpiry: 0, createExpiry: 0, nameExists: false }],
     ['level-9', { level: 9, clanId: 0, name: 'Alpha01', now: 1000, joinExpiry: 0, createExpiry: 0, nameExists: false }],
     ['already-in-clan', { level: 10, clanId: 5, name: 'Alpha01', now: 1000, joinExpiry: 0, createExpiry: 0, nameExists: false }],
     ['name-exists-case-insensitive', { level: 10, clanId: 0, name: 'alpha01', now: 1000, joinExpiry: 0, createExpiry: 0, nameExists: true }],

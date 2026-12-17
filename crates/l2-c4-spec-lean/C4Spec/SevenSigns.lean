@@ -87,8 +87,10 @@ when the configured fee is positive. -/
 def dawnFeeApplies (side castleClan castleRules rank fee : Nat) : Bool :=
   side = DAWN && castleClan = 0 && castleRules = 1 && 2 ≤ rank && 0 < fee
 
-def claimAllowed (period winner side : Nat) : Bool :=
-  period = VALIDATE && winner ≠ 0 && side = winner
+/-- Claim gate: VALIDATE only when the requesting side matches the player's registered
+side and is the winner. -/
+def claimAllowed (period winner side playerSide : Nat) : Bool :=
+  period = VALIDATE && winner ≠ 0 && side = winner && playerSide = side
 
 def claimAward (credit bonus : Nat) : Nat := credit + bonus
 
@@ -148,9 +150,11 @@ structure SsPlayer where
 def emptyPlayer : SsPlayer :=
   { side := 0, sealId := 0, credit := 0, bonus := 0, count := 0, contribution := 0 }
 
-/-- Fresh joined player: side/seal set, credit/bonus/count/contribution initialised to 0. -/
-def joinedPlayer (side sealId : Nat) : SsPlayer :=
-  { side := side, sealId := sealId, credit := 0, bonus := 0, count := 0, contribution := 0 }
+/-- Join transition (`Rules.join`): sets side/seal, resets contribution, and preserves
+any previously carried credit/bonus/count (`{credit: 0, ...state.players[id], side, seal,
+contribution: 0}`). Joining fresh (`emptyPlayer`) yields zeroed credit/bonus/count. -/
+def joinedPlayer (existing : SsPlayer) (side sealId : Nat) : SsPlayer :=
+  { existing with side := side, sealId := sealId, contribution := 0 }
 
 /-- Ordered join rejection codes (`SevenSigns/Rules.join`). -/
 inductive JoinCode
@@ -177,11 +181,20 @@ def dawnFeeItems (castleClan : Bool) (certificate : Bool) (fee : Nat) : List (Na
 /-- `amount()` validation: a positive whole number <= 2,147,483,647. -/
 def amountValid (value : Nat) : Bool := decide (0 < value ∧ value ≤ 2147483647)
 
-/-- Contribute gate: COMPETE only, positive valid count and `contribution + reward <= limit`;
-the stone value is 3/5/10 for 6360/6361/6362. -/
-def contributeAllowed (period itemId count current limit : Nat) : Bool :=
-  decide (period = COMPETE ∧ 0 < count ∧ count ≤ 2147483647 ∧
-    contributionAllowed current (contributionReward itemId count) limit = true)
+/-- A Seven Signs seal stone (6360 blue / 6361 green / 6362 red); unknown items have
+value 0 and are rejected by the exchange. -/
+def stoneValid (itemId : Nat) : Bool := decide (0 < stoneValue itemId)
+
+/-- Contribute gate (`SevenSigns.Rules.exchange`, action contribute): COMPETE only, the
+requesting side matches the player's registered non-zero side, the item is a seal stone,
+count and reward (`value * count`) are positive safe i32 values, `contribution + reward`
+stays within the configured limit, and `credit + reward` remains a positive i32 value
+(`amount()` bounds in the reference). -/
+def contributeAllowed (period : Nat) (p : SsPlayer) (side itemId count limit : Nat) : Bool :=
+  decide (period = COMPETE) && decide (p.side = side ∧ side ≠ 0) &&
+  stoneValid itemId && amountValid count && amountValid (contributionReward itemId count) &&
+  contributionAllowed p.contribution (contributionReward itemId count) limit &&
+  amountValid (p.credit + contributionReward itemId count)
 
 /-- Contribute transition: count and both contribution and credit increase by the stone reward. -/
 def applyContribute (itemId count : Nat) (p : SsPlayer) : SsPlayer :=
@@ -189,11 +202,15 @@ def applyContribute (itemId count : Nat) (p : SsPlayer) : SsPlayer :=
            contribution := p.contribution + contributionReward itemId count,
            credit := p.credit + contributionReward itemId count }
 
-/-- Convert gate: VALIDATE only when the player's side is the winner; no contribution limit. -/
-def convertAllowed (period winner side : Nat) : Bool := claimAllowed period winner side
-
 /-- Convert reward in Ancient Adena: `value * count` (5575 x reward). -/
 def convertReward (itemId count : Nat) : Nat := contributionReward itemId count
+
+/-- Convert gate (`exchange`, action convert): the player's registered side matches the
+requesting side and is the VALIDATE winner, the item is a seal stone, and count and reward are
+positive safe i32 values; no contribution limit applies. -/
+def convertAllowed (period winner : Nat) (p : SsPlayer) (side itemId count : Nat) : Bool :=
+  decide (p.side = side ∧ side ≠ 0) && claimAllowed period winner side p.side &&
+  stoneValid itemId && amountValid count && amountValid (convertReward itemId count)
 
 /-- Claim payout: `credit + bonus` must be a positive value <= i32 max. -/
 def claimPayout (credit bonus : Nat) : Option Nat :=

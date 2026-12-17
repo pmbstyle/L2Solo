@@ -92,6 +92,19 @@ theorem hqPlacement_no_hq_zone : hqPlacementAllowed true true true true true tru
 theorem hqPlacement_castle_grounds : hqPlacementAllowed true true true true true false true true false = false := by decide
 theorem hqPlacement_water : hqPlacementAllowed true true true true true false false false false = false := by decide
 theorem hqPlacement_existing : hqPlacementAllowed true true true true true false false true true = false := by decide
+theorem hqPlacement_inactive : hqPlacementAllowed false true true true true false false true false = false := by decide
+theorem hqPlacement_not_leader : hqPlacementAllowed true true false true true false false true false = false := by decide
+theorem hqPlacement_level3 : hqPlacementAllowed true true true false true false false true false = false := by decide
+theorem hqPlacement_not_in_hq_field : hqPlacementAllowed true true true true false false false true false = false := by decide
+theorem hqPlacementAllowed_iff (active attacker attackerLeader leaderLevel4 inHqField inNoHqArea
+    inCastleGrounds onDryGround existingHq : Bool) :
+    hqPlacementAllowed active attacker attackerLeader leaderLevel4 inHqField inNoHqArea
+      inCastleGrounds onDryGround existingHq = true ↔
+      active = true ∧ attacker = true ∧ attackerLeader = true ∧ leaderLevel4 = true ∧
+      inHqField = true ∧ inNoHqArea = false ∧ inCastleGrounds = false ∧
+      onDryGround = true ∧ existingHq = false := by
+  unfold hqPlacementAllowed
+  simp [Bool.and_eq_true, and_assoc]
 
 theorem autoRenew_exact : autoRenewAllowed 50000 50000 = true := by decide
 theorem autoRenew_short : autoRenewAllowed 49999 50000 = false := by decide

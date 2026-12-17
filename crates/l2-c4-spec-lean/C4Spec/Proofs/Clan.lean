@@ -242,9 +242,10 @@ theorem createCheck_ok_iff (units : List Nat) (level clanId : Int) (ce je now : 
     createCheck units level clanId ce je now unique = .ok ↔
       createAllowed units level clanId ce je now unique = true := by
   unfold createCheck createAllowed
-  by_cases hn : nameCheck units = .ok
-  · have hv : nameValid units = true := (nameCheck_ok_iff units).mp hn
-    have hne : ¬ (nameCheck units ≠ .ok) := fun h => h hn
+  by_cases hn : nameCheck (normalizeName units) = .ok
+  · have hv : nameValid (normalizeName units) = true :=
+      (nameCheck_ok_iff (normalizeName units)).mp hn
+    have hne : ¬ (nameCheck (normalizeName units) ≠ .ok) := fun h => h hn
     simp only [hne, if_false, hv, Bool.true_and]
     by_cases h1 : level < 10
     · have hg : decide (10 ≤ level) = false := by
@@ -278,9 +279,29 @@ theorem createCheck_ok_iff (units : List Nat) (level clanId : Int) (ce je now : 
             · simp [h1, h2, h3, h4, h5, hg, hc, hce, hje]
             · have hnu : unique = false := by cases unique <;> simp_all
               simp [h1, h2, h3, h4, hnu, hg, hc, hce, hje]
-  · have hnv : nameValid units = false := by
-      cases hv : nameValid units <;> simp_all [nameCheck_ok_iff]
+  · have hnv : nameValid (normalizeName units) = false := by
+      cases hv : nameValid (normalizeName units) <;>
+        simp_all [nameCheck_ok_iff (normalizeName units)]
     simp [hn, hnv]
+
+theorem createAllowed_iff (units : List Nat) (level clanId : Int) (ce je now : Int)
+    (unique : Bool) :
+    createAllowed units level clanId ce je now unique = true ↔
+      nameValid (normalizeName units) = true ∧ 10 ≤ level ∧ clanId = 0 ∧
+        ce ≤ now ∧ je ≤ now ∧ unique = true := by
+  unfold createAllowed
+  simp [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+
+theorem createCheck_padded_ok :
+    createCheck [32, 32, 65, 108, 112, 104, 97, 48, 49, 32, 32] 10 0 0 0 1000 true = .ok ∧
+    createAllowed [32, 32, 65, 108, 112, 104, 97, 48, 49, 32, 32] 10 0 0 0 1000 true = true := by
+  decide
+theorem createCheck_bom_ok :
+    createCheck [65279, 65, 108, 112, 104, 97, 48, 49] 10 0 0 0 1000 true = .ok ∧
+    createCheck [32, 32, 65, 108, 112, 104, 97, 48, 49, 32, 32] 10 0 0 0 1000
+      (!namesEqualCI [65, 108, 112, 104, 97, 48, 49] [32, 32, 65, 108, 112, 104, 97, 48, 49, 32, 32]) =
+      .nameExists := by
+  decide
 
 theorem createCheck_level_too_low : createCheck [65, 66] 9 0 0 0 1000 false = .levelTooLow := by decide
 theorem createCheck_already_in_clan : createCheck [65, 66] 10 5 0 0 1000 false = .alreadyInClan := by decide
@@ -420,6 +441,26 @@ theorem pledgePowerAllowed_set_ok : pledgePowerAllowed true 3 true true = true :
 theorem pledgePowerAllowed_invalid_action :
     pledgePowerAllowed true 4 true true = false := by decide
 theorem pledgePowerAllowed_no_clan : pledgePowerAllowed false 1 true true = false := by decide
+theorem pledgePowerActionOf_cases (action : Nat) :
+    (pledgePowerActionOf action = some .showSelf ↔ action = 1) ∧
+      (pledgePowerActionOf action = some .showTarget ↔ action = 2) ∧
+      (pledgePowerActionOf action = some .setPrivileges ↔ action = 3) ∧
+      (pledgePowerActionOf action = none ↔ action ≠ 1 ∧ action ≠ 2 ∧ action ≠ 3) := by
+  unfold pledgePowerActionOf
+  by_cases h1 : action = 1 <;> by_cases h2 : action = 2 <;> by_cases h3 : action = 3 <;>
+    simp [h1, h2, h3]
+theorem pledgePowerAllowed_iff (inClan : Bool) (action : Nat) (isLeader sameClan : Bool) :
+    pledgePowerAllowed inClan action isLeader sameClan = true ↔
+      inClan = true ∧
+        (action = 1 ∨ ((action = 2 ∨ action = 3) ∧ isLeader = true ∧ sameClan = true)) := by
+  unfold pledgePowerAllowed pledgePowerActionOf
+  by_cases h1 : action = 1
+  · subst h1; cases inClan <;> cases isLeader <;> cases sameClan <;> simp
+  · by_cases h2 : action = 2
+    · subst h2; cases inClan <;> cases isLeader <;> cases sameClan <;> simp
+    · by_cases h3 : action = 3
+      · subst h3; cases inClan <;> cases isLeader <;> cases sameClan <;> simp
+      · cases inClan <;> cases isLeader <;> cases sameClan <;> simp [h1, h2, h3]
 
 /-! ## Invitation, acceptance and exit rules -/
 
@@ -560,6 +601,31 @@ theorem oustCheck_non_leader : oustCheck true false true false = .notAuthorized 
 theorem oustCheck_self : oustCheck true true true true = .leaderCannotLeave := by decide
 theorem oustCheck_missing : oustCheck true true false false = .notMember := by decide
 theorem oustCheck_no_clan : oustCheck false true true false = .notAuthorized := by decide
+
+theorem leaveCheck_code_iff (inClan isLeader : Bool) (c : ExitCode) :
+    leaveCheck inClan isLeader = c ↔
+      (c = .noClan ∧ inClan = false) ∨
+      (c = .leaderCannotLeave ∧ inClan = true ∧ isLeader = true) ∨
+      (c = .ok ∧ inClan = true ∧ isLeader = false) := by
+  unfold leaveCheck
+  cases inClan <;> cases isLeader <;> cases c <;> simp
+theorem oustCheck_code_iff (inClan isLeader targetFound targetSelf : Bool) (c : ExitCode) :
+    oustCheck inClan isLeader targetFound targetSelf = c ↔
+      (c = .notAuthorized ∧ (inClan = false ∨ isLeader = false)) ∨
+      (c = .notMember ∧ inClan = true ∧ isLeader = true ∧ targetFound = false) ∨
+      (c = .leaderCannotLeave ∧ inClan = true ∧ isLeader = true ∧ targetFound = true ∧
+        targetSelf = true) ∨
+      (c = .ok ∧ inClan = true ∧ isLeader = true ∧ targetFound = true ∧ targetSelf = false) := by
+  unfold oustCheck
+  cases inClan <;> cases isLeader <;> cases targetFound <;> cases targetSelf <;> cases c <;> simp
+theorem dissolveCheck_code_iff (inClan isLeader hallOwnedOrBid : Bool) (c : DissolveCode) :
+    dissolveCheck inClan isLeader hallOwnedOrBid = c ↔
+      (c = .noClan ∧ inClan = false) ∨
+      (c = .notLeader ∧ inClan = true ∧ isLeader = false) ∨
+      (c = .hallOwnedOrBid ∧ inClan = true ∧ isLeader = true ∧ hallOwnedOrBid = true) ∨
+      (c = .ok ∧ inClan = true ∧ isLeader = true ∧ hallOwnedOrBid = false) := by
+  unfold dissolveCheck
+  cases inClan <;> cases isLeader <;> cases hallOwnedOrBid <;> cases c <;> simp
 
 theorem removedMember_fields (now : Int) (m : MemberRecord) :
     (removedMember now m).clanId = 0 ∧ (removedMember now m).privileges = 0 ∧
@@ -1341,7 +1407,8 @@ theorem normalizeName_known :
     normalizeName [32, 32, 65, 108, 112, 104, 97, 48, 49, 32, 32] = [65, 108, 112, 104, 97, 48, 49] ∧
     normalizeName [65279, 65, 66, 65279] = [65, 66] ∧
     normalizeName [32, 65279, 9] = [] ∧
-    normalizeName [65, 32, 66] = [65, 32, 66] := by decide
+    normalizeName [65, 32, 66] = [65, 32, 66] ∧
+    normalizeName [133, 65, 66, 133] = [65, 66] := by decide
 
 theorem validateName_eq_ok_iff (units : List Nat) (out : List Nat) :
     validateName units = .ok out ↔
@@ -1372,10 +1439,9 @@ theorem validateName_invalid {units : List Nat}
   unfold validateName; simp [h1, h2, h3]
 theorem validateName_known_ok :
     validateName [32, 32, 65, 108, 112, 104, 97, 48, 49, 32, 32] = .ok [65, 108, 112, 104, 97, 48, 49] ∧
-    validateName [65279, 65, 108, 112, 104, 97, 48, 49] = .ok [65, 108, 112, 104, 97, 48, 49] := by
-  constructor
-  · rw [validateName_eq_ok_iff]; decide
-  · rw [validateName_eq_ok_iff]; decide
+    validateName [65279, 65, 108, 112, 104, 97, 48, 49] = .ok [65, 108, 112, 104, 97, 48, 49] ∧
+    validateName [133, 65, 108, 112, 104, 97, 48, 49, 133] = .ok [65, 108, 112, 104, 97, 48, 49] := by
+  refine ⟨?_, ?_, ?_⟩ <;> (rw [validateName_eq_ok_iff]; decide)
 theorem validateName_known_errors :
     validateName [97] = .error "name_too_short" ∧
     validateName [32, 32] = .error "name_too_short" ∧
@@ -1484,8 +1550,9 @@ theorem asciiLower_known :
     asciiLower 65 = 97 ∧ asciiLower 90 = 122 ∧ asciiLower 97 = 97 ∧
     asciiLower 48 = 48 ∧ asciiLower 64 = 64 ∧ asciiLower 91 = 91 := by decide
 theorem namesEqualCI_iff (a b : List Nat) :
-    namesEqualCI a b = true ↔ lowerUnits a = lowerUnits b := by
+    namesEqualCI a b = true ↔ lowerUnits (normalizeName a) = lowerUnits (normalizeName b) := by
   unfold namesEqualCI; simp
+theorem namesEqualCI_padded : namesEqualCI [65, 108, 112, 104, 97, 48, 49] [32, 32, 97, 108, 112, 104, 97, 48, 49, 32, 32] = true := by decide
 theorem namesEqualCI_refl (a : List Nat) : namesEqualCI a a = true := by
   rw [namesEqualCI_iff]
 theorem namesEqualCI_symm {a b : List Nat} (h : namesEqualCI a b = true) :
@@ -1496,11 +1563,13 @@ theorem namesEqualCI_alpha01 :
     namesEqualCI [65, 108, 112, 104, 97, 48, 49] [97, 108, 112, 104, 97, 48, 49] = true := by decide
 theorem namesEqualCI_distinct :
     namesEqualCI [65, 108, 112, 104, 97] [66, 101, 116, 97] = false := by decide
-theorem createCheck_ci_duplicate {units existing : List Nat} (hvalid : nameValid units = true)
+theorem createCheck_ci_duplicate {units existing : List Nat}
+    (hvalid : nameValid (normalizeName units) = true)
     (hci : namesEqualCI existing units = true) :
     createCheck units 10 0 0 0 1000 (!namesEqualCI existing units) = .nameExists := by
   have hci' : namesEqualCI existing units = true := hci
-  have hnc : nameCheck units = .ok := (nameCheck_ok_iff units).mpr hvalid
+  have hnc : nameCheck (normalizeName units) = .ok :=
+    (nameCheck_ok_iff (normalizeName units)).mpr hvalid
   simp [createCheck, hci', hnc]
 
 theorem joinedMember_fields (clanId : Nat) (m : MemberRecord) :
@@ -1508,16 +1577,44 @@ theorem joinedMember_fields (clanId : Nat) (m : MemberRecord) :
     (joinedMember clanId m).title = [] ∧ (joinedMember clanId m).joinExpiry = 0 ∧
     (joinedMember clanId m).createExpiry = 0 := by
   simp [joinedMember]
-theorem acceptCommit_consumes_pending (code : AcceptCode) (clanId : Nat) (m : MemberRecord) :
-    (acceptCommit code clanId m).1 = false := rfl
+theorem autoAnswer_one_iff (playerAutopilot joinClanAllowed characterLeaving : Bool) :
+    autoAnswer playerAutopilot joinClanAllowed characterLeaving = 1 ↔
+      playerAutopilot = false ∨ (joinClanAllowed = true ∧ characterLeaving = false) := by
+  unfold autoAnswer
+  cases playerAutopilot <;> cases joinClanAllowed <;> cases characterLeaving <;> decide
+theorem autoAnswer_zero_iff (playerAutopilot joinClanAllowed characterLeaving : Bool) :
+    autoAnswer playerAutopilot joinClanAllowed characterLeaving = 0 ↔
+      playerAutopilot = true ∧ (joinClanAllowed = false ∨ characterLeaving = true) := by
+  unfold autoAnswer
+  cases playerAutopilot <;> cases joinClanAllowed <;> cases characterLeaving <;> decide
+theorem acceptCommit_consumes_pending (code : AcceptCode) (clanId : Nat) (pending : Bool)
+    (m : MemberRecord) :
+    (acceptCommit code clanId pending m).pending = false := by
+  unfold acceptCommit
+  by_cases hp : pending = true <;> by_cases hc : code = .ok <;> simp [hp, hc]
+theorem acceptCommit_member_iff (code : AcceptCode) (clanId : Nat) (pending : Bool)
+    (m : MemberRecord) :
+    (acceptCommit code clanId pending m).member.isSome = true ↔ pending = true ∧ code = .ok := by
+  unfold acceptCommit
+  by_cases hp : pending = true <;> by_cases hc : code = .ok <;> simp [hp, hc]
 theorem acceptCommit_ok (clanId : Nat) (m : MemberRecord) :
-    acceptCommit .ok clanId m = (false, some (joinedMember clanId m)) := by
+    acceptCommit .ok clanId true m =
+      { pending := false, member := some (joinedMember clanId m) } := by
+  simp [acceptCommit]
+theorem acceptCommit_pending_false (code : AcceptCode) (clanId : Nat) (m : MemberRecord) :
+    acceptCommit code clanId false m = { pending := false, member := none } := by
   simp [acceptCommit]
 theorem acceptCommit_reject (code : AcceptCode) (clanId : Nat) (m : MemberRecord)
-    (h : code ≠ .ok) : acceptCommit code clanId m = (false, none) := by
+    (h : code ≠ .ok) :
+    acceptCommit code clanId true m = { pending := false, member := none } := by
   unfold acceptCommit; simp [h]
 theorem acceptCommit_decline_leaves_member (m : MemberRecord) (clanId : Nat) :
-    acceptCommit .declined clanId m = (false, none) := by
+    acceptCommit .declined clanId true m = { pending := false, member := none } := by
   apply acceptCommit_reject; decide
+theorem acceptCommit_single_use (code : AcceptCode) (clanId : Nat) (pending : Bool)
+    (m : MemberRecord) :
+    (acceptCommit .ok clanId (acceptCommit code clanId pending m).pending m).member = none := by
+  unfold acceptCommit
+  by_cases hp : pending = true <;> by_cases hc : code = .ok <;> simp [hp, hc]
 
 end C4Spec.Proofs.Clan

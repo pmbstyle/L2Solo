@@ -7,7 +7,12 @@ set_option linter.unusedSimpArgs false
 
 namespace C4Spec.Proofs.SevenSigns
 
+
 open C4Spec.SevenSigns C4Spec.Economy C4Spec.Proofs.Economy
+
+-- Test/helper player constructor for contribution/convert cases.
+private abbrev pSide (side credit contribution : Nat) : SsPlayer :=
+  { side := side, sealId := 1, credit := credit, bonus := 0, count := 0, contribution := contribution }
 
 /-! Clean-room proofs for the Seven Signs rules. Every theorem is audited in
 `C4Spec/CheckAxioms.lean`. -/
@@ -90,15 +95,28 @@ theorem dawnFeeApplies_noncastle_dawn : dawnFeeApplies DAWN 0 1 2 50000 = true :
 theorem dawnFeeApplies_castle_dawn : dawnFeeApplies DAWN 1 1 2 50000 = false := by decide
 theorem dawnFeeApplies_rank_one : dawnFeeApplies DAWN 0 1 1 50000 = false := by decide
 theorem dawnFeeApplies_rules_off : dawnFeeApplies DAWN 0 0 2 50000 = false := by decide
+theorem dawnFeeApplies_iff (side castleClan castleRules rank fee : Nat) :
+    dawnFeeApplies side castleClan castleRules rank fee = true ↔
+      side = DAWN ∧ castleClan = 0 ∧ castleRules = 1 ∧ 2 ≤ rank ∧ 0 < fee := by
+  unfold dawnFeeApplies; simp [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
 
-theorem claimAllowed_winner : claimAllowed VALIDATE 2 2 = true := by decide
-theorem claimAllowed_loser : claimAllowed VALIDATE 2 1 = false := by decide
-theorem claimAllowed_wrong_period : claimAllowed RESULTS 2 2 = false := by decide
-theorem claimAllowed_draw : claimAllowed VALIDATE 0 0 = false := by decide
+theorem claimAllowed_iff (period winner side playerSide : Nat) :
+    claimAllowed period winner side playerSide = true ↔
+      period = VALIDATE ∧ winner ≠ 0 ∧ side = winner ∧ playerSide = side := by
+  unfold claimAllowed; simp [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+theorem claimAllowed_winner : claimAllowed VALIDATE 2 2 2 = true := by decide
+theorem claimAllowed_loser : claimAllowed VALIDATE 2 1 1 = false := by decide
+theorem claimAllowed_wrong_period : claimAllowed RESULTS 2 2 2 = false := by decide
+theorem claimAllowed_draw : claimAllowed VALIDATE 0 0 0 = false := by decide
+theorem claimAllowed_side_zero : claimAllowed VALIDATE 2 0 0 = false := by decide
+theorem claimAllowed_player_side_mismatch : claimAllowed VALIDATE 2 2 1 = false := by decide
 theorem claimAward_eq (credit bonus : Nat) : claimAward credit bonus = credit + bonus := rfl
 theorem claimAward_zero_bonus (credit : Nat) : claimAward credit 0 = credit := by
   unfold claimAward; omega
 
+theorem marketOpen_iff (period : Nat) :
+    marketOpen period = true ↔ period = RESULTS ∨ period = VALIDATE := by
+  unfold marketOpen; simp [Bool.or_eq_true]
 theorem marketOpen_results : marketOpen RESULTS = true := by decide
 theorem marketOpen_validate : marketOpen VALIDATE = true := by decide
 theorem marketOpen_compete : marketOpen COMPETE = false := by decide
@@ -272,10 +290,40 @@ theorem dawnFeeItems_known :
     dawnFeeItems false true 50000 = [(6388, 1)] ∧
     dawnFeeItems false false 0 = [] ∧
     dawnFeeItems true false 50000 = [] := by decide
+theorem dawnFeeItems_nil_iff (castleClan certificate : Bool) (fee : Nat) :
+    dawnFeeItems castleClan certificate fee = [] ↔ castleClan = true ∨ fee = 0 := by
+  unfold dawnFeeItems
+  by_cases hc : castleClan = true
+  · simp [hc]
+  · have hc' : castleClan = false := by cases castleClan <;> simp_all
+    by_cases hf : fee = 0
+    · simp [hc', hf]
+    · have hpos : 0 < fee := by omega
+      cases certificate <;> simp [hc', hpos, hf]
+theorem dawnFeeItems_certificate (fee : Nat) (h : 0 < fee) :
+    dawnFeeItems false true fee = [(6388, 1)] := by
+  unfold dawnFeeItems; simp [h]
+theorem dawnFeeItems_adena (fee : Nat) (h : 0 < fee) :
+    dawnFeeItems false false fee = [(57, fee)] := by
+  unfold dawnFeeItems; simp [h]
+theorem dawnFeeItems_castle (certificate : Bool) (fee : Nat) :
+    dawnFeeItems true certificate fee = [] := by
+  unfold dawnFeeItems; simp
 theorem joinedPlayer_fields (side sealId : Nat) :
-    (joinedPlayer side sealId).side = side ∧ (joinedPlayer side sealId).sealId = sealId ∧
-    (joinedPlayer side sealId).credit = 0 ∧ (joinedPlayer side sealId).bonus = 0 ∧
-    (joinedPlayer side sealId).count = 0 ∧ (joinedPlayer side sealId).contribution = 0 := by
+    (joinedPlayer emptyPlayer side sealId).side = side ∧
+    (joinedPlayer emptyPlayer side sealId).sealId = sealId ∧
+    (joinedPlayer emptyPlayer side sealId).credit = 0 ∧
+    (joinedPlayer emptyPlayer side sealId).bonus = 0 ∧
+    (joinedPlayer emptyPlayer side sealId).count = 0 ∧
+    (joinedPlayer emptyPlayer side sealId).contribution = 0 := by
+  simp [joinedPlayer, emptyPlayer]
+theorem joinedPlayer_preserves_carry (p : SsPlayer) (side sealId : Nat) :
+    (joinedPlayer p side sealId).credit = p.credit ∧
+      (joinedPlayer p side sealId).bonus = p.bonus ∧
+      (joinedPlayer p side sealId).count = p.count ∧
+      (joinedPlayer p side sealId).side = side ∧
+      (joinedPlayer p side sealId).sealId = sealId ∧
+      (joinedPlayer p side sealId).contribution = 0 := by
   simp [joinedPlayer]
 theorem joinedPlayer_second_join_rejected :
     joinCheck COMPETE DUSK DUSK AVARICE 2 0 1 = .alreadyJoined ∧
@@ -288,24 +336,49 @@ theorem amountValid_known :
     amountValid 0 = false ∧ amountValid 1 = true ∧
     amountValid 2147483647 = true ∧ amountValid 2147483648 = false := by decide
 
-theorem contributeAllowed_iff (period itemId count current limit : Nat) :
-    contributeAllowed period itemId count current limit = true ↔
-      period = COMPETE ∧ 0 < count ∧ count ≤ 2147483647 ∧
-        current + stoneValue itemId * count ≤ limit := by
-  unfold contributeAllowed contributionAllowed contributionReward
-  simp [decide_eq_true_eq]
+theorem stoneValid_iff (itemId : Nat) :
+    stoneValid itemId = true ↔ itemId = 6360 ∨ itemId = 6361 ∨ itemId = 6362 := by
+  unfold stoneValid stoneValue
+  by_cases h1 : itemId = 6360
+  · subst h1; simp
+  · by_cases h2 : itemId = 6361
+    · subst h2; simp
+    · by_cases h3 : itemId = 6362
+      · subst h3; simp
+      · simp [h1, h2, h3]
+theorem stoneValid_known :
+    stoneValid 6360 = true ∧ stoneValid 6361 = true ∧ stoneValid 6362 = true ∧
+      stoneValid 6363 = false ∧ stoneValid 0 = false := by decide
+theorem contributeAllowed_iff (period : Nat) (p : SsPlayer) (side itemId count limit : Nat) :
+    contributeAllowed period p side itemId count limit = true ↔
+      period = COMPETE ∧ p.side = side ∧ side ≠ 0 ∧ stoneValid itemId = true ∧
+      0 < count ∧ count ≤ 2147483647 ∧
+      0 < stoneValue itemId * count ∧ stoneValue itemId * count ≤ 2147483647 ∧
+      p.contribution + stoneValue itemId * count ≤ limit ∧
+      0 < p.credit + stoneValue itemId * count ∧
+      p.credit + stoneValue itemId * count ≤ 2147483647 := by
+  unfold contributeAllowed stoneValid contributionAllowed contributionReward amountValid
+  simp [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
 theorem contributeAllowed_red5_ok :
-    contributeAllowed COMPETE 6362 5 0 1000000 = true := by decide
+    contributeAllowed COMPETE (pSide 1 0 0) 1 6362 5 1000000 = true := by decide
 theorem contributeAllowed_at_limit :
-    contributeAllowed COMPETE 6362 5 999950 1000000 = true := by decide
+    contributeAllowed COMPETE (pSide 1 999950 999950) 1 6362 5 1000000 = true := by decide
 theorem contributeAllowed_over_limit :
-    contributeAllowed COMPETE 6362 5 999951 1000000 = false := by decide
+    contributeAllowed COMPETE (pSide 1 999951 999951) 1 6362 5 1000000 = false := by decide
 theorem contributeAllowed_wrong_period :
-    contributeAllowed RESULTS 6362 5 0 1000000 = false := by decide
+    contributeAllowed RESULTS (pSide 1 0 0) 1 6362 5 1000000 = false := by decide
 theorem contributeAllowed_zero_count :
-    contributeAllowed COMPETE 6362 0 0 1000000 = false := by decide
+    contributeAllowed COMPETE (pSide 1 0 0) 1 6362 0 1000000 = false := by decide
 theorem contributeAllowed_over_i32 :
-    contributeAllowed COMPETE 6362 2147483648 0 1000000 = false := by decide
+    contributeAllowed COMPETE (pSide 1 0 0) 1 6362 2147483648 1000000 = false := by decide
+theorem contributeAllowed_wrong_side :
+    contributeAllowed COMPETE (pSide 1 0 0) 2 6362 5 1000000 = false := by decide
+theorem contributeAllowed_missing_side :
+    contributeAllowed COMPETE (pSide 1 0 0) 0 6362 5 1000000 = false := by decide
+theorem contributeAllowed_unknown_item :
+    contributeAllowed COMPETE (pSide 1 0 0) 1 6363 5 1000000 = false := by decide
+theorem contributeAllowed_credit_overflow :
+    contributeAllowed COMPETE (pSide 1 2147483647 0) 1 6362 5 1000000 = false := by decide
 theorem applyContribute_fields (itemId count : Nat) (p : SsPlayer) :
     (applyContribute itemId count p).count = p.count + count ∧
     (applyContribute itemId count p).contribution = p.contribution + stoneValue itemId * count ∧
@@ -317,15 +390,26 @@ theorem applyContribute_fields (itemId count : Nat) (p : SsPlayer) :
 theorem convertReward_known :
     convertReward 6362 5 = 50 ∧ convertReward 6361 2 = 10 ∧
     convertReward 6360 3 = 9 ∧ convertReward 9999 3 = 0 := by decide
-theorem convertAllowed_iff (period winner side : Nat) :
-    convertAllowed period winner side = true ↔
-      period = VALIDATE ∧ winner ≠ 0 ∧ side = winner := by
-  unfold convertAllowed claimAllowed
-  simp [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
-theorem convertAllowed_winner : convertAllowed VALIDATE 2 2 = true := by decide
-theorem convertAllowed_loser : convertAllowed VALIDATE 2 1 = false := by decide
-theorem convertAllowed_wrong_period : convertAllowed RESULTS 2 2 = false := by decide
-theorem convertAllowed_draw : convertAllowed VALIDATE 0 0 = false := by decide
+theorem convertAllowed_iff (period winner : Nat) (p : SsPlayer) (side itemId count : Nat) :
+    convertAllowed period winner p side itemId count = true ↔
+      p.side = side ∧ side ≠ 0 ∧ period = VALIDATE ∧ winner ≠ 0 ∧ side = winner ∧
+      stoneValid itemId = true ∧ 0 < count ∧ count ≤ 2147483647 ∧
+      0 < stoneValue itemId * count ∧ stoneValue itemId * count ≤ 2147483647 := by
+  unfold convertAllowed claimAllowed convertReward contributionReward stoneValid amountValid
+  simp only [Bool.and_eq_true, decide_eq_true_eq]
+  constructor <;> intro h <;> simp_all [and_assoc, and_left_comm, and_comm]
+theorem convertAllowed_winner :
+    convertAllowed VALIDATE 1 (pSide 1 0 0) 1 6362 5 = true := by decide
+theorem convertAllowed_loser :
+    convertAllowed VALIDATE 2 (pSide 1 0 0) 1 6362 5 = false := by decide
+theorem convertAllowed_wrong_period :
+    convertAllowed RESULTS 1 (pSide 1 0 0) 1 6362 5 = false := by decide
+theorem convertAllowed_draw :
+    convertAllowed VALIDATE 0 (pSide 0 0 0) 0 6362 5 = false := by decide
+theorem convertAllowed_unknown_item :
+    convertAllowed VALIDATE 1 (pSide 1 0 0) 1 6363 5 = false := by decide
+theorem convertAllowed_wrong_side :
+    convertAllowed VALIDATE 1 (pSide 2 0 0) 1 6362 5 = false := by decide
 
 theorem claimPayout_iff (credit bonus a : Nat) :
     claimPayout credit bonus = some a ↔
@@ -635,6 +719,20 @@ theorem strifeDoorDamage_min_one (damage strife : Nat) : 1 ≤ strifeDoorDamage 
   split
   · exact Nat.le_max_left _ _
   · split <;> exact Nat.le_max_left _ _
+theorem strifeDoorDamage_mono_damage (a b strife : Nat) (h : a ≤ b) :
+    strifeDoorDamage a strife ≤ strifeDoorDamage b strife := by
+  unfold strifeDoorDamage
+  by_cases hD : strife = DAWN
+  · simp only [if_pos hD]
+    exact Nat.max_le.mpr ⟨Nat.le_max_left 1 ((20 * b + 11) / 22),
+      Nat.le_trans (Nat.div_le_div_right (by omega)) (Nat.le_max_right 1 ((20 * b + 11) / 22))⟩
+  · simp only [if_neg hD]
+    by_cases hK : strife = DUSK
+    · simp only [if_pos hK]
+      exact Nat.max_le.mpr ⟨Nat.le_max_left 1 ((10 * b + 4) / 8),
+        Nat.le_trans (Nat.div_le_div_right (by omega)) (Nat.le_max_right 1 ((10 * b + 4) / 8))⟩
+    · simp only [if_neg hK]
+      exact Nat.max_le.mpr ⟨Nat.le_max_left 1 b, Nat.le_trans h (Nat.le_max_right 1 b)⟩
 theorem strifeMercenaryIds_dawn_length : (strifeMercenaryIds DAWN).length = 10 := by decide
 theorem strifeMercenaryIds_dusk_length : (strifeMercenaryIds DUSK).length = 10 := by decide
 theorem strifeMercenaryIds_none : strifeMercenaryIds NONE = [] := by decide

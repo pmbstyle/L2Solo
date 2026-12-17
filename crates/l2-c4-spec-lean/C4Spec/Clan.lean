@@ -170,6 +170,27 @@ inductive CreateCode
   | createCooldown | joinCooldown | nameExists
   deriving DecidableEq, Repr
 
+/-! ## Name normalization (runtime `normalize_name`) -/
+
+/-- Code units trimmed by the runtime `normalize_name` (`l2-clan-core::rules`): Rust
+`char::is_whitespace()` / Unicode `White_Space` plus the BOM `U+FEFF`. This is the
+ECMAScript `trim()` set plus `U+0085` NEL, which Rust trims but JS `String.prototype.trim`
+does not (documented JS/runtime divergence for `clan.name_validation`). -/
+def isJsWhitespace (c : Nat) : Bool :=
+  c = 0x09 || c = 0x0A || c = 0x0B || c = 0x0C || c = 0x0D || c = 0x20 || c = 0xA0 ||
+  c = 0x1680 || c = 0x0085 || (0x2000 ≤ c && c ≤ 0x200A) || c = 0x2028 || c = 0x2029 ||
+  c = 0x202F || c = 0x205F || c = 0x3000 || c = 0xFEFF
+
+def trimFront : List Nat → List Nat
+  | [] => []
+  | c :: rest => if isJsWhitespace c then trimFront rest else c :: rest
+
+def trimBack (units : List Nat) : List Nat := (trimFront units.reverse).reverse
+
+/-- Runtime `normalize_name` over UTF-16 code units (Rust trim set; JS trim differs only
+for `U+0085` NEL, see `isJsWhitespace`). -/
+def normalizeName (units : List Nat) : List Nat := trimBack (trimFront units)
+
 /-- First failing clan-name check (`name_too_short`, `name_too_long`, `name_invalid`). -/
 def nameCheck (units : List Nat) : CreateCode :=
   if units.length < 2 then .nameTooShort
@@ -177,11 +198,14 @@ def nameCheck (units : List Nat) : CreateCode :=
   else if !nameCharsValid units then .nameInvalid
   else .ok
 
-/-- Full ordered creation predicate: name, level >= 10, current clan, create/join
-cooldowns, case-insensitive uniqueness. -/
+/-- Full ordered creation predicate: trimmed/validated name, level >= 10, current clan,
+create/join cooldowns, case-insensitive uniqueness. The name is normalized first, matching
+`ClanService.canCreate` (JS trim / Rust `validate_clan_name`), so padded/BOM names validate
+and are stored trimmed. -/
 def createCheck (units : List Nat) (level : Int) (clanId : Int) (createExpiry joinExpiry now : Int)
     (nameUnique : Bool) : CreateCode :=
-  if nameCheck units ≠ .ok then nameCheck units
+  let normalized := normalizeName units
+  if nameCheck normalized ≠ .ok then nameCheck normalized
   else if level < 10 then .levelTooLow
   else if clanId ≠ 0 then .alreadyInClan
   else if now < createExpiry then .createCooldown
@@ -189,10 +213,11 @@ def createCheck (units : List Nat) (level : Int) (clanId : Int) (createExpiry jo
   else if !nameUnique then .nameExists
   else .ok
 
-/-- Boolean creation admission corresponding to `createCheck = .ok`. -/
+/-- Boolean creation admission corresponding to `createCheck = .ok`; validates the
+normalized name. -/
 def createAllowed (units : List Nat) (level : Int) (clanId : Int) (createExpiry joinExpiry now : Int)
     (nameUnique : Bool) : Bool :=
-  nameValid units && decide (10 ≤ level) && decide (clanId = 0) &&
+  nameValid (normalizeName units) && decide (10 ≤ level) && decide (clanId = 0) &&
   decide (createExpiry ≤ now) && decide (joinExpiry ≤ now) && nameUnique
 
 /-- Initial state of a newly created clan: level 0, leader with all privileges and
@@ -350,11 +375,28 @@ expiries cleared. -/
 def joinedMember (clanId : Nat) (m : MemberRecord) : MemberRecord :=
   { m with clanId := clanId, privileges := 0, title := [], joinExpiry := 0, createExpiry := 0 }
 
-/-- Accept/commit outcome: the pending invite is consumed exactly once (whether accepted,
-declined or rejected), and a successful `ok` decision returns the initialised member row. -/
-def acceptCommit (code : AcceptCode) (clanId : Nat) (m : MemberRecord) :
-    Bool × Option MemberRecord :=
-  (false, if code = .ok then some (joinedMember clanId m) else none)
+/-- Autopilot/bot answer selection before revalidation (`ClanInviteService.accept`):
+non-autopilot sessions answer yes by default; autopilot sessions auto-accept only when the
+`joinClan` permission is granted and the character is not leaving, otherwise auto-decline.
+The selected answer still goes through the same `acceptCheck`/`acceptCommit` path. -/
+def autoAnswer (playerAutopilot joinClanAllowed characterLeaving : Bool) : Nat :=
+  if !playerAutopilot || (joinClanAllowed && !characterLeaving) then 1 else 0
+
+/-- Commit result carrying the consumed pending-invite state and the joined member row. -/
+structure AcceptCommitResult where
+  pending : Bool
+  member : Option MemberRecord
+  deriving DecidableEq, Repr
+
+/-- Accept/commit transition: the pending invite is single-use and consumed on every
+outcome; only `answer = 1` while a pending invite exists (`acceptCheck = .ok`) admits the
+initialised member row. -/
+def acceptCommit (code : AcceptCode) (clanId : Nat) (pending : Bool) (m : MemberRecord) :
+    AcceptCommitResult :=
+  if pending && code = .ok then
+    { pending := false, member := some (joinedMember clanId m) }
+  else
+    { pending := false, member := none }
 
 /-- Apply a leave/oust decision; rejection leaves the member row unchanged. -/
 def applyExit (code : ExitCode) (now : Int) (m : MemberRecord) : Option MemberRecord :=
@@ -679,22 +721,6 @@ def castleClanDawnOnly (castleRules : Bool) (rank : Nat) (castleClan : Bool) (si
 
 /-! ## Name normalization (`String.prototype.trim`), level-cost table and quartering bridge -/
 
-/-- ECMAScript WhiteSpace + LineTerminator code units trimmed by JS `String.prototype.trim()`
-(including the BOM `U+FEFF`). -/
-def isJsWhitespace (c : Nat) : Bool :=
-  c = 0x09 || c = 0x0A || c = 0x0B || c = 0x0C || c = 0x0D || c = 0x20 || c = 0xA0 ||
-  c = 0x1680 || (0x2000 ≤ c && c ≤ 0x200A) || c = 0x2028 || c = 0x2029 ||
-  c = 0x202F || c = 0x205F || c = 0x3000 || c = 0xFEFF
-
-def trimFront : List Nat → List Nat
-  | [] => []
-  | c :: rest => if isJsWhitespace c then trimFront rest else c :: rest
-
-def trimBack (units : List Nat) : List Nat := (trimFront units.reverse).reverse
-
-/-- JS `trim()` normalization over UTF-16 code units. -/
-def normalizeName (units : List Nat) : List Nat := trimBack (trimFront units)
-
 /-- Normalize then validate a clan name, returning the stored (trimmed) code units or the
 first error code `name_too_short` / `name_too_long` / `name_invalid`. -/
 def validateName (units : List Nat) : Except String (List Nat) :=
@@ -729,7 +755,9 @@ def asciiLower (c : Nat) : Nat := if 65 ≤ c && c ≤ 90 then c + 32 else c
 
 def lowerUnits (units : List Nat) : List Nat := units.map asciiLower
 
-/-- Case-insensitive clan-name equality (`findByName` lookup). -/
-def namesEqualCI (a b : List Nat) : Bool := decide (lowerUnits a = lowerUnits b)
+/-- Case-insensitive clan-name equality (`findByName` lookup): both names are normalized
+and ASCII-lowercased, matching `ClanService.findByName` (trim + lower-case compare). -/
+def namesEqualCI (a b : List Nat) : Bool :=
+  decide (lowerUnits (normalizeName a) = lowerUnits (normalizeName b))
 
 end C4Spec.Clan
