@@ -11498,7 +11498,7 @@
           "pvpMultiplier"
         ]
       },
-      "dataAudit": "hit-crit.json (stats.effect_stat_keys vectors): data-audit-crit-stat-keys (skill pCritDamageAdd 193/312; 9 base pCritDamageMul skills plus 355/357/1348/1357 in SituationalStats only; 10 mCritRateMul skills; 0 mCritRateAdd skills; 13 equipment pCritDamageAdd items; 16 weapon_sa.json pCritDamageAdd entries = 2 unconditional inline + 14 minEnchantLevel-4 conditional; 4681 Critical Anger passive 3026 with +248 at HP > 12; residual flat mCritRate items 6657/6616 (skills 3557/3595)) and stat-aggregate vectors for Vicious Stance + Ring of Baium, Wild Magic + Prophecy of Water and add/mul combinations; crate tests also pin the runtime stat_sources values. damage-modifiers.json: multiplicative and additive accumulation vectors plus a data-audit-modifier-key-domain census of handled and unhandled modifier-family keys in data/Items/weapon_sa.json, crates/l2-items-core/src/equipment_skills_data.rs, crates/l2-items-core/src/armor_sets.rs and crates/l2-skills-core/src/skill_rules_data.rs (48 weapon SA occurrences each of pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg; 68 equipment item skill occurrences each; 1 armor-set daggerWpnVuln; 1 skill-rule pvpMagicalDmg; target/race/vulnerability/resist occurrences listed per key; reflectDam is already handled by apply_stat and reported separately — 0 weapon SA, 3 equipment item skill, 1 armor-set and 14 skill-rule occurrences; unhandled armor-set keys include absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln; skill rules add valakasVuln/valakasPhysDmg; physicalDmg/magicalDmg do not occur in these sources). Only 6 of the 13 resist keys (bleed, poison, root, sleep, mental and stun) have a current data source; cancelResist and the six elemental resists are accumulated for the snapshot only. Core tests pin EffectStatModifiers accumulation and PlayerCombatStats snapshot exposure; stat_sources tests pin 6602 Demon Splinter - Focus pvp 1.05 and 6657 Necklace of Valakas fireVuln 0.85.",
+      "dataAudit": "hit-crit.json (stats.effect_stat_keys vectors): data-audit-crit-stat-keys (skill pCritDamageAdd 193/312; 9 base pCritDamageMul skills plus 355/357/1348/1357 in SituationalStats only; 10 mCritRateMul skills; 0 mCritRateAdd skills; 13 equipment pCritDamageAdd items; 16 weapon_sa.json pCritDamageAdd entries = 2 unconditional inline + 14 minEnchantLevel-4 conditional; 4681 Critical Anger passive 3026 with +248 at HP > 12; residual flat mCritRate items 6657/6616 (skills 3557/3595)) and stat-aggregate vectors for Vicious Stance + Ring of Baium, Wild Magic + Prophecy of Water and add/mul combinations; crate tests also pin the runtime stat_sources values. damage-modifiers.json: multiplicative and additive accumulation vectors plus a data-audit-modifier-key-domain census of handled and unhandled modifier-family keys in data/Items/weapon_sa.json, crates/l2-items-core/src/equipment_skills_data.rs, crates/l2-items-core/src/armor_sets.rs and crates/l2-skills-core/src/skill_rules_data.rs (48 weapon SA occurrences each of pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg; 68 equipment item skill occurrences each; 1 armor-set daggerWpnVuln; 1 skill-rule pvpMagicalDmg; target/race/vulnerability/resist occurrences listed per key; reflectDam is already handled by apply_stat and reported separately \u2014 0 weapon SA, 3 equipment item skill, 1 armor-set and 14 skill-rule occurrences; unhandled armor-set keys include absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln; skill rules add valakasVuln/valakasPhysDmg; physicalDmg/magicalDmg do not occur in these sources). Only 6 of the 13 resist keys (bleed, poison, root, sleep, mental and stun) have a current data source; cancelResist and the six elemental resists are accumulated for the snapshot only. Core tests pin EffectStatModifiers accumulation and PlayerCombatStats snapshot exposure; stat_sources tests pin 6602 Demon Splinter - Focus pvp 1.05 and 6657 Necklace of Valakas fireVuln 0.85.",
       "leanSpecModule": null,
       "leanStatus": "not-modeled",
       "refinementStatus": "none",
@@ -11972,7 +11972,12 @@
           "C4Spec.Proofs.Shots.meleeSwing_no_soulshot",
           "C4Spec.Proofs.Shots.meleeSwing_preserves_spiritshot",
           "C4Spec.Proofs.Shots.clearForCast_magic",
-          "C4Spec.Proofs.Shots.clearForCast_physical"
+          "C4Spec.Proofs.Shots.clearForCast_physical",
+          "C4Spec.Proofs.Shots.tryCharge_charged_iff",
+          "C4Spec.Proofs.Shots.tryCharge_consumed_eq",
+          "C4Spec.Proofs.Shots.meleeSwing_used_iff",
+          "C4Spec.Proofs.Shots.meleeSwing_state_eq",
+          "C4Spec.Proofs.Shots.meleeSwing_swung_eq"
         ],
         "status": "proven",
         "notes": "C4Spec/Shots.lean models charge success/cost conservation/already-loaded/insufficient/zero-cost, blessed flag semantics, miss discharge and magic/physical clear; 18 state-machine theorems are audited in C4Spec/CheckAxioms.lean. SQLite consumption, packet order, auto-shot set ordering and relogin persistence remain tested-only."
@@ -12262,8 +12267,8 @@
           "C4Spec.Proofs.Shots.effectLandModifier_known",
           "C4Spec.Proofs.Shots.castTimeMul_known"
         ],
-        "status": "proven",
-        "notes": "C4Spec/Shots.lean models the exact rational multipliers (P.Atk x2, M.Atk x2/x4, heal x13/10 or x3/2, effect-land 150/200, cast-time x7/10); 5 multiplier theorems are audited in C4Spec/CheckAxioms.lean. Runtime f64 evaluation order, sqrt and floor boundaries remain tested-only through shots.json and the hot integration tests."
+        "status": "math-model",
+        "notes": "Exact rational P.Atk/M.Atk/heal/effect-land/cast multipliers are proved as known values; no general multiplier theorem/iff exists (audit FLAG), some input combinations are unpinned, and hitTime/coolTime/effect-land runtime branches are f64/vector-pinned (cast timeline is owned by skill.cast_timeline). Hot heal execution remains absent (#293 item 1)."
       },
       "knownDivergences": [
         {
@@ -12304,7 +12309,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core shot multipliers + l2-server melee/blow/skill/effect-land call sites (C4Spec model)",
       "c4Authority": "C4/Lisvus Formulas and HitRules shot multipliers > pre-cutover L2Solo JS Formulas.js/Attack.js/HitRules.js/Response index",
-      "model": "C4Spec/Shots.lean exact rational P.Atk/M.Atk/heal/effect-land/cast-time multipliers; runtime f64 evaluation order and floor boundaries tested-only.",
+      "model": "C4Spec/Shots.lean exact-rational multiplier model: P.Atk x2, M.Atk x2/x4, heal x13/10 or x3/2, effect-land 150/200, cast-time x7/10; 23 vectors pin f64 evaluation, sqrt/floor boundaries and cooldown.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/shots.rs::melee_p_atk_multiplier",
@@ -12355,12 +12360,12 @@
       },
       "dataAudit": "Multiplier vectors in oracle-vectors/shots.json are cross-checked against real pre-cutover Formulas.js: melee P.Atk x2 (100/0/100 -> 70/140), blow 500/0/70/1000 rng 0 -> 1500/2000 (JS shot-multiplier test), magic mAtk 100 power 10 mDef 50 -> 182/257.3868683519033/364, heal 100 -> 100/130/150 (JS shot-multiplier test), cast hit time 4000@333 -> 3999.9999999999995/2799 and lower-bound/static cases. Effect-land modifier 100/150/150/200 and cooldown floor(scaled*0.70) are reference-formula vectors from HitRules.js and Attack.calculatedSkillCoolTime; runtime integration covers Wind Strike (spiritshot damage + cast time), Power Strike/Mortal Blow/Sonic Blaster loaded-shot damage, a level-1 Poison roll between plain and shot effect-land chances, and the cooldown branch via a direct magic nextActionAttack semantic.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Shots.lean",
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Wired and tested for player melee (including D-grade attack flags), Power Strike, Mortal Blow, Sonic Blaster charge-spender damage, Wind Strike magic damage, spiritshot cast hit time, effect-land 150/200 distinguish (level-1 Poison roll between plain and shot chances) and the spiritshot next-action cooldown 0.70 branch (driven by a direct magic nextActionAttack semantic in skills.rs because no current C4 skill data has a positive magic cooldown; positive rows are physical and magic 279 has 0). Resisted Poison clears the shot; a charge-spender landing failure for missing charges keeps the loaded shot as JS does. Remaining: hot heal execution and its 1.3/1.5 boost land in S2 (issue 293 item 1); pet/NPC shot use is outside this slice; the effect-land modifier is also pinned by reference-formula vectors because the pre-cutover C4RulesNative addon is not loadable in the generator cross-check.",
+      "gapNotes": "Exact rational P.Atk/M.Atk/heal/effect-land/cast multipliers are proved as known values; no general multiplier theorem/iff exists (audit FLAG), some input combinations are unpinned, and hitTime/coolTime/effect-land runtime branches are f64/vector-pinned (cast timeline is owned by skill.cast_timeline). Hot heal execution remains absent (#293 item 1).",
       "owner": "d3b-shots",
       "issue": "https://github.com/TON14/L2Solo/issues/331"
     },
@@ -22725,7 +22730,7 @@
       "id": "siege.castle_services_and_recovery",
       "title": "Castle lord services, fees, regalia and recovery scope",
       "description": "Castle lord service fees, auto-renewal/deletion on insufficient treasury (no weekly-rent reserve), regalia, mercenary posting, recovery scope and mass teleporter delay.",
-      "formula": "Functions hp/mp/exp/teleport/support with fee-by-level tables and periods (daily; teleport weekly): HP {80:1000,120:1500,180:2250,240:3270,300:5166}, MP {5:2000,15:6500,30:13750,40:20000}, EXP {15:9000,25:15000,35:21000,50:30000}, teleport {1:7000,2:14000}, support {1:7000,2:21000,3:37000,4:52000}; level 0..300 with 0 disabling; expired functions are auto-renewed from treasury spendable for fee * missedPeriods (missedPeriods = floor((now - until) / period) + 1); if spendable does not cover that due total the function is deleted — castle renewal has no weekly-rent reserve (unlike clan-hall functions); exp recovery works in territory while hp/mp apply only inside castleGrounds; support buffs by tier 1-4 (Bless Shield 1243 L2=200MP/L6=400MP in tiers 2/3/4); regalia 6834-6840 for owner-clan members and crown 6841 for the lord only; mercenary ticket posting by lord in mercenaryZone within 60, not during siege; mass teleporter delay 30s if any life tower alive else 8min (D2 kernel).",
+      "formula": "Functions hp/mp/exp/teleport/support with fee-by-level tables and periods (daily; teleport weekly): HP {80:1000,120:1500,180:2250,240:3270,300:5166}, MP {5:2000,15:6500,30:13750,40:20000}, EXP {15:9000,25:15000,35:21000,50:30000}, teleport {1:7000,2:14000}, support {1:7000,2:21000,3:37000,4:52000}; level 0..300 with 0 disabling; expired functions are auto-renewed from treasury spendable for fee * missedPeriods (missedPeriods = floor((now - until) / period) + 1); if spendable does not cover that due total the function is deleted \u2014 castle renewal has no weekly-rent reserve (unlike clan-hall functions); exp recovery works in territory while hp/mp apply only inside castleGrounds; support buffs by tier 1-4 (Bless Shield 1243 L2=200MP/L6=400MP in tiers 2/3/4); regalia 6834-6840 for owner-clan members and crown 6841 for the lord only; mercenary ticket posting by lord in mercenaryZone within 60, not during siege; mass teleporter delay 30s if any life tower alive else 8min (D2 kernel).",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -25979,7 +25984,7 @@
       "id": "fishing.extractable_catch",
       "title": "Extractable container CSV parsing and product rolling",
       "description": "Extractable container CSV parsing and product rolling: roll = floor(rng*100), inclusive group ranges, no fallback and empty no-match output.",
-      "formula": "The extractable CSV has 246 data rows; each entry has 1..N product groups, each a single product (item, count, chance%) or bracket product list with a chance; the parser rejects rows whose summed chance > 100. roll_products(products, rng) computes roll = floor(rng * 100) and walks groups with an inclusive cumulative chance range (roll >= chance_from && roll <= chance_from + chance; first matching group wins, boundaries are inclusive at both ends); a single product is returned if item/amount are positive, bracket groups return all positive items, and no matching group (or an invalid/zero single) yields an empty list — there is no fallback group. Pre-cutover JS resolves/rolls through the native parser and Backpack.useExtractableItem consumes the container and grants products with capacity/weight checks.",
+      "formula": "The extractable CSV has 246 data rows; each entry has 1..N product groups, each a single product (item, count, chance%) or bracket product list with a chance; the parser rejects rows whose summed chance > 100. roll_products(products, rng) computes roll = floor(rng * 100) and walks groups with an inclusive cumulative chance range (roll >= chance_from && roll <= chance_from + chance; first matching group wins, boundaries are inclusive at both ends); a single product is returned if item/amount are positive, bracket groups return all positive items, and no matching group (or an invalid/zero single) yields an empty list \u2014 there is no fallback group. Pre-cutover JS resolves/rolls through the native parser and Backpack.useExtractableItem consumes the container and grants products with capacity/weight checks.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -36442,7 +36447,7 @@
       "id": "geodata.barrier_siege",
       "title": "Castle siege door barrier planes and closed-mask blocking",
       "description": "Castle door/barrier planes from the C4 castle catalogue (l2-siege-core catalog_data.rs: 7 castles with bounds, footprint, interior/default_open; per-door closed masks) block straight-walk/LOS/path when a closed door plane intersects the segment within its bounds and along-range. Footprint construction uses the two longest footprint edges, a one-unit padding for non-wall groups (closing the two-unit seam), and an optional allowDoorTarget bypass for an endpoint on the door position.",
-      "formula": "footprintFor(bounds, footprint, group, position): choose longest of edge(0,1)/edge(1,2), normal = (-ty,tx), along=min/max(points·t) with padding 0 for wall else 1, plane=(min+max)/2 across; closed-mask door blocks when AABB overlap, delta!=0, 0<=ratio<=1, height in [minZ,maxZ], along in [min,max]; allowDoorTarget skips door-position endpoints",
+      "formula": "footprintFor(bounds, footprint, group, position): choose longest of edge(0,1)/edge(1,2), normal = (-ty,tx), along=min/max(points\u00b7t) with padding 0 for wall else 1, plane=(min+max)/2 across; closed-mask door blocks when AABB overlap, delta!=0, 0<=ratio<=1, height in [minZ,maxZ], along in [min,max]; allowDoorTarget skips door-position endpoints",
       "authority": "C4/Lisvus castle door/siege geometry > pre-cutover Siege/Barriers.js + generated typed C4 castle catalog",
       "referenceSources": [
         {
@@ -50471,7 +50476,25 @@
       ],
       "arithmetic": "f64 floors and min-500 plus integer wire ms; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Skills.lean",
+        "definitions": [
+          "C4Spec.Skills.castHitTime",
+          "C4Spec.Skills.castCoolTime",
+          "C4Spec.Skills.skillMpCost"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Skills.jsFloor_eq_of_bounds",
+          "C4Spec.Proofs.Skills.castHitTime_static",
+          "C4Spec.Proofs.Skills.castHitTime_min500",
+          "C4Spec.Proofs.Skills.castCoolTime_known",
+          "C4Spec.Proofs.Skills.castCoolTime_nonneg",
+          "C4Spec.Proofs.Skills.skillMpCost_known"
+        ],
+        "status": "math-model",
+        "notes": "Static hit time, min-500 guarantee, under-500 bound, cooldown known values/nonneg and MP cost known values are proved; the f64 vectors for speed 333 show last-bit differences from the exact rational model (e.g. 4000/333*333 vs 3999.9999999999995, floor 0.70 vs 2799) and are pinned by skill-restore.json. Cast-break/interruption (#345), queued skill/move and magic launch thresholds remain runtime gaps."
+      },
       "knownDivergences": [],
       "citationIds": [
         "l2solo-js-formulas",
@@ -50484,7 +50507,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core cast/reuse/MP helpers + l2-server skills begin/tick cast and skills_list cooldown persistence",
       "c4Authority": "C4/Lisvus L2Character.doCast and pre-cutover L2Solo JS Formulas cast/reuse helpers",
-      "model": "f64 cast/reuse/MP formulas tested-only; integer min-500 and cooldown persistence are pinned by vectors/tests.",
+      "model": "C4Spec/Skills.lean exact-rational cast timeline: static hit time, (base/speed)*333, magic-spiritshot 0.70 floor cut, base>=500 min-500 clamp, cooldown floor((base*333/speed), 0.70) and MP cost floor(baseMp*mpMul*mpRate + 1e-9); 15 vectors pinned.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::calc_remote_atk_time",
@@ -50517,13 +50540,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-restore.json cast-timeline vectors: static/non-static base hit times, base 499/500/501 min-500, magic+spiritshot 0.70 floor, cast speeds 100/333/500/1000, reuse and MP cost rounding ties; 7 QA attackTimes skillHitTime cases migrated and extended; data audit list of representative active skill MP/hit/reuse rows.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Skills.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hit time, spiritshot x0.70 cast cut, reuse, MP cost and cooldown persistence are implemented and vector/test covered; spiritshot hit time is wired by the D3b hot shot slice. Residuals: damage-triggered cast-break/interruption is absent (hit.cast_break, issue 345); queued skill/move after cast and magic launch thresholds are not explicitly vector-covered; skill rule-table provenance remains a data-audit item (R-D3b-7). Tracked under issue 293 (hot-skill follow-ups), cross-link issue 345 for cast-break.",
+      "gapNotes": "Static hit time, min-500 guarantee, under-500 bound, cooldown known values/nonneg and MP cost known values are proved; the f64 vectors for speed 333 show last-bit differences from the exact rational model (e.g. 4000/333*333 vs 3999.9999999999995, floor 0.70 vs 2799) and are pinned by skill-restore.json. Cast-break/interruption (#345), queued skill/move and magic launch thresholds remain runtime gaps.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Keep cast-time vectors updated when shot flags change; add runtime tests for queued post-cast actions and launch thresholds; cross-link hit.cast_break (issue 345) for damage interruption; tracked in issue 293.",
@@ -50780,7 +50803,40 @@
       ],
       "arithmetic": "f64/rational coefficients with integer rounding and clamp; tested-only",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Skills.lean",
+        "definitions": [
+          "C4Spec.Skills.healShotMul",
+          "C4Spec.Skills.shotBoostsHeal",
+          "C4Spec.Skills.healAmount",
+          "C4Spec.Skills.healStaticAmount",
+          "C4Spec.Skills.healPercentAmount",
+          "C4Spec.Skills.applyHeal",
+          "C4Spec.Skills.healCleanseOutcome"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Skills.jsRound_eq_of_bounds",
+          "C4Spec.Proofs.Skills.healShotMul_known",
+          "C4Spec.Proofs.Skills.shotBoostsHeal_known",
+          "C4Spec.Proofs.Skills.healAmount_plain",
+          "C4Spec.Proofs.Skills.healAmount_spiritshot",
+          "C4Spec.Proofs.Skills.healAmount_blessed",
+          "C4Spec.Proofs.Skills.healAmount_blessed_and_spiritshot",
+          "C4Spec.Proofs.Skills.healAmount_zero_power",
+          "C4Spec.Proofs.Skills.healAmount_negative_power",
+          "C4Spec.Proofs.Skills.healAmount_gainHp",
+          "C4Spec.Proofs.Skills.healAmount_tie_round",
+          "C4Spec.Proofs.Skills.healPercent_known",
+          "C4Spec.Proofs.Skills.healStatic_ignores_gain",
+          "C4Spec.Proofs.Skills.healCleanse_known",
+          "C4Spec.Proofs.Skills.applyHeal_known",
+          "C4Spec.Proofs.Skills.applyHeal_le_max",
+          "C4Spec.Proofs.Skills.applyHeal_ge_hp"
+        ],
+        "status": "math-model",
+        "notes": "Shot multipliers, Math.round half-up via bounds, gainHpMul, negative/zero, healPercent/healStatic/healCleanse known values and max-HP clamp bounds are proved. Runtime hot has no heal/healPercent/healStatic/healCleanse/healHot handler and potions are rejected (#331, #293 item 1); f64 evaluation is oracle-pinned."
+      },
       "knownDivergences": [
         {
           "classification": "reference_divergence",
@@ -50805,7 +50861,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core hit_rules::calc_heal_amount (cold only) + planned hot skill/effect heal dispatch; l2-skills-core shot_boosts_heal (unused)",
       "c4Authority": "C4/Lisvus Formulas.calcHealAmount and Heal/HealPercent handlers > pre-cutover L2Solo JS C4SkillEffects heal branches; Mobius sqrt(M.Atk) is non-canonical",
-      "model": "Exact rational multipliers and clamp pinned by vectors; no Lean theorem for the runtime heal path.",
+      "model": "C4Spec/Skills.lean exact-rational heal model: shot multipliers 3/2 and 13/10, max(0,power*shot)*gainHpMul round-half-up, healPercent/healStatic/healCleanse, max-HP clamp; 18 heal vectors matched.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/hit_rules.rs::calc_heal_amount",
@@ -50832,13 +50888,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-restore.json heal vectors: power 0/1/100, spiritshot x1.3, blessed x1.5, both flags -> x1.5, zero/negative -> 0, gainHpMul 1/1.2/2, round ties, healPercent 5/10/50%, healStatic ignoring gainHpMul, maxHp clamp and missing-HP cap; 6 QA healAmount cases migrated and extended. Data census: heal 24, healPercent 9, healStatic 2, healCleanse 1 rule entries; no healHot entry in current data.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Skills.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (D3b-2): hot has no heal/healPercent/healStatic/healCleanse/healHot branch (is_effect_skill_type covers only effect|damageEffect|hot|manaHot|healHot; healCleanse applies cleanse but no heal); potions and heal scrolls are rejected by on_use_item. Only the cold calc_heal_amount helper and QA healAmount vectors exist. Tracked in issue 331 and issue 293 item 1.",
+      "gapNotes": "Shot multipliers, Math.round half-up via bounds, gainHpMul, negative/zero, healPercent/healStatic/healCleanse known values and max-HP clamp bounds are proved. Runtime hot has no heal/healPercent/healStatic/healCleanse/healHot handler and potions are rejected (#331, #293 item 1); f64 evaluation is oracle-pinned.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "plan": "Expose a shared calc_heal_amount helper for hot/cold; implement heal, healPercent, healStatic, healCleanse and healHot branches in skills/effects with Dead/cap/gainHpMul/shot-boost handling; add oracle vectors for multipliers, gainHpMul, rounding, healPercent/healStatic, caps and zero/negative; add runtime tests for self/friendly heal and potion heal; cross-link D2 consumables and D1 giveSp/resurrection."
@@ -50902,7 +50958,36 @@
       ],
       "arithmetic": "f64/rational formula with integer rounding and clamp; tested-only",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Skills.lean",
+        "definitions": [
+          "C4Spec.Skills.manaLevel",
+          "C4Spec.Skills.manaRecharge",
+          "C4Spec.Skills.manaHealAmount",
+          "C4Spec.Skills.manaHealPercentAmount",
+          "C4Spec.Skills.applyMana"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Skills.jsRound_eq_of_bounds",
+          "C4Spec.Proofs.Skills.manaRecharge_no_penalty",
+          "C4Spec.Proofs.Skills.manaRecharge_penalty",
+          "C4Spec.Proofs.Skills.manaRecharge_penalty_nonpos",
+          "C4Spec.Proofs.Skills.manaRecharge_nonneg",
+          "C4Spec.Proofs.Skills.manaRecharge_base_known",
+          "C4Spec.Proofs.Skills.manaRecharge_gain_known",
+          "C4Spec.Proofs.Skills.manaRecharge_diff5_known",
+          "C4Spec.Proofs.Skills.manaRecharge_diff6_known",
+          "C4Spec.Proofs.Skills.manaRecharge_diff10_known",
+          "C4Spec.Proofs.Skills.manaRecharge_zero_power",
+          "C4Spec.Proofs.Skills.manaRecharge_negative_power",
+          "C4Spec.Proofs.Skills.manaHeal_known",
+          "C4Spec.Proofs.Skills.manaHealPercent_known",
+          "C4Spec.Proofs.Skills.applyMana_le_max"
+        ],
+        "status": "math-model",
+        "notes": "No-penalty/penalty/penalty-nonpos characterizations, nonneg, level-diff known values (5/6/10), zero/negative power, manaHeal/manaHealPercent known values and max-MP clamp are proved. Runtime hot has no manaRecharge/manaHeal/manaHealPercent handler (#331); issue #192 Master Recharge data/template gap is separate; f64 pinned by vectors."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -50920,7 +51005,7 @@
       "inScope": true,
       "semanticOwner": "No hot handler; planned shared restore dispatch with skill.heal; formulas pinned by vectors",
       "c4Authority": "C4/Lisvus MANARECHARGE handler > pre-cutover L2Solo JS Formulas.calcManaRechargeAmount and C4SkillEffects mana restore branches",
-      "model": "Rational/f64 formula pinned by vectors; no Lean theorem and no runtime implementation.",
+      "model": "C4Spec/Skills.lean exact-rational mana model: ManaRecharge power+gainMp with level-diff >5 reduction amount - diff*(amount/20), floor 0; ManaHeal round(power); ManaHealPercent round(maxMp*pct/100); max-MP clamp; 13 vectors matched.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -50940,13 +51025,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-restore.json mana-restore vectors: power 0/50/200, gainMp 0/20/100, levelDiff 0/5/6/10/-3, amount clamp 0 and max MP clamp, rounding ties, manaHeal and manaHealPercent examples; data census lists manaRecharge 3 entries (1013, 1126, 4025) and manaHeal 2 entries (1157, 2005).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Skills.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (D3b-2): no manaRecharge/manaHeal/manaHealPercent handler exists on hot; only skill rule data and item-skill catalog entries exist. Issue 192 documents Master Recharge 4025 restoring 0 MP at high owner levels (template/data gap) and must be handled separately from the missing handler. Tracked in issue 331, cross-link issue 192.",
+      "gapNotes": "No-penalty/penalty/penalty-nonpos characterizations, nonneg, level-diff known values (5/6/10), zero/negative power, manaHeal/manaHealPercent known values and max-MP clamp are proved. Runtime hot has no manaRecharge/manaHeal/manaHealPercent handler (#331); issue #192 Master Recharge data/template gap is separate; f64 pinned by vectors.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "plan": "Implement mana restore branches sharing the heal dispatch; add vectors for power/gainMp/levelDiff 5/6 boundaries, rounding, max-MP clamp, manaHeal/manaHealPercent; add Recharge/Mana potion runtime tests; cross-link issue 192 for missing summon templates and Master Recharge data.",
@@ -51013,7 +51098,33 @@
       ],
       "arithmetic": "integer/f64 percent rounding and caps; tested-only",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Skills.lean",
+        "definitions": [
+          "C4Spec.Skills.cpHealAmount",
+          "C4Spec.Skills.applyCpHeal",
+          "C4Spec.Skills.cpDamage",
+          "C4Spec.Skills.balanceAverage",
+          "C4Spec.Skills.balanceHp",
+          "C4Spec.Skills.giveSpAmount"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Skills.jsRound_eq_of_bounds",
+          "C4Spec.Proofs.Skills.jsFloor_eq_of_bounds",
+          "C4Spec.Proofs.Skills.cpHeal_known",
+          "C4Spec.Proofs.Skills.cpHeal_le_max",
+          "C4Spec.Proofs.Skills.cpDamage_le_cp",
+          "C4Spec.Proofs.Skills.cpDamage_nonneg",
+          "C4Spec.Proofs.Skills.balanceHp_alive_known",
+          "C4Spec.Proofs.Skills.balanceHp_known",
+          "C4Spec.Proofs.Skills.balanceAverage_nil",
+          "C4Spec.Proofs.Skills.balanceAverage_dead_only",
+          "C4Spec.Proofs.Skills.giveSp_known"
+        ],
+        "status": "math-model",
+        "notes": "CP heal/damage known/clamp/nonneg, BalanceLife dead/empty and floor known values, GiveSp known values are proved; BalanceLife multi-member average is pinned by vectors and balanceHp_alive_known covers any average with bounds (concrete average computation deferred to vectors). Runtime hot has no combatPointHeal/combatPointDamage/balanceLife handler (#331), CP potion item 2166 rejected; f64 pinned by vectors."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -51031,7 +51142,7 @@
       "inScope": true,
       "semanticOwner": "No hot handler; planned CP/balance branches after heal/restore; party balance depends on skill.area_and_party_targets/D5",
       "c4Authority": "pre-cutover L2Solo JS C4SkillEffects CP/balance/giveSp branches > C4 CP and balance skill handlers",
-      "model": "Integer/f64 percent formulas pinned by vectors; no Lean theorem and no runtime implementation.",
+      "model": "C4Spec/Skills.lean exact-rational CP/balance model: CP heal round(power) capped, CP damage max(0, cp - min(cp, round(maxCp*pct/100))), BalanceLife average over alive members and floor(maxHp*avg), GiveSp round(power); 9 vectors matched.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -51051,13 +51162,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-restore.json CP/balance vectors: power 0/50/150/999, maxCp 100/1000, currentCp 0/50/1000, cpDamagePercent 0/10/150, balance-life member sets (0/1/2/3 members with mixed HP ratios, dead excluded, floor rounding); data census: combatPointHeal 3 (1305/1306/2166), combatPointDamage 1, balanceLife 1 (1335), giveSp 1 (2167, D1).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Skills.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (D3b-2): no combatPointHeal/combatPointDamage/balanceLife handler exists on hot; CP potion item 2166 is rejected by on_use_item; balanceLife additionally needs party/ally target resolution (skill.area_and_party_targets). giveSp/Scroll of SP 2167 belongs to D1 sp.give_sp_skill and is only cross-linked. Tracked in issue 331.",
+      "gapNotes": "CP heal/damage known/clamp/nonneg, BalanceLife dead/empty and floor known values, GiveSp known values are proved; BalanceLife multi-member average is pinned by vectors and balanceHp_alive_known covers any average with bounds (concrete average computation deferred to vectors). Runtime hot has no combatPointHeal/combatPointDamage/balanceLife handler (#331), CP potion item 2166 rejected; f64 pinned by vectors.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "plan": "Implement CP heal/damage after the heal/restore dispatch and wire item 2166; implement balanceLife after party/ally resolution; add vectors for CP heal/damage rounding/caps and mean-HP balance; coordinate giveSp with D1; cross-link D5 party."
@@ -51155,7 +51266,28 @@
       ],
       "arithmetic": "integer tick count/interval + f64 amount; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Skills.lean",
+        "definitions": [
+          "C4Spec.Skills.hotTickAmount",
+          "C4Spec.Skills.hotOutcome"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Skills.jsRound_eq_of_bounds",
+          "C4Spec.Proofs.Skills.hotTickAmount_fixed",
+          "C4Spec.Proofs.Skills.hotTickAmount_power",
+          "C4Spec.Proofs.Skills.hotTickAmount_level1",
+          "C4Spec.Proofs.Skills.hotTickAmount_known",
+          "C4Spec.Proofs.Skills.hotOutcome_hot_final",
+          "C4Spec.Proofs.Skills.hotOutcome_hot_cap",
+          "C4Spec.Proofs.Skills.hotOutcome_stalled_once",
+          "C4Spec.Proofs.Skills.hotOutcome_manahot",
+          "C4Spec.Proofs.Skills.hotOutcome_ticksFired"
+        ],
+        "status": "proven-component",
+        "notes": "Fixed/array/power amount resolution, tick-count identity, stalled-once, final-tick and clamp known outcomes are proved on the shared Effects tick engine. Party/ally fanout is collapsed to self (#331), item-skill/potion reachability is missing, tick state is not persisted and healHot immediate part is R-D3b-6 (#293 items 3/4/10)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -51179,7 +51311,7 @@
       "inScope": true,
       "semanticOwner": "l2-server effects build_periodic_tick/build_effect_from_semantic/tick_effects + effects apply_skill_effect_to_target (self/primary target)",
       "c4Authority": "pre-cutover L2Solo JS C4SkillEffects HOT/MANA_HOT and EffectTicker hot/mana-tick handling > C4 regeneration effect data",
-      "model": "Integer tick schedule + f64 amount tested-only; no Lean theorem for the tick engine.",
+      "model": "C4Spec/Skills.lean periodic hot/mana-hot: fixed amount first, else level-array (clamped index), else power; due ticks from Effects.dueTicks; HoT clamps to maxHp, mana-hot to maxMp; 19 vectors (tick data + schedule) pinned.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/skill_rules.rs::resolve_rule"
@@ -51208,13 +51340,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-restore.json hot/mana-hot vectors: tick counts/intervals/amounts from representative skills/items (Chant of Life 1229, Heart of Paagrio 1256, potions 2001/2002/2031/2032/2037, mana drug 2003, NPC 4210/4784-4788), level-array/fixed/power fallback, expiry boundary and final tick, cap at max HP/MP; source: embedded rule table and pre-cutover effect lifetime fixture values. Data census: hot 13, manaHot 1, healHot 0 entries.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Skills.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "The periodic hot/mana_hot engine exists and works for self/primary targets (shared with DoT ticks); vectors pin tick count/interval/amount from skill/item data and the JS fixture. Residuals: party/ally fanout is collapsed to self (skill.area_and_party_targets, issue 331); potion reachability is missing (skill.item_skill_use); tick state persistence and player DoT CP/Fake Death routing are issue 293 items 3/4/10; healHot immediate part is R-D3b-6.",
+      "gapNotes": "Fixed/array/power amount resolution, tick-count identity, stalled-once, final-tick and clamp known outcomes are proved on the shared Effects tick engine. Party/ally fanout is collapsed to self (#331), item-skill/potion reachability is missing, tick state is not persisted and healHot immediate part is R-D3b-6 (#293 items 3/4/10).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "plan": "Add party/ally targeting and item-skill reachability, pin tick amount/interval/count vectors for 1229/1256/2001/2002/2003/2031/2032/2037/4097/4210/4784-4788, add runtime tests for HoT/manaHot self and party and final tick at expiry; cross-link effect.periodic_ticks and issue 293."
@@ -51449,7 +51581,47 @@
       ],
       "arithmetic": "integer level comparisons + f64 rate/RNG; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Skills.lean",
+        "definitions": [
+          "C4Spec.Skills.CleanEffect",
+          "C4Spec.Skills.CleanseEntry",
+          "C4Spec.Skills.cleanseMatches",
+          "C4Spec.Skills.cleanseRemoved",
+          "C4Spec.Skills.inferNegateType",
+          "C4Spec.Skills.negateMatches",
+          "C4Spec.Skills.cancelRate",
+          "C4Spec.Skills.cancelRollHit",
+          "C4Spec.Skills.baneRate",
+          "C4Spec.Skills.baneRollHit"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Skills.cleanse_category_known",
+          "C4Spec.Proofs.Skills.cleanse_skillId_known",
+          "C4Spec.Proofs.Skills.cleanse_maxLevel_known",
+          "C4Spec.Proofs.Skills.cleanse_ignores_dispellable",
+          "C4Spec.Proofs.Skills.cleanse_maxLevel_inclusive",
+          "C4Spec.Proofs.Skills.inferNegateType_known",
+          "C4Spec.Proofs.Skills.negate_stun_shock",
+          "C4Spec.Proofs.Skills.negate_mute_both",
+          "C4Spec.Proofs.Skills.negate_skips_nondispellable",
+          "C4Spec.Proofs.Skills.negate_power_gate_pass",
+          "C4Spec.Proofs.Skills.negate_power_gate_fail",
+          "C4Spec.Proofs.Skills.negate_requires_dispellable",
+          "C4Spec.Proofs.Skills.cancelRate_known",
+          "C4Spec.Proofs.Skills.cancelRate_bounds",
+          "C4Spec.Proofs.Skills.cancelRollHit_iff",
+          "C4Spec.Proofs.Skills.cancelRollHit_level1",
+          "C4Spec.Proofs.Skills.cancelCandidate_guards",
+          "C4Spec.Proofs.Skills.baneRate_known",
+          "C4Spec.Proofs.Skills.baneRate_bounds",
+          "C4Spec.Proofs.Skills.baneRollHit_iff",
+          "C4Spec.Proofs.Skills.bane_hit_known"
+        ],
+        "status": "proven-component",
+        "notes": "Cleanse selection known values/level boundary/dispellable ignore, negate inference/type/power/dispellable, cancel/bane rate known/bounds, roll iff and single-effect hit/miss are proved. Full per-list cancel/bane iteration with roll stream ordering and maxCancelled stopping is pinned by vectors; runtime cancel/bane branches are absent from hot (#331)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -51473,7 +51645,7 @@
       "inScope": true,
       "semanticOwner": "l2-server skills apply_skill_cleanse + planned cancel/negate/bane branches in skills/effects; EffectStore-like removal helpers",
       "c4Authority": "pre-cutover L2Solo JS C4SkillEffects.applyCleanse/applyCancel/applyNegate/applyBane and EffectStore removal helpers (and native apply_skill_cleanse parity) > C4/Lisvus effect-removal handlers (reference divergence recorded)",
-      "model": "Selection/rate rules pinned by vectors; no Lean theorem for the cancellation state machine. Native cleanse removes non-dispellable effects too (JS parity); C4/Lisvus removability differences are recorded as a reference divergence.",
+      "model": "C4Spec/Skills.lean cleanse/negate/cancel/bane model: cleanse category/key or skill-id with inclusive maxLevel and no dispellable filter; negate type inference (SHOCK->STUN, mutes->MUTE) and dispellable/power gates; cancel/bane rate clamps, candidates and strict roll thresholds; 27 vectors pinned.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/skill_rules.rs::resolve_rule"
@@ -51500,13 +51672,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-restore.json cleanse/cancel/bane vectors: cleanse matching by category/key and skill-id, max-level cap, per-level cap, non-dispellable effect removed (no dispellable filter), non-matching preserved; cancel buff-only traversal with rate clamp 25/50/75 at levels 1/2/6, maxCancelled 0=unlimited and N limit, dispellable:false/debuff skipped, magicLevel/negatePower ignored, land-fail no removal; negate type matches (BUFF, STUN<->SHOCK, MUTE<->PHYSICAL_MUTE/MAGIC_MUTE), negatePower 0/6/9 gate, dispellable:false skipped, maxCancelled ignored, land-fail no removal; bane rate at levels 0/1/2/5/10 -> 95/90/60/40 clamp, family matching, buffs-only and dispellable:false skipped; data census: RuleAttr::Cleanse 16 entries = 15 SkillType cleanse + 1 healCleanse; cancel 3 entries; bane 4 entries.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Skills.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Cleanse selection is implemented and tested (category/key or skill-id match, max-level and per-level caps, no dispellable filter matching JS removeByCategory/removeBySkillId and native apply_skill_cleanse; non-dispellable effects are removed too). Cancel (3 rule entries: 342, 1056, 4094) and Bane (4 rule entries) have no hot branches and are excluded from is_effect_skill_type, so such casts execute no effect branch. Vectors pin cleanse removal of non-dispellable effects, JS cancel buff-only rate/maxCancelled behavior, JS negate type/power matching (342/4094 style) and bane rate boundaries; C4/Lisvus dispellable/cancel differences are recorded in knownDivergences. Tracked in issue 331, cross-link D5 cancel semantics.",
+      "gapNotes": "Cleanse selection known values/level boundary/dispellable ignore, negate inference/type/power/dispellable, cancel/bane rate known/bounds, roll iff and single-effect hit/miss are proved. Full per-list cancel/bane iteration with roll stream ordering and maxCancelled stopping is pinned by vectors; runtime cancel/bane branches are absent from hot (#331).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "plan": "Implement cancel/bane branches in skills/effects following the pinned JS/native split (applyNegate when negateStats is present; applyCancel buff-only per-effect rate clamp 25..75 with maxCancelled; bane buff-only family rate clamp 40..95) with land/reflect and selection rules; add runtime tests for cleanse (including non-dispellable removal), cancel maxCancelled/rate boundaries, negate type/power matching, bane family/rate and dispellable:false skips; resolve the C4/Lisvus dispellable/cancel divergence with a documented canonical decision; keep vectors in sync; coordinate reflect/cancel PvP semantics with D5."
@@ -52003,7 +52175,31 @@
       ],
       "arithmetic": "integer/f64 per-level drain with rational /7.5 and interval/1000; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Skills.lean",
+        "definitions": [
+          "C4Spec.Skills.toggleMpDrain",
+          "C4Spec.Skills.toggleStop",
+          "C4Spec.Skills.toggleCanActivate"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Skills.toggleMpDrain_known",
+          "C4Spec.Proofs.Skills.toggleStop_seated_known",
+          "C4Spec.Proofs.Skills.toggleStop_full_hp",
+          "C4Spec.Proofs.Skills.toggleStop_full_hp_known",
+          "C4Spec.Proofs.Skills.toggleStop_mp_insufficient",
+          "C4Spec.Proofs.Skills.toggleStop_mp_insufficient_known",
+          "C4Spec.Proofs.Skills.toggleStop_hp_floor",
+          "C4Spec.Proofs.Skills.toggleStop_hp_floor_known",
+          "C4Spec.Proofs.Skills.toggleStop_continue",
+          "C4Spec.Proofs.Skills.toggleStop_continue_known",
+          "C4Spec.Proofs.Skills.toggleCanActivate_known",
+          "C4Spec.Proofs.Skills.toggleCanActivate_insufficient_mp"
+        ],
+        "status": "proven-component",
+        "notes": "Drain known values, stop-condition known/general lemmas, activation known/insufficient-MP are proved. Full activate/deactivate/Fake Death/equipment-sync transition state machine, periodic tick state and packet flow remain runtime-tested; is_relaxing consumer (#297) and Fake Death/CP routing (#293 items 9/10) remain open."
+      },
       "knownDivergences": [],
       "citationIds": [
         "l2solo-js-toggle-skills",
@@ -52017,7 +52213,7 @@
       "inScope": true,
       "semanticOwner": "l2-server toggle_skills handle/activate/deactivate/tick + skill_requirements toggle gating + effects toggle state",
       "c4Authority": "pre-cutover L2Solo JS ToggleSkills.js, EffectTicker drains and C4 toggle skill data",
-      "model": "Toggle state and drain arithmetic tested-only via vectors/tests; no Lean model for toggle lifecycle.",
+      "model": "C4Spec/Skills.lean toggle model: per-level MP drain ((level-1)/7.5)*consume*(interval/1000) or flat, stop conditions (seat/full-HP/MP/1-HP floor), activation gate (requirements/fake-death/full-HP/MP); 13 vectors pinned.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -52052,13 +52248,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-restore.json toggle vectors: toggle effect stats and drains at levels 1/8/15/40/78, 3000 ms interval, per-level drain formula ties, stopAtFullHp/requiresSeated/MP-insufficient/HP-floor-1 stop cases, toggle requirement shield/dual-fist cases, charge expiry; data census: 23 entries in data/Skills/Switch/switch.json; existing runtime tests cover relax drain, mute/control, Fake Death toggle-off and logout drop.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Skills.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Toggle activation, requirements, upkeep drains, stop conditions, Fake Death/Relax/Silent Move state, equipment sync and logout drop are implemented and covered by combat_skills_tests; vectors pin toggle stats/drains/stop conditions. Residuals: is_relaxing is dead-code/exported for the seated-regen consumer (#297); Fake Death vs periodic DoT/CP routing is issue 293 items 9/10; no C4 oracle vectors or Lean model; relax/rest toggle behavior needs the seated regen path.",
+      "gapNotes": "Drain known values, stop-condition known/general lemmas, activation known/insufficient-MP are proved. Full activate/deactivate/Fake Death/equipment-sync transition state machine, periodic tick state and packet flow remain runtime-tested; is_relaxing consumer (#297) and Fake Death/CP routing (#293 items 9/10) remain open.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Add C4Spec/toggle drain model and oracle vectors (levels, intervals, stop conditions, charge expiry); wire is_relaxing/seated regen (#297); add runtime tests for drain rounding and all stop conditions; cross-link effect.impairment_gates and effect.periodic_ticks.",
@@ -52616,7 +52812,41 @@
       ],
       "arithmetic": "integer/rational stack order comparisons and set transitions; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Effects.lean",
+        "definitions": [
+          "C4Spec.Effects.StackEffect",
+          "C4Spec.Effects.displacedBy",
+          "C4Spec.Effects.stackOutcome",
+          "C4Spec.Effects.stackOrderFor",
+          "C4Spec.Effects.familyForSkill"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Effects.stack_higher_existing_blocks",
+          "C4Spec.Proofs.Effects.stack_lower_existing_displaced",
+          "C4Spec.Proofs.Effects.stack_equal_debuff_blocked",
+          "C4Spec.Proofs.Effects.stack_equal_buff_displaces",
+          "C4Spec.Proofs.Effects.stack_same_key_debuff_same_level_blocked",
+          "C4Spec.Proofs.Effects.stack_same_key_debuff_higher_replaces",
+          "C4Spec.Proofs.Effects.stack_same_key_buff_same_level_replaces",
+          "C4Spec.Proofs.Effects.stack_same_key_buff_higher_replaces",
+          "C4Spec.Proofs.Effects.stack_blocked_keeps_all",
+          "C4Spec.Proofs.Effects.stack_applied_removes_only_existing",
+          "C4Spec.Proofs.Effects.displacedBy_family_higher_blocks",
+          "C4Spec.Proofs.Effects.displacedBy_family_equal_debuff_blocks",
+          "C4Spec.Proofs.Effects.displacedBy_family_displaces_all",
+          "C4Spec.Proofs.Effects.displacedBy_family_removed_same_family",
+          "C4Spec.Proofs.Effects.displacedBy_no_family_removed_same_key",
+          "C4Spec.Proofs.Effects.displacedBy_no_family_other_key_empty",
+          "C4Spec.Proofs.Effects.stackOrder_hpRegen_ignores_explicit",
+          "C4Spec.Proofs.Effects.stackOrder_explicit_priority",
+          "C4Spec.Proofs.Effects.stackOrder_family_known",
+          "C4Spec.Proofs.Effects.hpRegenUpIds_membership"
+        ],
+        "status": "proven",
+        "notes": "Full displacement outcome, blocked/applied invariants, family/no-family case lemmas, order resolution priority and HP_REGEN_UP ids are proved; 8 stack vectors and the family-order audit are matched. Store key-overwrite edge and packet refresh ordering remain runtime-tested; family-stat stats are passed in by the caller."
+      },
       "knownDivergences": [],
       "citationIds": [
         "l2solo-js-effect-store",
@@ -52628,7 +52858,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core resolve_effect_stack_order/check_effect_displacement + l2-server effects apply_to_store/build_effect_from_semantic",
       "c4Authority": "C4/Lisvus CharEffectList stack types/order and CancelLesserEffect > pre-cutover L2Solo JS EffectStore/C4SkillRules stack model",
-      "model": "Integer/rational stack state transition pinned by vectors; no Lean theorem yet (planned C4Spec/Effects state model and Aeneas extraction).",
+      "model": "C4Spec/Effects.lean exact stack state transition: same-family higher-order block, equal-order debuff block, all same-family displacement, no-family same-key level rules, stack-order resolution (HP_REGEN_UP regHp, explicit, family stat, level) and HP_REGEN_UP skill ids.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/effects.rs::resolve_effect_stack_order",
@@ -52654,13 +52884,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/effects.json stack vectors: same-family higher/equal/lower order, debuff vs buff equal-order rules, no-family same-key level rules, HP_REGEN_UP ids 1044/2139/4326, family-stat stack order (SpeedUp/pAtk/pDef/pAtkSpeedUp/mAtkSpeedUp/mAtk), explicit order and level fallback, displacement sequences; source: pre-cutover EffectStore/C4SkillRules stack semantics; data census of stack families in the embedded rule table.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Effects.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Stack family ordering, equal-order debuff block, level blocking and HP_REGEN_UP resolution are implemented in l2-hot-combat-core and consumed by apply_to_store, with existing unit tests. No C4 oracle vectors or C4Spec/Lean model yet; stack_order_from_stats in l2-skills-core is unused (runtime uses resolve_effect_stack_order); effect refresh packets follow runtime behavior. Tracked for C4Spec/Effects and vectors under issue 287/288.",
+      "gapNotes": "Full displacement outcome, blocked/applied invariants, family/no-family case lemmas, order resolution priority and HP_REGEN_UP ids are proved; 8 stack vectors and the family-order audit are matched. Store key-overwrite edge and packet refresh ordering remain runtime-tested; family-stat stats are passed in by the caller.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/287",
       "plan": "Add C4Spec/Effects stack-displacement model and proofs; add vectors for family order/equal-debuff block/level blocks/HP_REGEN_UP/explicit order/sequence; cross-link effect.buff_slot_limits/effect.expiry_persistence; tracked in issue 287."
@@ -52768,7 +52998,68 @@
       ],
       "arithmetic": "integer counting/ordering and bit masks; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Effects.lean",
+        "definitions": [
+          "C4Spec.Effects.SlotEffect",
+          "C4Spec.Effects.includedInBuffCount",
+          "C4Spec.Effects.orderedEffects",
+          "C4Spec.Effects.allowedBuffs",
+          "C4Spec.Effects.evicted",
+          "C4Spec.Effects.limitPacketEffects",
+          "C4Spec.Effects.abnormalMask"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Effects.abnormalMask_single",
+          "C4Spec.Proofs.Effects.abnormalMask_nil",
+          "C4Spec.Proofs.Effects.abnormalMask_foldr_init",
+          "C4Spec.Proofs.Effects.abnormalMask_append",
+          "C4Spec.Proofs.Effects.abnormalMask_category_bit",
+          "C4Spec.Proofs.Effects.abnormalMask_known_values",
+          "C4Spec.Proofs.Effects.abnormalMask_all_known",
+          "C4Spec.Proofs.Effects.insertBySeq_mem",
+          "C4Spec.Proofs.Effects.sortBySeq_mem",
+          "C4Spec.Proofs.Effects.insertBySeq_length",
+          "C4Spec.Proofs.Effects.sortBySeq_length",
+          "C4Spec.Proofs.Effects.insertBySeq_perm",
+          "C4Spec.Proofs.Effects.sortBySeq_perm",
+          "C4Spec.Proofs.Effects.insertBySeq_pairwise",
+          "C4Spec.Proofs.Effects.sortBySeq_pairwise",
+          "C4Spec.Proofs.Effects.decide_range_true",
+          "C4Spec.Proofs.Effects.decide_range_false",
+          "C4Spec.Proofs.Effects.isCommon_or_isSpecial_or_debuff",
+          "C4Spec.Proofs.Effects.exclusive_common",
+          "C4Spec.Proofs.Effects.exclusive_special",
+          "C4Spec.Proofs.Effects.exclusive_debuff",
+          "C4Spec.Proofs.Effects.filter_three_length",
+          "C4Spec.Proofs.Effects.filter_sortBySeq_length",
+          "C4Spec.Proofs.Effects.filter_common_ordered",
+          "C4Spec.Proofs.Effects.filter_special_ordered",
+          "C4Spec.Proofs.Effects.filter_common_debuff_nil",
+          "C4Spec.Proofs.Effects.filter_special_debuff_nil",
+          "C4Spec.Proofs.Effects.filter_debuff_self",
+          "C4Spec.Proofs.Effects.filter_debuff_included_nil",
+          "C4Spec.Proofs.Effects.mem_orderedEffects",
+          "C4Spec.Proofs.Effects.countedBuffs_length",
+          "C4Spec.Proofs.Effects.debuffCountOf_eq",
+          "C4Spec.Proofs.Effects.remainingCount_eq",
+          "C4Spec.Proofs.Effects.evicted_length_take",
+          "C4Spec.Proofs.Effects.evicted_length_eq",
+          "C4Spec.Proofs.Effects.evicted_prefix_drop",
+          "C4Spec.Proofs.Effects.ordered_common_pairwise",
+          "C4Spec.Proofs.Effects.ordered_special_pairwise",
+          "C4Spec.Proofs.Effects.countedBuffs_mem_ordered",
+          "C4Spec.Proofs.Effects.foldl_set_length",
+          "C4Spec.Proofs.Effects.limitPacketEffects_length",
+          "C4Spec.Proofs.Effects.limitPacketEffects_le_capacity",
+          "C4Spec.Proofs.Effects.limitPacketEffects_identity",
+          "C4Spec.Proofs.Effects.limitPacketEffects_zero",
+          "C4Spec.Proofs.Effects.limitPacketEffects_known"
+        ],
+        "status": "proven-component",
+        "notes": "Capacity formula, counted classification, exclusion classes, eviction subset/prefix/sorted-group invariants, remainingCount identity, packet-limit length/identity and abnormal masks are proved. General oldest-first ordering across the common/special groups and runtime packet/UI ordering are pinned by vectors/runtime; C4 buff catalog is embedded data."
+      },
       "knownDivergences": [],
       "citationIds": [
         "l2solo-js-effect-store",
@@ -52780,7 +53071,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core included_in_buff_count/ordered_effect_indices/select_slot_evictions/limit_packet_effects + l2-server effects packet assembly",
       "c4Authority": "C4/Lisvus CharEffectList slot limits and buff/debuff priority > pre-cutover L2Solo JS EffectStore slot/eviction/packet-limit model",
-      "model": "Integer count/ordering/bitmask model pinned by vectors; no Lean theorem yet (planned C4Spec/Effects slot-count and eviction proofs).",
+      "model": "C4Spec/Effects.lean exact slot/eviction model: counted-buff classification, allowed = 20 - max(0, debuffs - 10), orderedEffects common/special/debuff grouping, prefix eviction, remaining count, circular-overwrite packet limit and abnormal masks; all 17 slot/mask vectors and constants are matched.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/effects.rs::included_in_buff_count",
@@ -52814,13 +53105,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/effects.json slot vectors: 0..25 counted buffs with 0..15 debuffs, item passive/toggle/hp_recover/life_force_orc exclusions, ordered eviction with mixed sequence/category, packet limit circular overwrite, abnormal mask mapping for 8 families and unknown key, short-buff/4361-4366 ordering; source pre-cutover EffectStore/BuffCatalog semantics.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Effects.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "20-buff/10-reserved-debuff limits, excluded classes (debuffs/item passives/toggles/hp_recover/life_force_orc), ordered eviction and packet limits are implemented in l2-hot-combat-core/effects.rs and tested; vectors pin eviction sequences, excluded categories and abnormal masks. No C4Spec/Lean slot model yet; packet circular overwrite behavior and short-buff overlay should get explicit parity tests; C4 buff catalog data is embedded in the rule table rather than an external data file. Tracked for C4Spec/Effects and parity tests under issue 287.",
+      "gapNotes": "Capacity formula, counted classification, exclusion classes, eviction subset/prefix/sorted-group invariants, remainingCount identity, packet-limit length/identity and abnormal masks are proved. General oldest-first ordering across the common/special groups and runtime packet/UI ordering are pinned by vectors/runtime; C4 buff catalog is embedded data.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/287",
       "plan": "Add C4Spec/Effects slot-count/eviction theorems and Aeneas or direct proofs where feasible; add vectors for eviction sequences, excluded categories, packet circular limits and abnormal masks; add runtime tests for 20-buff cap with 10+ debuffs and short-buff overlay; cross-link effect.stack_displacement/effect.expiry_persistence."
@@ -52907,7 +53198,38 @@
       ],
       "arithmetic": "integer timestamps + mixed serialized fields; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Effects.lean",
+        "definitions": [
+          "C4Spec.Effects.PersistEffect",
+          "C4Spec.Effects.SerializedEffect",
+          "C4Spec.Effects.shouldPersist",
+          "C4Spec.Effects.persistEffects",
+          "C4Spec.Effects.restoreEffects",
+          "C4Spec.Effects.pruneEffects"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Effects.activeAt_iff",
+          "C4Spec.Proofs.Effects.shouldPersist_iff",
+          "C4Spec.Proofs.Effects.pruneEffects_mem_iff",
+          "C4Spec.Proofs.Effects.pruneEffects_removes_expired",
+          "C4Spec.Proofs.Effects.pruneEffects_keeps_active",
+          "C4Spec.Proofs.Effects.serializedActiveAt_serializeOne",
+          "C4Spec.Proofs.Effects.restoreEffects_mem_iff",
+          "C4Spec.Proofs.Effects.persistEffects_mem_iff",
+          "C4Spec.Proofs.Effects.persistEffects_only_buffs",
+          "C4Spec.Proofs.Effects.persistEffects_not_toggle",
+          "C4Spec.Proofs.Effects.persistEffects_preserves_fields",
+          "C4Spec.Proofs.Effects.restore_persisted_mem",
+          "C4Spec.Proofs.Effects.restore_after_persist_complete",
+          "C4Spec.Proofs.Effects.persist_known_values",
+          "C4Spec.Proofs.Effects.prune_known_values",
+          "C4Spec.Proofs.Effects.prune_expiry_boundary"
+        ],
+        "status": "proven-component",
+        "notes": "Active/persist/prune/restore characterizations, schema field preservation, expired-boundary exclusion and restore-after-persist completeness are proved. Restore stack re-application ordering, periodic slots None, packet refresh triggers and SQLite/JSON parse remain runtime-tested; debuff/toggle/periodic tick persistence gaps remain open (#293 items 3/4/10, #331)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -52925,7 +53247,7 @@
       "inScope": true,
       "semanticOwner": "l2-server effects serialize_effects_json/restore_effects_from_json/prune_expired + persistence characters.effects and enter-world/session save paths",
       "c4Authority": "pre-cutover L2Solo JS EnterWorld/CharacterStatus effect persistence and EffectStore/EffectTicker expiry > L2Solo documented persistence policy",
-      "model": "Persistence schema and expiry rules pinned by vectors; no Lean model for serialization.",
+      "model": "C4Spec/Effects.lean exact persistence/expiry model: activeAt (expiresAt > now or none), persist iff non-toggle buff and active, serialized field schema with toggle:false, restore filter and prune filter; 6 persistence vectors and boundary cases are matched.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -52953,13 +53275,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/effects.json persistence/expiry vectors: serialized buff schema fields, conditional/bool stats round-trip, expired-effect filtering, expiry boundary expiresAt<=now, prune ordering, sequence restore and stack re-application, expiry packet/refresh triggers; no C4 reference vector exists for the L2Solo persistence schema itself, so these vectors pin the documented policy. Existing runtime tests cover self-buff persist/expire and conditional-stat Bison persistence.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Effects.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Expiry pruning, buff persistence/restore, conditional/bool stats round-trip and sequence/stack re-application are implemented and tested; vectors pin the schema and expiry boundaries. Confirmed D3b-5 gaps: DoT/HoT/mana tick state is lost on relogin and debuffs/toggles are not persisted (toggle logout drop matches JS; debuff persistence policy needs a decision). docs/testing/c4-regression-matrix.md wording overstates DoT round-trip; fix with the slice. Tracked in issue 293 items 3/4/10 and issue 331.",
+      "gapNotes": "Active/persist/prune/restore characterizations, schema field preservation, expired-boundary exclusion and restore-after-persist completeness are proved. Restore stack re-application ordering, periodic slots None, packet refresh triggers and SQLite/JSON parse remain runtime-tested; debuff/toggle/periodic tick persistence gaps remain open (#293 items 3/4/10, #331).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Decide debuff and periodic-tick persistence policy; if persisting, add remaining/next-tick/expires fields to schema and restore, plus tests for relogin with active buff+DoT/HoT and expiry while offline; if not persisting, encode the explicit policy in vectors/docs; correct regression-matrix wording; cross-link issue 293 items 3/4/10."
@@ -53069,7 +53391,67 @@
       ],
       "arithmetic": "integer counts/intervals + f64 amounts; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Effects.lean",
+        "definitions": [
+          "C4Spec.Effects.TickKind",
+          "C4Spec.Effects.dueTicks",
+          "C4Spec.Effects.dotTickTaken",
+          "C4Spec.Effects.applyDot",
+          "C4Spec.Effects.applyHot",
+          "C4Spec.Effects.applyManaHot",
+          "C4Spec.Effects.applyManaDot",
+          "C4Spec.Effects.tickOutcome"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Effects.tickInterval_pos",
+          "C4Spec.Proofs.Effects.tickInterval_known",
+          "C4Spec.Proofs.Effects.dueTicks_eq",
+          "C4Spec.Proofs.Effects.dueTicks_le_count",
+          "C4Spec.Proofs.Effects.dueTicks_le_elapsed",
+          "C4Spec.Proofs.Effects.dueTicks_mono_elapsed",
+          "C4Spec.Proofs.Effects.dueTicks_elapsed_lt",
+          "C4Spec.Proofs.Effects.dueTicks_full",
+          "C4Spec.Proofs.Effects.dueTicks_stalled",
+          "C4Spec.Proofs.Effects.dueTicks_known",
+          "C4Spec.Proofs.Effects.dotTickTaken_zero_of_nonpos_damage",
+          "C4Spec.Proofs.Effects.dotTickTaken_nonneg",
+          "C4Spec.Proofs.Effects.dotTickTaken_le_max_zero",
+          "C4Spec.Proofs.Effects.dotHpAfter_floor",
+          "C4Spec.Proofs.Effects.dotHpAfter_at_one",
+          "C4Spec.Proofs.Effects.dotHpAfter_zero_damage",
+          "C4Spec.Proofs.Effects.dotHpAfter_kills",
+          "C4Spec.Proofs.Effects.dotHpAfter_eq",
+          "C4Spec.Proofs.Effects.max_one_sub",
+          "C4Spec.Proofs.Effects.applyDot_noKills",
+          "C4Spec.Proofs.Effects.applyDot_kills",
+          "C4Spec.Proofs.Effects.applyDot_floor",
+          "C4Spec.Proofs.Effects.min_max_add",
+          "C4Spec.Proofs.Effects.max_zero_sub",
+          "C4Spec.Proofs.Effects.applyHot_eq",
+          "C4Spec.Proofs.Effects.applyManaHot_eq",
+          "C4Spec.Proofs.Effects.applyManaDot_eq",
+          "C4Spec.Proofs.Effects.applyHot_le_max",
+          "C4Spec.Proofs.Effects.applyHot_ge",
+          "C4Spec.Proofs.Effects.applyManaHot_le_max",
+          "C4Spec.Proofs.Effects.applyManaHot_ge",
+          "C4Spec.Proofs.Effects.applyManaDot_nonneg",
+          "C4Spec.Proofs.Effects.applyManaDot_le_self",
+          "C4Spec.Proofs.Effects.ticksFired_eq",
+          "C4Spec.Proofs.Effects.tickOutcome_dot_count_10",
+          "C4Spec.Proofs.Effects.tickOutcome_dot_partial",
+          "C4Spec.Proofs.Effects.tickOutcome_dot_floor",
+          "C4Spec.Proofs.Effects.tickOutcome_dot_kills",
+          "C4Spec.Proofs.Effects.tickOutcome_stalled_once",
+          "C4Spec.Proofs.Effects.tickOutcome_hot_final_tick",
+          "C4Spec.Proofs.Effects.tickOutcome_manadot",
+          "C4Spec.Proofs.Effects.tickOutcome_manahot",
+          "C4Spec.Proofs.Effects.tickOutcome_hot_cap"
+        ],
+        "status": "proven-component",
+        "notes": "Schedule bounds/stalled-once, 1-HP floor, kills flag, hot/mana clamp, iterated closed forms and tick outcomes are proved. Player DoT CP/receivedHit/Fake Death routing, sleep wake rules, tick state persistence and party/toggle wiring remain runtime/open (#293 items 3/4/10, #331)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -53093,7 +53475,7 @@
       "inScope": true,
       "semanticOwner": "l2-server effects build_periodic_tick/collect+apply periodic/tick_effects + cold hit_rules::dot_tick_damage; player damage routing shared with D5 CP",
       "c4Authority": "C4/Lisvus periodic effect handlers > pre-cutover L2Solo JS EffectTicker tick scheduling and ReceivedHit routing",
-      "model": "Integer tick schedule and f64 amounts tested-only; no Lean theorem (C4Spec/Effects tick-schedule model is planned).",
+      "model": "C4Spec/Effects.lean exact periodic schedule: normalized interval, due = min(count, elapsed/interval) stalled-once ticks, DoT 1-HP floor/kills flag, HoT/mana clamp, closed-form iterated ticks and amount resolution; 13 periodic vectors matched.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/hit_rules.rs::dot_tick_damage",
@@ -53128,13 +53510,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/effects.json periodic vectors: tick counts/intervals/amounts from representative DoT/HoT/mana skills and potions (Inferno, Poison 4035, Bleed 4188, Life Chant 4210, Chant of Life 1229, potions 2001/2002/2003/2031/2032/2037), level-array/fixed/power fallback, stalled-tick once, final tick at expiry, 1-HP floor and kills flag, player sleep wake vs NPC sleep non-wake; source pre-cutover c4_effect_lifetimes fixture and rule table.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Effects.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Periodic DoT/HoT/mana/toggle tick engine is implemented and tested for basic self/NPC cases (poison DoT 1-HP floor and expiry, stun suspension); vectors pin tick schedule/count/amount and 1-HP floor. Confirmed D3b-5/D3b-6 gaps: periodic state not persisted across relogin; player DoT bypasses CP absorption, receivedHit and Fake Death gating and can never kill (JS routes character DoT through receivedHit with kills forwarding); kill flag (Poison of Death) needs verification in data; DO NOT claim item 10's wording that current path matches C4/JS CP routing. Tracked in issue 293 items 3/4/10 and issue 331.",
+      "gapNotes": "Schedule bounds/stalled-once, 1-HP floor, kills flag, hot/mana clamp, iterated closed forms and tick outcomes are proved. Player DoT CP/receivedHit/Fake Death routing, sleep wake rules, tick state persistence and party/toggle wiring remain runtime/open (#293 items 3/4/10, #331).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Route player DoT through a shared CP-aware/received-hit damage application honoring Fake Death and kill semantics (coordinate D3a/D5); persist debuffs and periodic state per policy; add kills flag/data audit; add runtime tests for CP absorption, Fake Death + DoT and Poison of Death; pin tick vectors; cross-link effect.expiry_persistence and issue 331."
@@ -53265,7 +53647,58 @@
       ],
       "arithmetic": "boolean predicates over effect sets + bit masks; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Effects.lean",
+        "definitions": [
+          "C4Spec.Effects.Effect",
+          "C4Spec.Effects.Impairments",
+          "C4Spec.Effects.impairmentOf",
+          "C4Spec.Effects.impairmentsOf",
+          "C4Spec.Effects.canAttack",
+          "C4Spec.Effects.canMove",
+          "C4Spec.Effects.canCast",
+          "C4Spec.Effects.canBasic",
+          "C4Spec.Effects.abnormalMask"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Effects.mergeImpairments_assoc",
+          "C4Spec.Proofs.Effects.mergeImpairments_default_left",
+          "C4Spec.Proofs.Effects.mergeImpairments_default_right",
+          "C4Spec.Proofs.Effects.mergeImpairments_comm",
+          "C4Spec.Proofs.Effects.foldl_absorb_eq_merge",
+          "C4Spec.Proofs.Effects.impairmentsOf_nil",
+          "C4Spec.Proofs.Effects.impairmentsOf_cons",
+          "C4Spec.Proofs.Effects.impairmentsOf_singleton",
+          "C4Spec.Proofs.Effects.impairmentsOf_append",
+          "C4Spec.Proofs.Effects.impairmentsOf_order_independent",
+          "C4Spec.Proofs.Effects.canAttack_eq_not_disabled",
+          "C4Spec.Proofs.Effects.canAttack_iff",
+          "C4Spec.Proofs.Effects.canMove_iff",
+          "C4Spec.Proofs.Effects.canCast_physical_iff",
+          "C4Spec.Proofs.Effects.canCast_magic_iff",
+          "C4Spec.Proofs.Effects.disabled_blocks_all",
+          "C4Spec.Proofs.Effects.rooted_blocks_move_only",
+          "C4Spec.Proofs.Effects.immobile_blocks_move_only",
+          "C4Spec.Proofs.Effects.silence_blocks_cast_only",
+          "C4Spec.Proofs.Effects.physicalMute_blocks_physical_cast_only",
+          "C4Spec.Proofs.Effects.magicMute_blocks_magic_cast_only",
+          "C4Spec.Proofs.Effects.abnormalMask_single",
+          "C4Spec.Proofs.Effects.abnormalMask_nil",
+          "C4Spec.Proofs.Effects.abnormalMask_foldr_init",
+          "C4Spec.Proofs.Effects.abnormalMask_append",
+          "C4Spec.Proofs.Effects.abnormalMask_category_bit",
+          "C4Spec.Proofs.Effects.abnormalMask_known_values",
+          "C4Spec.Proofs.Effects.abnormalMask_all_known",
+          "C4Spec.Proofs.Effects.impairment_control_known",
+          "C4Spec.Proofs.Effects.impairment_mute_immobile_known",
+          "C4Spec.Proofs.Effects.impairment_stunned_stat_disables",
+          "C4Spec.Proofs.Effects.impairment_bool_immobile_disables_move",
+          "C4Spec.Proofs.Effects.impairment_append_singleton"
+        ],
+        "status": "proven",
+        "notes": "Impairment flags, gates and masks are fully modelled and proved (known values, gate iff characterizations, order independence, per-flag isolation). Runtime residuals: fear/confusion movement (#293 item 1), petrification not in the disabled list (matches JS; C4 verification pending), fake-death/cast-interruption/tick wiring and packet refreshes remain tested-only (#293/#331)."
+      },
       "knownDivergences": [],
       "citationIds": [
         "l2solo-js-effect-restrictions",
@@ -53278,7 +53711,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core abnormal_mask_for_key/EffectImpairments/can_* + l2-server effects compute_impairments/player_impairments/npc_impairments/interrupts and skill/combat gates",
       "c4Authority": "C4/Lisvus EffectRestrictions gates and effect types > pre-cutover L2Solo JS EffectRestrictions, EffectStore masks and ToggleSkills",
-      "model": "Boolean predicates and bit masks pinned by vectors; no Lean theorem yet (planned C4Spec/Effects impairment model and Aeneas).",
+      "model": "C4Spec/Effects.lean exact boolean impairment model: flags folded from key/category/bool-stats (order-independent merge), action gates canAttack/canMove/canCast/canBasic and abnormal mask bits; 12 oracle vectors pin the gate matrix.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/effects.rs::abnormal_mask_for_key",
@@ -53316,13 +53749,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/effects.json impairment vectors: abnormal mask for 8 families + unknown, each effect key/category -> impairment flags (stun/sleep/paralyze/fear/confusion/root/silence/physicalMute/magicMute/immobile/slow), canAttack/canMove/canCast(physical/magic)/canUseBasicAction combinations, physicalMute-vs-autoattack split, sleep wake (player vs NPC) and Fake Death gates; source pre-cutover EffectRestrictions/EffectStore.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Effects.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Abnormal masks, impairment predicates, physical/magic mute separation, cast interruption, sleep wake rules and Fake Death gating are implemented and covered by hot/combat_skills tests; vectors pin mask mapping and impairment flags. Residuals: fear/confusion flee/attack-redirect movement is not modeled (#293 item 1); petrification is in the abnormal mask but not the disabled list in both JS and Rust (matches JS; verify C4); is_relaxing consumer is #297; DoT sleep rules. No C4 vectors/Lean yet; strong C4Spec/Effects candidate.",
+      "gapNotes": "Impairment flags, gates and masks are fully modelled and proved (known values, gate iff characterizations, order independence, per-flag isolation). Runtime residuals: fear/confusion movement (#293 item 1), petrification not in the disabled list (matches JS; C4 verification pending), fake-death/cast-interruption/tick wiring and packet refreshes remain tested-only (#293/#331).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Add C4Spec/Effects abnormal-mask/impairment predicates and proofs; add vectors for mask/impairment mapping and sleep wake; implement/decide fear/confusion movement (#293 item 1); verify petrification disabled semantics against C4; cross-link effect.periodic_ticks and toggle Fake Death."
@@ -53432,17 +53865,31 @@
       "arithmetic": "percent split with integer floor + RNG; tested-only",
       "classification": "open-gap",
       "leanSpec": {
-        "crate": "crates/l2-combat-lean",
-        "module": "CombatLean/Proofs.lean",
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Reflection.lean",
         "definitions": [
-          "l2_combat_verified.melee_reflection_split",
-          "l2_combat_verified.ReflectionSplit"
+          "C4Spec.Reflection.meleeReflected",
+          "C4Spec.Reflection.meleeKept",
+          "C4Spec.Reflection.bowReflected",
+          "C4Spec.Reflection.reflectsSkill",
+          "C4Spec.Reflection.redirectsToCaster"
         ],
         "theorems": [
-          "CombatLean.Proofs.melee_reflection_split_spec"
+          "C4Spec.Proofs.Reflection.meleeReflected_le_max",
+          "C4Spec.Proofs.Reflection.meleeReflected_le_damage",
+          "C4Spec.Proofs.Reflection.melee_split_conservation",
+          "C4Spec.Proofs.Reflection.meleeBow_no_reflect",
+          "C4Spec.Proofs.Reflection.melee_nonbow_reflects",
+          "C4Spec.Proofs.Reflection.melee_known",
+          "C4Spec.Proofs.Reflection.reflectsSkill_iff",
+          "C4Spec.Proofs.Reflection.reflectsSkill_boundary",
+          "C4Spec.Proofs.Reflection.reflectsSkill_nonpos",
+          "C4Spec.Proofs.Reflection.redirect_raid_boss_excluded",
+          "C4Spec.Proofs.Reflection.redirect_self_excluded",
+          "C4Spec.Proofs.Reflection.redirect_iff"
         ],
-        "status": "proven-component",
-        "notes": "The integer melee split property is proven (bow redirects none, out+reflected <= damage, reflected <= damage/max_hp under the product bound) and called by resolve_melee_hit, but hot callers pass reflect_pct=0; skill reflection (reflectsSkill) is unproven."
+        "status": "math-model",
+        "notes": "Effect-side melee split/bow/conservation, strict skill-reflection roll boundary, raid-boss/self guards and redirect iff are proved; the shared melee split helper in CombatLean remains the D3a damage.reflection evidence (no duplicate claim). Runtime hot callers still pass reflect_pct=0 and lack skill reflection (#330/#331); f64 stat assembly and RNG stream pinned by vectors."
       },
       "knownDivergences": [
         {
@@ -53468,7 +53915,7 @@
       "inScope": true,
       "semanticOwner": "l2-server combat.rs melee callers + skills/effects skill-reflection path (absent); split helper shared with D3a damage.reflection",
       "c4Authority": "C4/Lisvus DmgShield/reflect damage and reflectSkill effect stats > pre-cutover L2Solo JS ReceivedHit/C4SkillEffects reflection; CombatLean split helper",
-      "model": "Proven integer melee split (CombatLean); runtime application, f64 percent conversion and skill reflection are open/tested-only.",
+      "model": "C4Spec/Reflection.lean effect-side model: melee split min(maxHp, floor(damage*pct/100)), bow zero, conservation, skill reflection strict roll stat > rng*100 and redirect gates (landed, roll, non-raid-boss, non-self); effect stat sources and RNG stream pinned by effects.json.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-combat-verified/src/lib.rs::melee_reflection_split",
@@ -53498,13 +53945,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/effects.json reflection vectors: split cases (damage 0/1/99/100/1000, percent -5/0/9/20/100, maxHp 0/50/10000, bow true/false), skill reflection chance boundaries 0/0.1/0.99/1 with reflectSkillMagic/Physic 10 and raid-boss guard; data census: 3 equipment reflectSkill entries (e.g., Infinity weapons 3582/3583/3585/3587/3591), armor set 3551 reflectDam 5, 6 equipment reflectSkill occurrences and cold mob_reflect_dam=20 test.",
-      "leanSpecModule": "crates/l2-combat-lean/CombatLean/Proofs.lean",
-      "leanStatus": "proven-component",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Reflection.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed runtime gap (G-D3b-7): hot melee callers pass reflect_pct=0 and never apply reflected damage; reflectDam is populated in EffectStatModifiers but unused by hit resolution; reflectSkillMagic/Physic entries are never read and there is no reflectsSkill/effectTarget branch in skills/effects. Cold fight_loop models reflect_dam. Split helper is shared with D3a damage.reflection and proven; runtime application and skill reflection are missing. Tracked in issue 330/331 and D3a damage.reflection.",
+      "gapNotes": "Effect-side melee split/bow/conservation, strict skill-reflection roll boundary, raid-boss/self guards and redirect iff are proved; the shared melee split helper in CombatLean remains the D3a damage.reflection evidence (no duplicate claim). Runtime hot callers still pass reflect_pct=0 and lack skill reflection (#330/#331); f64 stat assembly and RNG stream pinned by vectors.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/330",
       "plan": "Feed defender reflectDam into MeleeDefender.reflect_pct and apply reflected damage to the attacker with HP/death refs, dead/petrified guards and packets; implement reflectsSkill for offensive skills and reflected effect targets (except raid bosses); add vectors for split and skill-reflection chance and runtime tests with armor set 3551/Infinity weapons; cross-link D3a damage.reflection and D5 PvP.",
@@ -53587,7 +54034,42 @@
       ],
       "arithmetic": "integer costs + f64 chance roll; tested-only",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/WeaponAbilities.lean",
+        "definitions": [
+          "C4Spec.WeaponAbilities.CheapShot",
+          "C4Spec.WeaponAbilities.Miser",
+          "C4Spec.WeaponAbilities.bowMpCost",
+          "C4Spec.WeaponAbilities.expectedBowMp",
+          "C4Spec.WeaponAbilities.soulshotCost"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.WeaponAbilities.bowMpCost_none",
+          "C4Spec.Proofs.WeaponAbilities.bowMpCost_hit",
+          "C4Spec.Proofs.WeaponAbilities.bowMpCost_miss",
+          "C4Spec.Proofs.WeaponAbilities.bowMpCost_le_normal",
+          "C4Spec.Proofs.WeaponAbilities.bowMpCost_outcome",
+          "C4Spec.Proofs.WeaponAbilities.bowMpCost_zero_chance",
+          "C4Spec.Proofs.WeaponAbilities.bowMpCost_full_chance",
+          "C4Spec.Proofs.WeaponAbilities.bowMpCost_cap",
+          "C4Spec.Proofs.WeaponAbilities.bowMpCost_known",
+          "C4Spec.Proofs.WeaponAbilities.expectedBowMp_known",
+          "C4Spec.Proofs.WeaponAbilities.expectedBowMp_zero_chance",
+          "C4Spec.Proofs.WeaponAbilities.expectedBowMp_full_chance",
+          "C4Spec.Proofs.WeaponAbilities.expectedBowMp_bounds",
+          "C4Spec.Proofs.WeaponAbilities.soulshotCost_none",
+          "C4Spec.Proofs.WeaponAbilities.soulshotCost_hit",
+          "C4Spec.Proofs.WeaponAbilities.soulshotCost_miss",
+          "C4Spec.Proofs.WeaponAbilities.soulshotCost_le_normal",
+          "C4Spec.Proofs.WeaponAbilities.soulshotCost_zero_chance",
+          "C4Spec.Proofs.WeaponAbilities.soulshotCost_full_chance",
+          "C4Spec.Proofs.WeaponAbilities.soulshotCost_known",
+          "C4Spec.Proofs.WeaponAbilities.miser_roll_boundary"
+        ],
+        "status": "math-model",
+        "notes": "None/hit/miss/outcome/le-normal/zero-chance/full-chance/cap, expected zero/full/bounds and known values, Miser counterparts and roll-boundary membership are proved. Native weapon SA loader ignores cheapShot/miser and hot shot consumption has no modifier (#329); RNG stream pinned by vectors."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -53606,7 +54088,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader WeaponSaDef/load_weapon_sa (cost fields absent) + hot bow MP/soulshot cost callers (absent)",
       "c4Authority": "pre-cutover L2Solo JS C4WeaponSA cost helpers and data/Items/weapon_sa.json > C4 item/SA cost data",
-      "model": "Integer cost + chance roll pinned by vectors; no Lean model and no runtime consumer.",
+      "model": "C4Spec/WeaponAbilities.lean rational/integer Cheap Shot/Miser model: strict roll*100<chance, min clamps, expectedBowMp interpolation; 19 vectors pinned.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -53629,13 +54111,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/shots.json shot-cost vectors: cheapShot/miser entries from weapon_sa.json, chance boundaries 0/49.9/50/99.9/100, normal cost vs min(cost, modifier) clamps, expected-MP formula and no-field default; data audit lists 6 cheapShot and 5 miser entries in data/Items/weapon_sa.json; loader currently ignores both fields.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WeaponAbilities.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (D3b-3/D3b-1, issue 329): data_loader::WeaponSaDef has no cheapShot/miser fields and load_weapon_sa ignores them; hot shot consumption always charges the weapon etc.soulshot count and bow MP cost has no Cheap Shot roll; cold fight_loop has no cheap-shot/miser model. Tracked in issue 329 and cross-link shot.loading_consumption.",
+      "gapNotes": "None/hit/miss/outcome/le-normal/zero-chance/full-chance/cap, expected zero/full/bounds and known values, Miser counterparts and roll-boundary membership are proved. Native weapon SA loader ignores cheapShot/miser and hot shot consumption has no modifier (#329); RNG stream pinned by vectors.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "plan": "Extend WeaponSaDef/loader with cheapShot/miser; apply in hot bow MP cost and soulshot charge; add vectors for chance boundaries 0/49.9/50/99.9/100, min clamps and expected-MP formula; tests for weapon switch and no-modifier defaults; cross-link sa.weapon_procs and shot.loading_consumption."
@@ -53730,7 +54212,64 @@
       ],
       "arithmetic": "f64 multiply/add/round with rational tables; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Regen.lean",
+        "definitions": [
+          "C4Spec.Regen.revHp",
+          "C4Spec.Regen.revMp",
+          "C4Spec.Regen.conMod",
+          "C4Spec.Regen.menMod",
+          "C4Spec.Regen.levelMod",
+          "C4Spec.Regen.hpRate",
+          "C4Spec.Regen.mpRate",
+          "C4Spec.Regen.cpRate",
+          "C4Spec.Regen.perSecond"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Regen.levelMod_known",
+          "C4Spec.Proofs.Regen.levelMod_pos",
+          "C4Spec.Proofs.Regen.normalizeLevel_zero",
+          "C4Spec.Proofs.Regen.normalizeLevel_pos",
+          "C4Spec.Proofs.Regen.normalizeLevel_ge_one",
+          "C4Spec.Proofs.Regen.revHp_known",
+          "C4Spec.Proofs.Regen.revMp_known",
+          "C4Spec.Proofs.Regen.conMod_known",
+          "C4Spec.Proofs.Regen.menMod_known",
+          "C4Spec.Proofs.Regen.conMod_pos",
+          "C4Spec.Proofs.Regen.menMod_pos",
+          "C4Spec.Proofs.Regen.hpRate_nonneg",
+          "C4Spec.Proofs.Regen.mpRate_nonneg",
+          "C4Spec.Proofs.Regen.cpRate_nonneg",
+          "C4Spec.Proofs.Regen.hpRate_zero_mul_add",
+          "C4Spec.Proofs.Regen.cpRate_zero_mul",
+          "C4Spec.Proofs.Regen.mpRate_zero_mul_add",
+          "C4Spec.Proofs.Regen.hpRate_out_of_range",
+          "C4Spec.Proofs.Regen.mpRate_out_of_range",
+          "C4Spec.Proofs.Regen.cpRate_out_of_range",
+          "C4Spec.Proofs.Regen.cpRate_eq_hpRate",
+          "C4Spec.Proofs.Regen.hpRate_mono_mul",
+          "C4Spec.Proofs.Regen.mpRate_mono_mul",
+          "C4Spec.Proofs.Regen.cpRate_mono_mul",
+          "C4Spec.Proofs.Regen.hpRate_mono_add",
+          "C4Spec.Proofs.Regen.mpRate_mono_add",
+          "C4Spec.Proofs.Regen.perSecond_known",
+          "C4Spec.Proofs.Regen.perSecond_nonneg",
+          "C4Spec.Proofs.Regen.regen_tick_level_1_known",
+          "C4Spec.Proofs.Regen.regen_tick_level_20_known",
+          "C4Spec.Proofs.Regen.regen_tick_level_40_known",
+          "C4Spec.Proofs.Regen.regen_tick_level_78_known",
+          "C4Spec.Proofs.Regen.regen_tick_stat_known",
+          "C4Spec.Proofs.Regen.regen_tick_multiplier_known",
+          "C4Spec.Proofs.Regen.regen_tick_mp_multiplier_known",
+          "C4Spec.Proofs.Regen.regen_tick_weight_known",
+          "C4Spec.Proofs.Regen.regen_tick_weight_mp_known",
+          "C4Spec.Proofs.Regen.regen_tick_level_zero_known",
+          "C4Spec.Proofs.Regen.regen_tick_level_999_known"
+        ],
+        "status": "math-model",
+        "notes": "Exact rational formula, nonneg/zero/out-of-range, multiplier/add monotonicity, CP=HP-base identity, per-second conversion and all 14 rational vector values are proved. Runtime evaluates in f64 (vectors pin last bits); hall/castle recovery multipliers are absent (#297), continuous /3 integration vs 3 s ticks and the weight-grade f64 helper remain runtime gaps."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -53749,7 +54288,7 @@
       "inScope": true,
       "semanticOwner": "l2-stat-core player_regen_tick_amounts + l2-server stat_sources player_regen_per_second + l2-hot-world-core step_vitals + packets regen fields",
       "c4Authority": "C4/Lisvus revitalize table and regen formula > pre-cutover L2Solo JS Automation/Formulas regeneration model",
-      "model": "Exact rational/f64 regen formula pinned by vectors; no Lean theorem (C4Spec/Regen rational model planned).",
+      "model": "C4Spec/Regen.lean exact-rational model: embedded revitalize HP/MP tables and CON/MEN bonus tables, levelMod=(level+89)/100, level-0 fallback, hp/mp/cp rate = max 0 (rev*levelMod*statMod*mul + add), CP reuses HP base/CON, perSecond=tick/3; 14 tick vectors matched.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-stat-core/src/lib.rs::player_regen_tick_amounts",
@@ -53778,13 +54317,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/regen.json regen vectors: revitalize levels 1/2/20/40/78 + out-of-range 0/99, CON/MEN 1/20/43/99, levelMod and base-stat modifier products, regHp/regMp/regCp mul/add sources, CP base, weight multipliers 0.5/0.1, zero/negative clamp; source data/Templates/Revitalize and class-vitals; independent reference formula from pre-cutover Automation/Formulas.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Regen.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Revitalize curve x levelMod x CON/MEN x reg multipliers and CP reusing HP base/CON are implemented in l2-stat-core/stat_sources/hot-world; vectors pin the formula and table boundaries. Residuals: hall/castle recovery multipliers are absent (#297 item 1); hot integrates continuously (/3) vs JS 3-second ticks (cadence/partial-tick differences); NPC/summon template rev/hp is per second unscaled; is_relaxing dead-code consumer (#297); weight penalty grade runtime duplicate affects regen multipliers via the unproven helper (issue 331).",
+      "gapNotes": "Exact rational formula, nonneg/zero/out-of-range, multiplier/add monotonicity, CP=HP-base identity, per-second conversion and all 14 rational vector values are proved. Runtime evaluates in f64 (vectors pin last bits); hall/castle recovery multipliers are absent (#297), continuous /3 integration vs 3 s ticks and the weight-grade f64 helper remain runtime gaps.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/297",
       "plan": "Add C4Spec/Regen rational model and oracle vectors for levels/CON/MEN/reg adds/weight/posture; test partial ticks/LOD cadence and NPC unscaled regen; wire hall/castle recovery when residence runtime exists (#297); cross-link D2 weight and D3a stats."
@@ -53873,7 +54412,36 @@
       ],
       "arithmetic": "f64 multipliers/percent and integer state flags; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Regen.lean",
+        "definitions": [
+          "C4Spec.Regen.Posture",
+          "C4Spec.Regen.postureMul",
+          "C4Spec.Regen.residenceFactor",
+          "C4Spec.Regen.effectiveRate",
+          "C4Spec.Regen.applyTick"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Regen.postureMul_known",
+          "C4Spec.Proofs.Regen.npcStateMul_eq",
+          "C4Spec.Proofs.Regen.postureMul_pos",
+          "C4Spec.Proofs.Regen.posture_order",
+          "C4Spec.Proofs.Regen.posture_le_seated",
+          "C4Spec.Proofs.Regen.residenceFactor_known",
+          "C4Spec.Proofs.Regen.residenceFactor_ge_one",
+          "C4Spec.Proofs.Regen.effectiveRate_npc",
+          "C4Spec.Proofs.Regen.effectiveRate_known",
+          "C4Spec.Proofs.Regen.effectiveRate_mono_posture",
+          "C4Spec.Proofs.Regen.applyTick_le_max",
+          "C4Spec.Proofs.Regen.applyTick_ge_hp",
+          "C4Spec.Proofs.Regen.applyTick_full",
+          "C4Spec.Proofs.Regen.applyTick_mono_rate",
+          "C4Spec.Proofs.Regen.applyTick_known"
+        ],
+        "status": "math-model",
+        "notes": "Posture known values/ordering/positivity, NPC 1.0, residence factor known/>=1, effectiveRate known/NPC/monotonicity, applyTick clamp/full/monotonicity and vector cases are proved. Clan-hall/castle runtime recovery is absent (#297), is_relaxing has no consumer (#297), sit/stand packet cadence is a runtime superset; f64 last bits are oracle-pinned."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -53891,7 +54459,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-world-core step_vitals posture multiplier + l2-server toggle_skills/stat_sources posture flags and residence recovery (absent)",
       "c4Authority": "pre-cutover L2Solo JS Automation/Formulas posture and residence regen > C4 stance/regen behavior",
-      "model": "Posture multipliers and residence add-on pinned by vectors; no Lean theorem for posture/residence; hall/castle runtime absent.",
+      "model": "C4Spec/Regen.lean exact-rational posture/residence model: seated 3/2, moving 7/10, idle 11/10, NPC 1, residenceFactor 1+hall/100+castle/100, effectiveRate product and applyTick clamp; all 16 posture/residence/apply vectors matched.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-stat-core/src/lib.rs::regen_state_multiplier"
@@ -53921,13 +54489,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/regen.json posture/residence vectors: seated/moving/idle state multipliers for HP/MP/CP, NPC 1.0, cap at max and stop/start boundaries, Relax toggle seated state, hall/castle recovery percent addition formula (reference-only until runtime lands), movement-conditioned stat trigger cases; source pre-cutover Automation/Formulas/Posture.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Regen.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Seated 1.5 / moving 0.7 / idle 1.1 posture multipliers, NPC 1.0, Relax-as-seated regen and movement-conditioned stat rebuilds are implemented and tested; vectors pin posture values and cap/stop boundaries. Confirmed residual (#297 item 1): clan-hall/castle recovery multipliers are absent because no residence recovery runtime exists; is_relaxing is exported but has no consumer; sit/stand packet cadence is a superset of JS (#297 item 2); no C4 vectors/Lean yet.",
+      "gapNotes": "Posture known values/ordering/positivity, NPC 1.0, residence factor known/>=1, effectiveRate known/NPC/monotonicity, applyTick clamp/full/monotonicity and vector cases are proved. Clan-hall/castle runtime recovery is absent (#297), is_relaxing has no consumer (#297), sit/stand packet cadence is a runtime superset; f64 last bits are oracle-pinned.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/297",
       "plan": "When residence/castle runtime exists, add hall/castle HP/MP rate multipliers and tests; wire is_relaxing/seated consumer where needed; add vectors for posture and cap/stop boundaries; keep packet cadence divergence documented; cross-link D2/D4 residence models.",
@@ -54526,7 +55094,40 @@
       ],
       "arithmetic": "integer angle + geometric facing/distance; tested-only, runtime absent",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/WeaponAbilities.lean",
+        "definitions": [
+          "C4Spec.WeaponAbilities.defaultAttackAngle",
+          "C4Spec.WeaponAbilities.attackAngleFor",
+          "C4Spec.WeaponAbilities.circDiff",
+          "C4Spec.WeaponAbilities.inCone",
+          "C4Spec.WeaponAbilities.maxTargets",
+          "C4Spec.WeaponAbilities.fanoutEligible"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.WeaponAbilities.circDiff_le_180",
+          "C4Spec.Proofs.WeaponAbilities.circDiff_known",
+          "C4Spec.Proofs.WeaponAbilities.inCone_360",
+          "C4Spec.Proofs.WeaponAbilities.inCone_same_direction",
+          "C4Spec.Proofs.WeaponAbilities.inCone_mono_angle",
+          "C4Spec.Proofs.WeaponAbilities.inCone_known",
+          "C4Spec.Proofs.WeaponAbilities.inCone_iff",
+          "C4Spec.Proofs.WeaponAbilities.attackAngleFor_known",
+          "C4Spec.Proofs.WeaponAbilities.attackAngleFor_positive",
+          "C4Spec.Proofs.WeaponAbilities.defaultAttackAngle_eq",
+          "C4Spec.Proofs.WeaponAbilities.maxTargets_ge_one",
+          "C4Spec.Proofs.WeaponAbilities.maxTargets_known",
+          "C4Spec.Proofs.WeaponAbilities.maxTargets_zero_add",
+          "C4Spec.Proofs.WeaponAbilities.maxTargets_nonneg",
+          "C4Spec.Proofs.WeaponAbilities.fanoutEligible_eq",
+          "C4Spec.Proofs.WeaponAbilities.fanoutEligible_hitMainTarget",
+          "C4Spec.Proofs.WeaponAbilities.fanoutEligible_nonPolearm",
+          "C4Spec.Proofs.WeaponAbilities.fanoutEligible_polearm"
+        ],
+        "status": "math-model",
+        "notes": "Circular-difference bound, cone known/360/same-direction/monotonicity, attack angle known/default/positive, target cap known/ge-one/nonneg-add and fanout eligibility gates are proved. The 180-side vector carries a stale expectedFacing label; the model follows the computed facing:false (100 deg beyond the 90 deg half-angle). Runtime f64 trig/heading quantization, attackAngle loading and melee fanout remain unimplemented (#329)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -54544,7 +55145,7 @@
       "inScope": true,
       "semanticOwner": "No native attackAngle/fanout; planned sa.attack_angle loader + D3a/D4 melee multi-target resolution",
       "c4Authority": "pre-cutover L2Solo JS C4WeaponSA.attackAngle and Attack.resolveMeleeTargets > data/Items/weapon_sa.json attackAngle entries",
-      "model": "SA data and facing geometry pinned by vectors; no Lean model and no runtime fanout.",
+      "model": "C4Spec/WeaponAbilities.lean rational/integer angle model: attackAngle||120, circular degree difference bounded 180, cone half-angle with 360-always-facing and monotone cone, maxTargets=max(1,4+add), fanout eligibility; 5 vectors pinned.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -54564,13 +55165,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/sa-sets-enchant.json attack-angle vectors: 7 attackAngle=180 entries from weapon_sa.json, default 120 for weapons without the field, 120/180 facing boundary angles and target-count examples; data census: 7 attackAngle entries in data/Items/weapon_sa.json; loader currently ignores the field.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WeaponAbilities.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (D3b-3, issue 329): weapon attackAngle is never loaded; hot melee is single-target with no polearm fanout; fixed 120/default angle is used for shield/normal facing. Low population (7 weapons) but documented in WEAPON_SA.md. Tracked in issue 329; cross-link D3a/D4 melee multi-target and shieldDefAngle. If melee fanout is D3a/D4-owned, this rule remains the SA data/angle contract.",
+      "gapNotes": "Circular-difference bound, cone known/360/same-direction/monotonicity, attack angle known/default/positive, target cap known/ge-one/nonneg-add and fanout eligibility gates are proved. The 180-side vector carries a stale expectedFacing label; the model follows the computed facing:false (100 deg beyond the 90 deg half-angle). Runtime f64 trig/heading quantization, attackAngle loading and melee fanout remain unimplemented (#329).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "plan": "Include attackAngle in the SA loader; use it in polearm secondary-target facing when melee fanout lands (coordinate D3a/D4); add vectors for 180/120 and a 2-target polearm fanout test; cross-link D3a melee multi-target and skill.area_and_party_targets."
@@ -55282,7 +55883,48 @@
       ],
       "arithmetic": "integer counts/thresholds, f64 HP% and boolean conditions; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/SkillReq.lean",
+        "definitions": [
+          "C4Spec.SkillReq.CastState",
+          "C4Spec.SkillReq.CastReq",
+          "C4Spec.SkillReq.Failure",
+          "C4Spec.SkillReq.checkRequirements",
+          "C4Spec.SkillReq.addCharge",
+          "C4Spec.SkillReq.consumeCharge",
+          "C4Spec.SkillReq.reagentConsumed",
+          "C4Spec.SkillReq.createItemResult"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.SkillReq.weaponMask_gating_known",
+          "C4Spec.Proofs.SkillReq.weapons_allowed_zero_passes",
+          "C4Spec.Proofs.SkillReq.requirements_pass",
+          "C4Spec.Proofs.SkillReq.hpCost_first",
+          "C4Spec.Proofs.SkillReq.items_precede_weapon",
+          "C4Spec.Proofs.SkillReq.requirements_known",
+          "C4Spec.Proofs.SkillReq.failure_messages_known",
+          "C4Spec.Proofs.SkillReq.addCharge_known",
+          "C4Spec.Proofs.SkillReq.addCharge_le_cap",
+          "C4Spec.Proofs.SkillReq.addCharge_uncapped",
+          "C4Spec.Proofs.SkillReq.addCharge_increases",
+          "C4Spec.Proofs.SkillReq.consumeCharge_known",
+          "C4Spec.Proofs.SkillReq.consumeCharge_fail_preserves",
+          "C4Spec.Proofs.SkillReq.consumeCharge_conservation",
+          "C4Spec.Proofs.SkillReq.charge_expire_death_clear",
+          "C4Spec.Proofs.SkillReq.charge_stack_uncapped_monotone",
+          "C4Spec.Proofs.SkillReq.shouldConsumeSkillItems_known",
+          "C4Spec.Proofs.SkillReq.reagentConsumed_known",
+          "C4Spec.Proofs.SkillReq.reagentConsumed_le_owned",
+          "C4Spec.Proofs.SkillReq.reagentConsumed_zero_on_fail",
+          "C4Spec.Proofs.SkillReq.reagentConsumed_nonconsuming",
+          "C4Spec.Proofs.SkillReq.createItem_known",
+          "C4Spec.Proofs.SkillReq.createItemResult_allowed_iff",
+          "C4Spec.Proofs.SkillReq.createItemResult_conservation"
+        ],
+        "status": "proven",
+        "notes": "Ordered first-failure evaluation, item-before-weapon ordering, pass-through with no requirements, weapon/shield-bit gating, charge cap/uncapped/increase/consume conservation, reagent consuming types/zero-on-fail/le-owned, createItem allowed-iff/conservation and messages are proved. Runtime f64/summon/siege wiring, seed effects 1285-1287, RequiresDef condition_value gating and packet ordering remain tested-only/open (#293 item 8)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -55303,7 +55945,7 @@
       "inScope": true,
       "semanticOwner": "l2-server skill_requirements requirement_failure_text/active_skill_requirement_failure/resolve_create_item_spec/apply_create_item + skills skill_item_requirement/should_consume_skill_items + toggle gating",
       "c4Authority": "pre-cutover L2Solo JS Attack.skillUseConditionFailure, SkillItemRequirements and ChargeLifecycle > C4 skill reagent/charge/condition behavior",
-      "model": "Requirement/reagent/charge state rules pinned by vectors; no Lean model (C4Spec requirement/charge state machine is a planned follow-up).",
+      "model": "C4Spec/SkillReq.lean exact ordered requirement evaluator (HP cost, mounted, summon, reagent, createItem material, charges, weaponsAllowed mask, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker), charge add/consume lifecycle, reagent consumption and createItem conversion; all 18 requirement + 7 charge + 6 item vectors matched.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/skill_rules.rs::resolve_rule"
@@ -55345,13 +55987,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skillreq.json requirement/reagent vectors: failure matrix order/messages for HP/standing/HP%/charges/weaponsAllowed/shield/items/material; charge lifecycle +1/cap/0-uncapped/expiry/death; createItem material/product; reagent consumption triggers; source pre-cutover Attack/SkillItemRequirements/ChargeLifecycle and rule-table RequiresDef/ConditionDef fields (109 RequiresDef, 13 condition fields).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SkillReq.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Requirement ordering/messages, reagent/createItem checks, charge lifecycle, toggle gating and landing consumption are implemented with good unit coverage; vectors pin the requirement failure matrix, charge lifecycle and createItem/reagent cases. Residuals: condition.elementalSeeds not enforced (seed effects 1285-1287 not applied; #293 item 8); clanLeader/siegeAttacker delegated to siege runtime gate; RequiresDef.condition/condition_value not evaluated in active gating; night condition not checked in requirement_failure_text (verified against JS lines pending); generic reagent consumption excludes heal/healStatic/hot per JS shouldConsumeSkillItems; createItem material checks covered.",
+      "gapNotes": "Ordered first-failure evaluation, item-before-weapon ordering, pass-through with no requirements, weapon/shield-bit gating, charge cap/uncapped/increase/consume conservation, reagent consuming types/zero-on-fail/le-owned, createItem allowed-iff/conservation and messages are proved. Runtime f64/summon/siege wiring, seed effects 1285-1287, RequiresDef condition_value gating and packet ordering remain tested-only/open (#293 item 8).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Complete parity of night/clanLeader/siegeAttacker/elementalSeeds conditions; add vectors for the full failure matrix/messages, charge expiry/death, createItem and reagent consumption; implement seeds when seed effects land; coordinate siege/clan gates with D4/D5; cross-link issue 293 item 8 and skill.toggle_lifecycle.",

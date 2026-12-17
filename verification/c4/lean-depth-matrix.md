@@ -19,8 +19,8 @@ Formalizability categories: `exact` - Deterministic integer/rational/state/predi
 ## Summary
 
 - Rules in depth matrix: **316** (of 316 registry rules)
-- Not modeled (current level none): **134**
-- Rules below target level: **299**
+- Not modeled (current level none): **117**
+- Rules below target level: **277**
 - Rules with missing evidence for the claimed level: **0**
 - Full depth closure: **no**
 
@@ -28,10 +28,10 @@ Formalizability categories: `exact` - Deterministic integer/rational/state/predi
 
 | Level | Name | Rules |
 | --- | --- | --- |
-| none | not-modeled | 134 |
-| A | proven-full | 5 |
-| B | proven-component | 177 |
-| C | math-model | 0 |
+| none | not-modeled | 117 |
+| A | proven-full | 9 |
+| B | proven-component | 180 |
+| C | math-model | 10 |
 | D | data-invariant | 0 |
 | E | vector-only/out-of-scope | 0 |
 
@@ -39,8 +39,8 @@ Formalizability categories: `exact` - Deterministic integer/rational/state/predi
 
 | Level | Name | Rules |
 | --- | --- | --- |
-| A | proven-full | 174 |
-| B | proven-component | 36 |
+| A | proven-full | 166 |
+| B | proven-component | 44 |
 | C | math-model | 79 |
 | D | data-invariant | 27 |
 | E | vector-only/out-of-scope | 0 |
@@ -51,7 +51,7 @@ Formalizability categories: `exact` - Deterministic integer/rational/state/predi
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | 51 | 5 | 38 | 0 | 0 | 0 | 8 |
 | D2 | 40 | 0 | 29 | 0 | 0 | 0 | 11 |
-| D3 | 71 | 0 | 17 | 0 | 0 | 0 | 54 |
+| D3 | 71 | 4 | 20 | 10 | 0 | 0 | 37 |
 | D4 | 43 | 0 | 33 | 0 | 0 | 0 | 10 |
 | D5 | 20 | 0 | 19 | 0 | 0 | 0 | 1 |
 | D6 | 54 | 0 | 30 | 0 | 0 | 0 | 24 |
@@ -63,17 +63,17 @@ Formalizability categories: `exact` - Deterministic integer/rational/state/predi
 | Formalizability | Rules |
 | --- | --- |
 | `exact` | 9 |
-| `f64-rational-rounding` | 33 |
-| `rng-roll` | 13 |
+| `f64-rational-rounding` | 26 |
+| `rng-roll` | 12 |
 | `data-schema` | 27 |
-| `state-pipeline` | 52 |
+| `state-pipeline` | 43 |
 | `external-out-of-scope` | 0 |
 
 | Target level | Rules |
 | --- | --- |
-| A | 37 |
+| A | 28 |
 | B | 24 |
-| C | 46 |
+| C | 38 |
 | D | 27 |
 | E | 0 |
 
@@ -198,9 +198,9 @@ Formalizability categories: `exact` - Deterministic integer/rational/state/predi
 | `crit.physical_skill` | not-modeled | none | C | rng-roll | P1 | spec-d3a | Skill crit rate baseCritRate*10*STR_mod, roll and damage doubling; rational model of rate/threshold and known values; vectors. **Limit:** The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds. |
 | `crit.magic` | not-modeled | none | C | f64-rational-rounding | P1 | spec-d3a | Magic crit rate clamp [0,300], roll and x4 sqrt damage; abstract sqrt rational model + bounds/monotonicity; f64/RNG vectors. **Limit:** Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). |
 | `stats.effect_stat_keys` | not-modeled | none | C | f64-rational-rounding | P1 | spec-d3a | Multiplicative-product / additive-sum stat-key accumulation with defaults and gating; rational model of accumulation order and invariants; f64 key aggregates pinned by vectors. **Limit:** Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). |
-| `shot.item_grade_compatibility` | proven | B | A | exact | P2 | spec-d3b | Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Shots.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope. |
-| `shot.loading_consumption` | proven | B | A | exact | P2 | spec-d3b | Existing Lean evidence (18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Shots.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope. |
-| `shot.damage_heal_multipliers` | proven | B | C | f64-rational-rounding | P2 | spec-d3b | f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Shots.lean (current proven); migrate leanStatus to math-model for target C. **Limit:** Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). |
+| `shot.item_grade_compatibility` | proven | B | B | exact | P2 | spec-d3b | Finite-table known-value evidence; no general iff and runtime rank/data lookup pinned. **Limit:** B |
+| `shot.loading_consumption` | proven | A | A | exact | P2 | spec-d3b | Complete transition iff/characterization; SQLite/packets/auto-set/relogin pinned. **Limit:** A |
+| `shot.damage_heal_multipliers` | math-model | C | C | f64-rational-rounding | P2 | spec-d3b | Exact rational multipliers; f64/sqrt/floor/effect-land/cooldown and hot heal gap pinned. **Limit:** C |
 | `damage.target_modifiers` | not-modeled | none | C | f64-rational-rounding | P1 | spec-d3a | Trait/undead/race modifier product and round-after ordering; rational model of modifier selection (default 1) and product bounds; vectors. **Limit:** Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). |
 | `pvp.damage_multiplier` | not-modeled | none | C | f64-rational-rounding | P1 | spec-d3a | Playable-vs-playable PvP channel multiplier selection (default 1); rational model of gating predicate and multiplier bounds; vectors. **Limit:** Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). |
 | `stats.base_stat_tables` | proven-component | B | B | exact | P2 | spec-d3a | Integer clamped-index/percent table model (1 theorem in crates/l2-c4-rules-lean/C4Lean/Proofs.lean); table rows stay data-audited, so the target is B unless the data is modeled as a Lean invariant. **Limit:** Base-stat table values are reference data pinned by oracle vectors; Lean covers the clamped index and integer percent model. |
@@ -231,38 +231,38 @@ Formalizability categories: `exact` - Deterministic integer/rational/state/predi
 | `req.gear_requirements` | proven-component | B | A | exact | P2 | spec-d3a | Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Requirements.lean); strengthen to target A where tractable or record an explicit component limit. |
 | `req.bitmask_evaluator` | proven | B | A | exact | P2 | spec-d3a | Existing Lean evidence (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Requirements.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope. |
 | `req.condition_flags` | proven | B | A | exact | P2 | spec-d3a | Existing Lean evidence (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Requirements.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope. |
-| `skill.cast_timeline` | not-modeled | none | C | f64-rational-rounding | P1 | spec-d3b | Cast hit/reuse/MP timeline formulas (speed scaling, spiritshot 0.70, min-500, floor MP cost); rational model with floor/min/ordering theorems; vectors. **Limit:** Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). |
-| `skill.area_and_party_targets` | not-modeled | none | C | f64-rational-rounding | P1 | spec-d3b | Target resolution (party/ally/clan membership, area/front_area/aura distance and 120-degree cone, enemy-only constraints); rational geometry model with distance/cone bounds; vectors. **Limit:** Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). |
-| `skill.heal` | not-modeled | none | C | f64-rational-rounding | P1 | spec-d3b | Heal amount rounding with shot multipliers 3/2 and 13/10, healPercent/healStatic and maxHp clamp; exact rational round model + clamp/known-value invariants; vectors. **Limit:** Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). |
-| `skill.mana_restore` | not-modeled | none | C | f64-rational-rounding | P1 | spec-d3b | manaRecharge level-diff reduction, manaHeal/manaHealPercent rounding and maxMp clamp; rational model with nonneg/clamp/known values; no runtime impl (issue 331). **Limit:** Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). |
-| `skill.cp_and_balance` | not-modeled | none | C | f64-rational-rounding | P1 | spec-d3b | CP heal/damage rounding and balanceLife party-average floor; rational model of clamp/mean/known values; no runtime impl (issue 331). **Limit:** Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). |
-| `skill.hot_mana_hot` | not-modeled | none | A | state-pipeline | P1 | spec-d3b | Integer tick schedule (count/interval/nextAt, expiry tick, stop at death) and clamped amounts; full schedule spec + invariants; vectors. |
-| `skill.item_skill_use` | not-modeled | none | B | state-pipeline | P2 | spec-d3b | Item-skill catalog resolution and execute/consume/failure state machine; model catalog mapping and consume-on-success invariant; runtime dispatch open (issue 331). **Limit:** Runtime item-skill dispatch/packets absent (issue 331); the model covers catalog resolution and consume-on-success invariants only. |
-| `skill.cleanse_cancel_bane` | not-modeled | none | A | state-pipeline | P1 | spec-d3b | Cleanse/negate/cancel/bane effect-selection predicates over skillId/category/level/dispellable; full selection spec + invariants; vectors. |
-| `skill.aggro_effects` | not-modeled | none | B | state-pipeline | P1 | spec-d3b | Aggro skill classification and hate formula floor(150*points/(npcLevel+7)); model formula and add/remove/reduce transitions; full hate table is D4-owned (aggro.hate_table). **Limit:** Hate-table transitions are owned by D4 aggro.hate_table; this rule models the skill hate formula and effect classification only (hot hate wiring open). |
-| `skill.recall_escape` | not-modeled | none | B | state-pipeline | P2 | spec-d3b | Recall/escape gate predicates and destination selection; model gates and selection; teleport tables D4-owned (restart.town_destination). **Limit:** Destination coordinate tables and teleport runtime are D4-owned (restart.town_destination); this rule models gate predicates and destination selection only. |
-| `skill.lethal_strike` | not-modeled | none | B | state-pipeline | P1 | spec-d3b | Lethal application branches (sourceFormula/killChance/halfKillChance, guarded/maxHp<=1/hp<=1 guards) and resulting HP/CP outcomes; model branch outcomes; vectors. **Limit:** Hot lethal-application consumer absent (issue 293); the model covers branch guards and resulting HP/CP outcomes with RNG thresholds pinned by vectors. |
-| `skill.toggle_lifecycle` | not-modeled | none | A | state-pipeline | P1 | spec-d3b | Toggle activation/upkeep/stop state machine with HP/MP drain arithmetic and seat/hp conditions; full transition spec + invariants; vectors. |
-| `skill.npc_skill_execution` | not-modeled | none | B | state-pipeline | P2 | spec-d3b | NPC cast pipeline composition (AI schedule -> target -> timeline -> dispatch -> land); model stage contract and invariants; no hot NPC active-skill runner (issue 343). **Limit:** No hot NPC active-skill runner exists (issue 343); only the stage contract/composition invariants are modelled. |
-| `summon.servitor_lifecycle` | not-modeled | none | B | state-pipeline | P1 | spec-d3b | Servitor validation, placement, control action mapping and lifetime; model lifecycle state machine and control transitions; runtime wiring open (issue 344). **Limit:** Servitor lifecycle runtime wiring open (issue 344); the model covers validation/control transitions, not packet/timer scheduling. |
-| `summon.pet_cubic` | not-modeled | none | B | state-pipeline | P2 | spec-d3b | Cubic slot count max(1,mastery+1), skill table, action timer and expiry; abstract state model for slots/timers; no native pet/cubic impl (issue 344). **Limit:** No native pet/cubic implementation (issue 344); only abstract slot/timer state is modelled. |
-| `effect.stack_displacement` | not-modeled | none | A | state-pipeline | P1 | spec-d3b | Stack family/key displacement transitions (order, debuff level rules, same-family removal); full state-transition spec + invariants. |
-| `effect.buff_slot_limits` | not-modeled | none | A | state-pipeline | P1 | spec-d3b | Buff slot counting (counted/debuff/exempt families), 20-10 capacity and oldest-first eviction; full integer spec + eviction invariants. |
-| `effect.expiry_persistence` | not-modeled | none | A | state-pipeline | P1 | spec-d3b | Persistence schema (fields, expiresAt/sequence), restore filtering and re-apply displacement; model schema + prune invariant. |
-| `effect.periodic_ticks` | not-modeled | none | A | state-pipeline | P1 | spec-d3b | Periodic tick schedule (interval/remaining/nextAt, stalled tick once) and DoT/HoT clamping; full schedule spec + invariants; vectors. |
-| `effect.impairment_gates` | not-modeled | none | A | state-pipeline | P1 | spec-d3b | Boolean impairment predicates (stun/sleep/paralyze/fear/root/silence/mute/immobile) and canAttack/canMove/canCast; full truth-table spec. |
-| `effect.damage_reflection` | proven-component | B | C | rng-roll | P2 | spec-d3b | Reflection split plus skill reflection RNG thresholds; target C math-model (split bounds proven, roll semantics modeled) with f64/RNG pinned by vectors; 1 theorem in crates/l2-combat-lean/CombatLean/Proofs.lean. **Limit:** The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds. |
-| `shot.cost_modifiers` | not-modeled | none | C | rng-roll | P2 | spec-d3b | CheapShot/Miser chance rolls and min-cost selection; rational model of roll thresholds and cost bounds/expectation; no runtime consumer (issue 329). **Limit:** The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds. |
-| `regen.tick_formula` | not-modeled | none | C | f64-rational-rounding | P1 | spec-d3b | Revitalize curve x levelMod x CON/MEN x reg multipliers + add; rational model with nonneg, monotonicity and known-value theorems; f64 pinned by vectors. **Limit:** Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). |
-| `regen.posture_residence` | not-modeled | none | C | f64-rational-rounding | P1 | spec-d3b | Posture multipliers (seated 3/2, moving 7/10, idle 11/10) and residence add-on; rational model with ordering/known values and clamp; vectors. **Limit:** Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). |
+| `skill.cast_timeline` | math-model | C | C | f64-rational-rounding | P1 | spec-d3b | Exact rational/floor model; f64 last bits for speed 333, cast-break/queued actions pinned. **Limit:** C |
+| `skill.area_and_party_targets` | not-modeled | none | C | f64-rational-rounding | P1 | spec-d3b | Target resolution geometry (party/ally/clan membership, area/front_area/aura distance and 120-degree cone, enemy-only, dedupe) not yet modelled; target a rational geometry model; runtime fanout absent (issue 331). **Limit:** C |
+| `skill.heal` | math-model | C | C | f64-rational-rounding | P1 | spec-d3b | Exact rational round/clamp model; f64 and missing hot heal handler/potions pinned (issue 331). **Limit:** C |
+| `skill.mana_restore` | math-model | C | C | f64-rational-rounding | P1 | spec-d3b | Exact rational recharge/round/clamp model; f64 and missing hot handler/issue 192 data pinned. **Limit:** C |
+| `skill.cp_and_balance` | math-model | C | C | f64-rational-rounding | P1 | spec-d3b | Exact rational round/clamp/floor model; multi-member average arithmetic and missing hot handlers pinned. **Limit:** C |
+| `skill.hot_mana_hot` | proven-component | B | B | state-pipeline | P1 | spec-d3b | Schedule/amount/clamp proved; party fanout, potion reachability, tick persistence and healHot immediate part pinned. **Limit:** B |
+| `skill.item_skill_use` | not-modeled | none | B | state-pipeline | P2 | spec-d3b | Item-skill catalog resolution and execute/consume/failure state machine not yet modelled; target catalog mapping + consume-on-success invariant; runtime dispatch absent (issue 331). **Limit:** B |
+| `skill.cleanse_cancel_bane` | proven-component | B | B | state-pipeline | P1 | spec-d3b | Cleanse/negate selection and cancel/bane rates/guards/roll thresholds proved; multi-effect roll loop/maxCancelled and runtime branches pinned. **Limit:** B |
+| `skill.aggro_effects` | not-modeled | none | B | state-pipeline | P1 | spec-d3b | Aggro skill classification and hate formula not yet modelled; target formula/transitions; full hate table D4-owned; runtime branches absent (issue 331). **Limit:** B |
+| `skill.recall_escape` | not-modeled | none | B | state-pipeline | P2 | spec-d3b | Recall/escape gates and destination selection not yet modelled; teleport coordinate tables D4-owned; runtime branch absent (issue 331). **Limit:** B |
+| `skill.lethal_strike` | not-modeled | none | B | state-pipeline | P1 | spec-d3b | Lethal application branches and guards not yet modelled; hot consumer absent (issue 293 item 5). **Limit:** B |
+| `skill.toggle_lifecycle` | proven-component | B | B | state-pipeline | P1 | spec-d3b | Drain/stop/activation gates proved; full toggle state machine, Fake Death/equipment/packets/tick state pinned. **Limit:** B |
+| `skill.npc_skill_execution` | not-modeled | none | B | state-pipeline | P2 | spec-d3b | NPC cast pipeline composition not yet modelled; no hot NPC active-skill runner (issue 343). **Limit:** B |
+| `summon.servitor_lifecycle` | not-modeled | none | B | state-pipeline | P1 | spec-d3b | Servitor validation/placement/control/lifetime state machine not yet modelled; runtime wiring open (issue 344). **Limit:** B |
+| `summon.pet_cubic` | not-modeled | none | B | state-pipeline | P2 | spec-d3b | Cubic slot count and pet/cubic lifecycle not yet modelled; no native pet/cubic implementation (issue 344). **Limit:** B |
+| `effect.stack_displacement` | proven | A | A | state-pipeline | P1 | spec-d3b | Full displacement/order model; store overwrite edge and packet refresh are runtime-tested. **Limit:** A |
+| `effect.buff_slot_limits` | proven-component | B | B | state-pipeline | P1 | spec-d3b | Capacity/classification/eviction prefix/exclusion and packet-limit length proved; oldest-first across groups and UI packets vector/runtime-pinned. **Limit:** B |
+| `effect.expiry_persistence` | proven-component | B | B | state-pipeline | P1 | spec-d3b | Persist/prune/restore predicates and schema proved; restore stack re-application, packets, SQLite/JSON and DoT/toggle gaps pinned. **Limit:** B |
+| `effect.periodic_ticks` | proven-component | B | B | state-pipeline | P1 | spec-d3b | Schedule/floor/clamp proved; player DoT CP/receivedHit/Fake Death routing, sleep wake and tick persistence pinned. **Limit:** B |
+| `effect.impairment_gates` | proven | A | A | state-pipeline | P1 | spec-d3b | Full boolean impairment/gate/mask model and known values; fake-death/interrupt/fear movement are runtime-tested. **Limit:** A |
+| `effect.damage_reflection` | math-model | C | C | rng-roll | P2 | spec-d3b | Effect-side melee split/bow/conservation, strict roll boundary and redirect gates modelled; f64 stat assembly/RNG stream and unwired hot path pinned. **Limit:** C |
+| `shot.cost_modifiers` | math-model | C | C | rng-roll | P2 | spec-d3b | Strict roll/min/expectation model; RNG stream and missing native consumer pinned (issue 329). **Limit:** C |
+| `regen.tick_formula` | math-model | C | C | f64-rational-rounding | P1 | spec-d3b | Exact rational formula/tables proved; f64 last bits, hall/castle runtime and weight helper pinned. **Limit:** C |
+| `regen.posture_residence` | math-model | C | C | f64-rational-rounding | P1 | spec-d3b | Posture/residence arithmetic and clamp proved; f64 last bits and hall/castle/Relax/packet runtime pinned. **Limit:** C |
 | `weight.penalty_grade_and_effects` | proven | B | A | exact | P2 | spec-d3a | Existing Lean evidence (6 claimed theorems in crates/l2-c4-rules-lean/C4Lean/Proofs.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope. |
-| `sa.weapon_passives` | not-modeled | none | B | state-pipeline | P2 | spec-d3b | SA passive stat merge (inline override) and conditional HP%/enchant gating + HP_DRAIN absorb; model merge precedence and gating predicates; catalog pinned by vectors (issue 329). **Limit:** SA catalog rows and conditional stat gating are data/vector-pinned (issue 329); only merge precedence and gating predicates are modelled. |
-| `sa.weapon_procs` | not-modeled | none | C | rng-roll | P2 | spec-d3b | RNG-driven rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 0 claimed theorems in n/a (current not-modeled); migrate leanStatus to math-model for target C. **Limit:** The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds. |
-| `sa.attack_angle` | not-modeled | none | C | f64-rational-rounding | P2 | spec-d3b | SA attack-angle fanout (default 120, maxTargets=4+add, facing cone); rational geometry model + bounds; no runtime fanout (issue 329). **Limit:** Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). |
-| `sets.armor_set_bonus` | not-modeled | none | B | state-pipeline | P2 | spec-d3b | Armor-set activation predicate (chest + required parts), shield skill and wornSetKind selection; model activation and gating; catalog pinned by vectors. **Limit:** Armor-set catalog data is vector-pinned; only the activation predicate and shield/wornSetKind selection are modelled (no runtime set-stat refinement). |
-| `enchant.stat_scaling` | proven | B | A | exact | P2 | spec-d3b | Existing Lean evidence (18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Enchant.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope. |
+| `sa.weapon_passives` | not-modeled | none | B | state-pipeline | P2 | spec-d3b | SA passive stat merge/conditional gating/HP_DRAIN not yet modelled; catalog vector-pinned and hot collector gaps (issue 329). **Limit:** B |
+| `sa.weapon_procs` | not-modeled | none | C | rng-roll | P2 | spec-d3b | Active SA procs/drains/Critical Anger/Critical Drain/oncast and RNG thresholds not yet modelled; no native proc runner (issue 329). **Limit:** C |
+| `sa.attack_angle` | math-model | C | C | f64-rational-rounding | P2 | spec-d3b | Integer-degree cone/cap model; f64 trig/heading, loader/fanout unwired and stale expectedFacing label pinned. **Limit:** C |
+| `sets.armor_set_bonus` | not-modeled | none | B | state-pipeline | P2 | spec-d3b | Armor-set activation/shield/wornSetKind not yet modelled; catalog vector-pinned and hardcoded (issue 329). **Limit:** B |
+| `enchant.stat_scaling` | proven | B | B | exact | P2 | spec-d3b | Scaling equations/known/zero/saturation/monotonicity proved; class/magic classification, negative levels, bridge and packets pinned. **Limit:** B |
 | `skillreq.weapon_mask_and_weapons_allowed` | proven-component | B | A | exact | P2 | spec-d3a | Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Requirements.lean); strengthen to target A where tractable or record an explicit component limit. |
-| `skillreq.conditions_and_reagents` | not-modeled | none | A | state-pipeline | P1 | spec-d3b | Ordered pre-cast checks (HP cost, mounted, summon, reagents, charges, weaponsAllowed, shield, conditions); full ordered spec + failure ordering invariants. |
+| `skillreq.conditions_and_reagents` | proven | A | A | state-pipeline | P1 | spec-d3b | Full ordered requirement/charge/reagent/createItem model; runtime summon/siege/seed and packet ordering tested-only. **Limit:** A |
 
 ### D4 (43 rules)
 
