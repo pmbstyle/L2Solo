@@ -9,7 +9,7 @@
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
     "generated": "2026-12-17",
-    "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4866 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 9 modules (21 bridged rules: 18 proven, 3 partial; 12 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,207 vectors, 493 citations, 403 reference divergences across 220 rules and 27 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.",
+    "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4866 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 9 modules (21 bridged rules: 18 proven, 3 partial; 12 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,207 vectors, 500 citations, 403 reference divergences across 220 rules and 27 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
@@ -34,7 +34,7 @@
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: C4Spec 4866 theorem audits (clean-room, no Aeneas/Mathlib; proof-module decomposition in COVERAGE.md section 8.5); C4Refinement 62 theorem audits across 9 modules (DeathPenalty, Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty) bridging 21 rules (18 proven, 3 partial; 12 rules classified refined); kernel theorem counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0); D-rule data inventory 28 rules target D (D2 3, D5 1, D6 5, D7 18, D8 1), 28 with dataEvidence and 28 with dataAudit. P2 closure: jsRef 2536/2536, 102 files / 7,207 vectors, 493 citations, 403 divergences across 220 rules and 27 decisions, 14 tables / 5 audits, catalog 298/298, 377 rows / 316 rules. All declared/claimed theorems are audited in CheckAxioms with standard axioms only and no sorry/admit; 4,526 rule theorem claims across 6 projects are bound to their claimed module crate; no runtime, data or live-save change."
+      "notes": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: C4Spec 4866 theorem audits (clean-room, no Aeneas/Mathlib; proof-module decomposition in COVERAGE.md section 8.5); C4Refinement 62 theorem audits across 9 modules (DeathPenalty, Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty) bridging 21 rules (18 proven, 3 partial; 12 rules classified refined); kernel theorem counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0); D-rule data inventory 28 rules target D (D2 3, D5 1, D6 5, D7 18, D8 1), 28 with dataEvidence and 28 with dataAudit. P2 closure: jsRef 2536/2536, 102 files / 7,207 vectors, 500 citations, 403 divergences across 220 rules and 27 decisions, 14 tables / 5 audits, catalog 298/298, 377 rows / 316 rules. All declared/claimed theorems are audited in CheckAxioms with standard axioms only and no sorry/admit; 4,526 rule theorem claims across 6 projects are bound to their claimed module crate; no runtime, data or live-save change."
     }
   },
   "authorityOrder": [
@@ -1200,7 +1200,7 @@
           "validMemberIndexes"
         ]
       },
-      "dataAudit": "Config defaults audited: Lisvus percentage cutoff 3.0 versus Mobius level cutoff 20; formula-only.",
+      "dataAudit": "Config defaults audited: pinned Lisvus Other.properties ships PartyXpCutoffMethod=auto (Config.java code fallback percentage 3.0); Mobius default is level 20; formula-only. Pending model correction (DEC-25): internal reference review adopts range 1500 3-D with no marginal/sqLevel cutoff and >=20-level exclusion from bonus count.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
       "leanStatus": "math-model",
       "refinementStatus": "none",
@@ -1363,8 +1363,8 @@
     {
       "id": "death.exp_loss_brackets",
       "title": "Death EXP loss brackets 10% / 7% / 4%",
-      "description": "Pending model correction (DEC-18/DEC-26): internal reference review adopts the linear death EXP-loss taper max(4%, 10% - 0.125% * (level - 1)) of the current level EXP span; same-clan/alliance non-peace kills apply 25% of that loss, same-clan/alliance peace cells apply 0, special-zone multipliers apply, dontdecexp disables the penalty, and Lucky protects levels <= 4. The retired 10/7/4 bracket values have no public citation and remain in the current Lean/vector model only until the separate model-correction PR lands.",
-      "formula": "pending model correction (DEC-18/DEC-26): percent = max(4, 10 - 0.125 * (level - 1)); baseLoss = span(currentLevel) * percent / 100; sameClanNonPeace = baseLoss * 0.25; sameClanPeace = 0; specialZoneMultiplier applies; dontdecexp disables; Lucky suppresses for level <= 4; 10/7/4 brackets retired as unsupported",
+      "description": "Pending model correction (DEC-18/DEC-26): internal reference review adopts the linear death EXP-loss taper max(4%, 10% - 0.125% * (level - 1)) of the current level EXP span; same-clan/alliance non-peace kills apply 25% of that loss, same-clan peace cells apply 0, special-zone multipliers apply, the event death-EXP penalty setting disables the penalty, and Lucky protects levels <= 4. The retired 10/7/4 bracket values have no public citation and remain in the current Lean/vector model only until the separate model-correction PR lands.",
+      "formula": "pending model correction (DEC-18/DEC-26): percent = max(4, 10 - 0.125 * (level - 1)); baseLoss = span(currentLevel) * percent / 100; sameClanNonPeace = baseLoss * 0.25; sameClanPeace = 0; specialZoneMultiplier applies; the event death-EXP penalty setting disables; Lucky suppresses for level <= 4; 10/7/4 brackets retired as unsupported",
       "authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference (the canonical bracket rule is delegated to the verified integer helper)",
       "referenceSources": [
         {
@@ -1471,7 +1471,7 @@
         {
           "classification": "unresolved_authority",
           "severity": "medium",
-          "summary": "Public evidence gap remains: 10/7/4 brackets have no public citation and pinned public emulators disagree (Lisvus linear taper -0.07*level+6.5; Mobius per-level gradient 10% falling 0.125%/level to 4%, levels 76-78 2.5/2/1.5). Internal reference review (not a public citation) adopts the linear taper max(4%, 10% - 0.125%*(level-1)) of the current-level EXP span with same-clan non-peace 25%, peace 0, special-zone multiplier, dontdecexp disable and Lucky <= 4; 10/7/4 is retired as unsupported and the model/vectors are pending model correction (DEC-18/DEC-26).",
+          "summary": "Public evidence gap remains: 10/7/4 brackets have no public citation and pinned public emulators disagree (Lisvus linear taper -0.07*level+6.5; Mobius per-level gradient 10% falling 0.125%/level to 4%, levels 76-78 2.5/2/1.5). Internal reference review (not a public citation) adopts the linear taper max(4%, 10% - 0.125%*(level-1)) of the current-level EXP span with same-clan non-peace 25%, peace 0, special-zone multiplier, the event death-EXP penalty setting disable and Lucky <= 4; 10/7/4 is retired as unsupported and the model/vectors are pending model correction (DEC-18/DEC-26).",
           "citations": [
             "lisvus-pc-death",
             "mobius-player",
@@ -1520,7 +1520,7 @@
           "deathExpLossBps"
         ]
       },
-      "dataAudit": "Bracket values derived from canonical C4 rule (10/7/4%); Lisvus/Mobius per-level death tables audited as reference divergences.",
+      "dataAudit": "Pending model correction (DEC-18/DEC-26): current 10/7/4 bracket values (1000/700/400 bps) are retained only in the current model/audit until the separate model PR replaces them with the internal linear taper max(4%, 10% - 0.125%*(level-1)) of the current-level EXP span; Lisvus/Mobius per-level death tables remain public reference divergences.",
       "leanSpecModule": "crates/l2-c4-rules-lean/C4Lean/Proofs.lean",
       "leanStatus": "proven",
       "refinementStatus": "proven",
@@ -51519,12 +51519,15 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Lisvus rolls block first then a conditional perfect block (~4% effective from the config-5 boundary math); pre-cutover JS rolls a 5% unconditional perfect block first; Mobius C4 config AltPerfectShieldBlockRate=10 (effective 9% with (100-10) < Rnd.get(100), Rnd 0..99) rolls its unconditional perfect block first. DEC-24; runtime gap #330.",
+          "summary": "Lisvus rolls block first then a conditional perfect block (~4% effective from AltSettings.properties AltPerfectShieldBlockRate=5 and Rnd.get(100) 0..99 boundary math); pre-cutover JS rolls a 5% unconditional perfect block first; Mobius C4 config AltPerfectShieldBlockRate=10 gives effective 9% with (100-10) < Rnd.get(100) and rolls its unconditional perfect block first. DEC-24; runtime gap #330.",
           "citations": [
             "lisvus-formulas-combat",
             "mobius-formulas",
             "mobius-player-ini",
-            "mobius-player-config"
+            "mobius-player-config",
+            "lisvus-alt-settings",
+            "lisvus-rnd",
+            "mobius-rnd"
           ]
         },
         {
@@ -55065,11 +55068,11 @@
           "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Backpack.js"
         },
         {
-          "citationId": "lisvus-formulas-combat",
-          "symbol": "calcHealAmount",
+          "citationId": "lisvus-heal-handler",
+          "symbol": "useSkill",
           "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
-          "file": "core/java/net/sf/l2j/gameserver/skills/Formulas.java",
-          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java"
+          "file": "core/java/net/sf/l2j/gameserver/handler/skillhandlers/Heal.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/handler/skillhandlers/Heal.java"
         }
       ],
       "l2soloReferenceJs": {

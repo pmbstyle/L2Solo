@@ -178,7 +178,7 @@
         "WAREHOUSE_SLOTS_CLAN"
       ],
       "contentSha256": "57d72ab64589d2949130eee649a5ded0613fe8211796b89eb313c938a3852a1a",
-      "notes": "L2J Lisvus default PartyXpCutoffMethod is percentage (3.0); the AUTO branch matches PartyRewardMath. Warehouse defaults: MaximumWarehouseSlotsForNoDwarf=100, MaximumWarehouseSlotsForDwarf=120, MaximumWarehouseSlotsForClan=200."
+      "notes": "L2J Lisvus Config.java code fallback PartyXpCutoffMethod is percentage (3.0); pinned Other.properties ships PartyXpCutoffMethod=auto and the AUTO branch matches PartyRewardMath. Warehouse defaults: MaximumWarehouseSlotsForNoDwarf=100, MaximumWarehouseSlotsForDwarf=120, MaximumWarehouseSlotsForClan=200."
     },
     "mobius-attackable": {
       "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Attackable.java",
@@ -5792,9 +5792,10 @@
         "AltKarmaPlayerCanShop",
         "AltKarmaPlayerCanTeleport",
         "AltKarmaPlayerCanTrade",
-        "AltKarmaPlayerCanUseWareHouse"
+        "AltKarmaPlayerCanUseWareHouse",
+        "AltPerfectShieldBlockRate"
       ],
-      "notes": "Lisvus default config: AltPartyRange 1600, AltPartyRange2 1400, AltChannelActivationCount 5, AltKarma* defaults."
+      "notes": "Lisvus default config: AltPartyRange 1600, AltPartyRange2 1400, AltPerfectShieldBlockRate 5, AltChannelActivationCount 5, AltKarma* defaults."
     },
     "lisvus-other-properties": {
       "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Other.properties",
@@ -6842,6 +6843,30 @@
       ],
       "notes": "Mobius C4 PlayerConfig default ALT_PERFECT_SHLD_BLOCK=10.",
       "contentSha256": "3a416580be645059f185da680ad2cfa6c2b6664a7ec6aadfd2f6ba0cfa0d0c56"
+    },
+    "lisvus-rnd": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/util/Rnd.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/util/Rnd.java",
+      "symbols": [
+        "get"
+      ],
+      "notes": "L2J Lisvus Rnd.get(max) returns 0..max-1 (0..99 for get(100)), used by shield perfect-block boundary math.",
+      "contentSha256": "5e25617de105404d9d75a3fc1f05a2c50d5578eda19aeb21bb8115ea62e84062"
+    },
+    "mobius-rnd": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/commons/util/Rnd.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/commons/util/Rnd.java",
+      "symbols": [
+        "get"
+      ],
+      "notes": "Mobius C4 Rnd.get(max) returns 0..max-1 (0..99 for get(100)), used by shield perfect-block boundary math.",
+      "contentSha256": "66257a08754526c9621f4f4f5374d9e3df69f5a4535dbaa9606644a345af1a2b"
     }
   },
   "oracleVectorFiles": {
