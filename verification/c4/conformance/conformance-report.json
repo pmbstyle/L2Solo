@@ -27,8 +27,8 @@
         "bytes": 34852
       },
       "verification/c4/reference-divergences.json": {
-        "sha256": "3bf2f2727151085772ba9c411b6b6f38299bc202702f0b6437eb898db2147120",
-        "bytes": 369988
+        "sha256": "dce35311ee23b5ad3554367316cb86a66feca3320bc02328aaaeec4557efda54",
+        "bytes": 370004
       },
       "divergence-crosswalk.json": {
         "sha256": "dc92eb8c136af5a7188c72fd10fbce23452ea1cab5d55a17a0c7673f8e6de275",
