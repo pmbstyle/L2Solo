@@ -173,8 +173,8 @@
   ],
   "counts": {
     "rules": 316,
-    "rulesWithDivergences": 218,
-    "divergences": 399,
+    "rulesWithDivergences": 219,
+    "divergences": 400,
     "byClassification": {
       "f64_tested_only": 26,
       "reference_divergence": 84,
@@ -183,7 +183,7 @@
       "implementation_detail": 1,
       "tested_only": 8,
       "documented_exception": 24,
-      "simplification": 23,
+      "simplification": 24,
       "implementation_gap": 109,
       "implementation_edge": 26,
       "reference_gap": 12,
@@ -7548,6 +7548,26 @@
       "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
+      "id": "effect.impairment_gates#1",
+      "ruleId": "effect.impairment_gates",
+      "domain": "D3",
+      "classification": "simplification",
+      "severity": "low",
+      "summary": "Reference includes every active effect boolean immobile (buffs such as Snipe/UD) in canMove, ignores numeric immobile and does not list petrification in disabled; C4/Lisvus petrification semantics remain unverified.",
+      "citations": [
+        "l2solo-js-effect-restrictions",
+        "l2solo-js-effect-store",
+        "l2solo-js-toggle-skills",
+        "l2solo-js-effect-ticker",
+        "l2solo-js-skill-rules-data"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/effects.json"
+      ],
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
+    },
+    {
       "id": "effect.damage_reflection#1",
       "ruleId": "effect.damage_reflection",
       "domain": "D3",
@@ -7574,7 +7594,7 @@
       "domain": "D3",
       "classification": "simplification",
       "severity": "low",
-      "summary": "Pre-cutover JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; skill reflection targets the caster except raid bosses.",
+      "summary": "Pre-cutover JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; skill reflection targets the caster except raid bosses. Reflection split aligned to reference HitResult formula.",
       "citations": [
         "l2solo-js-received-hit",
         "l2solo-js-c4-skill-effects",
@@ -7816,7 +7836,7 @@
       "domain": "D3",
       "classification": "implementation_gap",
       "severity": "low",
-      "summary": "condition.elementalSeeds is not enforced (seed effects 1285-1287 missing); clanLeader/siegeAttacker remain siege-runtime gates; RequiresDef.condition/condition_value is unconsumed except blow land.",
+      "summary": "condition.elementalSeeds is modelled as presence only (full five-field seed-power allocation and seed effects 1285-1287 missing); clanLeader/siegeAttacker remain siege-runtime gates; RequiresDef.condition/condition_value is unconsumed except blow land.",
       "citations": [
         "l2solo-js-attack",
         "l2solo-js-skill-requirements",

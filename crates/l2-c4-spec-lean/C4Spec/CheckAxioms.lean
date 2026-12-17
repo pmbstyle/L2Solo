@@ -1,6 +1,3 @@
--- Axiom audit for every declared C4Spec theorem/lemma (generated from
--- verification/c4/check-theorem-audits.py --list-declared c4-spec).
-
 import C4Spec.Proofs.Aggro
 import C4Spec.Proofs.BridgeKernels
 import C4Spec.Proofs.Clan
@@ -52,8 +49,74 @@ import C4Spec.Proofs.Trade
 import C4Spec.Proofs.Warehouse
 import C4Spec.Proofs.WorldRules
 import C4Spec.Rounding
+import C4Spec.Proofs.WeaponSets
+import C4Spec.Proofs.Summons
+import C4Spec.Proofs.SkillTargets
+import C4Spec.Proofs.Reflection
+import C4Spec.Proofs.SkillReq
+import C4Spec.Proofs.WeaponAbilities
+import C4Spec.Proofs.Skills
+import C4Spec.Proofs.Regen
+import C4Spec.Proofs.Effects
+import C4Spec.QuestFlow
+import C4Spec.Content
+import C4Spec.DataSchema
+import C4Spec.Events
+import C4Spec.Social
+import C4Spec.QuestRuntime
+import C4Spec.Manor
+import C4Spec.Siege
+import C4Spec.SevenSigns
+import C4Spec.Clan
+import C4Spec.Progression
+import C4Spec.Rewards
+import C4Spec.Party
+import C4Spec.DeathPenalty
+import C4Spec.Resurrect
+import C4Spec.Quest
+import C4Spec.Karma
+import C4Spec.Pvp
+import C4Spec.Drops
+import C4Spec.Npc
+import C4Spec.Movement
+import C4Spec.Restart
+import C4Spec.Trade
+import C4Spec.Economy
+import C4Spec.Shots
+import C4Spec.Warehouse
+import C4Spec.Inventory
+import C4Spec.Items
+import C4Spec.Enchant
+import C4Spec.Requirements
+import C4Spec.Craft
+import C4Spec.Store
+import C4Spec.LevelUp
+import C4Spec.Eligibility
+import C4Spec.ExpMul
+import C4Spec.Sp
+import C4Spec.Rng
+import C4Spec.QuestState
+import C4Spec.Pet
+import C4Spec.WorldRules
+import C4Spec.Geodata
+import C4Spec.Aggro
+import C4Spec.PvpParty
+import C4Spec.Config
+import C4Spec.BridgeKernels
+import C4Spec.Stats
+import C4Spec.Combat
+import C4Spec.Rates
+import C4Spec.ItemSchema
+import C4Spec.Effects
+import C4Spec.Regen
+import C4Spec.WeaponAbilities
+import C4Spec.Skills
+import C4Spec.SkillReq
+import C4Spec.Reflection
+import C4Spec.SkillTargets
+import C4Spec.Summons
+import C4Spec.WeaponSets
 
--- All declared C4Spec theorems/lemmas (Proofs + model modules):
 #print axioms C4Spec.Proofs.Aggro.socialAssist_false_of_same_id
 #print axioms C4Spec.Proofs.Aggro.socialAssist_false_of_not_attackable
 #print axioms C4Spec.Proofs.Aggro.socialAssist_false_of_dead
@@ -1236,6 +1299,177 @@ import C4Spec.Rounding
 #print axioms C4Spec.Proofs.Economy.buyAdmitted_admin
 #print axioms C4Spec.Proofs.Economy.buyAdmitted_normal_iff
 #print axioms C4Spec.Proofs.Economy.stackWithinCap_known_values
+#print axioms C4Spec.Proofs.Effects.mergeImpairments_assoc
+#print axioms C4Spec.Proofs.Effects.mergeImpairments_default_left
+#print axioms C4Spec.Proofs.Effects.mergeImpairments_default_right
+#print axioms C4Spec.Proofs.Effects.mergeImpairments_comm
+#print axioms C4Spec.Proofs.Effects.foldl_absorb_eq_merge
+#print axioms C4Spec.Proofs.Effects.impairmentsOf_nil
+#print axioms C4Spec.Proofs.Effects.impairmentsOf_cons
+#print axioms C4Spec.Proofs.Effects.impairmentsOf_singleton
+#print axioms C4Spec.Proofs.Effects.impairmentsOf_append
+#print axioms C4Spec.Proofs.Effects.impairmentsOf_order_independent
+#print axioms C4Spec.Proofs.Effects.canAttack_iff
+#print axioms C4Spec.Proofs.Effects.canMove_iff
+#print axioms C4Spec.Proofs.Effects.canCast_iff
+#print axioms C4Spec.Proofs.Effects.canBasic_iff
+#print axioms C4Spec.Proofs.Effects.disabled_blocks_all
+#print axioms C4Spec.Proofs.Effects.fakeDeath_blocks_all
+#print axioms C4Spec.Proofs.Effects.rooted_blocks_move_only
+#print axioms C4Spec.Proofs.Effects.silence_blocks_cast_only
+#print axioms C4Spec.Proofs.Effects.physicalMute_blocks_attack_only
+#print axioms C4Spec.Proofs.Effects.magicMute_blocks_cast_only
+#print axioms C4Spec.Proofs.Effects.slowed_does_not_gate
+#print axioms C4Spec.Proofs.Effects.activeImmobile_blocks_move_only
+#print axioms C4Spec.Proofs.Effects.abnormalMask_single
+#print axioms C4Spec.Proofs.Effects.abnormalMask_nil
+#print axioms C4Spec.Proofs.Effects.abnormalMask_foldr_init
+#print axioms C4Spec.Proofs.Effects.abnormalMask_append
+#print axioms C4Spec.Proofs.Effects.abnormalMask_category_bit
+#print axioms C4Spec.Proofs.Effects.abnormalMask_known_values
+#print axioms C4Spec.Proofs.Effects.abnormalMask_all_known
+#print axioms C4Spec.Proofs.Effects.impairment_control_known
+#print axioms C4Spec.Proofs.Effects.impairment_mute_immobile_known
+#print axioms C4Spec.Proofs.Effects.impairment_slowed_flag_known
+#print axioms C4Spec.Proofs.Effects.impairment_stunned_stat_ignored
+#print axioms C4Spec.Proofs.Effects.impairment_bool_immobile_disables_move
+#print axioms C4Spec.Proofs.Effects.impairment_numeric_immobile_ignored
+#print axioms C4Spec.Proofs.Effects.impairment_fake_death_known
+#print axioms C4Spec.Proofs.Effects.impairment_buff_control_key_ignored
+#print axioms C4Spec.Proofs.Effects.impairment_append_singleton
+#print axioms C4Spec.Proofs.Effects.stack_higher_existing_blocks
+#print axioms C4Spec.Proofs.Effects.stack_lower_existing_displaced
+#print axioms C4Spec.Proofs.Effects.stack_equal_debuff_blocked
+#print axioms C4Spec.Proofs.Effects.stack_equal_buff_displaces
+#print axioms C4Spec.Proofs.Effects.stack_same_key_debuff_same_level_blocked
+#print axioms C4Spec.Proofs.Effects.stack_same_key_debuff_higher_replaces
+#print axioms C4Spec.Proofs.Effects.stack_same_key_buff_same_level_replaces
+#print axioms C4Spec.Proofs.Effects.stack_same_key_buff_higher_replaces
+#print axioms C4Spec.Proofs.Effects.stack_no_family_debuff_higher_blocks
+#print axioms C4Spec.Proofs.Effects.stack_no_family_buff_higher_blocks
+#print axioms C4Spec.Proofs.Effects.stack_no_family_buff_equal_replaces
+#print axioms C4Spec.Proofs.Effects.stack_no_family_debuff_equal_blocks
+#print axioms C4Spec.Proofs.Effects.stack_no_family_level_zero_fallback
+#print axioms C4Spec.Proofs.Effects.stack_no_family_multiple_same_key
+#print axioms C4Spec.Proofs.Effects.stack_family_level_fallback
+#print axioms C4Spec.Proofs.Effects.stack_family_order_overrides_level
+#print axioms C4Spec.Proofs.Effects.stack_blocked_keeps_all
+#print axioms C4Spec.Proofs.Effects.stack_applied_removes_only_existing
+#print axioms C4Spec.Proofs.Effects.displacedBy_family_higher_blocks
+#print axioms C4Spec.Proofs.Effects.displacedBy_family_equal_debuff_blocks
+#print axioms C4Spec.Proofs.Effects.displacedBy_family_displaces_all
+#print axioms C4Spec.Proofs.Effects.displacedBy_family_removed_same_family
+#print axioms C4Spec.Proofs.Effects.displacedBy_no_family_removed_same_key
+#print axioms C4Spec.Proofs.Effects.displacedBy_no_family_other_key_empty
+#print axioms C4Spec.Proofs.Effects.displacedBy_no_family_debuff_higher_blocks
+#print axioms C4Spec.Proofs.Effects.displacedBy_no_family_buff_higher_blocks
+#print axioms C4Spec.Proofs.Effects.displacedBy_no_family_debuff_lower_replaces
+#print axioms C4Spec.Proofs.Effects.displacedBy_no_family_buff_equal_replaces
+#print axioms C4Spec.Proofs.Effects.stackOrder_hpRegen_ignores_explicit
+#print axioms C4Spec.Proofs.Effects.stackOrder_explicit_priority
+#print axioms C4Spec.Proofs.Effects.stackOrder_family_known
+#print axioms C4Spec.Proofs.Effects.hpRegenUpIds_membership
+#print axioms C4Spec.Proofs.Effects.insertBySeq_mem
+#print axioms C4Spec.Proofs.Effects.sortBySeq_mem
+#print axioms C4Spec.Proofs.Effects.insertBySeq_length
+#print axioms C4Spec.Proofs.Effects.sortBySeq_length
+#print axioms C4Spec.Proofs.Effects.insertBySeq_perm
+#print axioms C4Spec.Proofs.Effects.sortBySeq_perm
+#print axioms C4Spec.Proofs.Effects.insertBySeq_pairwise
+#print axioms C4Spec.Proofs.Effects.sortBySeq_pairwise
+#print axioms C4Spec.Proofs.Effects.decide_range_true
+#print axioms C4Spec.Proofs.Effects.decide_range_false
+#print axioms C4Spec.Proofs.Effects.isCommon_or_isSpecial_or_debuff
+#print axioms C4Spec.Proofs.Effects.exclusive_common
+#print axioms C4Spec.Proofs.Effects.exclusive_special
+#print axioms C4Spec.Proofs.Effects.exclusive_debuff
+#print axioms C4Spec.Proofs.Effects.filter_three_length
+#print axioms C4Spec.Proofs.Effects.filter_sortBySeq_length
+#print axioms C4Spec.Proofs.Effects.filter_common_ordered
+#print axioms C4Spec.Proofs.Effects.filter_special_ordered
+#print axioms C4Spec.Proofs.Effects.filter_common_debuff_nil
+#print axioms C4Spec.Proofs.Effects.filter_special_debuff_nil
+#print axioms C4Spec.Proofs.Effects.filter_debuff_self
+#print axioms C4Spec.Proofs.Effects.filter_debuff_included_nil
+#print axioms C4Spec.Proofs.Effects.mem_orderedEffects
+#print axioms C4Spec.Proofs.Effects.countedBuffs_length
+#print axioms C4Spec.Proofs.Effects.debuffCountOf_eq
+#print axioms C4Spec.Proofs.Effects.remainingCount_eq
+#print axioms C4Spec.Proofs.Effects.evicted_length_take
+#print axioms C4Spec.Proofs.Effects.evicted_length_eq
+#print axioms C4Spec.Proofs.Effects.evicted_prefix_drop
+#print axioms C4Spec.Proofs.Effects.ordered_common_pairwise
+#print axioms C4Spec.Proofs.Effects.ordered_special_pairwise
+#print axioms C4Spec.Proofs.Effects.countedBuffs_mem_ordered
+#print axioms C4Spec.Proofs.Effects.foldl_set_length
+#print axioms C4Spec.Proofs.Effects.limitPacketEffects_length
+#print axioms C4Spec.Proofs.Effects.limitPacketEffects_le_capacity
+#print axioms C4Spec.Proofs.Effects.limitPacketEffects_identity
+#print axioms C4Spec.Proofs.Effects.limitPacketEffects_zero
+#print axioms C4Spec.Proofs.Effects.limitPacketEffects_known
+#print axioms C4Spec.Proofs.Effects.tickInterval_pos
+#print axioms C4Spec.Proofs.Effects.tickInterval_known
+#print axioms C4Spec.Proofs.Effects.dueTicks_eq
+#print axioms C4Spec.Proofs.Effects.dueTicks_le_count
+#print axioms C4Spec.Proofs.Effects.dueTicks_le_elapsed
+#print axioms C4Spec.Proofs.Effects.dueTicks_mono_elapsed
+#print axioms C4Spec.Proofs.Effects.dueTicks_elapsed_lt
+#print axioms C4Spec.Proofs.Effects.dueTicks_full
+#print axioms C4Spec.Proofs.Effects.dueTicks_stalled
+#print axioms C4Spec.Proofs.Effects.dueTicks_known
+#print axioms C4Spec.Proofs.Effects.dotTickTaken_zero_of_nonpos_damage
+#print axioms C4Spec.Proofs.Effects.dotTickTaken_nonneg
+#print axioms C4Spec.Proofs.Effects.dotTickTaken_le_max_zero
+#print axioms C4Spec.Proofs.Effects.dotHpAfter_floor
+#print axioms C4Spec.Proofs.Effects.dotHpAfter_at_one
+#print axioms C4Spec.Proofs.Effects.dotHpAfter_zero_damage
+#print axioms C4Spec.Proofs.Effects.dotHpAfter_kills
+#print axioms C4Spec.Proofs.Effects.dotHpAfter_eq
+#print axioms C4Spec.Proofs.Effects.max_one_sub
+#print axioms C4Spec.Proofs.Effects.applyDot_noKills
+#print axioms C4Spec.Proofs.Effects.applyDot_kills
+#print axioms C4Spec.Proofs.Effects.applyDot_floor
+#print axioms C4Spec.Proofs.Effects.min_max_add
+#print axioms C4Spec.Proofs.Effects.max_zero_sub
+#print axioms C4Spec.Proofs.Effects.applyHot_eq
+#print axioms C4Spec.Proofs.Effects.applyManaHot_eq
+#print axioms C4Spec.Proofs.Effects.applyManaDot_eq
+#print axioms C4Spec.Proofs.Effects.applyHot_le_max
+#print axioms C4Spec.Proofs.Effects.applyHot_ge
+#print axioms C4Spec.Proofs.Effects.applyManaHot_le_max
+#print axioms C4Spec.Proofs.Effects.applyManaHot_ge
+#print axioms C4Spec.Proofs.Effects.applyManaDot_nonneg
+#print axioms C4Spec.Proofs.Effects.applyManaDot_le_self
+#print axioms C4Spec.Proofs.Effects.ticksFired_eq
+#print axioms C4Spec.Proofs.Effects.tickOutcome_dot_count_10
+#print axioms C4Spec.Proofs.Effects.tickOutcome_dot_partial
+#print axioms C4Spec.Proofs.Effects.tickOutcome_dot_floor
+#print axioms C4Spec.Proofs.Effects.tickOutcome_dot_kills
+#print axioms C4Spec.Proofs.Effects.tickOutcome_stalled_once
+#print axioms C4Spec.Proofs.Effects.tickOutcome_hot_final_tick
+#print axioms C4Spec.Proofs.Effects.tickOutcome_manadot
+#print axioms C4Spec.Proofs.Effects.tickOutcome_manahot
+#print axioms C4Spec.Proofs.Effects.tickOutcome_hot_cap
+#print axioms C4Spec.Proofs.Effects.resolveTickAmount_fixed
+#print axioms C4Spec.Proofs.Effects.resolveTickAmount_level_array_known
+#print axioms C4Spec.Proofs.Effects.resolveTickAmount_power
+#print axioms C4Spec.Proofs.Effects.resolveTickAmount_known
+#print axioms C4Spec.Proofs.Effects.activeAt_iff
+#print axioms C4Spec.Proofs.Effects.shouldPersist_iff
+#print axioms C4Spec.Proofs.Effects.pruneEffects_mem_iff
+#print axioms C4Spec.Proofs.Effects.pruneEffects_removes_expired
+#print axioms C4Spec.Proofs.Effects.pruneEffects_keeps_active
+#print axioms C4Spec.Proofs.Effects.serializedActiveAt_serializeOne
+#print axioms C4Spec.Proofs.Effects.restoreEffects_mem_iff
+#print axioms C4Spec.Proofs.Effects.persistEffects_mem_iff
+#print axioms C4Spec.Proofs.Effects.persistEffects_only_buffs
+#print axioms C4Spec.Proofs.Effects.persistEffects_not_toggle
+#print axioms C4Spec.Proofs.Effects.persistEffects_preserves_fields
+#print axioms C4Spec.Proofs.Effects.restore_persisted_mem
+#print axioms C4Spec.Proofs.Effects.restore_after_persist_complete
+#print axioms C4Spec.Proofs.Effects.persist_known_values
+#print axioms C4Spec.Proofs.Effects.prune_known_values
+#print axioms C4Spec.Proofs.Effects.prune_expiry_boundary
 #print axioms C4Spec.Proofs.Eligibility.killRewardEligible_iff
 #print axioms C4Spec.Proofs.Eligibility.killRewardEligible_false_of_not_attackable
 #print axioms C4Spec.Proofs.Eligibility.killRewardEligible_false_of_dead
@@ -2826,6 +3060,77 @@ import C4Spec.Rounding
 #print axioms C4Spec.Proofs.Rates.buildProfile_env_override
 #print axioms C4Spec.Proofs.Rates.buildProfile_nonneg
 #print axioms C4Spec.Proofs.Rates.buildProfile_multiplier_mem
+#print axioms C4Spec.Proofs.Reflection.meleeRedirected_le_damage
+#print axioms C4Spec.Proofs.Reflection.meleeRedirected_floor
+#print axioms C4Spec.Proofs.Reflection.meleeReflected_le_max
+#print axioms C4Spec.Proofs.Reflection.meleeReflected_le_redirected
+#print axioms C4Spec.Proofs.Reflection.melee_split_conservation
+#print axioms C4Spec.Proofs.Reflection.melee_kept_add_reflected_le
+#print axioms C4Spec.Proofs.Reflection.meleeBow_no_reflect
+#print axioms C4Spec.Proofs.Reflection.melee_zero_pct_no_reflect
+#print axioms C4Spec.Proofs.Reflection.melee_zero_damage_no_reflect
+#print axioms C4Spec.Proofs.Reflection.melee_known
+#print axioms C4Spec.Proofs.Reflection.melee_cap_known
+#print axioms C4Spec.Proofs.Reflection.reflectsSkill_iff
+#print axioms C4Spec.Proofs.Reflection.reflectsSkill_boundary
+#print axioms C4Spec.Proofs.Reflection.reflectsSkill_nonpos
+#print axioms C4Spec.Proofs.Reflection.redirect_raid_boss_excluded
+#print axioms C4Spec.Proofs.Reflection.redirect_self_excluded
+#print axioms C4Spec.Proofs.Reflection.redirect_iff
+#print axioms C4Spec.Proofs.Regen.levelMod_known
+#print axioms C4Spec.Proofs.Regen.levelMod_pos
+#print axioms C4Spec.Proofs.Regen.normalizeLevel_zero
+#print axioms C4Spec.Proofs.Regen.normalizeLevel_pos
+#print axioms C4Spec.Proofs.Regen.normalizeLevel_ge_one
+#print axioms C4Spec.Proofs.Regen.revHp_known
+#print axioms C4Spec.Proofs.Regen.revMp_known
+#print axioms C4Spec.Proofs.Regen.conMod_known
+#print axioms C4Spec.Proofs.Regen.menMod_known
+#print axioms C4Spec.Proofs.Regen.conMod_pos
+#print axioms C4Spec.Proofs.Regen.menMod_pos
+#print axioms C4Spec.Proofs.Regen.hpRate_nonneg
+#print axioms C4Spec.Proofs.Regen.mpRate_nonneg
+#print axioms C4Spec.Proofs.Regen.cpRate_nonneg
+#print axioms C4Spec.Proofs.Regen.hpRate_zero_mul_add
+#print axioms C4Spec.Proofs.Regen.cpRate_zero_mul
+#print axioms C4Spec.Proofs.Regen.mpRate_zero_mul_add
+#print axioms C4Spec.Proofs.Regen.hpRate_out_of_range
+#print axioms C4Spec.Proofs.Regen.mpRate_out_of_range
+#print axioms C4Spec.Proofs.Regen.cpRate_out_of_range
+#print axioms C4Spec.Proofs.Regen.cpRate_eq_hpRate
+#print axioms C4Spec.Proofs.Regen.hpRate_mono_mul
+#print axioms C4Spec.Proofs.Regen.mpRate_mono_mul
+#print axioms C4Spec.Proofs.Regen.cpRate_mono_mul
+#print axioms C4Spec.Proofs.Regen.hpRate_mono_add
+#print axioms C4Spec.Proofs.Regen.mpRate_mono_add
+#print axioms C4Spec.Proofs.Regen.perSecond_known
+#print axioms C4Spec.Proofs.Regen.perSecond_nonneg
+#print axioms C4Spec.Proofs.Regen.regen_tick_level_1_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_level_20_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_level_40_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_level_78_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_stat_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_multiplier_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_mp_multiplier_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_weight_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_weight_mp_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_level_zero_known
+#print axioms C4Spec.Proofs.Regen.regen_tick_level_999_known
+#print axioms C4Spec.Proofs.Regen.postureMul_known
+#print axioms C4Spec.Proofs.Regen.npcStateMul_eq
+#print axioms C4Spec.Proofs.Regen.postureMul_pos
+#print axioms C4Spec.Proofs.Regen.posture_order
+#print axioms C4Spec.Proofs.Regen.posture_le_seated
+#print axioms C4Spec.Proofs.Regen.residenceFactor_known
+#print axioms C4Spec.Proofs.Regen.residenceFactor_ge_one
+#print axioms C4Spec.Proofs.Regen.effectiveRate_npc
+#print axioms C4Spec.Proofs.Regen.effectiveRate_known
+#print axioms C4Spec.Proofs.Regen.effectiveRate_mono_posture
+#print axioms C4Spec.Proofs.Regen.applyTick_le_max
+#print axioms C4Spec.Proofs.Regen.applyTick_ge_hp
+#print axioms C4Spec.Proofs.Regen.applyTick_full
+#print axioms C4Spec.Proofs.Regen.applyTick_mono_rate
+#print axioms C4Spec.Proofs.Regen.applyTick_known
 #print axioms C4Spec.Proofs.Requirements.weaponMask_known_values
 #print axioms C4Spec.Proofs.Requirements.shieldMask_eq
 #print axioms C4Spec.Proofs.Requirements.weaponType_blunt_slot14
@@ -3383,6 +3688,30 @@ import C4Spec.Rounding
 #print axioms C4Spec.Proofs.Shots.healPowerMul_known
 #print axioms C4Spec.Proofs.Shots.effectLandModifier_known
 #print axioms C4Spec.Proofs.Shots.castTimeMul_known
+#print axioms C4Spec.Proofs.Shots.tryCharge_charged_iff
+#print axioms C4Spec.Proofs.Shots.tryCharge_consumed_eq
+#print axioms C4Spec.Proofs.Shots.meleeSwing_used_iff
+#print axioms C4Spec.Proofs.Shots.meleeSwing_state_eq
+#print axioms C4Spec.Proofs.Shots.meleeSwing_swung_eq
+#print axioms C4Spec.Proofs.Shots.meleePAtkMul_bounds
+#print axioms C4Spec.Proofs.Shots.meleePAtkMul_ordering
+#print axioms C4Spec.Proofs.Shots.magicMAtkMul_bounds
+#print axioms C4Spec.Proofs.Shots.magicMAtkMul_ordering
+#print axioms C4Spec.Proofs.Shots.healPowerMul_bounds
+#print axioms C4Spec.Proofs.Shots.healPowerMul_ordering
+#print axioms C4Spec.Proofs.Shots.effectLandModifier_bounds
+#print axioms C4Spec.Proofs.Shots.castTimeMul_bounds
+#print axioms C4Spec.Proofs.Shots.castTimeMul_ordering
+#print axioms C4Spec.Proofs.Shots.shot_damage_heal_multipliers_all_cases
+#print axioms C4Spec.Proofs.Shots.effectLandModifier_all_cases
+#print axioms C4Spec.Proofs.Shots.setLoaded_isLoaded
+#print axioms C4Spec.Proofs.Shots.setLoaded_soulshot_preserves_spiritshot
+#print axioms C4Spec.Proofs.Shots.setLoaded_spiritshot_preserves_soulshot
+#print axioms C4Spec.Proofs.Shots.setLoaded_idempotent
+#print axioms C4Spec.Proofs.Shots.setLoaded_known
+#print axioms C4Spec.Proofs.Shots.tryCharge_not_charged_state_eq
+#print axioms C4Spec.Proofs.Shots.tryCharge_charged_state_eq
+#print axioms C4Spec.Proofs.Shots.tryCharge_state_known
 #print axioms C4Spec.Proofs.Siege.side_zero_clan
 #print axioms C4Spec.Proofs.Siege.side_owner
 #print axioms C4Spec.Proofs.Siege.side_registered_attacker
@@ -3713,6 +4042,178 @@ import C4Spec.Rounding
 #print axioms C4Spec.Proofs.Siege.relationBits_zero_iff
 #print axioms C4Spec.Proofs.Siege.relationBits_enemy_iff
 #print axioms C4Spec.Proofs.Siege.relationBits_ally_iff
+#print axioms C4Spec.Proofs.SkillReq.weaponMask_gating_known
+#print axioms C4Spec.Proofs.SkillReq.weapons_allowed_zero_passes
+#print axioms C4Spec.Proofs.SkillReq.requirements_pass
+#print axioms C4Spec.Proofs.SkillReq.hpCost_first
+#print axioms C4Spec.Proofs.SkillReq.items_precede_weapon
+#print axioms C4Spec.Proofs.SkillReq.mounted_nonspell_blocks
+#print axioms C4Spec.Proofs.SkillReq.requirements_known
+#print axioms C4Spec.Proofs.SkillReq.failure_messages_known
+#print axioms C4Spec.Proofs.SkillReq.hpPercentMessage_known
+#print axioms C4Spec.Proofs.SkillReq.applyHpCost_known
+#print axioms C4Spec.Proofs.SkillReq.addCharge_known
+#print axioms C4Spec.Proofs.SkillReq.addCharge_le_cap
+#print axioms C4Spec.Proofs.SkillReq.addCharge_uncapped
+#print axioms C4Spec.Proofs.SkillReq.addCharge_increases
+#print axioms C4Spec.Proofs.SkillReq.consumeCharge_known
+#print axioms C4Spec.Proofs.SkillReq.consumeCharge_fail_preserves
+#print axioms C4Spec.Proofs.SkillReq.consumeCharge_conservation
+#print axioms C4Spec.Proofs.SkillReq.charge_expire_clears
+#print axioms C4Spec.Proofs.SkillReq.charge_death_clears
+#print axioms C4Spec.Proofs.SkillReq.charge_stack_uncapped_monotone
+#print axioms C4Spec.Proofs.SkillReq.shouldConsumeSkillItems_known
+#print axioms C4Spec.Proofs.SkillReq.reagentConsumed_known
+#print axioms C4Spec.Proofs.SkillReq.reagentConsumed_le_owned
+#print axioms C4Spec.Proofs.SkillReq.reagentConsumed_zero_on_fail
+#print axioms C4Spec.Proofs.SkillReq.reagentConsumed_nonconsuming
+#print axioms C4Spec.Proofs.SkillReq.createItem_known
+#print axioms C4Spec.Proofs.SkillReq.createItemResult_allowed_iff
+#print axioms C4Spec.Proofs.SkillReq.createItemResult_conservation
+#print axioms C4Spec.Proofs.SkillTargets.hitsArea_known
+#print axioms C4Spec.Proofs.SkillTargets.targets_known
+#print axioms C4Spec.Proofs.SkillTargets.insertNat_mem
+#print axioms C4Spec.Proofs.SkillTargets.sortNats_mem
+#print axioms C4Spec.Proofs.SkillTargets.mem_resolveTargets
+#print axioms C4Spec.Proofs.SkillTargets.resolveTargets_subset_actors
+#print axioms C4Spec.Proofs.SkillTargets.withinRadius_mono
+#print axioms C4Spec.Proofs.SkillTargets.front_area_subset_area
+#print axioms C4Spec.Proofs.SkillTargets.area_targets_enemy_only
+#print axioms C4Spec.Proofs.SkillTargets.party_targets_party_only
+#print axioms C4Spec.Proofs.SkillTargets.party_zero_radius_all_alive
+#print axioms C4Spec.Proofs.SkillTargets.aggroHate_known
+#print axioms C4Spec.Proofs.SkillTargets.aggroHate_zero_points
+#print axioms C4Spec.Proofs.SkillTargets.aggroHate_mono_points
+#print axioms C4Spec.Proofs.SkillTargets.aggroHate_le_scaled
+#print axioms C4Spec.Proofs.SkillTargets.aggroDamageHate_known
+#print axioms C4Spec.Proofs.SkillTargets.aggroDamageHate_nonneg
+#print axioms C4Spec.Proofs.SkillTargets.aggroReduce_known
+#print axioms C4Spec.Proofs.SkillTargets.aggroReduce_zero_clears
+#print axioms C4Spec.Proofs.SkillTargets.aggroReduce_saturates
+#print axioms C4Spec.Proofs.SkillTargets.aggroReduce_le
+#print axioms C4Spec.Proofs.SkillTargets.provokesNpc_known
+#print axioms C4Spec.Proofs.SkillTargets.provokesNpc_iff
+#print axioms C4Spec.Proofs.SkillTargets.recall_known
+#print axioms C4Spec.Proofs.SkillTargets.recall_gates_known
+#print axioms C4Spec.Proofs.SkillTargets.recall_no_session_first
+#print axioms C4Spec.Proofs.SkillTargets.recall_dead_gate
+#print axioms C4Spec.Proofs.SkillTargets.recall_private_store_gate
+#print axioms C4Spec.Proofs.SkillTargets.recall_olympiad_gate
+#print axioms C4Spec.Proofs.SkillTargets.recall_town_karma
+#print axioms C4Spec.Proofs.SkillTargets.lethalChance_known
+#print axioms C4Spec.Proofs.SkillTargets.lethal_strike_lethal_known
+#print axioms C4Spec.Proofs.SkillTargets.lethal_strike_miss_known
+#print axioms C4Spec.Proofs.SkillTargets.lethal_strike_guarded_known
+#print axioms C4Spec.Proofs.SkillTargets.lethal_strike_hp1_known
+#print axioms C4Spec.Proofs.SkillTargets.lethal_strike_kill_known
+#print axioms C4Spec.Proofs.SkillTargets.lethal_strike_half_known
+#print axioms C4Spec.Proofs.SkillTargets.lethal_no_proc_keeps_state
+#print axioms C4Spec.Proofs.SkillTargets.lethal_guarded_no_proc
+#print axioms C4Spec.Proofs.SkillTargets.npcSkillKind_known
+#print axioms C4Spec.Proofs.SkillTargets.npcStage_index_bounds
+#print axioms C4Spec.Proofs.SkillTargets.npcStage_advance_order
+#print axioms C4Spec.Proofs.SkillTargets.npcStage_abort_before_land
+#print axioms C4Spec.Proofs.SkillTargets.npcStage_applied_final
+#print axioms C4Spec.Proofs.SkillTargets.itemSkill_lookup_known
+#print axioms C4Spec.Proofs.SkillTargets.itemSkill_catalog_ids_unique
+#print axioms C4Spec.Proofs.SkillTargets.itemSkill_catalog_consume_all
+#print axioms C4Spec.Proofs.SkillTargets.itemConsume_known
+#print axioms C4Spec.Proofs.SkillTargets.itemConsume_conservation
+#print axioms C4Spec.Proofs.SkillTargets.itemConsume_fail_preserves
+#print axioms C4Spec.Proofs.SkillTargets.itemConsume_at_most_one
+#print axioms C4Spec.Proofs.SkillTargets.hotPotion_known
+#print axioms C4Spec.Proofs.SkillTargets.hotPotionTotal_mono_ticks
+#print axioms C4Spec.Proofs.Skills.jsRound_eq_of_bounds
+#print axioms C4Spec.Proofs.Skills.jsFloor_eq_of_bounds
+#print axioms C4Spec.Proofs.Skills.healShotMul_known
+#print axioms C4Spec.Proofs.Skills.shotBoostsHeal_known
+#print axioms C4Spec.Proofs.Skills.healAmount_plain
+#print axioms C4Spec.Proofs.Skills.healAmount_spiritshot
+#print axioms C4Spec.Proofs.Skills.healAmount_blessed
+#print axioms C4Spec.Proofs.Skills.healAmount_blessed_and_spiritshot
+#print axioms C4Spec.Proofs.Skills.healAmount_zero_power
+#print axioms C4Spec.Proofs.Skills.healAmount_negative_power
+#print axioms C4Spec.Proofs.Skills.healAmount_gainHp
+#print axioms C4Spec.Proofs.Skills.healAmount_tie_round
+#print axioms C4Spec.Proofs.Skills.healPercent_known
+#print axioms C4Spec.Proofs.Skills.healStatic_ignores_gain
+#print axioms C4Spec.Proofs.Skills.healCleanse_known
+#print axioms C4Spec.Proofs.Skills.applyHeal_known
+#print axioms C4Spec.Proofs.Skills.applyHeal_le_max
+#print axioms C4Spec.Proofs.Skills.applyHeal_ge_hp
+#print axioms C4Spec.Proofs.Skills.manaRecharge_no_penalty
+#print axioms C4Spec.Proofs.Skills.manaRecharge_penalty
+#print axioms C4Spec.Proofs.Skills.manaRecharge_penalty_nonpos
+#print axioms C4Spec.Proofs.Skills.manaRecharge_nonneg
+#print axioms C4Spec.Proofs.Skills.manaRecharge_base_known
+#print axioms C4Spec.Proofs.Skills.manaRecharge_gain_known
+#print axioms C4Spec.Proofs.Skills.manaRecharge_diff5_known
+#print axioms C4Spec.Proofs.Skills.manaRecharge_diff6_known
+#print axioms C4Spec.Proofs.Skills.manaRecharge_diff10_known
+#print axioms C4Spec.Proofs.Skills.manaRecharge_zero_power
+#print axioms C4Spec.Proofs.Skills.manaRecharge_negative_power
+#print axioms C4Spec.Proofs.Skills.manaHeal_known
+#print axioms C4Spec.Proofs.Skills.manaHealPercent_known
+#print axioms C4Spec.Proofs.Skills.applyMana_le_max
+#print axioms C4Spec.Proofs.Skills.cpHeal_known
+#print axioms C4Spec.Proofs.Skills.cpHeal_le_max
+#print axioms C4Spec.Proofs.Skills.cpDamage_le_cp
+#print axioms C4Spec.Proofs.Skills.cpDamage_nonneg
+#print axioms C4Spec.Proofs.Skills.balanceHp_alive_known
+#print axioms C4Spec.Proofs.Skills.balanceHp_known
+#print axioms C4Spec.Proofs.Skills.balanceAverage_nil
+#print axioms C4Spec.Proofs.Skills.balanceAverage_dead_only
+#print axioms C4Spec.Proofs.Skills.giveSp_known
+#print axioms C4Spec.Proofs.Skills.castHitTime_static
+#print axioms C4Spec.Proofs.Skills.castHitTime_min500
+#print axioms C4Spec.Proofs.Skills.castHitTime_under500
+#print axioms C4Spec.Proofs.Skills.castCoolTime_static
+#print axioms C4Spec.Proofs.Skills.castCoolTime_zero_base
+#print axioms C4Spec.Proofs.Skills.castCoolTime_known
+#print axioms C4Spec.Proofs.Skills.castCoolTime_nonneg
+#print axioms C4Spec.Proofs.Skills.skillMpCost_known
+#print axioms C4Spec.Proofs.Skills.cleanse_category_known
+#print axioms C4Spec.Proofs.Skills.cleanse_skillId_known
+#print axioms C4Spec.Proofs.Skills.cleanse_maxLevel_known
+#print axioms C4Spec.Proofs.Skills.cleanse_ignores_dispellable
+#print axioms C4Spec.Proofs.Skills.cleanse_maxLevel_inclusive
+#print axioms C4Spec.Proofs.Skills.inferNegateType_known
+#print axioms C4Spec.Proofs.Skills.negate_stun_shock
+#print axioms C4Spec.Proofs.Skills.negate_mute_both
+#print axioms C4Spec.Proofs.Skills.negate_skips_nondispellable
+#print axioms C4Spec.Proofs.Skills.negate_power_gate_pass
+#print axioms C4Spec.Proofs.Skills.negate_power_gate_fail
+#print axioms C4Spec.Proofs.Skills.negate_requires_dispellable
+#print axioms C4Spec.Proofs.Skills.cancelRate_known
+#print axioms C4Spec.Proofs.Skills.cancelRate_bounds
+#print axioms C4Spec.Proofs.Skills.cancelRollHit_iff
+#print axioms C4Spec.Proofs.Skills.cancelRollHit_level1
+#print axioms C4Spec.Proofs.Skills.cancelCandidate_guards
+#print axioms C4Spec.Proofs.Skills.baneRate_known
+#print axioms C4Spec.Proofs.Skills.baneRate_bounds
+#print axioms C4Spec.Proofs.Skills.baneRollHit_iff
+#print axioms C4Spec.Proofs.Skills.bane_hit_known
+#print axioms C4Spec.Proofs.Skills.toggleMpDrain_known
+#print axioms C4Spec.Proofs.Skills.toggleStop_seated_known
+#print axioms C4Spec.Proofs.Skills.toggleStop_full_hp
+#print axioms C4Spec.Proofs.Skills.toggleStop_full_hp_known
+#print axioms C4Spec.Proofs.Skills.toggleStop_mp_insufficient
+#print axioms C4Spec.Proofs.Skills.toggleStop_mp_insufficient_known
+#print axioms C4Spec.Proofs.Skills.toggleStop_hp_floor
+#print axioms C4Spec.Proofs.Skills.toggleStop_hp_floor_known
+#print axioms C4Spec.Proofs.Skills.toggleStop_continue
+#print axioms C4Spec.Proofs.Skills.toggleStop_continue_known
+#print axioms C4Spec.Proofs.Skills.toggleCanActivate_known
+#print axioms C4Spec.Proofs.Skills.toggleCanActivate_insufficient_mp
+#print axioms C4Spec.Proofs.Skills.hotTickAmount_fixed
+#print axioms C4Spec.Proofs.Skills.hotTickAmount_power
+#print axioms C4Spec.Proofs.Skills.hotTickAmount_level1
+#print axioms C4Spec.Proofs.Skills.hotTickAmount_known
+#print axioms C4Spec.Proofs.Skills.hotOutcome_hot_final
+#print axioms C4Spec.Proofs.Skills.hotOutcome_hot_cap
+#print axioms C4Spec.Proofs.Skills.hotOutcome_stalled_once
+#print axioms C4Spec.Proofs.Skills.hotOutcome_manahot
+#print axioms C4Spec.Proofs.Skills.hotOutcome_ticksFired
 #print axioms C4Spec.Proofs.Social.allianceFormOk_iff
 #print axioms C4Spec.Proofs.Social.allianceForm_some_iff
 #print axioms C4Spec.Proofs.Social.allianceForm_cap_bounds
@@ -3968,6 +4469,38 @@ import C4Spec.Rounding
 #print axioms C4Spec.Proofs.Store.settleStoreBuy_seller_cap
 #print axioms C4Spec.Proofs.Store.canSettleStoreBuy_underfunded
 #print axioms C4Spec.Proofs.Store.canSettleStoreBuy_zero_price
+#print axioms C4Spec.Proofs.Summons.summon_lookup_1111
+#print axioms C4Spec.Proofs.Summons.summon_lookup_1129
+#print axioms C4Spec.Proofs.Summons.summon_lookup_1276
+#print axioms C4Spec.Proofs.Summons.summon_lookup_1277
+#print axioms C4Spec.Proofs.Summons.summon_lookup_1278
+#print axioms C4Spec.Proofs.Summons.summon_lookup_1334
+#print axioms C4Spec.Proofs.Summons.summon_lookup_missing
+#print axioms C4Spec.Proofs.Summons.summon_catalog_ids
+#print axioms C4Spec.Proofs.Summons.summon_catalog_costs_positive
+#print axioms C4Spec.Proofs.Summons.control_opcodes_known
+#print axioms C4Spec.Proofs.Summons.control_opcodes_disjoint
+#print axioms C4Spec.Proofs.Summons.validateSummon_known
+#print axioms C4Spec.Proofs.Summons.validateSummon_iff
+#print axioms C4Spec.Proofs.Summons.cubic_rejected
+#print axioms C4Spec.Proofs.Summons.follow_from_active
+#print axioms C4Spec.Proofs.Summons.stop_from_active
+#print axioms C4Spec.Proofs.Summons.unsummon_clears
+#print axioms C4Spec.Proofs.Summons.absent_ignores_action
+#print axioms C4Spec.Proofs.Summons.move_preserves_phase
+#print axioms C4Spec.Proofs.Summons.follow_idempotent
+#print axioms C4Spec.Proofs.Summons.control_absent_disabled
+#print axioms C4Spec.Proofs.Summons.control_active_follow
+#print axioms C4Spec.Proofs.Summons.control_unknown_disabled
+#print axioms C4Spec.Proofs.Summons.cubicSlots_eq
+#print axioms C4Spec.Proofs.Summons.cubicSlots_known
+#print axioms C4Spec.Proofs.Summons.cubicSlots_ge_one
+#print axioms C4Spec.Proofs.Summons.cubicSlots_mono
+#print axioms C4Spec.Proofs.Summons.cubicSkills_known
+#print axioms C4Spec.Proofs.Summons.cubicTypes_complete
+#print axioms C4Spec.Proofs.Summons.cubicBuff_known
+#print axioms C4Spec.Proofs.Summons.petItemSkill_none
+#print axioms C4Spec.Proofs.Summons.petItemSkillIds_known
 #print axioms C4Spec.Proofs.Trade.slotsAllowed_eq
 #print axioms C4Spec.Proofs.Trade.slotsAllowed_imp_le_max
 #print axioms C4Spec.Proofs.Trade.slotsAllowed_of_le_limit
@@ -4066,6 +4599,91 @@ import C4Spec.Rounding
 #print axioms C4Spec.Proofs.Warehouse.warehouseDepositAllowed_iff
 #print axioms C4Spec.Proofs.Warehouse.warehouseWithdrawAllowed_iff
 #print axioms C4Spec.Proofs.Warehouse.warehouseNpcAllowed_out_of_range
+#print axioms C4Spec.Proofs.WeaponAbilities.bowMpCost_none
+#print axioms C4Spec.Proofs.WeaponAbilities.bowMpCost_hit
+#print axioms C4Spec.Proofs.WeaponAbilities.bowMpCost_miss
+#print axioms C4Spec.Proofs.WeaponAbilities.bowMpCost_le_normal
+#print axioms C4Spec.Proofs.WeaponAbilities.bowMpCost_outcome
+#print axioms C4Spec.Proofs.WeaponAbilities.bowMpCost_zero_chance
+#print axioms C4Spec.Proofs.WeaponAbilities.bowMpCost_full_chance
+#print axioms C4Spec.Proofs.WeaponAbilities.bowMpCost_cap
+#print axioms C4Spec.Proofs.WeaponAbilities.bowMpCost_known
+#print axioms C4Spec.Proofs.WeaponAbilities.expectedBowMp_known
+#print axioms C4Spec.Proofs.WeaponAbilities.expectedBowMp_zero_chance
+#print axioms C4Spec.Proofs.WeaponAbilities.expectedBowMp_full_chance
+#print axioms C4Spec.Proofs.WeaponAbilities.expectedBowMp_bounds
+#print axioms C4Spec.Proofs.WeaponAbilities.soulshotCost_none
+#print axioms C4Spec.Proofs.WeaponAbilities.soulshotCost_hit
+#print axioms C4Spec.Proofs.WeaponAbilities.soulshotCost_miss
+#print axioms C4Spec.Proofs.WeaponAbilities.soulshotCost_le_normal
+#print axioms C4Spec.Proofs.WeaponAbilities.soulshotCost_zero_chance
+#print axioms C4Spec.Proofs.WeaponAbilities.soulshotCost_full_chance
+#print axioms C4Spec.Proofs.WeaponAbilities.soulshotCost_known
+#print axioms C4Spec.Proofs.WeaponAbilities.miser_roll_boundary
+#print axioms C4Spec.Proofs.WeaponAbilities.circDiff_le_180
+#print axioms C4Spec.Proofs.WeaponAbilities.circDiff_known
+#print axioms C4Spec.Proofs.WeaponAbilities.inCone_360
+#print axioms C4Spec.Proofs.WeaponAbilities.inCone_same_direction
+#print axioms C4Spec.Proofs.WeaponAbilities.inCone_mono_angle
+#print axioms C4Spec.Proofs.WeaponAbilities.inCone_known
+#print axioms C4Spec.Proofs.WeaponAbilities.inCone_iff
+#print axioms C4Spec.Proofs.WeaponAbilities.attackAngleFor_known
+#print axioms C4Spec.Proofs.WeaponAbilities.attackAngleFor_positive
+#print axioms C4Spec.Proofs.WeaponAbilities.defaultAttackAngle_eq
+#print axioms C4Spec.Proofs.WeaponAbilities.maxTargets_ge_one
+#print axioms C4Spec.Proofs.WeaponAbilities.maxTargets_known
+#print axioms C4Spec.Proofs.WeaponAbilities.maxTargets_zero_add
+#print axioms C4Spec.Proofs.WeaponAbilities.maxTargets_nonneg
+#print axioms C4Spec.Proofs.WeaponAbilities.fanoutEligible_eq
+#print axioms C4Spec.Proofs.WeaponAbilities.fanoutEligible_hitMainTarget
+#print axioms C4Spec.Proofs.WeaponAbilities.fanoutEligible_nonPolearm
+#print axioms C4Spec.Proofs.WeaponAbilities.fanoutEligible_polearm
+#print axioms C4Spec.Proofs.WeaponAbilities.inCone_true_implies_half
+#print axioms C4Spec.Proofs.WeaponAbilities.inCone_false_iff
+#print axioms C4Spec.Proofs.WeaponSets.sa_catalog_ids
+#print axioms C4Spec.Proofs.WeaponSets.sa_name_6584
+#print axioms C4Spec.Proofs.WeaponSets.sa_name_6591
+#print axioms C4Spec.Proofs.WeaponSets.sa_name_6598
+#print axioms C4Spec.Proofs.WeaponSets.sa_name_4681
+#print axioms C4Spec.Proofs.WeaponSets.sa_name_5606
+#print axioms C4Spec.Proofs.WeaponSets.sa_name_2554
+#print axioms C4Spec.Proofs.WeaponSets.sa_name_missing
+#print axioms C4Spec.Proofs.WeaponSets.hpDrain_known
+#print axioms C4Spec.Proofs.WeaponSets.effectiveAbsorbDam_known
+#print axioms C4Spec.Proofs.WeaponSets.saPvpMul_known
+#print axioms C4Spec.Proofs.WeaponSets.saPassiveSkill_known
+#print axioms C4Spec.Proofs.WeaponSets.saConditional_known
+#print axioms C4Spec.Proofs.WeaponSets.mergeStats_inline_mem
+#print axioms C4Spec.Proofs.WeaponSets.mergeStats_passive_mem
+#print axioms C4Spec.Proofs.WeaponSets.mergeStats_known
+#print axioms C4Spec.Proofs.WeaponSets.procTriggers_iff
+#print axioms C4Spec.Proofs.WeaponSets.proc_chance_known
+#print axioms C4Spec.Proofs.WeaponSets.criticalDrainHeal_known
+#print axioms C4Spec.Proofs.WeaponSets.criticalDrainHeal_le_damage
+#print axioms C4Spec.Proofs.WeaponSets.criticalDrainHeal_le_crit
+#print axioms C4Spec.Proofs.WeaponSets.criticalDrainHeal_le_missing
+#print axioms C4Spec.Proofs.WeaponSets.hpDrain3Pct_known
+#print axioms C4Spec.Proofs.WeaponSets.hpDrain3Pct_le
+#print axioms C4Spec.Proofs.WeaponSets.criticalAnger_known
+#print axioms C4Spec.Proofs.WeaponSets.criticalAnger_preserves_one
+#print axioms C4Spec.Proofs.WeaponSets.magicProcChance_known
+#print axioms C4Spec.Proofs.WeaponSets.magicProcExtra_known
+#print axioms C4Spec.Proofs.WeaponSets.magicProcExtra_nonneg
+#print axioms C4Spec.Proofs.WeaponSets.magicProcExtra_zero_power
+#print axioms C4Spec.Proofs.WeaponSets.armorSet_skills
+#print axioms C4Spec.Proofs.WeaponSets.armorSet_names
+#print axioms C4Spec.Proofs.WeaponSets.armorSet_lookup_known
+#print axioms C4Spec.Proofs.WeaponSets.setActive_iff
+#print axioms C4Spec.Proofs.WeaponSets.setActive_mono
+#print axioms C4Spec.Proofs.WeaponSets.setActive_known
+#print axioms C4Spec.Proofs.WeaponSets.armorSets_active_on_parts
+#print axioms C4Spec.Proofs.WeaponSets.armorSets_missing_head_inactive
+#print axioms C4Spec.Proofs.WeaponSets.activeSets_mem_iff
+#print axioms C4Spec.Proofs.WeaponSets.activeSets_subset
+#print axioms C4Spec.Proofs.WeaponSets.shield_known
+#print axioms C4Spec.Proofs.WeaponSets.shieldRequired_mem
+#print axioms C4Spec.Proofs.WeaponSets.set_stats_known
+#print axioms C4Spec.Proofs.WeaponSets.setWeaponConditional_known
 #print axioms C4Spec.Proofs.WorldRules.decodeCellZ_bounds
 #print axioms C4Spec.Proofs.WorldRules.decodeCellZ_multiple_of_8
 #print axioms C4Spec.Proofs.WorldRules.decodeCellZ_known_neg8
