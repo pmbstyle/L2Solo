@@ -369,6 +369,37 @@ name = "l2-bot-travel-core"
 version = "0.1.0"
 
 [[package]]
+name = "l2-c4-conformance"
+version = "0.1.0"
+dependencies = [
+ "l2-bot-economy-core",
+ "l2-bot-party-core",
+ "l2-bot-travel-core",
+ "l2-c4-rules-core",
+ "l2-c4-rules-verified",
+ "l2-clan-core",
+ "l2-cold-world-core",
+ "l2-combat-verified",
+ "l2-economy-verified",
+ "l2-geodata-core",
+ "l2-geodata-verified",
+ "l2-hot-combat-core",
+ "l2-hot-world-core",
+ "l2-items-core",
+ "l2-matchup-core",
+ "l2-party-core",
+ "l2-progression-verified",
+ "l2-quest-core",
+ "l2-siege-core",
+ "l2-skills-core",
+ "l2-spatial-core",
+ "l2-stat-core",
+ "l2-stat-verified",
+ "l2-world-data",
+ "serde_json",
+]
+
+[[package]]
 name = "l2-c4-protocol"
 version = "0.1.0"
 dependencies = [

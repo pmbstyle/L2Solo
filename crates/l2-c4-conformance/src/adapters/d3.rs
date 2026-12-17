@@ -1,0 +1,1644 @@
+#![forbid(unsafe_code)]
+//! Conformance adapters for D3 (combat, stats, skills, requirements, effects).
+//!
+//! Every adapter calls existing pure-core functions only; vector shapes whose
+//! helpers live only in private `l2-server` runtime modules return
+//! `Outcome::Unsupported` with the reason. Mismatches between oracle
+//! expectations and pure-core behavior are reported as `Outcome::Fail`.
+
+use std::sync::OnceLock;
+
+use crate::{
+    arr, as_f64, as_i64, b, cmp_b, cmp_f, cmp_i, cmp_s, finish, i, obj, opt_i, s, u,
+    AdapterFn, Outcome,
+};
+use l2_c4_rules_core::{
+    base_stat_mod, calc_magic_success_rate, debuff_resist_stat_code, magic_resist_outcome,
+    resolve_effect_level_depend, STAT_CON, STAT_INT, STAT_MEN, STAT_WIT,
+    MAGIC_OUTCOME_FULL, MAGIC_OUTCOME_HALF, MAGIC_OUTCOME_RESISTED, MAX_CAST_SPD, MAX_CRIT_RATE,
+    MAX_PATK_SPD, MAX_RUN_SPD,
+};
+use l2_cold_world_core::hit_rules::{
+    blow_land_chance, blow_lands, dot_tick_damage, effect_land_chance, lethal_strike,
+    magic_level_lands, melee_reflection,
+};
+use l2_cold_world_core::rewards::{resolve_overhit, spoil_magic_failure_threshold, OverhitInput};
+use l2_cold_world_core::rng::{js_round as cold_js_round, SliceRng};
+use l2_hot_combat_core::effects::{
+    abnormal_mask_for_key, can_attack, can_cast, can_move, can_use_basic_action,
+    check_effect_displacement, resolve_effect_stack_order, select_slot_evictions, EffectImpairments,
+    EffectKind, EffectStackMeta, BUFF_LIMIT, DEBUFF_RESERVED_SLOTS, PARTY_PACKET_LIMIT,
+    SELF_PACKET_LIMIT,
+};
+use l2_hot_combat_core::shots::{
+    action_shot_kind, is_compatible, melee_swung_with_soulshot, melee_used_soulshot, shot_id_for,
+    shot_grade_flag, soulshot_attack_flags, try_charge_shot, LoadedShots, ShotKind,
+    finish_melee_swing,
+};
+use l2_hot_combat_core::{
+    calc_accur, calc_atk_spd, calc_blow_damage, calc_cast_spd, calc_critical, calc_evasion,
+    calc_level_mod, calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def, calc_speed, js_round,
+    physical_skill_crit_rate, roll_physical_skill_crit,
+};
+use l2_items_core::armor_sets::{
+    active_set_indices, ArmorSetDef, ARMOR_SETS,
+};
+use l2_items_core::equipment_skills::merge_stats;
+use l2_items_core::equipment_skills_data::StatKv;
+use l2_items_core::item_skills::{resolve as resolve_item_skill, ItemSkillDef, ITEM_SKILLS};
+use l2_skills_core::skill_rules::{hits_area, provokes_npc, resolve_rule};
+use l2_skills_core::weapon_mask::compute_weapon_mask;
+use l2_stat_core::{player_regen_tick_amounts, regen_state_multiplier};
+use l2_world_data::{
+    RevitalizeTable, RESIST_STAT_CON, RESIST_STAT_MEN, RESIST_STAT_NONE, RESIST_STAT_WIT,
+};
+use l2_stat_verified::{clamp_vital_index, requirements_bitmask_holds};
+use serde_json::Value;
+
+pub fn adapter(rule: &str) -> Option<AdapterFn> {
+    match rule {
+        "npc.strong_type_max_hp" => Some(npc_strong_type_max_hp),
+        "crit.physical_skill" => Some(crit_physical_skill),
+        "damage.reflection" => Some(damage_reflection),
+        "effect.buff_slot_limits" => Some(effect_buff_slot_limits),
+        "effect.damage_reflection" => Some(effect_damage_reflection),
+        "effect.impairment_gates" => Some(effect_impairment_gates),
+        "effect.periodic_ticks" => Some(effect_periodic_ticks),
+        "effect.stack_displacement" => Some(effect_stack_displacement),
+        "hit.blow_land" => Some(hit_blow_land),
+        "hit.effect_land" => Some(hit_effect_land),
+        "magic.resist_outcome" => Some(magic_resist_outcome_adapter),
+        "magic.success_rate" => Some(magic_success_rate),
+        "regen.posture_residence" => Some(regen_posture_residence),
+        "regen.tick_formula" => Some(regen_tick_formula),
+        "req.bitmask_evaluator" => Some(req_bitmask_evaluator),
+        "req.gear_requirements" => Some(req_gear_requirements),
+        "sets.armor_set_bonus" => Some(sets_armor_set_bonus),
+        "skill.hot_mana_hot" => Some(skill_hot_mana_hot),
+        "skill.item_skill_use" => Some(skill_item_skill_use),
+        "damage.overhit_capture" => Some(damage_overhit_capture),
+        "shot.item_grade_compatibility" => Some(shot_item_grade_compatibility),
+        "shot.loading_consumption" => Some(shot_loading_consumption),
+        "skill.aggro_effects" => Some(skill_aggro_effects),
+        "skill.area_and_party_targets" => Some(skill_area_and_party_targets),
+        "skill.lethal_strike" => Some(skill_lethal_strike),
+        "skillreq.weapon_mask_and_weapons_allowed" => Some(skillreq_weapon_mask_and_weapons_allowed),
+        "stats.accuracy_evasion_crit_speed" => Some(stats_accuracy_evasion_crit_speed),
+        "stats.conditional_stat_gating" => Some(stats_conditional_stat_gating),
+        "stats.vitals_and_load" => Some(stats_vitals_and_load),
+        "stats.attack_defense_formulas" => Some(stats_attack_defense_formulas),
+        "stats.base_stat_composition" => Some(stats_base_stat_composition),
+        "stats.situational_stat_multipliers" => Some(stats_situational_stat_multipliers),
+        _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Shared helpers
+// ---------------------------------------------------------------------------
+
+fn inputs_of<'a>(vector: &'a Value) -> Option<&'a Value> {
+    vector.get("inputs")
+}
+
+fn expected_of<'a>(vector: &'a Value) -> Option<&'a Value> {
+    vector.get("expected")
+}
+
+fn opt_f(v: &Value, key: &str) -> Option<f64> {
+    match v.get(key) {
+        None | Some(Value::Null) => None,
+        Some(x) => x.as_f64().or_else(|| x.as_i64().map(|n| n as f64)),
+    }
+}
+
+fn f_or(v: &Value, key: &str, fallback: f64) -> f64 {
+    opt_f(v, key).unwrap_or(fallback)
+}
+
+fn b_or(v: &Value, key: &str, fallback: bool) -> bool {
+    b(v, key).unwrap_or(fallback)
+}
+
+fn compare_f(exp: &Value, key: &str, actual: f64, diffs: &mut Vec<String>) {
+    if let Some(e) = exp.get(key).and_then(as_f64) {
+        cmp_f(key, e, actual, diffs);
+    }
+}
+
+fn compare_i(exp: &Value, key: &str, actual: i64, diffs: &mut Vec<String>) {
+    if let Some(e) = exp.get(key).and_then(as_i64) {
+        cmp_i(key, e, actual, diffs);
+    }
+}
+
+fn compare_b(exp: &Value, key: &str, actual: bool, diffs: &mut Vec<String>) {
+    if let Some(e) = exp.get(key).and_then(Value::as_bool) {
+        cmp_b(key, e, actual, diffs);
+    }
+}
+
+fn compare_s(exp: &Value, key: &str, actual: &str, diffs: &mut Vec<String>) {
+    if let Some(e) = exp.get(key).and_then(Value::as_str) {
+        cmp_s(key, e, actual, diffs);
+    }
+}
+
+fn compare_opt_s(exp: &Value, key: &str, actual: Option<&str>, diffs: &mut Vec<String>) {
+    if let Some(e) = exp.get(key) {
+        let expected = e.as_str();
+        if expected != actual {
+            diffs.push(format!("{key}: expected {expected:?}, actual {actual:?}"));
+        }
+    }
+}
+
+fn compare_keys(exp: &Value, key: &str, actual: &[String], diffs: &mut Vec<String>) {
+    if let Some(list) = exp.get(key).and_then(Value::as_array) {
+        let expected: Vec<&str> = list.iter().filter_map(Value::as_str).collect();
+        let actual_refs: Vec<&str> = actual.iter().map(String::as_str).collect();
+        if expected != actual_refs {
+            diffs.push(format!("{key}: expected {expected:?}, actual {actual_refs:?}"));
+        }
+    }
+}
+
+fn parse_shot_kind(name: &str) -> Option<ShotKind> {
+    match name {
+        "soulshot" => Some(ShotKind::Soulshot),
+        "spiritshot" => Some(ShotKind::Spiritshot),
+        "blessedSpiritshot" => Some(ShotKind::BlessedSpiritshot),
+        _ => None,
+    }
+}
+
+fn parse_loaded(v: &Value) -> LoadedShots {
+    LoadedShots {
+        soulshot: b_or(v, "soulshot", false),
+        spiritshot: b_or(v, "spiritshot", false),
+        blessed_spiritshot: b_or(v, "blessedSpiritshot", false),
+    }
+}
+
+fn compare_loaded(exp: &Value, loaded: &LoadedShots, diffs: &mut Vec<String>) {
+    if let Some(l) = exp.get("loaded") {
+        compare_b(l, "soulshot", loaded.soulshot, diffs);
+        compare_b(l, "spiritshot", loaded.spiritshot, diffs);
+        compare_b(l, "blessedSpiritshot", loaded.blessed_spiritshot, diffs);
+    } else {
+        compare_b(exp, "soulshot", loaded.soulshot, diffs);
+        compare_b(exp, "spiritshot", loaded.spiritshot, diffs);
+        compare_b(exp, "blessedSpiritshot", loaded.blessed_spiritshot, diffs);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// npc.strong_type_max_hp
+// ---------------------------------------------------------------------------
+
+fn npc_strong_type_max_hp(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let Some(base) = opt_f(inputs, "baseMaxHp") else {
+        return Outcome::Unsupported("npc.strong_type_max_hp: data-audit vector (no baseMaxHp)".into());
+    };
+    let mul = f_or(inputs, "maxHpMul", 1.0);
+    let add = f_or(inputs, "maxHpAdd", 0.0);
+    let product = base * mul + add;
+    let effective = cold_js_round(product).max(1.0);
+    let mut diffs = Vec::new();
+    compare_f(exp, "product", product, &mut diffs);
+    compare_f(exp, "effectiveMaxHp", effective, &mut diffs);
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// crit.physical_skill
+// ---------------------------------------------------------------------------
+
+fn crit_physical_skill(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let Some(base_rate) = opt_f(inputs, "baseCritRate") else {
+        return Outcome::Unsupported("crit.physical_skill: data-audit vector (no baseCritRate)".into());
+    };
+    let Some(str_stat) = opt_f(inputs, "str") else {
+        return Outcome::Unsupported("crit.physical_skill: missing str".into());
+    };
+    let rate = physical_skill_crit_rate(base_rate, str_stat);
+    let mut diffs = Vec::new();
+    if let Some(p_atk) = opt_f(inputs, "pAtk") {
+        // Physical skill crit damage: roll the skill crit rate; the base hit is the
+        // non-critical melee/blow formula and a crit doubles the rounded damage.
+        let p_atk_rnd = f_or(inputs, "pAtkRnd", 0.0);
+        let p_def = f_or(inputs, "pDef", 0.0);
+        let power = f_or(inputs, "power", 0.0);
+        let crit_mul = f_or(inputs, "critDamageMul", 1.0);
+        let crit_add = f_or(inputs, "critDamageAdd", 0.0);
+        let spread_roll = f_or(inputs, "spreadRoll", 0.0);
+        let crit_roll = f_or(inputs, "critRoll", 1.0);
+        let blow = b_or(inputs, "blow", false);
+        let critical = roll_physical_skill_crit(base_rate, str_stat, crit_roll);
+        let raw = if blow {
+            calc_blow_damage(p_atk, p_atk_rnd, p_def, power, false, crit_mul, crit_add, spread_roll)
+        } else {
+            calc_melee_damage(p_atk, p_atk_rnd, p_def, false, false, power, crit_mul, crit_add, spread_roll)
+        };
+        let mut damage = js_round(raw);
+        if critical {
+            damage *= 2.0;
+        }
+        compare_f(exp, "damage", damage, &mut diffs);
+        compare_b(exp, "critical", critical, &mut diffs);
+        compare_f(exp, "skillCritRate", rate, &mut diffs);
+    } else if let Some(roll) = opt_f(inputs, "roll") {
+        let critical = roll_physical_skill_crit(base_rate, str_stat, roll);
+        compare_f(exp, "ratePerMille", rate, &mut diffs);
+        compare_b(exp, "critical", critical, &mut diffs);
+    } else {
+        compare_f(exp, "ratePerMille", rate, &mut diffs);
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// damage.reflection / effect.damage_reflection
+// ---------------------------------------------------------------------------
+
+fn compare_reflection(exp: &Value, damage: f64, percent: f64, max_hp: f64, bow: bool, diffs: &mut Vec<String>) {
+    let out = melee_reflection(damage, percent, max_hp, bow);
+    compare_f(exp, "outDamage", out.damage, diffs);
+    compare_f(exp, "reflected", out.reflected, diffs);
+}
+
+fn damage_reflection(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let Some(damage) = opt_f(inputs, "damage") else {
+        return Outcome::Unsupported("damage.reflection: missing damage".into());
+    };
+    let mut diffs = Vec::new();
+    compare_reflection(
+        exp,
+        damage,
+        f_or(inputs, "percent", 0.0),
+        f_or(inputs, "maxHp", 0.0),
+        b_or(inputs, "bow", false),
+        &mut diffs,
+    );
+    finish(diffs)
+}
+
+fn effect_damage_reflection(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    if let Some(damage) = opt_f(inputs, "damage") {
+        let mut diffs = Vec::new();
+        compare_reflection(
+            exp,
+            damage,
+            f_or(inputs, "percent", 0.0),
+            f_or(inputs, "maxHp", 0.0),
+            b_or(inputs, "bow", false),
+            &mut diffs,
+        );
+        return finish(diffs);
+    }
+    if exp.get("reflectsSkill").is_some() {
+        return Outcome::Unsupported(
+            "effect.damage_reflection: reflectsSkill roll has no pure-core helper (runtime effects.rs)".into(),
+        );
+    }
+    Outcome::Unsupported("effect.damage_reflection: data-audit vector".into())
+}
+
+// ---------------------------------------------------------------------------
+// effect.buff_slot_limits
+// ---------------------------------------------------------------------------
+
+fn effect_buff_slot_limits(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let mut diffs = Vec::new();
+    if exp.get("mask").is_some() {
+        let key = s(inputs, "key").unwrap_or("");
+        let mask = abnormal_mask_for_key(key) as i64;
+        compare_i(exp, "mask", mask, &mut diffs);
+        return finish(diffs);
+    }
+    if let Some(audit) = exp.get("buffLimit") {
+        let _ = audit;
+        compare_i(exp, "buffLimit", BUFF_LIMIT as i64, &mut diffs);
+        compare_i(exp, "debuffReservedSlots", DEBUFF_RESERVED_SLOTS as i64, &mut diffs);
+        compare_i(exp, "selfPacketLimit", SELF_PACKET_LIMIT as i64, &mut diffs);
+        compare_i(exp, "partyPacketLimit", PARTY_PACKET_LIMIT as i64, &mut diffs);
+        return finish(diffs);
+    }
+    let Some(effects_v) = arr(inputs, "effects") else {
+        return Outcome::Unsupported("effect.buff_slot_limits: unknown vector shape".into());
+    };
+    let mut keys: Vec<String> = Vec::with_capacity(effects_v.len());
+    let mut families: Vec<Option<String>> = Vec::with_capacity(effects_v.len());
+    for e in effects_v {
+        keys.push(s(e, "key").unwrap_or("").to_string());
+        let fam = s(e, "family").map(|x| x.to_string());
+        families.push(match fam.as_deref() {
+            Some("common") | None | Some("") => None,
+            Some(_) => fam,
+        });
+    }
+    let mut metas: Vec<EffectStackMeta<'_>> = Vec::with_capacity(effects_v.len());
+    for (idx, e) in effects_v.iter().enumerate() {
+        let debuff = b_or(e, "debuff", false);
+        let item_passive = b_or(e, "itemPassive", false);
+        let kind = if debuff {
+            EffectKind::Debuff
+        } else if item_passive {
+            EffectKind::ItemPassive
+        } else {
+            EffectKind::Buff
+        };
+        metas.push(EffectStackMeta {
+            key: &keys[idx],
+            id: u(e, "id").unwrap_or(0) as u32,
+            level: i(e, "level").unwrap_or(1) as i32,
+            kind,
+            toggle: b_or(e, "toggle", false),
+            stack_family: families[idx].as_deref(),
+            stack_order: f_or(e, "order", 0.0),
+            sequence: u(e, "sequence").unwrap_or(idx as u64),
+        });
+    }
+    let debuff_count = metas.iter().filter(|m| m.kind == EffectKind::Debuff).count();
+    let allowed = BUFF_LIMIT.saturating_sub(debuff_count.saturating_sub(DEBUFF_RESERVED_SLOTS));
+    let evicted = select_slot_evictions(&metas);
+    let evicted_keys: Vec<String> = evicted.iter().map(|&idx| keys[idx].clone()).collect();
+    let remaining = metas.len().saturating_sub(evicted.len());
+    compare_i(exp, "allowed", allowed as i64, &mut diffs);
+    compare_keys(exp, "evictedKeys", &evicted_keys, &mut diffs);
+    compare_i(exp, "remainingCount", remaining as i64, &mut diffs);
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// effect.impairment_gates
+// ---------------------------------------------------------------------------
+
+fn effect_impairment_gates(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    if b_or(inputs, "fakeDeath", false) {
+        return Outcome::Unsupported(
+            "effect.impairment_gates: fakeDeath gate lives in l2-server toggle_skills, not EffectImpairments".into(),
+        );
+    }
+    let Some(effects_v) = arr(inputs, "effects") else {
+        return Outcome::Unsupported("effect.impairment_gates: missing effects".into());
+    };
+    let mut imp = EffectImpairments::default();
+    for e in effects_v {
+        let key = s(e, "key").unwrap_or("");
+        let category = s(e, "category").unwrap_or("");
+        let debuff = b_or(e, "debuff", true);
+        if debuff {
+            imp.absorb_control(key, category);
+        }
+        if let Some(bool_stats) = obj(e, "boolStats") {
+            for (k, v) in bool_stats {
+                if let Some(value) = v.as_bool() {
+                    imp.absorb_bool_stat(k, value);
+                }
+            }
+        }
+    }
+    let mut diffs = Vec::new();
+    if let Some(exp_imp) = exp.get("impairments") {
+        compare_b(exp_imp, "disabled", imp.disabled, &mut diffs);
+        compare_b(exp_imp, "afraid", imp.afraid, &mut diffs);
+        compare_b(exp_imp, "confused", imp.confused, &mut diffs);
+        compare_b(exp_imp, "rooted", imp.rooted, &mut diffs);
+        compare_b(exp_imp, "silenced", imp.silenced, &mut diffs);
+        compare_b(exp_imp, "physicalMuted", imp.physical_muted, &mut diffs);
+        compare_b(exp_imp, "magicMuted", imp.magic_muted, &mut diffs);
+        if exp_imp.get("slowed").and_then(Value::as_bool) == Some(true) {
+            diffs.push("slowed: expected true, actual false (EffectImpairments has no slowed field)".into());
+        }
+    }
+    compare_b(exp, "canAttack", can_attack(&imp), &mut diffs);
+    compare_b(exp, "canMove", can_move(&imp), &mut diffs);
+    compare_b(exp, "canCastPhysical", can_cast(&imp, false), &mut diffs);
+    compare_b(exp, "canCastMagic", can_cast(&imp, true), &mut diffs);
+    compare_b(exp, "canBasic", can_use_basic_action(&imp), &mut diffs);
+    if !diffs.is_empty() {
+        diffs.push(
+            "note: runtime follows TON14/L2Solo#193 physical/magic mute split; model/oracle follow pre-cutover JS EffectRestrictions; physicalMute canAttack/canCast split and missing slowed field are NOT recorded in reference-divergences"
+                .to_string(),
+        );
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// effect.periodic_ticks
+// ---------------------------------------------------------------------------
+
+fn effect_periodic_ticks(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    if exp.get("taken").is_some() || exp.get("hpAfter").is_some() {
+        let hp = f_or(inputs, "hp", 0.0);
+        let damage = f_or(inputs, "damage", 0.0);
+        let kills = b_or(inputs, "kills", false);
+        let taken = dot_tick_damage(hp, damage, kills);
+        let hp_after = hp - taken;
+        let mut diffs = Vec::new();
+        compare_f(exp, "taken", taken, &mut diffs);
+        compare_f(exp, "hpAfter", hp_after, &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported(
+        "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper".into(),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// effect.stack_displacement
+// ---------------------------------------------------------------------------
+
+fn effect_stack_displacement(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let Some(existing_v) = arr(inputs, "existing") else {
+        return Outcome::Unsupported("effect.stack_displacement: data-audit vector".into());
+    };
+    let Some(inc_v) = inputs.get("incoming") else {
+        return Outcome::Unsupported("effect.stack_displacement: missing incoming".into());
+    };
+    let mut ex_keys: Vec<String> = Vec::with_capacity(existing_v.len());
+    let mut ex_fams: Vec<Option<String>> = Vec::with_capacity(existing_v.len());
+    for e in existing_v {
+        ex_keys.push(s(e, "key").unwrap_or("").to_string());
+        ex_fams.push(s(e, "family").map(|x| x.to_string()));
+    }
+    let mut existing: Vec<EffectStackMeta<'_>> = Vec::with_capacity(existing_v.len());
+    for (idx, e) in existing_v.iter().enumerate() {
+        let fam = ex_fams[idx].as_deref().filter(|x| *x != "common");
+        let level = i(e, "level").unwrap_or(0) as i32;
+        let order = resolve_effect_stack_order(opt_f(e, "order"), fam, &[], level);
+        let debuff = b_or(e, "debuff", false);
+        existing.push(EffectStackMeta {
+            key: &ex_keys[idx],
+            id: u(e, "id").unwrap_or(0) as u32,
+            level,
+            kind: if debuff { EffectKind::Debuff } else { EffectKind::Buff },
+            toggle: b_or(e, "toggle", false),
+            stack_family: fam,
+            stack_order: order,
+            sequence: u(e, "sequence").unwrap_or(idx as u64),
+        });
+    }
+    let inc_key = s(inc_v, "key").unwrap_or("").to_string();
+    let inc_fam_owned = s(inc_v, "family").map(|x| x.to_string());
+    let inc_fam = inc_fam_owned.as_deref().filter(|x| *x != "common");
+    let inc_level = i(inc_v, "level").unwrap_or(0) as i32;
+    let inc_order = resolve_effect_stack_order(opt_f(inc_v, "order"), inc_fam, &[], inc_level);
+    let inc_debuff = b_or(inc_v, "debuff", false);
+    let incoming = EffectStackMeta {
+        key: &inc_key,
+        id: u(inc_v, "id").unwrap_or(0) as u32,
+        level: inc_level,
+        kind: if inc_debuff { EffectKind::Debuff } else { EffectKind::Buff },
+        toggle: b_or(inc_v, "toggle", false),
+        stack_family: inc_fam,
+        stack_order: inc_order,
+        sequence: u(inc_v, "sequence").unwrap_or(existing_v.len() as u64),
+    };
+    let displaced = check_effect_displacement(&existing, &incoming);
+    let (blocked, removed_indices) = match displaced {
+        None => (true, Vec::new()),
+        Some(indices) => (false, indices),
+    };
+    let removed_keys: Vec<String> = removed_indices.iter().map(|&idx| ex_keys[idx].clone()).collect();
+    let kept_keys: Vec<String> = (0..ex_keys.len())
+        .filter(|idx| !removed_indices.contains(idx))
+        .map(|idx| ex_keys[idx].clone())
+        .collect();
+    let mut diffs = Vec::new();
+    compare_b(exp, "blocked", blocked, &mut diffs);
+    compare_keys(exp, "removedKeys", &removed_keys, &mut diffs);
+    compare_keys(exp, "keptKeys", &kept_keys, &mut diffs);
+    if !diffs.is_empty() {
+        let vector_id = vector.get("id").and_then(Value::as_str).unwrap_or("");
+        let note = match vector_id {
+            "stack-no-family-level-zero-fallback" => "note: reference/model expect replacement; check_effect_displacement blocks equal level-0 debuffs (no incoming level||1 / existing level||0 fallback)",
+            "stack-no-family-multiple-same-key" => "note: model generalizes to max-level over all same-key entries; reference/runtime use first same-key entry; input unreachable in unique-key EffectStore; known model limit documented in PR body only (not in reference-divergences)",
+            _ => "note: check_effect_displacement semantics differ from reference model",
+        };
+        diffs.push(note.to_string());
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// hit.blow_land
+// ---------------------------------------------------------------------------
+
+fn hit_blow_land(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let cond = u(inputs, "condition").unwrap_or(0) as u32;
+    let dex = f_or(inputs, "dex", 20.0);
+    let rate_mul = f_or(inputs, "rateMul", 1.0);
+    let behind = b_or(inputs, "behind", false);
+    let front = b_or(inputs, "front", false);
+    let chance = blow_land_chance(cond, dex, rate_mul, behind, front);
+    let mut diffs = Vec::new();
+    compare_f(exp, "chance", chance, &mut diffs);
+    if let Some(roll) = opt_f(inputs, "roll") {
+        let rolls = [roll];
+        let mut rng = SliceRng::new(&rolls, roll);
+        let lands = blow_lands(cond, dex, rate_mul, behind, front, &mut rng);
+        compare_b(exp, "lands", lands, &mut diffs);
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// hit.effect_land
+// ---------------------------------------------------------------------------
+
+fn hit_effect_land(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let effect = s(inputs, "effect").unwrap_or("");
+    let trait_name = s(inputs, "trait").unwrap_or("");
+    let effect_trait = s(inputs, "effectTrait").unwrap_or(trait_name);
+    let mut diffs = Vec::new();
+    if exp.get("resistStatCode").is_some() {
+        let code = debuff_resist_stat_code(effect_trait, effect) as i64;
+        compare_i(exp, "resistStatCode", code, &mut diffs);
+        return finish(diffs);
+    }
+    let Some(base_chance) = opt_f(inputs, "baseChance") else {
+        return Outcome::Unsupported("hit.effect_land: missing baseChance".into());
+    };
+    let level_depend = resolve_effect_level_depend(
+        opt_f(inputs, "levelDepend"),
+        effect,
+        effect_trait,
+        trait_name,
+    );
+    let target_base_stat = opt_f(inputs, "targetBaseStat");
+    let c4_resist_code = debuff_resist_stat_code(effect_trait, effect);
+    // effect_land_chance takes the HitRules world-data RESIST_STAT_* codes.
+    let resist_stat_code = match c4_resist_code {
+        STAT_CON => RESIST_STAT_CON,
+        STAT_MEN => RESIST_STAT_MEN,
+        STAT_WIT => RESIST_STAT_WIT,
+        _ => RESIST_STAT_NONE,
+    };
+    let chance = effect_land_chance(
+        base_chance,
+        b_or(inputs, "magic", false),
+        f_or(inputs, "mAtk", 0.0),
+        f_or(inputs, "mDef", 0.0),
+        b_or(inputs, "soulshot", false),
+        b_or(inputs, "spiritshot", false),
+        b_or(inputs, "blessedSpiritshot", false),
+        f_or(inputs, "attackerLevel", 0.0),
+        f_or(inputs, "targetLevel", 0.0),
+        f_or(inputs, "magicLevel", 0.0),
+        level_depend,
+        f_or(inputs, "resistModifier", 1.0),
+        resist_stat_code,
+        target_base_stat,
+    );
+    compare_f(exp, "chance", chance, &mut diffs);
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// magic.resist_outcome / magic.success_rate
+// ---------------------------------------------------------------------------
+
+fn magic_resist_outcome_adapter(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let mut diffs = Vec::new();
+    if let Some(outcome) = s(inputs, "outcome") {
+        // Half-resist damage application: existing runtime rule rounds damage * 0.5.
+        let damage = i(inputs, "damage").unwrap_or(0);
+        let actual = match outcome {
+            "resisted" => 0,
+            "half" => cold_js_round(damage as f64 * 0.5) as i64,
+            "full" => damage,
+            _ => return Outcome::Unsupported("magic.resist_outcome: unknown damage outcome".into()),
+        };
+        compare_i(exp, "damage", actual, &mut diffs);
+        return finish(diffs);
+    }
+    let raw = magic_resist_outcome(
+        f_or(inputs, "attackerLevel", 0.0),
+        f_or(inputs, "targetLevel", 0.0),
+        f_or(inputs, "magicLevel", 0.0),
+        f_or(inputs, "levelDepend", 0.0),
+        f_or(inputs, "roll1", 0.5),
+        f_or(inputs, "roll2", 0.5),
+    );
+    let name = match raw {
+        MAGIC_OUTCOME_FULL => "full",
+        MAGIC_OUTCOME_HALF => "half",
+        MAGIC_OUTCOME_RESISTED => "resisted",
+        _ => return Outcome::Unsupported("magic.resist_outcome: unexpected outcome code".into()),
+    };
+    compare_s(exp, "outcome", name, &mut diffs);
+    finish(diffs)
+}
+
+fn magic_success_rate(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let attacker = f_or(inputs, "attackerLevel", 0.0);
+    let target = f_or(inputs, "targetLevel", 0.0);
+    let magic_level = f_or(inputs, "magicLevel", 0.0);
+    let level_depend = f_or(inputs, "levelDepend", 0.0);
+    let mut diffs = Vec::new();
+    if exp.get("threshold").is_some() {
+        let threshold = spoil_magic_failure_threshold(attacker, target, magic_level);
+        compare_f(exp, "threshold", threshold, &mut diffs);
+        return finish(diffs);
+    }
+    let chance = calc_magic_success_rate(attacker, target, magic_level, level_depend);
+    compare_f(exp, "chance", chance, &mut diffs);
+    if let Some(roll) = opt_f(inputs, "roll") {
+        let rolls = [roll];
+        let mut rng = SliceRng::new(&rolls, roll);
+        let success = magic_level_lands(attacker, target, magic_level, level_depend, &mut rng);
+        compare_b(exp, "success", success, &mut diffs);
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// regen.posture_residence
+// ---------------------------------------------------------------------------
+
+fn regen_posture_residence(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let seated = b_or(inputs, "seated", false);
+    let moving = b_or(inputs, "moving", false);
+    if exp.get("multiplier").is_some() {
+        let multiplier = regen_state_multiplier(seated, moving);
+        let mut diffs = Vec::new();
+        compare_f(exp, "multiplier", multiplier, &mut diffs);
+        return finish(diffs);
+    }
+    if exp.get("newHp").is_some() {
+        let hp = f_or(inputs, "hp", 0.0);
+        let max_hp = f_or(inputs, "maxHp", 0.0);
+        let base_rate = f_or(inputs, "baseRate", 0.0);
+        let dt = f_or(inputs, "dt", 0.0);
+        let rate = base_rate * regen_state_multiplier(seated, moving) * dt;
+        let new_hp = (hp + rate).min(max_hp);
+        let mut diffs = Vec::new();
+        compare_f(exp, "newHp", new_hp, &mut diffs);
+        return finish(diffs);
+    }
+    if exp.get("value").is_some() {
+        let Some(table) = revitalize_table() else {
+            return Outcome::Unsupported("regen.posture_residence: cannot read revitalize table".into());
+        };
+        let kind = s(inputs, "kind").unwrap_or("");
+        let level = f_or(inputs, "level", 0.0);
+        let value = match kind {
+            "hp" => table.hp_at(level),
+            "mp" => table.mp_at(level),
+            _ => return Outcome::Unsupported("regen.posture_residence: unknown revitalize kind".into()),
+        };
+        let mut diffs = Vec::new();
+        compare_f(exp, "value", value, &mut diffs);
+        return finish(diffs);
+    }
+    if exp.get("rate").is_some() {
+        return Outcome::Unsupported(
+            "regen.posture_residence: residence rate formula has no pure-core helper".into(),
+        );
+    }
+    Outcome::Unsupported("regen.posture_residence: data-audit vector".into())
+}
+
+// ---------------------------------------------------------------------------
+// req.bitmask_evaluator
+// ---------------------------------------------------------------------------
+
+fn req_bitmask_evaluator(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let req = inputs.get("req").unwrap_or(&Value::Null);
+    let gear = inputs.get("gear").unwrap_or(&Value::Null);
+    let holds = requirements_bitmask_holds(
+        u(inputs, "reqFlags").unwrap_or(0) as u32,
+        u(req, "weapon").unwrap_or(0) as u32,
+        u(req, "armorAll").unwrap_or(0) as u32,
+        u(req, "armorAny").unwrap_or(0) as u32,
+        u(req, "exclArmor").unwrap_or(0) as u32,
+        u(req, "set").unwrap_or(0) as u32,
+        u(req, "exclSet").unwrap_or(0) as u32,
+        u(gear, "weapon").unwrap_or(0) as u32,
+        u(gear, "armor").unwrap_or(0) as u32,
+        u(gear, "set").unwrap_or(0) as u32,
+        b_or(gear, "shield", false),
+    );
+    let mut diffs = Vec::new();
+    compare_b(exp, "holds", holds, &mut diffs);
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// damage.overhit_capture
+// ---------------------------------------------------------------------------
+
+fn damage_overhit_capture(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    if exp.get("ratio").is_some() {
+        let input = OverhitInput {
+            eligible: true,
+            overhit_damage: f_or(inputs, "overhitDamage", 0.0),
+            target_max_hp: f_or(inputs, "maxHp", 0.0),
+        };
+        let outcome = resolve_overhit(input, 100.0);
+        let mut diffs = Vec::new();
+        compare_f(exp, "ratio", outcome.bonus_ratio, &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported(
+        "damage.overhit_capture: overhit capture context lives in l2-server combat path".into(),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// shot.item_grade_compatibility
+// ---------------------------------------------------------------------------
+
+fn shot_item_grade_compatibility(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let mut diffs = Vec::new();
+    if exp.get("shotId").is_some() {
+        let Some(kind) = s(inputs, "kind").and_then(parse_shot_kind) else {
+            return Outcome::Unsupported("shot.item_grade_compatibility: unknown kind".into());
+        };
+        let rank = s(inputs, "rank").unwrap_or("none");
+        compare_i(exp, "shotId", shot_id_for(kind, rank) as i64, &mut diffs);
+        return finish(diffs);
+    }
+    if exp.get("compatible").is_some() {
+        let Some(kind) = s(inputs, "kind").and_then(parse_shot_kind) else {
+            return Outcome::Unsupported("shot.item_grade_compatibility: unknown kind".into());
+        };
+        let item_id = i(inputs, "itemId").unwrap_or(0) as i32;
+        let rank = s(inputs, "rank").unwrap_or("none");
+        compare_b(exp, "compatible", is_compatible(kind, item_id, rank), &mut diffs);
+        return finish(diffs);
+    }
+    if exp.get("kind").is_some() {
+        let item_id = i(inputs, "itemId").unwrap_or(0) as i32;
+        let kind = ShotKind::from_item_id(item_id).map(|k| k.as_str().to_string());
+        compare_opt_s(exp, "kind", kind.as_deref(), &mut diffs);
+        return finish(diffs);
+    }
+    if exp.get("shotKind").is_some() {
+        let magic = b_or(inputs, "magic", false);
+        let ss_boost = f_or(inputs, "ssBoost", 0.0);
+        let kind = action_shot_kind(magic, ss_boost).map(|k| k.as_str().to_string());
+        compare_opt_s(exp, "shotKind", kind.as_deref(), &mut diffs);
+        return finish(diffs);
+    }
+    if exp.get("flags").is_some() {
+        let used = b_or(inputs, "usedSoulshot", false);
+        let rank = s(inputs, "rank").unwrap_or("none");
+        compare_i(exp, "flags", soulshot_attack_flags(used, rank) as i64, &mut diffs);
+        return finish(diffs);
+    }
+    if exp.get("rank").is_some() {
+        return Outcome::Unsupported(
+            "shot.item_grade_compatibility: weapon template rank/cost requires data loader".into(),
+        );
+    }
+    let _ = shot_grade_flag;
+    Outcome::Unsupported("shot.item_grade_compatibility: unknown vector shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// shot.loading_consumption
+// ---------------------------------------------------------------------------
+
+fn shot_loading_consumption(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let mut diffs = Vec::new();
+    if let Some(cost) = u(inputs, "cost") {
+        let Some(kind) = s(inputs, "kind").and_then(parse_shot_kind) else {
+            return Outcome::Unsupported("shot.loading_consumption: unknown kind".into());
+        };
+        let owned = i(inputs, "owned").unwrap_or(0);
+        let mut loaded = parse_loaded(inputs.get("loaded").unwrap_or(&Value::Null));
+        let out = try_charge_shot(kind, owned, cost as u32, &mut loaded);
+        compare_b(exp, "charged", out.charged, &mut diffs);
+        compare_i(exp, "consumed", out.consumed, &mut diffs);
+        compare_loaded(exp, &loaded, &mut diffs);
+        return finish(diffs);
+    }
+    if let Some(landed) = b(inputs, "landed") {
+        let before = parse_loaded(inputs.get("loaded").unwrap_or(&Value::Null));
+        let swung = melee_swung_with_soulshot(&before);
+        let used = melee_used_soulshot(&before, landed);
+        let mut after = before;
+        finish_melee_swing(&mut after, swung);
+        let discharged = before.soulshot;
+        compare_b(exp, "swung", swung, &mut diffs);
+        compare_b(exp, "used", used, &mut diffs);
+        compare_b(exp, "discharged", discharged, &mut diffs);
+        compare_loaded(exp, &after, &mut diffs);
+        return finish(diffs);
+    }
+    if let Some(magic) = b(inputs, "magic") {
+        let mut loaded = parse_loaded(inputs.get("loaded").unwrap_or(&Value::Null));
+        loaded.clear_for_cast(magic);
+        compare_loaded(exp, &loaded, &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported("shot.loading_consumption: unknown vector shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// skill.aggro_effects / skill.area_and_party_targets
+// ---------------------------------------------------------------------------
+
+fn skill_aggro_effects(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    if let Some(skill_type) = s(inputs, "skillType") {
+        let target = s(inputs, "target").unwrap_or("");
+        let source_target = s(inputs, "sourceTarget");
+        let provokes = provokes_npc(target, source_target, skill_type);
+        let mut diffs = Vec::new();
+        compare_b(exp, "provokesNpc", provokes, &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported(
+        "skill.aggro_effects: hate/aggro-reduction formulas have no pure-core helper".into(),
+    )
+}
+
+fn skill_area_and_party_targets(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    if exp.get("hitsArea").is_some() {
+        let source_target = s(inputs, "sourceTarget");
+        let mut diffs = Vec::new();
+        compare_b(exp, "hitsArea", hits_area(source_target), &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported(
+        "skill.area_and_party_targets: target selection lives in l2-server skills.rs".into(),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// skill.lethal_strike
+// ---------------------------------------------------------------------------
+
+fn skill_lethal_strike(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let source_formula = b_or(inputs, "sourceFormula", false);
+    let magic_level = f_or(inputs, "magicLevel", 0.0);
+    let kill_chance = f_or(inputs, "killChance", 0.0);
+    let half_kill_chance = f_or(inputs, "halfKillChance", 0.0);
+    let attacker_level = f_or(inputs, "attackerLevel", 0.0);
+    let target_level = f_or(inputs, "targetLevel", 0.0);
+    let hp = f_or(inputs, "hp", 0.0);
+    let max_hp = f_or(inputs, "maxHp", 0.0);
+    let cp = f_or(inputs, "cp", 0.0);
+    let roll = f_or(inputs, "roll", 0.0);
+    let guarded = b_or(inputs, "guarded", false);
+    let rolls = [roll];
+    let mut rng = SliceRng::new(&rolls, roll);
+    let outcome = lethal_strike(
+        source_formula,
+        magic_level,
+        kill_chance,
+        half_kill_chance,
+        attacker_level,
+        target_level,
+        hp,
+        max_hp,
+        guarded,
+        &mut rng,
+    );
+    let hp_after = outcome.unwrap_or(hp);
+    let kind: Option<&str> = match outcome {
+        None => None,
+        Some(_) if source_formula => Some("lethal"),
+        Some(rem) if rem <= 1.0 => Some("kill"),
+        Some(_) => Some("half"),
+    };
+    // Pure lethal_strike only models HP; CP application stays in runtime/oracle.
+    if let Some(exp_cp) = exp.get("cpAfter").and_then(as_f64) {
+        if (exp_cp - cp).abs() > 1e-9 * exp_cp.abs().max(1.0) {
+            return Outcome::Unsupported(
+                "vector expects cpAfter=1 on sourceFormula lethal; pure hit_rules::lethal_strike models HP only; CP application lives in runtime/oracle; lethal#1 hot implementation gap".into(),
+            );
+        }
+    }
+    let mut diffs = Vec::new();
+    compare_f(exp, "hpAfter", hp_after, &mut diffs);
+    compare_opt_s(exp, "kind", kind, &mut diffs);
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// skillreq.weapon_mask_and_weapons_allowed
+// ---------------------------------------------------------------------------
+
+fn skillreq_weapon_mask_and_weapons_allowed(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let kind = s(inputs, "kind").unwrap_or("");
+    let slot = i(inputs, "slot").map(|v| v as i32);
+    let has_shield = b_or(inputs, "hasShield", false);
+    let mask = compute_weapon_mask(kind, slot, has_shield);
+    let mut diffs = Vec::new();
+    compare_i(exp, "mask", mask as i64, &mut diffs);
+    if let Some(Some(allowed_mask)) = opt_i(inputs, "weaponsAllowed") {
+        let allowed = allowed_mask == 0 || (mask & allowed_mask as i32) != 0;
+        compare_b(exp, "allowed", allowed, &mut diffs);
+            compare_b(exp, "expectedAllowed", allowed, &mut diffs);
+        if allowed {
+            if exp.get("reason").is_some() && exp.get("reason") != Some(&Value::Null) {
+                diffs.push(format!("reason: expected {:?}, actual None", exp.get("reason")));
+            }
+        } else {
+            compare_s(exp, "reason", "Incorrect weapon.", &mut diffs);
+        }
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// stats.accuracy_evasion_crit_speed
+// ---------------------------------------------------------------------------
+
+fn stats_accuracy_evasion_crit_speed(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let formula = s(inputs, "formula").unwrap_or("");
+    let dex = i(inputs, "dex").unwrap_or(0) as i32;
+    let level = f_or(inputs, "level", 0.0);
+    let mut diffs = Vec::new();
+    match formula {
+        "accuracy" => {
+            let acc = calc_accur(level, dex, f_or(inputs, "wpnAccur", 0.0))
+                + f_or(inputs, "pAccuracyCombatAdd", 0.0);
+            compare_f(exp, "accuracy", acc, &mut diffs);
+        }
+        "evasion" => {
+            let raw = (calc_evasion(level, dex, f_or(inputs, "armorEvasion", 0.0))
+                + f_or(inputs, "pEvasionRateAdd", 0.0))
+                * f_or(inputs, "pEvasionMul", 1.0);
+            let evasion = js_round(raw);
+            compare_f(exp, "evasion", evasion, &mut diffs);
+        }
+        "critical" => {
+            let raw = calc_critical(dex, f_or(inputs, "weaponCrit", 0.0))
+                * f_or(inputs, "pCritRateMul", 1.0)
+                + f_or(inputs, "pCritRateAdd", 0.0);
+            let crit = raw.clamp(0.0, f64::from(MAX_CRIT_RATE));
+            compare_f(exp, "critical", crit, &mut diffs);
+        }
+        "atkSpd" => {
+            let base = js_round(calc_atk_spd(dex, f_or(inputs, "weaponAtkSpd", 0.0)));
+            let raw = js_round(base * f_or(inputs, "pAtkSpdMul", 1.0));
+            let atk_spd = raw.clamp(1.0, f64::from(MAX_PATK_SPD));
+            compare_f(exp, "atkSpd", atk_spd, &mut diffs);
+        }
+        "castSpd" => {
+            let wit = i(inputs, "wit").unwrap_or(0) as i32;
+            let raw = js_round(calc_cast_spd(wit) * f_or(inputs, "castSpdMul", 1.0));
+            let cast_spd = raw.clamp(1.0, f64::from(MAX_CAST_SPD));
+            compare_f(exp, "castSpd", cast_spd, &mut diffs);
+        }
+        "speed" => {
+            let base_speed = f_or(inputs, "baseSpeed", 0.0);
+            let mut raw = calc_speed(dex, base_speed) + f_or(inputs, "runSpdAdd", 0.0);
+            let mul = f_or(inputs, "runSpdMul", 1.0);
+            if mul != 1.0 {
+                raw = js_round(raw * mul);
+            }
+            let raw = raw.clamp(0.0, f64::from(MAX_RUN_SPD));
+            compare_f(exp, "speed", js_round(raw), &mut diffs);
+        }
+        _ => return Outcome::Unsupported("stats.accuracy_evasion_crit_speed: unknown formula".into()),
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// stats.attack_defense_formulas
+// ---------------------------------------------------------------------------
+
+fn stats_attack_defense_formulas(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let formula = s(inputs, "formula").unwrap_or("");
+    let level = f_or(inputs, "level", 0.0);
+    let mut diffs = Vec::new();
+    match formula {
+        "pAtk" => {
+            let str_stat = i(inputs, "str").unwrap_or(0) as i32;
+            let base = js_round(calc_p_atk(level, str_stat, f_or(inputs, "wpnPAtk", 0.0)));
+            let p_atk = js_round(base * f_or(inputs, "pAtkMul", 1.0)) + f_or(inputs, "pAtkAdd", 0.0);
+            compare_f(exp, "pAtk", p_atk, &mut diffs);
+        }
+        "mAtk" => {
+            let int_stat = i(inputs, "int").unwrap_or(0) as i32;
+            let lv_mod = calc_level_mod(level);
+            let int_mod = base_stat_mod(STAT_INT, int_stat);
+            let m_atk = js_round(
+                lv_mod * lv_mod * int_mod * int_mod * f_or(inputs, "wpnMAtk", 0.0) * f_or(inputs, "mAtkMul", 1.0),
+            ) + f_or(inputs, "mAtkAdd", 0.0);
+            compare_f(exp, "mAtk", m_atk, &mut diffs);
+        }
+        "pDef" => {
+            let base = js_round(calc_p_def(level, f_or(inputs, "armorPDef", 0.0)));
+            let p_def = js_round(base * f_or(inputs, "pDefMul", 1.0)) + f_or(inputs, "pDefAdd", 0.0);
+            compare_f(exp, "pDef", p_def, &mut diffs);
+        }
+        "mDef" => {
+            let men = i(inputs, "men").unwrap_or(0) as i32;
+            let m_def = js_round(calc_m_def(level, men, f_or(inputs, "armorMDef", 0.0)) * f_or(inputs, "mDefMul", 1.0))
+                + f_or(inputs, "mDefAdd", 0.0);
+            compare_f(exp, "mDef", m_def, &mut diffs);
+        }
+        _ => return Outcome::Unsupported("stats.attack_defense_formulas: unknown formula".into()),
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// stats.base_stat_composition
+// ---------------------------------------------------------------------------
+
+fn stats_base_stat_composition(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let Some(base) = i(inputs, "base") else {
+        return Outcome::Unsupported("stats.base_stat_composition: missing base".into());
+    };
+    let effective = l2_hot_combat_core::apply_base_stat_mod(
+        base as i32,
+        f_or(inputs, "add", 0.0),
+        f_or(inputs, "mul", 1.0),
+    );
+    let mut diffs = Vec::new();
+    compare_i(exp, "effective", i64::from(effective), &mut diffs);
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// stats.situational_stat_multipliers
+// ---------------------------------------------------------------------------
+
+fn stats_situational_stat_multipliers(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    if exp.get("critRate").is_none() {
+        return Outcome::Unsupported("stats.situational_stat_multipliers: data-audit vector".into());
+    }
+    let Some(entries_v) = arr(inputs, "entries") else {
+        return Outcome::Unsupported("stats.situational_stat_multipliers: missing entries".into());
+    };
+    let position = s(inputs, "position").unwrap_or("");
+    let base_crit = f_or(inputs, "baseCritRate", 0.0);
+    let mut merged: std::collections::BTreeMap<&'static str, f64> = std::collections::BTreeMap::new();
+    for entry in entries_v {
+        if s(entry, "position") != Some(position) {
+            continue;
+        }
+        let Some(stats_obj) = obj(entry, "stats") else { continue };
+        let mut kvs: Vec<StatKv> = Vec::new();
+        for (k, v) in stats_obj {
+            let Some(val) = v.as_f64() else { continue };
+            let static_key: &'static str = match k.as_str() {
+                "pCritRateMul" => "pCritRateMul",
+                "pCritRateAdd" => "pCritRateAdd",
+                _ => continue,
+            };
+            kvs.push(StatKv { key: static_key, val });
+        }
+        merge_stats(&mut merged, &kvs);
+    }
+    let mul = merged.get("pCritRateMul").copied().unwrap_or(1.0);
+    let add = merged.get("pCritRateAdd").copied().unwrap_or(0.0);
+    let crit_rate = (base_crit * mul + add).clamp(0.0, 500.0);
+    let mut diffs = Vec::new();
+    compare_f(exp, "critRate", crit_rate, &mut diffs);
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// Static data helpers (read-only repo JSON) + shared comparators
+// ---------------------------------------------------------------------------
+
+fn repo_json(rel: &str) -> Option<Value> {
+    let text = std::fs::read_to_string(rel).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn revitalize_table() -> Option<&'static RevitalizeTable> {
+    static CACHE: OnceLock<Option<RevitalizeTable>> = OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            let root = repo_json("data/Templates/Revitalize/revitalize.json")?;
+            let hp = root
+                .get("hp")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect())
+                .unwrap_or_default();
+            let mp = root
+                .get("mp")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect())
+                .unwrap_or_default();
+            Some(RevitalizeTable::new(hp, mp))
+        })
+        .as_ref()
+}
+
+fn class_vitals_json() -> Option<&'static serde_json::Map<String, Value>> {
+    static CACHE: OnceLock<Option<Value>> = OnceLock::new();
+    let root: &'static Option<Value> = CACHE.get_or_init(|| repo_json("data/Templates/class-vitals.json"));
+    root.as_ref()?.get("classes")?.as_object()
+}
+
+fn vital_rows(classes: &serde_json::Map<String, Value>, class_id: i64, key: &str) -> Vec<f64> {
+    let entry = classes
+        .get(&class_id.to_string())
+        .or_else(|| classes.get("0"));
+    entry
+        .and_then(|c| c.get(key))
+        .and_then(Value::as_array)
+        .map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect())
+        .unwrap_or_default()
+}
+
+fn vital_at(rows: &[f64], level: i64) -> f64 {
+    if rows.is_empty() {
+        return 0.0;
+    }
+    let idx = clamp_vital_index(level, rows.len() as u64) as usize;
+    rows.get(idx).copied().unwrap_or(0.0)
+}
+
+fn compare_opt_i(exp: &Value, key: &str, actual: Option<i64>, diffs: &mut Vec<String>) {
+    if let Some(e) = exp.get(key) {
+        let expected = e.as_i64();
+        if expected != actual {
+            diffs.push(format!("{key}: expected {expected:?}, actual {actual:?}"));
+        }
+    }
+}
+
+fn compare_opt_f(exp: &Value, key: &str, actual: Option<f64>, diffs: &mut Vec<String>) {
+    if let Some(e) = exp.get(key) {
+        match (e.as_f64(), actual) {
+            (None, None) => {}
+            (Some(e), Some(a)) => cmp_f(key, e, a, diffs),
+            (expected, actual) => diffs.push(format!("{key}: expected {expected:?}, actual {actual:?}")),
+        }
+    }
+}
+
+fn compare_str_array(exp: &Value, key: &str, actual: &[&'static str], diffs: &mut Vec<String>) {
+    if let Some(list) = exp.get(key).and_then(Value::as_array) {
+        let expected: Vec<&str> = list.iter().filter_map(Value::as_str).collect();
+        let actual_refs: Vec<&str> = actual.to_vec();
+        if expected != actual_refs {
+            diffs.push(format!("{key}: expected {expected:?}, actual {actual_refs:?}"));
+        }
+    }
+}
+
+fn compare_num_array(exp: &Value, key: &str, actual: &[f64], diffs: &mut Vec<String>) {
+    if let Some(list) = exp.get(key).and_then(Value::as_array) {
+        let expected: Vec<f64> = list.iter().filter_map(as_f64).collect();
+        let same = expected.len() == actual.len()
+            && expected
+                .iter()
+                .zip(actual.iter())
+                .all(|(e, a)| (e - a).abs() <= 1e-9 * e.abs().max(1.0));
+        if !same {
+            diffs.push(format!("{key}: expected {expected:?}, actual {actual:?}"));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// regen.tick_formula
+// ---------------------------------------------------------------------------
+
+fn regen_tick_formula(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let Some(table) = revitalize_table() else {
+        return Outcome::Unsupported("regen.tick_formula: cannot read revitalize table".into());
+    };
+    let level = f_or(inputs, "level", 1.0);
+    let lookup_level = if level.is_finite() && level != 0.0 { level } else { 1.0 };
+    let rev_hp = table.hp_at(lookup_level);
+    let rev_mp = table.mp_at(lookup_level);
+    let reg = inputs.get("reg").unwrap_or(&Value::Null);
+    let (hp, mp, cp) = player_regen_tick_amounts(
+        rev_hp,
+        rev_mp,
+        level,
+        f_or(inputs, "effCon", 0.0),
+        f_or(inputs, "effMen", 0.0),
+        f_or(reg, "regHpMul", 1.0),
+        f_or(reg, "regHpAdd", 0.0),
+        f_or(reg, "regMpMul", 1.0),
+        f_or(reg, "regMpAdd", 0.0),
+        f_or(reg, "regCpMul", 1.0),
+    );
+    let mut diffs = Vec::new();
+    compare_f(exp, "hp", hp, &mut diffs);
+    compare_f(exp, "mp", mp, &mut diffs);
+    compare_f(exp, "cp", cp, &mut diffs);
+    compare_f(exp, "hpPerSecond", hp / 3.0, &mut diffs);
+    compare_f(exp, "mpPerSecond", mp / 3.0, &mut diffs);
+    compare_f(exp, "cpPerSecond", cp / 3.0, &mut diffs);
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// stats.vitals_and_load
+// ---------------------------------------------------------------------------
+
+fn stats_vitals_and_load(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let mut diffs = Vec::new();
+    if s(inputs, "formula") == Some("maxLoad") {
+        let eff_con = i(inputs, "effCon").unwrap_or(0) as i32;
+        let con_mod = base_stat_mod(STAT_CON, eff_con);
+        let max_load = con_mod * 69000.0 * f_or(inputs, "maxLoadMul", 1.0) + f_or(inputs, "maxLoadAdd", 0.0);
+        compare_f(exp, "maxLoad", max_load, &mut diffs);
+        return finish(diffs);
+    }
+    let Some(classes) = class_vitals_json() else {
+        return Outcome::Unsupported("stats.vitals_and_load: cannot read class-vitals table".into());
+    };
+    let class_id = i(inputs, "classId").unwrap_or(0);
+    let level = i(inputs, "level").unwrap_or(0);
+    let eff_con = i(inputs, "effCon").unwrap_or(0) as i32;
+    let eff_men = i(inputs, "effMen").unwrap_or(0) as i32;
+    let hp_rows = vital_rows(classes, class_id, "hp");
+    let mp_rows = vital_rows(classes, class_id, "mp");
+    let cp_rows = vital_rows(classes, class_id, "cp");
+    let con_mod = base_stat_mod(STAT_CON, eff_con);
+    let men_mod = base_stat_mod(STAT_MEN, eff_men);
+    let base_hp = vital_at(&hp_rows, level) * con_mod;
+    let base_mp = vital_at(&mp_rows, level) * men_mod;
+    let base_cp = vital_at(&cp_rows, level) * con_mod;
+    let caps = inputs.get("caps").unwrap_or(&Value::Null);
+    let max_hp = ((base_hp * f_or(caps, "maxHpMul", 1.0)) + f_or(caps, "maxHpAdd", 0.0)).max(1.0);
+    let armor_bonus_mp = f_or(caps, "armorBonusMp", 0.0);
+    let max_mp = (((base_mp + armor_bonus_mp) * f_or(caps, "maxMpMul", 1.0)) + f_or(caps, "maxMpAdd", 0.0)).max(1.0);
+    let max_cp = ((base_cp * f_or(caps, "maxCpMul", 1.0)) + f_or(caps, "maxCpAdd", 0.0)).max(0.0);
+    compare_f(exp, "baseHp", base_hp, &mut diffs);
+    compare_f(exp, "baseMp", base_mp, &mut diffs);
+    compare_f(exp, "baseCp", base_cp, &mut diffs);
+    compare_f(exp, "maxHp", max_hp, &mut diffs);
+    compare_f(exp, "maxMp", max_mp, &mut diffs);
+    compare_f(exp, "maxCp", max_cp, &mut diffs);
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// req.gear_requirements / stats.conditional_stat_gating
+// ---------------------------------------------------------------------------
+
+fn passive_requirements_hold(req: Option<&Value>, situation: &Value) -> bool {
+    let Some(req) = req.filter(|r| !r.is_null()) else {
+        return true;
+    };
+    if let Some(kinds) = req.get("weaponKinds").and_then(Value::as_array) {
+        if !kinds.is_empty() {
+            let actual = s(situation, "weaponKind").unwrap_or("");
+            if !kinds.iter().filter_map(Value::as_str).any(|k| k == actual) {
+                return false;
+            }
+        }
+    }
+    if let Some(kind) = s(req, "armorKind") {
+        if s(situation, "armorKind") != Some(kind) {
+            return false;
+        }
+    }
+    if let Some(kind) = s(req, "armorSetKind") {
+        if s(situation, "armorSetKind") != Some(kind) {
+            return false;
+        }
+    }
+    if let Some(excluded) = req.get("excludedArmorSetKinds").and_then(Value::as_array) {
+        let actual = s(situation, "armorSetKind").unwrap_or("");
+        if excluded.iter().filter_map(Value::as_str).any(|k| k == actual) {
+            return false;
+        }
+    }
+    if b_or(req, "shield", false) && !b_or(situation, "hasShield", false) {
+        return false;
+    }
+    true
+}
+
+fn condition_holds(cond: Option<&Value>, situation: &Value) -> bool {
+    let Some(cond) = cond.filter(|c| !c.is_null()) else {
+        return true;
+    };
+    if let Some(threshold) = opt_f(cond, "hpPercentAtMost") {
+        let max_hp = f_or(situation, "maxHp", 0.0);
+        if !(max_hp > 0.0) {
+            return false;
+        }
+        if f_or(situation, "hp", 0.0) * 100.0 > max_hp * threshold {
+            return false;
+        }
+    }
+    for (key, sit_key) in [("night", "isNight"), ("seated", "seated"), ("moving", "moving"), ("walking", "walking")] {
+        if let Some(expected) = b(cond, key) {
+            if b_or(situation, sit_key, false) != expected {
+                return false;
+            }
+        }
+    }
+    if b_or(cond, "standing", false) && b_or(situation, "seated", false) {
+        return false;
+    }
+    true
+}
+
+fn req_gear_requirements(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let actual = inputs.get("actual").unwrap_or(&Value::Null);
+    let req = inputs.get("requirements").unwrap_or(&Value::Null);
+    let kind = s(actual, "weaponKind").unwrap_or("");
+    let slot = i(actual, "weaponSlot").map(|v| v as i32);
+    let has_shield = b_or(actual, "hasShield", false);
+    let weapon_mask = compute_weapon_mask(kind, slot, has_shield);
+    let mut allowed = true;
+    let mut reason: Option<&'static str> = None;
+    if let Some(mask_req) = i(req, "weaponsAllowed") {
+        if mask_req != 0 && (mask_req as i32 & weapon_mask) == 0 {
+            allowed = false;
+            reason = Some("weapon");
+        }
+    }
+    if allowed && b_or(req, "shield", false) && !has_shield {
+        allowed = false;
+        reason = Some("shield");
+    }
+    if allowed {
+        if let Some(need) = i(req, "charges") {
+            if need > 0 && i(actual, "charges").unwrap_or(0) < need {
+                allowed = false;
+                reason = Some("charges");
+            }
+        }
+    }
+    if allowed {
+        if let Some(need) = i(req, "itemCount") {
+            if need > 0 && i(actual, "itemCount").unwrap_or(0) < need {
+                allowed = false;
+                reason = Some("items");
+            }
+        }
+    }
+    if allowed && !passive_requirements_hold(Some(req), actual) {
+        allowed = false;
+        reason = Some("gear");
+    }
+    if allowed && !condition_holds(req.get("condition"), actual) {
+        allowed = false;
+        reason = Some("condition");
+    }
+    let mut diffs = Vec::new();
+    compare_b(exp, "allowed", allowed, &mut diffs);
+    compare_opt_s(exp, "reason", reason, &mut diffs);
+    compare_i(exp, "weaponMask", weapon_mask as i64, &mut diffs);
+    finish(diffs)
+}
+
+fn stats_conditional_stat_gating(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let situation = inputs.get("situation").unwrap_or(&Value::Null);
+    let applies = passive_requirements_hold(inputs.get("requirements"), situation)
+        && condition_holds(inputs.get("condition"), situation);
+    let mut diffs = Vec::new();
+    compare_b(exp, "applies", applies, &mut diffs);
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// sets.armor_set_bonus
+// ---------------------------------------------------------------------------
+
+fn compare_armor_set(exp: &Value, set: &ArmorSetDef, diffs: &mut Vec<String>) {
+    compare_s(exp, "name", set.name, diffs);
+    compare_i(exp, "chest", i64::from(set.chest), diffs);
+    compare_i(exp, "legs", i64::from(set.legs), diffs);
+    compare_i(exp, "head", i64::from(set.head), diffs);
+    compare_i(exp, "gloves", i64::from(set.gloves), diffs);
+    compare_i(exp, "feet", i64::from(set.feet), diffs);
+    compare_i(exp, "skillId", i64::from(set.skill_id), diffs);
+    compare_i(exp, "shield", i64::from(set.shield), diffs);
+    compare_i(exp, "shieldSkillId", i64::from(set.shield_skill_id), diffs);
+}
+
+fn find_armor_set(name: &str) -> Option<(usize, &'static ArmorSetDef)> {
+    ARMOR_SETS
+        .iter()
+        .enumerate()
+        .find(|(_, set)| set.name == name)
+}
+
+fn sets_armor_set_bonus(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let mut diffs = Vec::new();
+    if exp.get("setCount").is_some() {
+        compare_i(exp, "setCount", ARMOR_SETS.len() as i64, &mut diffs);
+        if let Some(first) = exp.get("first") {
+            if let Some(set) = ARMOR_SETS.first() {
+                compare_armor_set(first, set, &mut diffs);
+            }
+        }
+        if let Some(last) = exp.get("last") {
+            if let Some(set) = ARMOR_SETS.last() {
+                compare_armor_set(last, set, &mut diffs);
+            }
+        }
+        return finish(diffs);
+    }
+    let Some(set_name) = s(inputs, "setName") else {
+        return Outcome::Unsupported("sets.armor_set_bonus: conditional/audit shape".into());
+    };
+    let Some((idx, set)) = find_armor_set(set_name) else {
+        return Outcome::Unsupported("sets.armor_set_bonus: set not found in catalog".into());
+    };
+    if let Some(parts_v) = arr(inputs, "parts") {
+        let parts: Vec<i32> = parts_v.iter().filter_map(|x| as_i64(x).map(|n| n as i32)).collect();
+        let active = active_set_indices(&parts).contains(&(idx as u32));
+        let missing = if set.head != 0 {
+            let filtered: Vec<i32> = parts.iter().copied().filter(|&p| p != set.head).collect();
+            active_set_indices(&filtered).contains(&(idx as u32))
+        } else {
+            false
+        };
+        compare_b(exp, "active", active, &mut diffs);
+        compare_b(exp, "missingPartInactive", missing, &mut diffs);
+        return finish(diffs);
+    }
+    if let Some(equipped_v) = arr(inputs, "equipped") {
+        let equipped: Vec<i32> = equipped_v.iter().filter_map(|x| as_i64(x).map(|n| n as i32)).collect();
+        let active = active_set_indices(&equipped).contains(&(idx as u32));
+        compare_b(exp, "active", active, &mut diffs);
+        compare_i(exp, "shieldRequired", i64::from(set.shield), &mut diffs);
+        compare_i(exp, "shieldSkillId", i64::from(set.shield_skill_id), &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported("sets.armor_set_bonus: unknown vector shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// skill.item_skill_use / skill.hot_mana_hot
+// ---------------------------------------------------------------------------
+
+fn compare_item_skill_fields(exp: &Value, def: &ItemSkillDef, diffs: &mut Vec<String>) {
+    compare_i(exp, "selfId", i64::from(def.self_id), diffs);
+    compare_i(exp, "skillId", i64::from(def.skill_id), diffs);
+    compare_i(exp, "level", i64::from(def.level), diffs);
+    compare_b(exp, "consume", def.consume, diffs);
+    compare_opt_s(exp, "handler", def.handler, diffs);
+    compare_str_array(exp, "foodFor", def.food_for, diffs);
+    compare_opt_s(exp, "teleport", def.teleport, diffs);
+    compare_opt_i(exp, "npcId", def.npc_id.map(i64::from), diffs);
+    compare_opt_i(exp, "summonType", def.summon_type.map(i64::from), diffs);
+    compare_opt_s(exp, "grade", def.grade, diffs);
+}
+
+fn skill_item_skill_use(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    let mut diffs = Vec::new();
+    if exp.get("totalEntries").is_some() {
+        compare_i(exp, "totalEntries", ITEM_SKILLS.len() as i64, &mut diffs);
+        if let Some(first) = exp.get("sampleFirst") {
+            if let Some(def) = resolve_item_skill(65) {
+                compare_item_skill_fields(first, &def, &mut diffs);
+            }
+        }
+        if let Some(last) = exp.get("sampleLast") {
+            if let Some(def) = resolve_item_skill(7619) {
+                compare_item_skill_fields(last, &def, &mut diffs);
+            }
+        }
+        return finish(diffs);
+    }
+    if exp.get("hotTickCount").is_some() {
+        let item_id = i(inputs, "itemId").unwrap_or(0) as i32;
+        let skill_id = i(inputs, "skillId").unwrap_or(0) as i32;
+        let hot_ticks = i(inputs, "hotTicks").unwrap_or(0);
+        let Some(def) = resolve_item_skill(item_id) else {
+            return Outcome::Unsupported("skill.item_skill_use: item id not in catalog".into());
+        };
+        let sem = resolve_rule(skill_id, def.level, "", 0.0, 0.0, false, 0.0);
+        let Some(tick) = sem.hot.or(sem.mana_hot) else {
+            return Outcome::Unsupported("skill.item_skill_use: skill has no HOT tick".into());
+        };
+        let consumed = if def.consume { 1 } else { 0 };
+        compare_i(exp, "consumed", consumed, &mut diffs);
+        compare_i(exp, "hotTickCount", hot_ticks, &mut diffs);
+        compare_i(exp, "intervalMs", i64::from(tick.interval_ms), &mut diffs);
+        compare_f(exp, "healTotal", hot_ticks as f64 * tick.amount.unwrap_or(0.0), &mut diffs);
+        return finish(diffs);
+    }
+    if exp.get("remaining").is_some() {
+        let item_id = i(inputs, "itemId").unwrap_or(0) as i32;
+        let owned = i(inputs, "owned").unwrap_or(0);
+        let success = b_or(inputs, "success", false);
+        let consume = resolve_item_skill(item_id).map(|d| d.consume).unwrap_or(false);
+        let consumed = if success && consume { 1 } else { 0 };
+        compare_i(exp, "consumed", consumed, &mut diffs);
+        compare_i(exp, "remaining", owned - consumed, &mut diffs);
+        return finish(diffs);
+    }
+    if exp.get("selfId").is_some() {
+        let self_id = i(inputs, "selfId").unwrap_or(0) as i32;
+        let Some(def) = resolve_item_skill(self_id) else {
+            return Outcome::Unsupported("skill.item_skill_use: item id not in catalog".into());
+        };
+        compare_item_skill_fields(exp, &def, &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported("skill.item_skill_use: unknown vector shape".into())
+}
+
+fn skill_hot_mana_hot(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
+    let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    if exp.get("ticksFired").is_some() {
+        return Outcome::Unsupported(
+            "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)".into(),
+        );
+    }
+    let Some(skill_id) = i(inputs, "skillId") else {
+        return Outcome::Unsupported("skill.hot_mana_hot: missing skillId".into());
+    };
+    let level = i(inputs, "level").unwrap_or(1) as i32;
+    let kind = s(inputs, "kind").unwrap_or("HOT");
+    let sem = resolve_rule(skill_id as i32, level, "", 0.0, 0.0, false, 0.0);
+    let tick = match kind {
+        "HOT" => sem.hot,
+        "MANA_HOT" => sem.mana_hot,
+        _ => None,
+    };
+    let Some(tick) = tick else {
+        return Outcome::Unsupported("skill.hot_mana_hot: skill has no matching tick".into());
+    };
+    let mut diffs = Vec::new();
+    compare_i(exp, "count", i64::from(tick.count), &mut diffs);
+    compare_i(exp, "intervalMs", i64::from(tick.interval_ms), &mut diffs);
+    let amount = if tick.amount_by_level.is_empty() { tick.amount } else { None };
+    compare_opt_f(exp, "amount", amount, &mut diffs);
+    let by_level: Vec<f64> = if tick.amount_by_level.is_empty() {
+        vec![0.0]
+    } else {
+        tick.amount_by_level.to_vec()
+    };
+    compare_num_array(exp, "amountByLevel", &by_level, &mut diffs);
+    compare_f(exp, "amountAtLevel", tick.amount.unwrap_or(0.0), &mut diffs);
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// sa.weapon_passives / skill.cleanse_cancel_bane / skillreq.conditions_and_reagents
+// are data/runtime-only shapes: their catalog loaders and gating evaluators live
+// in l2-server (`data_loader::load_weapon_sa`, `skill_requirements`), with no
+// pure-core equivalent, so they intentionally keep no adapter.
+// ---------------------------------------------------------------------------

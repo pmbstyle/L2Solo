@@ -1,0 +1,819 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "description": "Curated mapping of existing l2-server C4 integration tests/fixtures to rule-registry.json rule ids. Fixture tests consume crates/l2-server/tests/fixtures; oracle tests read verification/c4/oracle-vectors files and are mapped by vector.ruleId.",
+    "testBinaries": [
+      {
+        "binary": "c4_parity_vectors",
+        "source": "crates/l2-server/tests/c4_parity_vectors.rs"
+      },
+      {
+        "binary": "c4_reference_vectors",
+        "source": "crates/l2-server/tests/c4_reference_vectors.rs"
+      },
+      {
+        "binary": "c4_death_oracle_vectors",
+        "source": "crates/l2-server/tests/c4_death_oracle_vectors.rs"
+      },
+      {
+        "binary": "c4_damage_modifier_oracle_vectors",
+        "source": "crates/l2-server/tests/c4_damage_modifier_oracle_vectors.rs"
+      },
+      {
+        "binary": "c4_world_oracle_vectors",
+        "source": "crates/l2-server/tests/c4_world_oracle_vectors.rs"
+      }
+    ],
+    "fixtureFiles": [
+      "crates/l2-server/tests/fixtures/c4_parity_vectors.json",
+      "crates/l2-server/tests/fixtures/c4_reference_vectors.json"
+    ],
+    "oracleVectorsDir": "verification/c4/oracle-vectors",
+    "unmappedNotes": [
+      "profession_vectors_match_rust exercises l2-bot-ops-core::bot_roles (second_prof_options, third_class_parent); no rule-registry.json rule models class-transfer option tables, so rules is empty.",
+      "caps_and_c4_rule_vectors_match_rust also checks hennaSlots, hennaCancelFee and raidCurseApplies; no rule-registry.json rule models those tables, so they are not listed in rules.",
+      "movement_constants_match_pinned_reference pins FALL_HEIGHT/FALL_THROUGH_TOLERANCE/FALLING_VALIDATION_DELAY_MS/IMMOBILE tolerances from the movement rules without reading an oracle file (vectors=0, oracleFiles=[]).",
+      "Fixture-corpus tests exercise rule behavior but do not execute oracle-vector files at vector level; oracle-vector execution counts come only from oracle-corpus tests."
+    ]
+  },
+  "tests": [
+    {
+      "binary": "c4_parity_vectors",
+      "test": "exp_mob_reward_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 60,
+      "rules": [
+        "exp.level_gap_factor"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "exp_acquired_base_vectors_match_cold_progression",
+      "corpus": "fixture",
+      "vectors": 9,
+      "rules": [
+        "exp.acquired_exp"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "exp_table_and_level_boundary_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 93,
+      "rules": [
+        "exp.experience_table",
+        "progression.max_level"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "exp_party_cutoff_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 10,
+      "rules": [
+        "exp.party_valid_cutoff"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "exp_party_bonus_and_shares_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 14,
+      "rules": [
+        "exp.party_bonus_table",
+        "exp.party_shares",
+        "exp.party_valid_cutoff"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "exp_solo_kill_rate_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 11,
+      "rules": [
+        "exp.exp_mul_application",
+        "exp.kill_pipeline_rounding",
+        "exp.level_gap_factor"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "exp_progression_cap_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 32,
+      "rules": [
+        "progression.exp_cap_award",
+        "progression.level_resolution",
+        "progression.max_level"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "exp_overhit_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 11,
+      "rules": [
+        "exp.exp_mul_application",
+        "exp.kill_pipeline_rounding",
+        "exp.level_gap_factor",
+        "exp.overhit_bonus",
+        "rates.preset_normalization"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "exp_quest_reward_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 15,
+      "rules": [
+        "quest.reward_scaling",
+        "rates.preset_normalization"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "exp_death_loss_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 26,
+      "rules": [
+        "death.exp_loss_brackets",
+        "death.level_interval_rounding",
+        "death.quarter_penalty"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "karma_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 27,
+      "rules": [
+        "karma.exp_wash",
+        "karma.pk_state",
+        "pvp.kill_tally"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "pk_drop_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 22,
+      "rules": [
+        "death.karma_item_drop"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "combat_attack_time_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 22,
+      "rules": [
+        "hit.attack_timing",
+        "shot.damage_heal_multipliers",
+        "skill.cast_timeline"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "combat_hit_and_crit_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 58,
+      "rules": [
+        "crit.physical",
+        "hit.night",
+        "hit.physical"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "combat_damage_and_support_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 83,
+      "rules": [
+        "crit.magic",
+        "crit.physical",
+        "damage.blow_formula",
+        "damage.life_steal",
+        "damage.magic_formula",
+        "damage.physical_formula",
+        "damage.physical_skill_resolution",
+        "damage.rounding_and_minimum",
+        "hit.lethal_strike",
+        "hit.shield_block",
+        "shot.damage_heal_multipliers",
+        "skill.heal"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "caps_and_c4_rule_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 107,
+      "rules": [
+        "death.exp_loss_brackets",
+        "death.quarter_penalty",
+        "enchant.chance_and_safe",
+        "inventory.weight_limit_and_penalty",
+        "servitor.exp_penalty",
+        "stats.hard_caps",
+        "weight.penalty_grade_and_effects"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "drop_rate_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 51,
+      "rules": [
+        "drop.amount_roll",
+        "drop.group_rate",
+        "drop.item_selection"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "price_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 15,
+      "rules": [
+        "shop.sell_price_and_guards"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_parity_vectors",
+      "test": "profession_vectors_match_rust",
+      "corpus": "fixture",
+      "vectors": 49,
+      "rules": [],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_parity_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_reference_vectors",
+      "test": "base_stat_bonus_vectors_match_c4_reference",
+      "corpus": "fixture",
+      "vectors": 626,
+      "rules": [
+        "stats.base_stat_tables"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_reference_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_reference_vectors",
+      "test": "enchant_scaling_vectors_match_c4_reference",
+      "corpus": "fixture",
+      "vectors": 302,
+      "rules": [
+        "enchant.chance_and_safe",
+        "enchant.stat_scaling"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_reference_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_reference_vectors",
+      "test": "death_exp_loss_vectors_match_c4_reference",
+      "corpus": "fixture",
+      "vectors": 156,
+      "rules": [
+        "death.exp_loss_brackets",
+        "death.level_interval_rounding",
+        "death.quarter_penalty"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_reference_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_reference_vectors",
+      "test": "weight_penalty_vectors_match_c4_reference",
+      "corpus": "fixture",
+      "vectors": 22,
+      "rules": [
+        "inventory.weight_limit_and_penalty",
+        "weight.penalty_grade_and_effects"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_reference_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_reference_vectors",
+      "test": "economy_inventory_and_enchant_vectors_match_c4_reference",
+      "corpus": "fixture",
+      "vectors": 71,
+      "rules": [
+        "adena.wire_cap",
+        "enchant.outcome_and_break",
+        "siege.castle_services_and_recovery",
+        "stack.split_merge_cap",
+        "warehouse.deposit_fee",
+        "warehouse.deposit_withdraw_conservation"
+      ],
+      "fixtures": [
+        "crates/l2-server/tests/fixtures/c4_reference_vectors.json"
+      ]
+    },
+    {
+      "binary": "c4_death_oracle_vectors",
+      "test": "death_no_penalty_vectors_match_rust",
+      "corpus": "oracle",
+      "vectors": 31,
+      "rules": [
+        "death.lucky_protection",
+        "death.no_penalty_contexts"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/death-no-penalty.json"
+      ],
+      "vectorsByRule": {
+        "death.lucky_protection": 4,
+        "death.no_penalty_contexts": 27
+      }
+    },
+    {
+      "binary": "c4_death_oracle_vectors",
+      "test": "death_context_derivation_vectors_match_rust",
+      "corpus": "oracle",
+      "vectors": 35,
+      "rules": [
+        "death.penalty_context_derivation"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/death-context-derivation.json"
+      ],
+      "vectorsByRule": {
+        "death.penalty_context_derivation": 35
+      }
+    },
+    {
+      "binary": "c4_death_oracle_vectors",
+      "test": "pk_item_drop_vectors_match_rust",
+      "corpus": "oracle",
+      "vectors": 52,
+      "rules": [
+        "death.karma_item_drop"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/pk-item-drop.json"
+      ],
+      "vectorsByRule": {
+        "death.karma_item_drop": 52
+      }
+    },
+    {
+      "binary": "c4_death_oracle_vectors",
+      "test": "karma_death_wash_vectors_match_rust",
+      "corpus": "oracle",
+      "vectors": 2,
+      "rules": [
+        "karma.exp_wash"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/karma-exp-wash.json"
+      ],
+      "vectorsByRule": {
+        "karma.exp_wash": 2
+      }
+    },
+    {
+      "binary": "c4_damage_modifier_oracle_vectors",
+      "test": "target_modifier_vectors_match_core_helper",
+      "corpus": "oracle",
+      "vectors": 53,
+      "rules": [
+        "damage.target_modifiers"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/damage-modifiers.json"
+      ],
+      "vectorsByRule": {
+        "damage.target_modifiers": 53
+      }
+    },
+    {
+      "binary": "c4_damage_modifier_oracle_vectors",
+      "test": "pvp_multiplier_vectors_match_core_helper",
+      "corpus": "oracle",
+      "vectors": 19,
+      "rules": [
+        "pvp.damage_multiplier"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/damage-modifiers.json"
+      ],
+      "vectorsByRule": {
+        "pvp.damage_multiplier": 19
+      }
+    },
+    {
+      "binary": "c4_damage_modifier_oracle_vectors",
+      "test": "stat_key_accumulation_vectors_match_accumulator",
+      "corpus": "oracle",
+      "vectors": 2,
+      "rules": [
+        "stats.effect_stat_keys"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/damage-modifiers.json"
+      ],
+      "vectorsByRule": {
+        "stats.effect_stat_keys": 2
+      }
+    },
+    {
+      "binary": "c4_damage_modifier_oracle_vectors",
+      "test": "data_audit_vectors_are_consistent_with_loaded_data",
+      "corpus": "oracle",
+      "vectors": 4,
+      "rules": [
+        "damage.target_modifiers",
+        "pvp.damage_multiplier",
+        "stats.effect_stat_keys"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/damage-modifiers.json"
+      ],
+      "vectorsByRule": {
+        "damage.target_modifiers": 2,
+        "pvp.damage_multiplier": 1,
+        "stats.effect_stat_keys": 1
+      }
+    },
+    {
+      "binary": "c4_world_oracle_vectors",
+      "test": "restart_town_destination_vectors_match_pure_rules",
+      "corpus": "oracle",
+      "vectors": 166,
+      "rules": [
+        "restart.town_destination"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/restart-destination.json"
+      ],
+      "vectorsByRule": {
+        "restart.town_destination": 166
+      }
+    },
+    {
+      "binary": "c4_world_oracle_vectors",
+      "test": "restart_table_audit_vector_matches_pure_tables",
+      "corpus": "oracle",
+      "vectors": 1,
+      "rules": [
+        "restart.town_destination"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/restart-destination.json"
+      ],
+      "vectorsByRule": {
+        "restart.town_destination": 1
+      }
+    },
+    {
+      "binary": "c4_world_oracle_vectors",
+      "test": "restart_chaotic_and_revive_vectors_match_pure_rules",
+      "corpus": "oracle",
+      "vectors": 76,
+      "rules": [
+        "restart.chaotic_point",
+        "restart.revive_state"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/restart-destination.json"
+      ],
+      "vectorsByRule": {
+        "restart.chaotic_point": 69,
+        "restart.revive_state": 7
+      }
+    },
+    {
+      "binary": "c4_world_oracle_vectors",
+      "test": "movement_validate_position_vectors_match_pure_gates",
+      "corpus": "oracle",
+      "vectors": 16,
+      "rules": [
+        "movement.validate_position"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/movement-validate-fall.json"
+      ],
+      "vectorsByRule": {
+        "movement.validate_position": 16
+      }
+    },
+    {
+      "binary": "c4_world_oracle_vectors",
+      "test": "movement_fall_and_snap_vectors_match_pure_rules",
+      "corpus": "oracle",
+      "vectors": 37,
+      "rules": [
+        "movement.fall_damage",
+        "movement.underground_snap"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/movement-validate-fall.json"
+      ],
+      "vectorsByRule": {
+        "movement.fall_damage": 20,
+        "movement.underground_snap": 17
+      }
+    },
+    {
+      "binary": "c4_world_oracle_vectors",
+      "test": "movement_constants_match_pinned_reference",
+      "corpus": "oracle",
+      "vectors": 0,
+      "rules": [
+        "movement.fall_damage",
+        "movement.underground_snap",
+        "movement.validate_position"
+      ],
+      "oracleFiles": [],
+      "vectorsByRule": {}
+    }
+  ],
+  "ruleCoverage": {
+    "adena.wire_cap": [
+      "economy_inventory_and_enchant_vectors_match_c4_reference"
+    ],
+    "crit.magic": [
+      "combat_damage_and_support_vectors_match_rust"
+    ],
+    "crit.physical": [
+      "combat_damage_and_support_vectors_match_rust",
+      "combat_hit_and_crit_vectors_match_rust"
+    ],
+    "damage.blow_formula": [
+      "combat_damage_and_support_vectors_match_rust"
+    ],
+    "damage.life_steal": [
+      "combat_damage_and_support_vectors_match_rust"
+    ],
+    "damage.magic_formula": [
+      "combat_damage_and_support_vectors_match_rust"
+    ],
+    "damage.physical_formula": [
+      "combat_damage_and_support_vectors_match_rust"
+    ],
+    "damage.physical_skill_resolution": [
+      "combat_damage_and_support_vectors_match_rust"
+    ],
+    "damage.rounding_and_minimum": [
+      "combat_damage_and_support_vectors_match_rust"
+    ],
+    "damage.target_modifiers": [
+      "data_audit_vectors_are_consistent_with_loaded_data",
+      "target_modifier_vectors_match_core_helper"
+    ],
+    "death.exp_loss_brackets": [
+      "caps_and_c4_rule_vectors_match_rust",
+      "death_exp_loss_vectors_match_c4_reference",
+      "exp_death_loss_vectors_match_rust"
+    ],
+    "death.karma_item_drop": [
+      "pk_drop_vectors_match_rust",
+      "pk_item_drop_vectors_match_rust"
+    ],
+    "death.level_interval_rounding": [
+      "death_exp_loss_vectors_match_c4_reference",
+      "exp_death_loss_vectors_match_rust"
+    ],
+    "death.lucky_protection": [
+      "death_no_penalty_vectors_match_rust"
+    ],
+    "death.no_penalty_contexts": [
+      "death_no_penalty_vectors_match_rust"
+    ],
+    "death.penalty_context_derivation": [
+      "death_context_derivation_vectors_match_rust"
+    ],
+    "death.quarter_penalty": [
+      "caps_and_c4_rule_vectors_match_rust",
+      "death_exp_loss_vectors_match_c4_reference",
+      "exp_death_loss_vectors_match_rust"
+    ],
+    "drop.amount_roll": [
+      "drop_rate_vectors_match_rust"
+    ],
+    "drop.group_rate": [
+      "drop_rate_vectors_match_rust"
+    ],
+    "drop.item_selection": [
+      "drop_rate_vectors_match_rust"
+    ],
+    "enchant.chance_and_safe": [
+      "caps_and_c4_rule_vectors_match_rust",
+      "enchant_scaling_vectors_match_c4_reference"
+    ],
+    "enchant.outcome_and_break": [
+      "economy_inventory_and_enchant_vectors_match_c4_reference"
+    ],
+    "enchant.stat_scaling": [
+      "enchant_scaling_vectors_match_c4_reference"
+    ],
+    "exp.acquired_exp": [
+      "exp_acquired_base_vectors_match_cold_progression"
+    ],
+    "exp.exp_mul_application": [
+      "exp_overhit_vectors_match_rust",
+      "exp_solo_kill_rate_vectors_match_rust"
+    ],
+    "exp.experience_table": [
+      "exp_table_and_level_boundary_vectors_match_rust"
+    ],
+    "exp.kill_pipeline_rounding": [
+      "exp_overhit_vectors_match_rust",
+      "exp_solo_kill_rate_vectors_match_rust"
+    ],
+    "exp.level_gap_factor": [
+      "exp_mob_reward_vectors_match_rust",
+      "exp_overhit_vectors_match_rust",
+      "exp_solo_kill_rate_vectors_match_rust"
+    ],
+    "exp.overhit_bonus": [
+      "exp_overhit_vectors_match_rust"
+    ],
+    "exp.party_bonus_table": [
+      "exp_party_bonus_and_shares_vectors_match_rust"
+    ],
+    "exp.party_shares": [
+      "exp_party_bonus_and_shares_vectors_match_rust"
+    ],
+    "exp.party_valid_cutoff": [
+      "exp_party_bonus_and_shares_vectors_match_rust",
+      "exp_party_cutoff_vectors_match_rust"
+    ],
+    "hit.attack_timing": [
+      "combat_attack_time_vectors_match_rust"
+    ],
+    "hit.lethal_strike": [
+      "combat_damage_and_support_vectors_match_rust"
+    ],
+    "hit.night": [
+      "combat_hit_and_crit_vectors_match_rust"
+    ],
+    "hit.physical": [
+      "combat_hit_and_crit_vectors_match_rust"
+    ],
+    "hit.shield_block": [
+      "combat_damage_and_support_vectors_match_rust"
+    ],
+    "inventory.weight_limit_and_penalty": [
+      "caps_and_c4_rule_vectors_match_rust",
+      "weight_penalty_vectors_match_c4_reference"
+    ],
+    "karma.exp_wash": [
+      "karma_death_wash_vectors_match_rust",
+      "karma_vectors_match_rust"
+    ],
+    "karma.pk_state": [
+      "karma_vectors_match_rust"
+    ],
+    "movement.fall_damage": [
+      "movement_constants_match_pinned_reference",
+      "movement_fall_and_snap_vectors_match_pure_rules"
+    ],
+    "movement.underground_snap": [
+      "movement_constants_match_pinned_reference",
+      "movement_fall_and_snap_vectors_match_pure_rules"
+    ],
+    "movement.validate_position": [
+      "movement_constants_match_pinned_reference",
+      "movement_validate_position_vectors_match_pure_gates"
+    ],
+    "progression.exp_cap_award": [
+      "exp_progression_cap_vectors_match_rust"
+    ],
+    "progression.level_resolution": [
+      "exp_progression_cap_vectors_match_rust"
+    ],
+    "progression.max_level": [
+      "exp_progression_cap_vectors_match_rust",
+      "exp_table_and_level_boundary_vectors_match_rust"
+    ],
+    "pvp.damage_multiplier": [
+      "data_audit_vectors_are_consistent_with_loaded_data",
+      "pvp_multiplier_vectors_match_core_helper"
+    ],
+    "pvp.kill_tally": [
+      "karma_vectors_match_rust"
+    ],
+    "quest.reward_scaling": [
+      "exp_quest_reward_vectors_match_rust"
+    ],
+    "rates.preset_normalization": [
+      "exp_overhit_vectors_match_rust",
+      "exp_quest_reward_vectors_match_rust"
+    ],
+    "restart.chaotic_point": [
+      "restart_chaotic_and_revive_vectors_match_pure_rules"
+    ],
+    "restart.revive_state": [
+      "restart_chaotic_and_revive_vectors_match_pure_rules"
+    ],
+    "restart.town_destination": [
+      "restart_table_audit_vector_matches_pure_tables",
+      "restart_town_destination_vectors_match_pure_rules"
+    ],
+    "servitor.exp_penalty": [
+      "caps_and_c4_rule_vectors_match_rust"
+    ],
+    "shop.sell_price_and_guards": [
+      "price_vectors_match_rust"
+    ],
+    "shot.damage_heal_multipliers": [
+      "combat_attack_time_vectors_match_rust",
+      "combat_damage_and_support_vectors_match_rust"
+    ],
+    "siege.castle_services_and_recovery": [
+      "economy_inventory_and_enchant_vectors_match_c4_reference"
+    ],
+    "skill.cast_timeline": [
+      "combat_attack_time_vectors_match_rust"
+    ],
+    "skill.heal": [
+      "combat_damage_and_support_vectors_match_rust"
+    ],
+    "stack.split_merge_cap": [
+      "economy_inventory_and_enchant_vectors_match_c4_reference"
+    ],
+    "stats.base_stat_tables": [
+      "base_stat_bonus_vectors_match_c4_reference"
+    ],
+    "stats.effect_stat_keys": [
+      "data_audit_vectors_are_consistent_with_loaded_data",
+      "stat_key_accumulation_vectors_match_accumulator"
+    ],
+    "stats.hard_caps": [
+      "caps_and_c4_rule_vectors_match_rust"
+    ],
+    "warehouse.deposit_fee": [
+      "economy_inventory_and_enchant_vectors_match_c4_reference"
+    ],
+    "warehouse.deposit_withdraw_conservation": [
+      "economy_inventory_and_enchant_vectors_match_c4_reference"
+    ],
+    "weight.penalty_grade_and_effects": [
+      "caps_and_c4_rule_vectors_match_rust",
+      "weight_penalty_vectors_match_c4_reference"
+    ]
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "note": "Hand-maintained adjudication crosswalk between adapter mismatches/unsupported vectors and Goal 5 reference-divergences.json entries. verdict values: explained (documented divergence explains current mismatches; confirm, not new), new-finding (existing divergence entry does not explain current mismatches; new handoff/issue candidate), unsupported (adapter limitation, not a mismatch). Rules absent here fall back to rule-level matching: a matching divergence id means documented divergence (confirm; not new); no match means new handoff/issue candidate. Goal 5 owns reference truth; this file records triage only and never edits divergence entries.",
+  "rules": {
+    "karma.exp_wash": {
+      "verdict": "explained",
+      "divergenceIds": [
+        "karma.exp_wash#2"
+      ],
+      "note": "karma.exp_wash#2 (tested_only: native i32 karma counter / i64 EXP magnitude capping vs pre-cutover JS |exp|/260 flooring) is the documented divergence covering this mismatch; confirm and do not treat as new.",
+      "issue": null
+    },
+    "rates.progression_profile": {
+      "verdict": "explained",
+      "divergenceIds": [
+        "rates.progression_profile#3"
+      ],
+      "note": "rates.progression_profile#3 (reference_divergence: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new).",
+      "issue": null
+    },
+    "rates.preset_normalization": {
+      "verdict": "explained",
+      "divergenceIds": [
+        "rates.preset_normalization#1"
+      ],
+      "note": "rates.preset_normalization#1 (G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new).",
+      "issue": null
+    },
+    "aggro.detection": {
+      "verdict": "explained",
+      "divergenceIds": [
+        "aggro.detection#1"
+      ],
+      "note": "aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los).",
+      "issue": null
+    },
+    "effect.impairment_gates": {
+      "verdict": "new-finding",
+      "divergenceIds": [
+        "effect.impairment_gates#1"
+      ],
+      "note": "effect.impairment_gates#1 (simplification: active-effect immobile in canMove) does not cover the current canAttack/canCast/slowed mismatches; new conformance finding tracked in issue TON14/L2Solo#366.",
+      "issue": "https://github.com/TON14/L2Solo/issues/366"
+    },
+    "zone.town_peace_containment": {
+      "verdict": "new-finding",
+      "divergenceIds": [
+        "zone.town_peace_containment#1"
+      ],
+      "note": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding).",
+      "issue": "https://github.com/TON14/L2Solo/issues/365"
+    },
+    "skill.lethal_strike": {
+      "verdict": "unsupported",
+      "divergenceIds": [
+        "skill.lethal_strike#1"
+      ],
+      "note": "skill.lethal_strike#1 (implementation_gap: hot blow/damage never applies lethal; only cold hit_rules/fight_loop implement it): pure-core CP gap; adapter returns Unsupported until the runtime applies lethal.",
+      "issue": null
+    },
+    "party.distribution_mode": {
+      "verdict": "unsupported",
+      "divergenceIds": [
+        "party.distribution_mode#1"
+      ],
+      "note": "negative-clamp vector unsupported: max(0, raw) clamp is not in l2-party-core (runtime clamps before the call); adapter returns Unsupported; related documented divergence party.distribution_mode#1 (implementation_edge: neither side rejects distribution >4).",
+      "issue": null
+    },
+    "effect.stack_displacement": {
+      "verdict": "new-finding",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/367",
+      "note": "No entry in reference-divergences.json; level-0/multi-key stack-displacement mismatch is a new conformance finding (issue TON14/L2Solo#367)."
+    },
+    "siege.zone_and_territory": {
+      "verdict": "new-finding",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/368",
+      "note": "No entry in reference-divergences.json; castle census mismatch is a new conformance finding (issue TON14/L2Solo#368). Pure catalog instance counts are 8 artifacts / 80 doors / 35 towers / 37 NPC templates; vector hardcodes 9/81/36/38 (off by one each, matching naive counts that include struct-definition lines); GUARD_SKILLS is 82 rows / 37 distinct NPCs / 4 distinct skill ids, not 7. Adapter aggregates GLUDIO_DEF + CASTLE_DEFS + SIEGE_NPC_TEMPLATES correctly."
+    },
+    "quest.declarative_exchange_convert": {
+      "verdict": "new-finding",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/369",
+      "note": "No entry in reference-divergences.json; declarative convert-all amount semantics mismatch is a new conformance finding (issue TON14/L2Solo#369)."
+    },
+    "quest.recipe_field_contract": {
+      "verdict": "new-finding",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/370",
+      "note": "No entry in reference-divergences.json; recipe capacity/messages label mismatch is a new conformance finding (issue TON14/L2Solo#370)."
+    },
+    "quest.declarative_cashout_bonus": {
+      "verdict": "new-finding",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/371",
+      "note": "No entry in reference-divergences.json; all 10 cashout vectors mismatch on state fields (cashouts increments per paid sale vs finish-only; cashout nextCond not represented in StageDef; finish returns Created vs completed for non-repeatable; bonusEligible unreturned); adena/takes/held match. New conformance finding tracked in issue TON14/L2Solo#371."
+    }
+  }
+}
