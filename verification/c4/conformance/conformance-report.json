@@ -19,12 +19,12 @@
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "d7fb9ce3c8f793a4e8a4ea5f443a90d17765471caa02c6faa30b752bca6e4fea",
-        "bytes": 3365
+        "sha256": "b0759cc59c5f48e5b776a65258ce169652750475a079f7c0ebbdfd0e2022981e",
+        "bytes": 3618
       },
       "handoff-notes.md": {
-        "sha256": "8488a8ede1b8a29e8225af59bda3362e780c7cfd8e566dccb20aebab64a9ed79",
-        "bytes": 13594
+        "sha256": "62f64b1209a9bcb549263a506b10220d51b669e1098f746acaa0a48816ba7c4c",
+        "bytes": 14662
       },
       "verification/c4/reference-divergences.json": {
         "sha256": "252a88f4677834a11c0b3b7de162701f9cb2a4660084e10703ba69b977fcef7c",
@@ -172,7 +172,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 79,
+      "rules": 81,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0
@@ -181,13 +181,14 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 237
+      "ruleCount": 235
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 79,
+      "ruleCount": 81,
       "rules": [
         "adena.wire_cap",
+        "aggro.spawn_grace",
         "clan.member_limit",
         "clan.name_validation",
         "clan_war.direction_and_state",
@@ -217,6 +218,7 @@
         "inventory.capacity",
         "inventory.pickup_capacity",
         "inventory.weight_limit_and_penalty",
+        "item.data_reference_integrity",
         "karma.town_travel_bot",
         "magic.resist_outcome",
         "magic.success_rate",
@@ -14409,6 +14411,7 @@
     "configured": true,
     "ruleIds": [
       "adena.wire_cap",
+      "aggro.spawn_grace",
       "clan.member_limit",
       "clan.name_validation",
       "clan_war.direction_and_state",
@@ -14438,6 +14441,7 @@
       "inventory.capacity",
       "inventory.pickup_capacity",
       "inventory.weight_limit_and_penalty",
+      "item.data_reference_integrity",
       "karma.town_travel_bot",
       "magic.resist_outcome",
       "magic.success_rate",
@@ -14491,6 +14495,11 @@
     "rules": [
       {
         "ruleId": "adena.wire_cap",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "aggro.spawn_grace",
         "status": "pass",
         "reasons": []
       },
@@ -14636,6 +14645,11 @@
       },
       {
         "ruleId": "inventory.weight_limit_and_penalty",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "item.data_reference_integrity",
         "status": "pass",
         "reasons": []
       },
@@ -21018,7 +21032,7 @@
           "crates/l2-server/src/game_server/shop.rs::on_purchase"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -28998,7 +29012,7 @@
           "crates/l2-server/src/game_server/npc_world.rs::tick_npc_lifecycle"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
