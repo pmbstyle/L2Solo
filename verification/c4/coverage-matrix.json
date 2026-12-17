@@ -7506,7 +7506,7 @@
       },
       "dataAudit": "restart-destination.json audits all 16 chaotic groups and all 235 points in table order, one representative point per group at rolls 0 / 0.5 / 0.999999, karma 0/-5 (town), karma 1/240 (chaotic) and an unmapped-cell karma fallback; crossCheck compares CHAOTIC_RESPAWNS and each selection against real TownRespawn.js.",
       "gapStatus": "closed",
-      "gapNotes": "Karma > 0 selects the regional chaotic point and karma <= 0 the regional town gatekeeper; the RNG draw is consumed only when the chaotic table is non-empty, matching JS getChaoticRespawnCoords/restartCoords. Group tables (16 groups, 235 points) are fully audited. Karma semantics outside restart (town closure, teleporter refusal, scrolls) remain D1/D3b cross-links, not part of this rule.",
+      "gapNotes": "Karma > 0 selects the regional chaotic point and karma <= 0 the regional town gatekeeper; the RNG draw is consumed only when the chaotic table is non-empty, matching JS getChaoticRespawnCoords/restartCoords. Group tables (16 groups, 235 points) are fully audited. Karma semantics outside restart (town closure, teleporter refusal, scrolls) remain D1/D3b cross-links, not part of this rule. The open primary issue 323 tracks the RestartPoint(0) starter-spawn sibling residual carried by restart.town_destination/restart.revive_state; this rule's own chaotic/town-gatekeeper selection is closed.",
       "owner": "m5-world",
       "issue": "https://github.com/TON14/L2Solo/issues/323",
       "crossDomains": [

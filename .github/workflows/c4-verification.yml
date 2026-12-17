@@ -76,6 +76,9 @@ jobs:
       - name: Citation and vector hash drift check
         run: python3 verification/c4/check-citations.py --check
 
+      - name: jsRef symbol resolution check
+        run: python3 verification/c4/check-jsref-symbols.py --check
+
       - name: Coverage matrix, registry schema and requirements catalog closure check
         run: python3 verification/c4/check-coverage.py --check
 
