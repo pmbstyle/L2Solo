@@ -22,7 +22,7 @@ const rulesById = new Map(registry.rules.map((r) => [r.id, r]));
 
 const decisionRegister = [
   { id: 'DEC-1', topic: 'Over-cap character policy: preserve vs clamp to effective cap', ruleIds: ['progression.overcap_policy'], issue: null, status: 'documented L2Solo extension; vectors annotate currentL2SoloBehavior' },
-  { id: 'DEC-2', topic: 'Preset parser extension xN vs x1/x10/x50 (G-07)', ruleIds: ['rates.preset_normalization'], issue: null, status: 'documented intentional native QA extension; standard presets identical' },
+  { id: 'DEC-2', topic: 'Preset parser extension xN vs x1/x10/x50 (G-07)', ruleIds: ['rates.preset_normalization', 'rates.progression_profile'], issue: null, status: 'documented intentional native QA extension; standard presets identical' },
   { id: 'DEC-3', topic: 'C4 non-karma NPC-killer death item-drop branch (PlayerRateDrop)', ruleIds: ['death.npc_kill_item_drop'], issue: 'https://github.com/TON14/L2Solo/issues/342', status: 'open product decision; reference vectors only, runtime absent' },
   { id: 'DEC-4', topic: 'Pet death penalty zone exemption (R9: JS unconditional vs C4/Lisvus PvP/Siege exemption)', ruleIds: ['pet.death_loss'], issue: 'https://github.com/TON14/L2Solo/issues/322', status: 'canonical vectors encode C4 zone exemption; JS divergence recorded' },
   { id: 'DEC-5', topic: 'Command-channel/raid-group reward scope', ruleIds: ['party.group_scope'], issue: null, status: 'negative scope rule; no command-channel or raid-group reward feature exists' },
@@ -33,6 +33,11 @@ const decisionRegister = [
   { id: 'DEC-10', topic: 'PK-drop non-droppable item list and item taxonomy (D2)', ruleIds: ['death.karma_item_drop'], issue: 'https://github.com/TON14/L2Solo/issues/295', status: 'D2 cross-link; fixed native exclusions narrower than Lisvus list' },
   { id: 'DEC-11', topic: 'Clan quest SP (Q501 floor / Q503 round) and clan-level SP spend absent from runtime', ruleIds: ['quest.clan_sp_reward'], issue: 'https://github.com/TON14/L2Solo/issues/292', status: 'runtime gap; pure constants and vectors exist' },
   { id: 'DEC-12', topic: 'Party bonus table 9 entries vs Mobius 8 entries', ruleIds: ['exp.party_bonus_table'], issue: null, status: 'Lisvus/JS 9-entry table canonical; Mobius divergence recorded' },
+  { id: 'DEC-13', topic: 'Party reward radius/ownership decision (R4: 2500 2-D / 400 height vs Lisvus 1600/1400)', ruleIds: ['party.reward_scope'], issue: 'https://github.com/TON14/L2Solo/issues/363', owner: 'lead', status: 'open authority/ownership decision; current vectors encode 2500 2-D and 400 height; Lisvus 1600/1400 recorded; D1 owns the formula decision, D5 owns the row' },
+  { id: 'DEC-14', topic: 'Manual player clan-war member minimum (R-D6-2: manual exemption vs 15-member minimum)', ruleIds: ['clan_war.declaration_requirements'], issue: 'https://github.com/TON14/L2Solo/issues/364', owner: 'lead', status: 'open authority decision; manual declarations exempt the autonomous 15-member minimum; documented in CLAN_WARS.md and vectors' },
+  { id: 'DEC-15', topic: 'Automatic clan-war duration/redeclare cooldown (R-D6-3)', ruleIds: ['clan_war.period_and_cooldown'], issue: 'https://github.com/TON14/L2Solo/issues/364', owner: 'lead', status: 'open authority decision; no automatic expiry in pre-cutover JS or native; bot timers (1 h quiet withdraw, 6 h redeclare, 15 min operation) are simulation policy' },
+  { id: 'DEC-16', topic: 'Alliance size cap (R-D6-4: public sources disagree 3/5/12)', ruleIds: ['alliance.management'], issue: 'https://github.com/TON14/L2Solo/issues/364', owner: 'lead', status: 'open authority decision; no alliance management or cap enforced in pre-cutover JS or native' },
+  { id: 'DEC-17', topic: 'D4 geodata/planner/wish prototype boundary scoping (no standalone issue)', ruleIds: ['prototype.geodata_model'], issue: null, owner: 'lead', status: 'scoping decision; promoted geodata integer components are modeled-invariant/proven, planner/wish/bot prototypes are out-of-scope boundaries; related runtime gaps tracked by issues 296/357/356/323/324; DEC-17 records the no-issue boundary row' },
 ];
 
 function buildDivergences() {

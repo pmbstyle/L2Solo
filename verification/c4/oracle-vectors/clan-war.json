@@ -29,6 +29,8 @@
       "l2solo-js-clan-wars-doc",
       "l2solo-js-death-experience",
       "l2solo-js-die",
+      "l2solo-js-pledge-helpers",
+      "l2solo-js-response-index",
       "l2solo-js-seven-signs-dialog",
       "l2solo-rust-c4-rules-verified"
     ]
@@ -1134,6 +1136,7 @@
         "allyName": "TestAlly",
         "allyCrestId": 123,
         "targetAllyId": 4,
+        "memberClanId": 7,
         "castleOwnerClanId": 9,
         "allianceClans": [
           7,
@@ -1147,12 +1150,175 @@
           "allyId",
           "allyName",
           "allyCrestId"
-        ]
+        ],
+        "allyId": 4,
+        "allyName": "TestAlly",
+        "allyCrestId": 123
       },
       "provenance": {
         "method": "reference_formula",
         "citationIds": [
-          "l2solo-js-clan-alliance-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-pledge-helpers",
+          "l2solo-js-response-index",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-seven-signs-dialog",
+          "l2solo-js-clan-wars-doc"
+        ]
+      }
+    },
+    {
+      "id": "ally-display-empty-control",
+      "ruleId": "alliance.identity_and_relations",
+      "arithmetic": "data+boolean",
+      "inputs": {
+        "allyId": 0,
+        "allyName": "",
+        "allyCrestId": 0,
+        "targetAllyId": 4,
+        "memberClanId": 7,
+        "castleOwnerClanId": 0,
+        "allianceClans": []
+      },
+      "expected": {
+        "sameAllianceRefusesWar": false,
+        "memberClanIsCastleClan": false,
+        "fields": [
+          "allyId",
+          "allyName",
+          "allyCrestId"
+        ],
+        "allyId": 0,
+        "allyName": "",
+        "allyCrestId": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-service",
+          "l2solo-js-pledge-helpers",
+          "l2solo-js-response-index",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-seven-signs-dialog",
+          "l2solo-js-clan-wars-doc"
+        ]
+      }
+    },
+    {
+      "id": "ally-display-direct-castle-owner",
+      "ruleId": "alliance.identity_and_relations",
+      "arithmetic": "data+boolean",
+      "inputs": {
+        "allyId": 5,
+        "allyName": "CastleOwners",
+        "allyCrestId": 55,
+        "targetAllyId": 6,
+        "memberClanId": 7,
+        "castleOwnerClanId": 7,
+        "allianceClans": [
+          7,
+          8
+        ]
+      },
+      "expected": {
+        "sameAllianceRefusesWar": false,
+        "memberClanIsCastleClan": true,
+        "fields": [
+          "allyId",
+          "allyName",
+          "allyCrestId"
+        ],
+        "allyId": 5,
+        "allyName": "CastleOwners",
+        "allyCrestId": 55
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-service",
+          "l2solo-js-pledge-helpers",
+          "l2solo-js-response-index",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-seven-signs-dialog",
+          "l2solo-js-clan-wars-doc"
+        ]
+      }
+    },
+    {
+      "id": "ally-different-alliance-allowed",
+      "ruleId": "alliance.identity_and_relations",
+      "arithmetic": "data+boolean",
+      "inputs": {
+        "allyId": 4,
+        "allyName": "TestAlly",
+        "allyCrestId": 123,
+        "targetAllyId": 5,
+        "memberClanId": 7,
+        "castleOwnerClanId": 9,
+        "allianceClans": [
+          7,
+          9
+        ]
+      },
+      "expected": {
+        "sameAllianceRefusesWar": false,
+        "memberClanIsCastleClan": true,
+        "fields": [
+          "allyId",
+          "allyName",
+          "allyCrestId"
+        ],
+        "allyId": 4,
+        "allyName": "TestAlly",
+        "allyCrestId": 123
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-service",
+          "l2solo-js-pledge-helpers",
+          "l2solo-js-response-index",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-seven-signs-dialog",
+          "l2solo-js-clan-wars-doc"
+        ]
+      }
+    },
+    {
+      "id": "ally-no-castle-in-alliance",
+      "ruleId": "alliance.identity_and_relations",
+      "arithmetic": "data+boolean",
+      "inputs": {
+        "allyId": 4,
+        "allyName": "TestAlly",
+        "allyCrestId": 123,
+        "targetAllyId": 4,
+        "memberClanId": 7,
+        "castleOwnerClanId": 10,
+        "allianceClans": [
+          7,
+          9
+        ]
+      },
+      "expected": {
+        "sameAllianceRefusesWar": true,
+        "memberClanIsCastleClan": false,
+        "fields": [
+          "allyId",
+          "allyName",
+          "allyCrestId"
+        ],
+        "allyId": 4,
+        "allyName": "TestAlly",
+        "allyCrestId": 123
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-service",
+          "l2solo-js-pledge-helpers",
+          "l2solo-js-response-index",
+          "l2solo-js-clan-war-rules",
           "l2solo-js-seven-signs-dialog",
           "l2solo-js-clan-wars-doc"
         ]

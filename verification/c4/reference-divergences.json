@@ -25,7 +25,8 @@
       "id": "DEC-2",
       "topic": "Preset parser extension xN vs x1/x10/x50 (G-07)",
       "ruleIds": [
-        "rates.preset_normalization"
+        "rates.preset_normalization",
+        "rates.progression_profile"
       ],
       "issue": null,
       "status": "documented intentional native QA extension; standard presets identical"
@@ -118,6 +119,56 @@
       ],
       "issue": null,
       "status": "Lisvus/JS 9-entry table canonical; Mobius divergence recorded"
+    },
+    {
+      "id": "DEC-13",
+      "topic": "Party reward radius/ownership decision (R4: 2500 2-D / 400 height vs Lisvus 1600/1400)",
+      "ruleIds": [
+        "party.reward_scope"
+      ],
+      "issue": "https://github.com/TON14/L2Solo/issues/363",
+      "owner": "lead",
+      "status": "open authority/ownership decision; current vectors encode 2500 2-D and 400 height; Lisvus 1600/1400 recorded; D1 owns the formula decision, D5 owns the row"
+    },
+    {
+      "id": "DEC-14",
+      "topic": "Manual player clan-war member minimum (R-D6-2: manual exemption vs 15-member minimum)",
+      "ruleIds": [
+        "clan_war.declaration_requirements"
+      ],
+      "issue": "https://github.com/TON14/L2Solo/issues/364",
+      "owner": "lead",
+      "status": "open authority decision; manual declarations exempt the autonomous 15-member minimum; documented in CLAN_WARS.md and vectors"
+    },
+    {
+      "id": "DEC-15",
+      "topic": "Automatic clan-war duration/redeclare cooldown (R-D6-3)",
+      "ruleIds": [
+        "clan_war.period_and_cooldown"
+      ],
+      "issue": "https://github.com/TON14/L2Solo/issues/364",
+      "owner": "lead",
+      "status": "open authority decision; no automatic expiry in pre-cutover JS or native; bot timers (1 h quiet withdraw, 6 h redeclare, 15 min operation) are simulation policy"
+    },
+    {
+      "id": "DEC-16",
+      "topic": "Alliance size cap (R-D6-4: public sources disagree 3/5/12)",
+      "ruleIds": [
+        "alliance.management"
+      ],
+      "issue": "https://github.com/TON14/L2Solo/issues/364",
+      "owner": "lead",
+      "status": "open authority decision; no alliance management or cap enforced in pre-cutover JS or native"
+    },
+    {
+      "id": "DEC-17",
+      "topic": "D4 geodata/planner/wish prototype boundary scoping (no standalone issue)",
+      "ruleIds": [
+        "prototype.geodata_model"
+      ],
+      "issue": null,
+      "owner": "lead",
+      "status": "scoping decision; promoted geodata integer components are modeled-invariant/proven, planner/wish/bot prototypes are out-of-scope boundaries; related runtime gaps tracked by issues 296/357/356/323/324; DEC-17 records the no-issue boundary row"
     }
   ],
   "counts": {
@@ -260,7 +311,7 @@
         "oracle-vectors/exp-overhit.json"
       ],
       "gapStatus": "partial",
-      "issue": null
+      "issue": "https://github.com/TON14/L2Solo/issues/361"
     },
     {
       "id": "exp.kill_pipeline_rounding#1",
@@ -277,7 +328,7 @@
         "oracle-vectors/exp-kill-pipeline.json"
       ],
       "gapStatus": "partial",
-      "issue": null
+      "issue": "https://github.com/TON14/L2Solo/issues/322"
     },
     {
       "id": "exp.kill_pipeline_rounding#2",
@@ -293,7 +344,7 @@
         "oracle-vectors/exp-kill-pipeline.json"
       ],
       "gapStatus": "partial",
-      "issue": null
+      "issue": "https://github.com/TON14/L2Solo/issues/322"
     },
     {
       "id": "exp.kill_pipeline_rounding#3",
@@ -307,7 +358,7 @@
         "oracle-vectors/exp-kill-pipeline.json"
       ],
       "gapStatus": "partial",
-      "issue": null
+      "issue": "https://github.com/TON14/L2Solo/issues/322"
     },
     {
       "id": "exp.party_bonus_table#1",
@@ -1861,7 +1912,7 @@
       "domain": "D3",
       "classification": "simplification",
       "severity": "low",
-      "summary": "Native production cold bots run through living_world::build_spots and do not register or read l2-cold-world-core NpcColdRecord/progression_for_fight; the D3a observation that NpcColdRecord.max_hp_mul is only registered by a test is true for that pure-core/test seam, which production does not consume. Cold parity is fixed in build_spots: max HP, the reward EXP coefficient (tmpl.exp, a level^2 coefficient) and base SP are scaled by Strong Type maxHpMul. The pre-existing native cold-bot level^2 approximation (mob_exp is consumed without the level^2 factor) remains issue 302.",
+      "summary": "Native production cold bots run through living_world::build_spots and do not register or read l2-cold-world-core NpcColdRecord/progression_for_fight; the D3a observation that NpcColdRecord.max_hp_mul is only registered by a test is true for that pure-core/test seam, which production does not consume. Cold parity is fixed in build_spots: max HP, the reward EXP coefficient (tmpl.exp, a level^2 coefficient) and base SP are scaled by Strong Type maxHpMul. The pre-existing native cold-bot level^2 approximation (mob_exp is consumed without the level^2 factor) remains issue 302. (Issue 302 is a parked cold-bot track outside C4 player-core coverage; prose reference only, not a rule/row issue link.)",
       "citations": [],
       "canonicalOutcome": [
         "oracle-vectors/npc-strong-type-hp.json"
@@ -2797,7 +2848,7 @@
       "domain": "D3",
       "classification": "implementation_gap",
       "severity": "low",
-      "summary": "The cold simulation fight_loop/matchup expected-damage side keeps its own mob_vulns/bot_race_bonus_mul/bot_pAtkUndeadMul model and is not fed by the hot loader snapshot; this slice wires the hot paths only (cold parity residual, issues https://github.com/TON14/L2Solo/issues/302 / https://github.com/TON14/L2Solo/issues/293).",
+      "summary": "The cold simulation fight_loop/matchup expected-damage side keeps its own mob_vulns/bot_race_bonus_mul/bot_pAtkUndeadMul model and is not fed by the hot loader snapshot; this slice wires the hot paths only (cold parity residual is a parked cold-bot track outside C4 player-core coverage, issue 302; hot-skill follow-up is issue 293). Issue 302 is a parked cold-bot track outside C4 player-core coverage (prose reference only, not a rule/row issue link); issue 293 is the hot-skill follow-up.",
       "citations": [],
       "canonicalOutcome": [
         "oracle-vectors/damage-modifiers.json"
@@ -4773,7 +4824,7 @@
         "oracle-vectors/spawn-respawn.json"
       ],
       "gapStatus": "partial",
-      "issue": null
+      "issue": "https://github.com/TON14/L2Solo/issues/362"
     },
     {
       "id": "spawn.managed_spawns#1",
@@ -5299,7 +5350,7 @@
         "oracle-vectors/party-state.json"
       ],
       "gapStatus": "partial",
-      "issue": null
+      "issue": "https://github.com/TON14/L2Solo/issues/291"
     },
     {
       "id": "party.distribution_mode#1",

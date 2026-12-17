@@ -1186,6 +1186,244 @@
       }
     },
     {
+      "id": "abort-missing-quest",
+      "ruleId": "quest.abort_cleanup",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "started": false,
+        "missingQuest": true,
+        "heldUnequipped": {
+          "123": 2
+        },
+        "equippedHeld": {},
+        "receiptVars": {},
+        "counters": {}
+      },
+      "expected": {
+        "ok": false,
+        "taken": [],
+        "stateUnchanged": true,
+        "questListSent": true,
+        "missingQuest": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-abort",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-state",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "abort-empty-receipts",
+      "ruleId": "quest.abort_cleanup",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "started": true,
+        "heldUnequipped": {
+          "123": 2
+        },
+        "equippedHeld": {
+          "789": 1
+        },
+        "receiptVars": {},
+        "counters": {
+          "completions": 0,
+          "cashouts": 0
+        }
+      },
+      "expected": {
+        "ok": true,
+        "taken": {
+          "123": 2
+        },
+        "equippedRetained": {
+          "789": 1
+        },
+        "keptReceiptVars": {},
+        "keptCounters": {
+          "completions": 0,
+          "cashouts": 0
+        },
+        "status": "created",
+        "questListSent": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-abort",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-state",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "abort-keeps-only-nonempty-receipts",
+      "ruleId": "quest.abort_cleanup",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "started": true,
+        "heldUnequipped": {
+          "123": 2
+        },
+        "equippedHeld": {
+          "789": 1
+        },
+        "stateVars": {
+          "cond": "3",
+          "stage": "1"
+        },
+        "receiptVars": {
+          "reward:a": "1",
+          "reward:empty": "",
+          "other": "x"
+        },
+        "counters": {
+          "completions": 2,
+          "cashouts": 1
+        }
+      },
+      "expected": {
+        "ok": true,
+        "taken": {
+          "123": 2
+        },
+        "equippedRetained": {
+          "789": 1
+        },
+        "keptReceiptVars": {
+          "reward:a": "1"
+        },
+        "keptCounters": {
+          "completions": 2,
+          "cashouts": 1
+        },
+        "status": "created",
+        "questListSent": true,
+        "droppedVars": [
+          "cond",
+          "other",
+          "reward:empty",
+          "stage"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-abort",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-state",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "abort-family-fallback",
+      "ruleId": "quest.abort_cleanup",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "started": true,
+        "hasCustomOnAbort": false,
+        "heldUnequipped": {
+          "123": 2
+        },
+        "equippedHeld": {
+          "789": 1
+        },
+        "receiptVars": {},
+        "counters": {
+          "completions": 0,
+          "cashouts": 0
+        }
+      },
+      "expected": {
+        "ok": true,
+        "taken": {
+          "123": 2
+        },
+        "equippedRetained": {
+          "789": 1
+        },
+        "keptReceiptVars": {},
+        "keptCounters": {
+          "completions": 0,
+          "cashouts": 0
+        },
+        "status": "created",
+        "questListSent": true,
+        "handler": "fallback",
+        "droppedVars": [
+          "cashouts",
+          "completions"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-abort",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-state",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "abort-family-fallback-nonzero-counters",
+      "ruleId": "quest.abort_cleanup",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "started": true,
+        "hasCustomOnAbort": false,
+        "heldUnequipped": {
+          "123": 2
+        },
+        "equippedHeld": {
+          "789": 1
+        },
+        "receiptVars": {
+          "reward:a": "1"
+        },
+        "counters": {
+          "completions": 3,
+          "cashouts": 2
+        }
+      },
+      "expected": {
+        "ok": true,
+        "taken": {
+          "123": 2
+        },
+        "equippedRetained": {
+          "789": 1
+        },
+        "keptReceiptVars": {},
+        "keptCounters": {
+          "completions": 0,
+          "cashouts": 0
+        },
+        "status": "created",
+        "questListSent": true,
+        "handler": "fallback",
+        "droppedVars": [
+          "cashouts",
+          "completions",
+          "reward:a"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-abort",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-state",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
       "id": "transfer-ok",
       "ruleId": "quest.first_profession_transfer",
       "arithmetic": "boolean+state",

@@ -443,6 +443,8 @@
         "MIN_PK",
         "DROP_CHANCE",
         "MAX_DROPS",
+        "STARTER_IDS",
+        "HERO_IDS",
         "dropChance",
         "eligible",
         "chance",
@@ -615,7 +617,11 @@
         "calcMagicDamage",
         "calcSkillHitTime",
         "calcHealAmount",
-        "calcMagicSuccessRate"
+        "calcMagicSuccessRate",
+        "calcMeleeAtkTime",
+        "calcBowAttackTimes",
+        "attackTimes",
+        "calcRemoteAtkTime"
       ],
       "contentSha256": "110cace364f62c692359bf5e0c67f142cbe159381c359634d8f3b6b8b4770339",
       "notes": "Pre-cutover JS formulas: base stat modifiers, hit chance/roll, melee/blow/magic damage, magic critical rate; resurrection delegates to the native helper, calcAcquiredExp is level^2 * mod. Shot multipliers, heal power and cast-time scaling are also pinned here (calcMeleeDamage/calcBlowDamage/calcMagicDamage/calcHealAmount/calcSkillHitTime)."
@@ -696,7 +702,12 @@
         "templateMaxHpMultiplierFor",
         "passiveSkillsFor",
         "forNpc",
-        "combatSkillsFor"
+        "combatSkillsFor",
+        "npcSkillRows",
+        "skillsByNpc",
+        "skillTemplates",
+        "prepareThreats",
+        "instantiate"
       ],
       "contentSha256": "36223ba204d47577828b979dadab57a8525d84eb3ece9c1419d78772f80bb9b6",
       "notes": "Pre-cutover JS permanent NPC skill maxHpMul resolver (passive skills only; positive finite maxHpMul values multiplied). passiveSkillsFor feeds permanent NPC passive stats (maxHpMul, target weapon/element vulnerabilities such as 4274 bluntWpnVuln and 4276 bowWpnVuln, including c4_grand_bosses.json#skillRows) into EffectStats; the template maxHpMul resolver serves Strong Type rewards."
@@ -743,11 +754,18 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Skills/C4SkillEffects.js",
       "symbols": [
-        "applyResurrection",
-        "clearLoadedShot",
-        "shotBoostsHeal",
+        "execute",
+        "placeSummon",
+        "fetchSummonCoords",
+        "applyGetPlayer",
+        "seedPower",
+        "validateSummonUse",
+        "hasRequiredSkillItems",
         "applyHeal",
-        "applyDrain"
+        "applyResurrection",
+        "applyCreateItem",
+        "applyCharge",
+        "increaseCharges"
       ],
       "contentSha256": "82aeae1973fb8755d40f63be31bb6606861881787d51ff010d6281b12ca5090b",
       "notes": "Pre-cutover JS skill effects: resurrection scaling for skills 1016 and 1254, shot-boosted heal branches and clearLoadedShot at landing/resisted branches. BLOW/DAMAGE/DRAIN branches call Attack.prepareSkillDamage (hitModifier x pvpMultiplier) before charge scaling; drain handling and the 1016/1254 resurrection scope are also covered."
@@ -762,7 +780,17 @@
         "deathExpLossBps",
         "calcResurrectRestorePct",
         "servitorExpPenaltyPct",
-        "npcBuyPrice"
+        "npcBuyPrice",
+        "baseStatMod",
+        "clampInt",
+        "clampCritRate",
+        "clampPatkSpd",
+        "clampCastSpd",
+        "clampRunSpd",
+        "enchantStatBonus",
+        "isMagicWeapon",
+        "defaultWeaponEnchantChance",
+        "weightPenaltyGrade"
       ],
       "contentSha256": "adba9a11abc3b9e18dcf3aec255b0ffe17daafa093ee50931106600c15d9ea2b",
       "notes": "Pre-cutover JS thin native bridges for death brackets, resurrect percent, servitor EXP penalty and NPC liquidation price."
@@ -830,9 +858,7 @@
       "repository": "https://github.com/TON14/L2Solo",
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "data/Templates/Experience/experience.json",
-      "symbols": [
-        "experience"
-      ],
+      "symbols": [],
       "contentSha256": "bb3975155e49e4dbe8d3f905cac1ad08e57d16d2341b17513bbe83e0a1dd7cff",
       "notes": "Pre-cutover L2Solo C4 experience thresholds (80 entries; level 78 threshold at index 77)."
     },
@@ -908,7 +934,16 @@
       "path": "src/GameServer/Quest/DeclarativeQuest.js",
       "symbols": [
         "buildActorCtx",
-        "questAdenaRate"
+        "questAdenaRate",
+        "validate",
+        "resolveNames",
+        "wrapNative",
+        "create",
+        "createBuiltin",
+        "executeOutcome",
+        "talkAt",
+        "onKill",
+        "onAbort"
       ],
       "contentSha256": "4317b0e8ec31d30604e1ac59889c4072c74e6e0e7af39683a29a8fe8c4feecbe",
       "notes": "Pre-cutover JS declarative quest adapter; passes the effective quest Adena rate into the native quest context."
@@ -1408,7 +1443,16 @@
       "path": "src/GameServer/Effects/EffectTicker.js",
       "symbols": [
         "applyDot",
-        "applyDamage"
+        "applyHealthDot",
+        "applyManaDot",
+        "applyManaHot",
+        "applyHot",
+        "scheduleExpiry",
+        "refreshEffects",
+        "refreshStats",
+        "sendUserInfo",
+        "clear",
+        "clearAll"
       ],
       "contentSha256": "10d3071f8921c134174262fef3b12c72aa144422f34089ad4a342c27bde26ea8",
       "notes": "Pre-cutover JS periodic effect ticker: DoT ticks route through applyDamage -> receivedHit, which records dropAttackerLevels; native effects.rs periodic NPC DoT ticks update HP directly and do not record attacker levels."
@@ -1577,7 +1621,8 @@
         "items",
         "npcRewards",
         "npcs",
-        "loadModel"
+        "loadModel",
+        "experience"
       ],
       "contentSha256": "ddd46140a73df62bef5455500e45b03d97f8bac7eb6b4fbb034ccafcdc51b9af",
       "notes": "Pre-cutover data cache: named item catalog load order with base files, c4_* overrides and the grand-boss item overlay, npcRewards row order (quest NPC rewards, rewards.json minus selfId 135, then zone reward files), and the NPC template order where the 12 grand-boss epic ids are filtered out of the base array and GrandBosses.data.npcs is appended before RaidBossBalance.weakenTemplates."
@@ -1794,6 +1839,7 @@
         "clearLoadedShot",
         "calculatedSkillHitTime",
         "calculatedSkillCoolTime",
+        "skillMpCost",
         "broadcastShotCharge",
         "captureShotState",
         "hitModifier",
@@ -1801,7 +1847,11 @@
         "isBowAttack",
         "fetchNpcWeaponKind",
         "traitVulnerabilityModifier",
-        "physicalRaceModifier"
+        "physicalRaceModifier",
+        "skillUseConditionFailure",
+        "shouldConsumeSkillItems",
+        "consumeSkillCharges",
+        "consumeSkillItems"
       ],
       "contentSha256": "08fbaef67d4f8d37756bb3274f4d4c0abee4311f63fdbe6e3f8ecd33622d3112",
       "notes": "Pre-cutover JS target expansion: corpse_ally mass resurrection selects dead clan/alliance members inside caster-centered radius 900; corpse_player/player-pet target validity. Also covers attack preparation: pCritDamageMul/Add and WeaponSA.criticalAnger at melee, pCritDamageMul/Add at skill, magic mCritRateMul/Add and GameTime night in positionContext; and the shot lifecycle: swing-completion discharge even on a miss, auto reload for physical skills with ssBoost and magic casts, spiritshot cast time/cool time, aura/heal shot flags and clearLoadedShot. Hot attack preparation also covers the hitModifier adapter: target weapon/element weaknesses, attacker undead/race bonuses and playable-vs-playable pvpMultiplier."
@@ -2588,16 +2638,16 @@
         "CRYSTAL_BONUS",
         "categoryOf",
         "chanceFor",
-        "isSafe",
-        "validTarget",
-        "maxFor",
+        "configWith",
         "crystalCount",
-        "enchantStatBonus",
-        "weaponEnchantClass",
+        "enchantLevelOf",
+        "gradeOf",
         "isMagicWeapon",
-        "weaponEnchantPatkBonus",
-        "weaponEnchantMatkBonus",
-        "armorEnchantDefBonus"
+        "isSafe",
+        "maxFor",
+        "statBonus",
+        "validTarget",
+        "resolveScroll"
       ],
       "contentSha256": "818aabbd5cbbd17df961713723751b3480d31098a2fa1eaa1bdd7985e382b3b5",
       "notes": "Pre-cutover JS enchant rules: chances, safe thresholds, target/grade checks, crystal ids/bonuses and crystal count; Pre-cutover C4 enchant stat scaling: +1..+3 linear, weapon over-enchant steps double above +3, armor over-enchant steps add 3 above +3, grade per-step tables, magic-weapon classification and weapon class mapping."
@@ -3123,7 +3173,7 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Network/Request/RequestJoinPledge.js",
       "symbols": [
-        "RequestJoinPledge"
+        "requestJoinPledge"
       ],
       "contentSha256": "8731a3ed7fa3077c4f14f29c74cb3b342153355539a5a22d9a4de819531300d0",
       "notes": "Pre-cutover RequestJoinPledge handler including bot auto-accept."
@@ -3135,7 +3185,7 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Network/Request/RequestAnswerJoinPledge.js",
       "symbols": [
-        "RequestAnswerJoinPledge"
+        "requestAnswerJoinPledge"
       ],
       "contentSha256": "cf0351789ac7746c5f592dfcb59461e61a8e1153475124f1f450cad54cc1cf97",
       "notes": "Pre-cutover RequestAnswerJoinPledge handler."
@@ -3147,7 +3197,7 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Network/Request/RequestWithdrawalPledge.js",
       "symbols": [
-        "RequestWithdrawalPledge"
+        "requestWithdrawalPledge"
       ],
       "contentSha256": "04d9903ea49f8f39ab5641cdb1bd2c20f164d391852b408f37c741c86357cc50",
       "notes": "Pre-cutover clan withdrawal request handler."
@@ -3159,7 +3209,7 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Network/Request/RequestOustPledgeMember.js",
       "symbols": [
-        "RequestOustPledgeMember"
+        "requestOustPledgeMember"
       ],
       "contentSha256": "3e20edece637f1f435fb5187e5f6b085c89b4d8bd8093855dd8aed8306ede2ba",
       "notes": "Pre-cutover clan oust request handler."
@@ -3171,7 +3221,7 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Network/Request/RequestSetPledgeCrest.js",
       "symbols": [
-        "RequestSetPledgeCrest"
+        "requestSetPledgeCrest"
       ],
       "contentSha256": "4d4bcc0acde03230731a2de0b7e9add36aa68cb845c409f46dc3a279c5640dd9",
       "notes": "Pre-cutover clan crest upload request handler."
@@ -3183,7 +3233,7 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Network/Request/RequestGiveNickName.js",
       "symbols": [
-        "RequestGiveNickName"
+        "requestGiveNickName"
       ],
       "contentSha256": "284013a6b0ee3830eefbe7ca931b0ed23c17b57ec7234dd8eaa5ab08e4ac800c",
       "notes": "Pre-cutover clan member title request handler."
@@ -3195,7 +3245,7 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Network/Request/RequestPledgePower.js",
       "symbols": [
-        "RequestPledgePower"
+        "requestPledgePower"
       ],
       "contentSha256": "9ee6d00260df98921582a0b942227f20e56771f3d45ff3a8117105cf9894e22c",
       "notes": "Pre-cutover clan privilege query/update request handler."
@@ -3317,7 +3367,12 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/ClanHall/Repository.js",
       "symbols": [
-        "repository"
+        "ensure",
+        "committedChanges",
+        "prepareClanHallFinance",
+        "event",
+        "clan",
+        "available"
       ],
       "contentSha256": "3eb6021501cba1f920187a3a339346c22ec47cf09bfa624afff511a1199cabe1",
       "notes": "Pre-cutover clan-hall persistence/repository queries."
@@ -3437,7 +3492,10 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Events/SevenSigns/Mammon.js",
       "symbols": [
-        "Mammon"
+        "location",
+        "snapshot",
+        "announceMove",
+        "traveling"
       ],
       "contentSha256": "e52d36bd5384f31d0c4c29b475598d380f04b9965944a047e2970ff2be35785c",
       "notes": "Pre-cutover Mammon merchant/smith services and rotation."
@@ -3449,8 +3507,16 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Events/SevenSigns/Dialog.js",
       "symbols": [
-        "dialog",
-        "canUse"
+        "html",
+        "castle",
+        "level",
+        "guideId",
+        "sealOwners",
+        "menu",
+        "smith",
+        "talk",
+        "action",
+        "bypass"
       ],
       "contentSha256": "55954e23df1f9a411f60a419335670775435f811914ed5ab6a3b485d3af8ee67",
       "notes": "Pre-cutover Seven Signs NPC dialog actions (join/fee/certificates/record/mammon)."
@@ -3462,8 +3528,13 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Events/SevenSigns/Catalog.js",
       "symbols": [
+        "store",
+        "merchant",
         "items",
-        "npcs"
+        "priest",
+        "guide",
+        "template",
+        "coords"
       ],
       "contentSha256": "42923c073d0f1d6b75825b3a9b85f7754b8bbea4a77a15003d1c99118fe980d6",
       "notes": "Pre-cutover Seven Signs catalog (items, certificates, NPC ids)."
@@ -3475,8 +3546,11 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Events/SevenSigns/World.js",
       "symbols": [
+        "populate",
         "applySigns",
-        "populate"
+        "sync",
+        "enforce",
+        "blockedDungeon"
       ],
       "contentSha256": "0a269ae13c435c1ea6ab0a2ad92c48bd60dc93245157c8529fe4df71bc22872c",
       "notes": "Pre-cutover Seven Signs world effects: priest blessings/curses and NPC/Mammon population."
@@ -3503,7 +3577,12 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/World/Generics/NpcBypasses/DiamondExchange.js",
       "symbols": [
-        "DiamondExchange"
+        "diamondExchange",
+        "templateMass",
+        "currentLoad",
+        "actorBusy",
+        "checkCapacityAndWeight",
+        "render"
       ],
       "contentSha256": "ac811da8864988927aaba22320b4e6c1067ef9e866e2803f92f6312ba485e9ed",
       "notes": "Pre-cutover Dimensional Diamond exchange handler: NPC proximity, busy checks, diamond consumption, capacity/stack/weight checks."
@@ -3653,7 +3732,7 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Network/Request/QuestAbort.js",
       "symbols": [
-        "QuestAbort"
+        "questAbort"
       ],
       "contentSha256": "43a2199c977d44619c6e46366c582ff649a700f66fccac18fac9184f896dd8ae",
       "notes": "Pre-cutover QuestAbort request handler."
@@ -3665,7 +3744,7 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Network/Request/QuestList.js",
       "symbols": [
-        "QuestList"
+        "questList"
       ],
       "contentSha256": "b329655de820d7a93428b8af97af54ef80a06124c26ab075b7f4c5117ed6c6b3",
       "notes": "Pre-cutover QuestList request handler."
@@ -5880,12 +5959,18 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Skills/ToggleSkills.js",
       "symbols": [
+        "isToggle",
+        "effectKey",
+        "isActive",
+        "handleRequest",
+        "activate",
         "matchesRequirements",
-        "activateToggle",
-        "deactivateToggle",
+        "deactivate",
+        "syncEquipment",
+        "cleanupState",
         "startFakeDeath",
         "stopFakeDeath",
-        "isRelaxing"
+        "refreshActor"
       ],
       "contentSha256": "1e6820e095f9183df0cac26ac4fb0f9d3ffd29ce7cc8ea0d3632f96603c384cb",
       "notes": "Pre-cutover toggle lifecycle: requirement gating (weapon mask + shield), activation/deactivation state, Relax/Fake Death/Silent Move toggles, upkeep drains and stop conditions."
@@ -5934,10 +6019,17 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Items/C4ArmorSets.js",
       "symbols": [
-        "activeSetsFor",
-        "setForItem",
-        "skillsForSet",
-        "ARMOR_SETS"
+        "CATEGORY",
+        "ARMOR_SETS",
+        "SET_SKILLS",
+        "catalog",
+        "equippedSelfIds",
+        "activeSets",
+        "activeSetsForEquippedIds",
+        "resolveSkill",
+        "effectsForEquippedIds",
+        "sync",
+        "skillIds"
       ],
       "contentSha256": "9ad489290f19501eef217f7823bd3af8532a208e10d0621ae46bc2b575aeb033",
       "notes": "Pre-cutover armor-set catalog activation: full set detection by chest/legs/head/gloves/feet, shield-piece bonus, set skill stats and weapon-kind conditional bonuses."
@@ -5949,9 +6041,8 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Items/C4ItemSkills.js",
       "symbols": [
-        "resolve",
-        "ITEM_SKILLS",
-        "itemSkill"
+        "itemSkills",
+        "resolve"
       ],
       "contentSha256": "1547c0aada85497712f19e2027d89eba2b8b1ee90fa14c8882b9f7c5417fdb65",
       "notes": "Pre-cutover consumable/scroll item-skill catalog wrapper mapping item selfId to skill id/level/consume/handler/teleport/food/grade."
@@ -5964,9 +6055,16 @@
       "path": "src/GameServer/Skills/CubicControl.js",
       "symbols": [
         "CubicSkills",
+        "cubicsFor",
+        "idsFor",
         "slotCount",
-        "onTick",
-        "cubicFor"
+        "notify",
+        "remove",
+        "buildSkill",
+        "distance2d",
+        "selectedEnemy",
+        "act",
+        "summon"
       ],
       "contentSha256": "24b769840d145bfa4ba4486a9dacff0be2e3ed0abd52c15b4b22086ff14f03fe",
       "notes": "Pre-cutover cubic control: cubic slot count from mastery skill 143, cubic skill table 1..8 (drain/heal/poison/stat decrease/paralysis/icy/shock), 10-15s action timers and expiry."
@@ -6021,8 +6119,9 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "data/Skills/Switch/switch.json",
       "symbols": [
-        "toggle skills",
-        "operateType"
+        "selfId",
+        "template",
+        "levels"
       ],
       "contentSha256": "f1b1ee3d628cf46d2e341dfc132b13db240c3d073a9dd08d0ac138fd40fc54a5",
       "notes": "C4 toggle/switch skill data (24 toggle entries) used for toggle requirements, effect keys and upkeep drains."
@@ -6034,9 +6133,7 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Skills/SkillItemRequirements.js",
       "symbols": [
-        "shouldConsumeSkillItems",
-        "consumeSkillItems",
-        "itemRequirementsMet"
+        "hasRequiredSkillItems"
       ],
       "contentSha256": "c2d69cd00aea35c1845a038a39aa05ce2d350f4c6facb242d1db2cea78739ade",
       "notes": "Pre-cutover skill reagent/item requirement helper: generic reagent consumption restricted to damage/effect/healPercent/siegeFlag and createItem material validation."
@@ -6048,10 +6145,15 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Skills/ChargeLifecycle.js",
       "symbols": [
-        "chargeOnUse",
-        "consumeCharges",
-        "expireCharges",
-        "maxCharges"
+        "EXPIRY_MS",
+        "current",
+        "increase",
+        "restore",
+        "consume",
+        "clear",
+        "dispose",
+        "startExpiry",
+        "cancelExpiry"
       ],
       "contentSha256": "c3466cd609a835c851e0b8202152b43f5f92c8026d8bfdad526c56cac8e14008",
       "notes": "Pre-cutover skill charge lifecycle: +chargeOnUse with maxCharges cap, consume-on-cast, 10-minute expiry EtcStatusUpdate and death clearing."
@@ -6068,6 +6170,24 @@
       ],
       "contentSha256": "a07b602b2fe707b9efb02fcf46d59749b8f6585f990dcf7ca44c06834e47b5f7",
       "notes": "C4 per-level HP/MP revitalize regeneration base tables (1-indexed); CP reuses the HP base."
+    },
+    "l2solo-js-pledge-helpers": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Response/PledgeHelpers.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Response/PledgeHelpers.js",
+      "symbols": [
+        "allyId",
+        "allyCrestId",
+        "clan",
+        "crestId",
+        "largeCrestId",
+        "privileges",
+        "memberOnlineObjectId"
+      ],
+      "contentSha256": "3f7b43dbfdca9ef50cd0ace9da3749007a14339be4ab178453a43a5b7ae6fb1d",
+      "notes": "Pre-cutover response helpers resolving a character clan allyId/allyCrestId (plus clan/crest/privilege fields) from ClanService for UserInfo/CharInfo and pledge packets; ally columns live on the ClanService clan record."
     }
   },
   "oracleVectorFiles": {
@@ -6219,7 +6339,7 @@
       ]
     },
     "oracle-vectors/clan-war.json": {
-      "sha256": "1440aa9f74a9d2d94bf286cf0f82c39cbc8e1cdf878c8991d92080e13d6804c4",
+      "sha256": "3d34714f008b203ad15846fe23c2dc4612d819ae74c0ffcfab049a54f2afe2dd",
       "rules": [
         "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
@@ -6242,6 +6362,8 @@
         "l2solo-js-clan-wars-doc",
         "l2solo-js-death-experience",
         "l2solo-js-die",
+        "l2solo-js-pledge-helpers",
+        "l2solo-js-response-index",
         "l2solo-js-seven-signs-dialog",
         "l2solo-rust-c4-rules-verified"
       ]
@@ -7359,7 +7481,7 @@
       ]
     },
     "oracle-vectors/quest-runtime-state.json": {
-      "sha256": "94d1ee4189551ed59b09a17a19f96a58938f43c591baefd18cce0ff3770f3cf4",
+      "sha256": "1e623ba664cea75f050dae74271704f6f7f3425de988d49aa26550dd57b40dd3",
       "rules": [
         "quest.registry_activation",
         "quest.family_runtime_adapters",
