@@ -1,0 +1,3475 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "pet.death_loss"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_formula_checked_against_data"
+    ],
+    "citationIds": [
+      "l2solo-js-c4-skill-effects",
+      "l2solo-js-pet-rules",
+      "l2solo-js-pet-runtime",
+      "l2solo-js-pet-stats-data",
+      "lisvus-pet-instance"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "audit-12077-level-1",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 1,
+        "expBefore": 5000,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 41,
+        "lostExp": 41,
+        "expAfter": 4959,
+        "levelAfter": 6,
+        "recovery": 100,
+        "restored": 41,
+        "expAfterRevive": 5000,
+        "levelAfterRevive": 6
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-2",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 2,
+        "expBefore": 5636,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 10,
+        "lostExp": 10,
+        "expAfter": 5626,
+        "levelAfter": 6,
+        "recovery": 100,
+        "restored": 10,
+        "expAfterRevive": 5636,
+        "levelAfterRevive": 6
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-3",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 3,
+        "expBefore": 5798,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 28,
+        "lostExp": 28,
+        "expAfter": 5770,
+        "levelAfter": 6,
+        "recovery": 100,
+        "restored": 28,
+        "expAfterRevive": 5798,
+        "levelAfterRevive": 6
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-4",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 4,
+        "expBefore": 6236,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 57,
+        "lostExp": 57,
+        "expAfter": 6179,
+        "levelAfter": 6,
+        "recovery": 100,
+        "restored": 57,
+        "expAfterRevive": 6236,
+        "levelAfterRevive": 6
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-5",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 5,
+        "expBefore": 7158,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 103,
+        "lostExp": 103,
+        "expAfter": 7055,
+        "levelAfter": 7,
+        "recovery": 100,
+        "restored": 103,
+        "expAfterRevive": 7158,
+        "levelAfterRevive": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-6",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 6,
+        "expBefore": 8836,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 168,
+        "lostExp": 168,
+        "expAfter": 8668,
+        "levelAfter": 7,
+        "recovery": 100,
+        "restored": 168,
+        "expAfterRevive": 8836,
+        "levelAfterRevive": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-7",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 7,
+        "expBefore": 11598,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 255,
+        "lostExp": 255,
+        "expAfter": 11343,
+        "levelAfter": 8,
+        "recovery": 100,
+        "restored": 255,
+        "expAfterRevive": 11598,
+        "levelAfterRevive": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-8",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 8,
+        "expBefore": 15836,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 366,
+        "lostExp": 366,
+        "expAfter": 15470,
+        "levelAfter": 8,
+        "recovery": 100,
+        "restored": 366,
+        "expAfterRevive": 15836,
+        "levelAfterRevive": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-9",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 9,
+        "expBefore": 21998,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 505,
+        "lostExp": 505,
+        "expAfter": 21493,
+        "levelAfter": 9,
+        "recovery": 100,
+        "restored": 505,
+        "expAfterRevive": 21998,
+        "levelAfterRevive": 9
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-10",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 10,
+        "expBefore": 30596,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 673,
+        "lostExp": 673,
+        "expAfter": 29923,
+        "levelAfter": 10,
+        "recovery": 100,
+        "restored": 673,
+        "expAfterRevive": 30596,
+        "levelAfterRevive": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-11",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 11,
+        "expBefore": 42198,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 873,
+        "lostExp": 873,
+        "expAfter": 41325,
+        "levelAfter": 11,
+        "recovery": 100,
+        "restored": 873,
+        "expAfterRevive": 42198,
+        "levelAfterRevive": 11
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-12",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 12,
+        "expBefore": 57436,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 1107,
+        "lostExp": 1107,
+        "expAfter": 56329,
+        "levelAfter": 12,
+        "recovery": 100,
+        "restored": 1107,
+        "expAfterRevive": 57436,
+        "levelAfterRevive": 12
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-13",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 13,
+        "expBefore": 76998,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 1377,
+        "lostExp": 1377,
+        "expAfter": 75621,
+        "levelAfter": 13,
+        "recovery": 100,
+        "restored": 1377,
+        "expAfterRevive": 76998,
+        "levelAfterRevive": 13
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-14",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 14,
+        "expBefore": 101636,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 1685,
+        "lostExp": 1685,
+        "expAfter": 99951,
+        "levelAfter": 14,
+        "recovery": 100,
+        "restored": 1685,
+        "expAfterRevive": 101636,
+        "levelAfterRevive": 14
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-15",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 15,
+        "expBefore": 132158,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 2032,
+        "lostExp": 2032,
+        "expAfter": 130126,
+        "levelAfter": 15,
+        "recovery": 100,
+        "restored": 2032,
+        "expAfterRevive": 132158,
+        "levelAfterRevive": 15
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-16",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 16,
+        "expBefore": 169436,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 2419,
+        "lostExp": 2419,
+        "expAfter": 167017,
+        "levelAfter": 16,
+        "recovery": 100,
+        "restored": 2419,
+        "expAfterRevive": 169436,
+        "levelAfterRevive": 16
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-17",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 17,
+        "expBefore": 214398,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 2848,
+        "lostExp": 2848,
+        "expAfter": 211550,
+        "levelAfter": 17,
+        "recovery": 100,
+        "restored": 2848,
+        "expAfterRevive": 214398,
+        "levelAfterRevive": 17
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-18",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 18,
+        "expBefore": 268036,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 3320,
+        "lostExp": 3320,
+        "expAfter": 264716,
+        "levelAfter": 18,
+        "recovery": 100,
+        "restored": 3320,
+        "expAfterRevive": 268036,
+        "levelAfterRevive": 18
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-19",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 19,
+        "expBefore": 331398,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 3836,
+        "lostExp": 3836,
+        "expAfter": 327562,
+        "levelAfter": 19,
+        "recovery": 100,
+        "restored": 3836,
+        "expAfterRevive": 331398,
+        "levelAfterRevive": 19
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-20",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 20,
+        "expBefore": 405596,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 4396,
+        "lostExp": 4396,
+        "expAfter": 401200,
+        "levelAfter": 20,
+        "recovery": 100,
+        "restored": 4396,
+        "expAfterRevive": 405596,
+        "levelAfterRevive": 20
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-21",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 21,
+        "expBefore": 491798,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 5002,
+        "lostExp": 5002,
+        "expAfter": 486796,
+        "levelAfter": 20,
+        "recovery": 100,
+        "restored": 5002,
+        "expAfterRevive": 491798,
+        "levelAfterRevive": 21
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-22",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 22,
+        "expBefore": 591236,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 5653,
+        "lostExp": 5653,
+        "expAfter": 585583,
+        "levelAfter": 21,
+        "recovery": 100,
+        "restored": 5653,
+        "expAfterRevive": 591236,
+        "levelAfterRevive": 22
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-23",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 23,
+        "expBefore": 705198,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 6349,
+        "lostExp": 6349,
+        "expAfter": 698849,
+        "levelAfter": 22,
+        "recovery": 100,
+        "restored": 6349,
+        "expAfterRevive": 705198,
+        "levelAfterRevive": 23
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-24",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 24,
+        "expBefore": 835036,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 7091,
+        "lostExp": 7091,
+        "expAfter": 827945,
+        "levelAfter": 23,
+        "recovery": 100,
+        "restored": 7091,
+        "expAfterRevive": 835036,
+        "levelAfterRevive": 24
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-25",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 25,
+        "expBefore": 982158,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 7879,
+        "lostExp": 7879,
+        "expAfter": 974279,
+        "levelAfter": 24,
+        "recovery": 100,
+        "restored": 7879,
+        "expAfterRevive": 982158,
+        "levelAfterRevive": 25
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-26",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 26,
+        "expBefore": 1148036,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 8712,
+        "lostExp": 8712,
+        "expAfter": 1139324,
+        "levelAfter": 25,
+        "recovery": 100,
+        "restored": 8712,
+        "expAfterRevive": 1148036,
+        "levelAfterRevive": 26
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-27",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 27,
+        "expBefore": 1334198,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 9591,
+        "lostExp": 9591,
+        "expAfter": 1324607,
+        "levelAfter": 26,
+        "recovery": 100,
+        "restored": 9591,
+        "expAfterRevive": 1334198,
+        "levelAfterRevive": 27
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-28",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 28,
+        "expBefore": 1542236,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 10513,
+        "lostExp": 10513,
+        "expAfter": 1531723,
+        "levelAfter": 27,
+        "recovery": 100,
+        "restored": 10513,
+        "expAfterRevive": 1542236,
+        "levelAfterRevive": 28
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-29",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 29,
+        "expBefore": 1773798,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 11479,
+        "lostExp": 11479,
+        "expAfter": 1762319,
+        "levelAfter": 28,
+        "recovery": 100,
+        "restored": 11479,
+        "expAfterRevive": 1773798,
+        "levelAfterRevive": 29
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-30",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 30,
+        "expBefore": 2030596,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 12487,
+        "lostExp": 12487,
+        "expAfter": 2018109,
+        "levelAfter": 29,
+        "recovery": 100,
+        "restored": 12487,
+        "expAfterRevive": 2030596,
+        "levelAfterRevive": 30
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-31",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 31,
+        "expBefore": 2314398,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 13537,
+        "lostExp": 13537,
+        "expAfter": 2300861,
+        "levelAfter": 30,
+        "recovery": 100,
+        "restored": 13537,
+        "expAfterRevive": 2314398,
+        "levelAfterRevive": 31
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-32",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 32,
+        "expBefore": 2627036,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 14627,
+        "lostExp": 14627,
+        "expAfter": 2612409,
+        "levelAfter": 31,
+        "recovery": 100,
+        "restored": 14627,
+        "expAfterRevive": 2627036,
+        "levelAfterRevive": 32
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-33",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 33,
+        "expBefore": 2970398,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 15756,
+        "lostExp": 15756,
+        "expAfter": 2954642,
+        "levelAfter": 32,
+        "recovery": 100,
+        "restored": 15756,
+        "expAfterRevive": 2970398,
+        "levelAfterRevive": 33
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-34",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 34,
+        "expBefore": 3346436,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 16922,
+        "lostExp": 16922,
+        "expAfter": 3329514,
+        "levelAfter": 33,
+        "recovery": 100,
+        "restored": 16922,
+        "expAfterRevive": 3346436,
+        "levelAfterRevive": 34
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-35",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 35,
+        "expBefore": 3757158,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 18123,
+        "lostExp": 18123,
+        "expAfter": 3739035,
+        "levelAfter": 34,
+        "recovery": 100,
+        "restored": 18123,
+        "expAfterRevive": 3757158,
+        "levelAfterRevive": 35
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-36",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 36,
+        "expBefore": 4204636,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 19357,
+        "lostExp": 19357,
+        "expAfter": 4185279,
+        "levelAfter": 35,
+        "recovery": 100,
+        "restored": 19357,
+        "expAfterRevive": 4204636,
+        "levelAfterRevive": 36
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-37",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 37,
+        "expBefore": 4690998,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 20623,
+        "lostExp": 20623,
+        "expAfter": 4670375,
+        "levelAfter": 36,
+        "recovery": 100,
+        "restored": 20623,
+        "expAfterRevive": 4690998,
+        "levelAfterRevive": 37
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-38",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 38,
+        "expBefore": 5218436,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 21917,
+        "lostExp": 21917,
+        "expAfter": 5196519,
+        "levelAfter": 37,
+        "recovery": 100,
+        "restored": 21917,
+        "expAfterRevive": 5218436,
+        "levelAfterRevive": 38
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-39",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 39,
+        "expBefore": 5789198,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 23238,
+        "lostExp": 23238,
+        "expAfter": 5765960,
+        "levelAfter": 38,
+        "recovery": 100,
+        "restored": 23238,
+        "expAfterRevive": 5789198,
+        "levelAfterRevive": 39
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-40",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 40,
+        "expBefore": 6405596,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 24583,
+        "lostExp": 24583,
+        "expAfter": 6381013,
+        "levelAfter": 39,
+        "recovery": 100,
+        "restored": 24583,
+        "expAfterRevive": 6405596,
+        "levelAfterRevive": 40
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-41",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 41,
+        "expBefore": 7069998,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 25949,
+        "lostExp": 25949,
+        "expAfter": 7044049,
+        "levelAfter": 40,
+        "recovery": 100,
+        "restored": 25949,
+        "expAfterRevive": 7069998,
+        "levelAfterRevive": 41
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-42",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 42,
+        "expBefore": 7784836,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 27332,
+        "lostExp": 27332,
+        "expAfter": 7757504,
+        "levelAfter": 41,
+        "recovery": 100,
+        "restored": 27332,
+        "expAfterRevive": 7784836,
+        "levelAfterRevive": 42
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-43",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 43,
+        "expBefore": 8552598,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 28731,
+        "lostExp": 28731,
+        "expAfter": 8523867,
+        "levelAfter": 42,
+        "recovery": 100,
+        "restored": 28731,
+        "expAfterRevive": 8552598,
+        "levelAfterRevive": 43
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-44",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 44,
+        "expBefore": 9375836,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 30141,
+        "lostExp": 30141,
+        "expAfter": 9345695,
+        "levelAfter": 43,
+        "recovery": 100,
+        "restored": 30141,
+        "expAfterRevive": 9375836,
+        "levelAfterRevive": 44
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-45",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 45,
+        "expBefore": 10257158,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 31560,
+        "lostExp": 31560,
+        "expAfter": 10225598,
+        "levelAfter": 44,
+        "recovery": 100,
+        "restored": 31560,
+        "expAfterRevive": 10257158,
+        "levelAfterRevive": 45
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-46",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 46,
+        "expBefore": 11199236,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 32982,
+        "lostExp": 32982,
+        "expAfter": 11166254,
+        "levelAfter": 45,
+        "recovery": 100,
+        "restored": 32982,
+        "expAfterRevive": 11199236,
+        "levelAfterRevive": 46
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-47",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 47,
+        "expBefore": 12204798,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 34406,
+        "lostExp": 34406,
+        "expAfter": 12170392,
+        "levelAfter": 46,
+        "recovery": 100,
+        "restored": 34406,
+        "expAfterRevive": 12204798,
+        "levelAfterRevive": 47
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-48",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 48,
+        "expBefore": 13276636,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 35826,
+        "lostExp": 35826,
+        "expAfter": 13240810,
+        "levelAfter": 47,
+        "recovery": 100,
+        "restored": 35826,
+        "expAfterRevive": 13276636,
+        "levelAfterRevive": 48
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-49",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 49,
+        "expBefore": 14417598,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 37239,
+        "lostExp": 37239,
+        "expAfter": 14380359,
+        "levelAfter": 48,
+        "recovery": 100,
+        "restored": 37239,
+        "expAfterRevive": 14417598,
+        "levelAfterRevive": 49
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-50",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 50,
+        "expBefore": 15630596,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 57960,
+        "lostExp": 57960,
+        "expAfter": 15572636,
+        "levelAfter": 49,
+        "recovery": 100,
+        "restored": 57960,
+        "expAfterRevive": 15630596,
+        "levelAfterRevive": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-51",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 51,
+        "expBefore": 17562599,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 60037,
+        "lostExp": 60037,
+        "expAfter": 17502562,
+        "levelAfter": 50,
+        "recovery": 100,
+        "restored": 60037,
+        "expAfterRevive": 17562599,
+        "levelAfterRevive": 51
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-52",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 52,
+        "expBefore": 19611656,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 62083,
+        "lostExp": 62083,
+        "expAfter": 19549573,
+        "levelAfter": 51,
+        "recovery": 100,
+        "restored": 62083,
+        "expAfterRevive": 19611656,
+        "levelAfterRevive": 52
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-53",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 53,
+        "expBefore": 21782399,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 64091,
+        "lostExp": 64091,
+        "expAfter": 21718308,
+        "levelAfter": 52,
+        "recovery": 100,
+        "restored": 64091,
+        "expAfterRevive": 21782399,
+        "levelAfterRevive": 53
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-54",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 54,
+        "expBefore": 24079556,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 66052,
+        "lostExp": 66052,
+        "expAfter": 24013504,
+        "levelAfter": 53,
+        "recovery": 100,
+        "restored": 66052,
+        "expAfterRevive": 24079556,
+        "levelAfterRevive": 54
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-55",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 55,
+        "expBefore": 26507939,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 90613,
+        "lostExp": 90613,
+        "expAfter": 26417326,
+        "levelAfter": 54,
+        "recovery": 100,
+        "restored": 90613,
+        "expAfterRevive": 26507939,
+        "levelAfterRevive": 55
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-56",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 56,
+        "expBefore": 29927294,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 93074,
+        "lostExp": 93074,
+        "expAfter": 29834220,
+        "levelAfter": 55,
+        "recovery": 100,
+        "restored": 93074,
+        "expAfterRevive": 29927294,
+        "levelAfterRevive": 56
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-57",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 57,
+        "expBefore": 33534819,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 95442,
+        "lostExp": 95442,
+        "expAfter": 33439377,
+        "levelAfter": 56,
+        "recovery": 100,
+        "restored": 95442,
+        "expAfterRevive": 33534819,
+        "levelAfterRevive": 57
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-58",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 58,
+        "expBefore": 37337294,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 97706,
+        "lostExp": 97706,
+        "expAfter": 37239588,
+        "levelAfter": 57,
+        "recovery": 100,
+        "restored": 97706,
+        "expAfterRevive": 37337294,
+        "levelAfterRevive": 58
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-59",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 59,
+        "expBefore": 41341619,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 99853,
+        "lostExp": 99853,
+        "expAfter": 41241766,
+        "levelAfter": 58,
+        "recovery": 100,
+        "restored": 99853,
+        "expAfterRevive": 41341619,
+        "levelAfterRevive": 59
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-60",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 60,
+        "expBefore": 45554814,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 152808,
+        "lostExp": 152808,
+        "expAfter": 45402006,
+        "levelAfter": 59,
+        "recovery": 100,
+        "restored": 152808,
+        "expAfterRevive": 45554814,
+        "levelAfterRevive": 60
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-61",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 61,
+        "expBefore": 52198622,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 155625,
+        "lostExp": 155625,
+        "expAfter": 52042997,
+        "levelAfter": 60,
+        "recovery": 100,
+        "restored": 155625,
+        "expAfterRevive": 52198622,
+        "levelAfterRevive": 61
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-62",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 62,
+        "expBefore": 59177334,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 158213,
+        "lostExp": 158213,
+        "expAfter": 59019121,
+        "levelAfter": 61,
+        "recovery": 100,
+        "restored": 158213,
+        "expAfterRevive": 59177334,
+        "levelAfterRevive": 62
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-63",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 63,
+        "expBefore": 66502022,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 160552,
+        "lostExp": 160552,
+        "expAfter": 66341470,
+        "levelAfter": 62,
+        "recovery": 100,
+        "restored": 160552,
+        "expAfterRevive": 66502022,
+        "levelAfterRevive": 63
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-64",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 64,
+        "expBefore": 74183934,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 162621,
+        "lostExp": 162621,
+        "expAfter": 74021313,
+        "levelAfter": 63,
+        "recovery": 100,
+        "restored": 162621,
+        "expAfterRevive": 74183934,
+        "levelAfterRevive": 64
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-65",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 65,
+        "expBefore": 82234502,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 219202,
+        "lostExp": 219202,
+        "expAfter": 82015300,
+        "levelAfter": 64,
+        "recovery": 100,
+        "restored": 219202,
+        "expAfterRevive": 82234502,
+        "levelAfterRevive": 65
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-66",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 66,
+        "expBefore": 93475612,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 221160,
+        "lostExp": 221160,
+        "expAfter": 93254452,
+        "levelAfter": 65,
+        "recovery": 100,
+        "restored": 221160,
+        "expAfterRevive": 93475612,
+        "levelAfterRevive": 66
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-67",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 67,
+        "expBefore": 105239462,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 222676,
+        "lostExp": 222676,
+        "expAfter": 105016786,
+        "levelAfter": 66,
+        "recovery": 100,
+        "restored": 222676,
+        "expAfterRevive": 105239462,
+        "levelAfterRevive": 67
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-68",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 68,
+        "expBefore": 117542012,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 223720,
+        "lostExp": 223720,
+        "expAfter": 117318292,
+        "levelAfter": 67,
+        "recovery": 100,
+        "restored": 223720,
+        "expAfterRevive": 117542012,
+        "levelAfterRevive": 68
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-69",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 69,
+        "expBefore": 130399462,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 224261,
+        "lostExp": 224261,
+        "expAfter": 130175201,
+        "levelAfter": 68,
+        "recovery": 100,
+        "restored": 224261,
+        "expAfterRevive": 130399462,
+        "levelAfterRevive": 69
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-70",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 70,
+        "expBefore": 143828252,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 224269,
+        "lostExp": 224269,
+        "expAfter": 143603983,
+        "levelAfter": 69,
+        "recovery": 100,
+        "restored": 224269,
+        "expAfterRevive": 143828252,
+        "levelAfterRevive": 70
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-71",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 71,
+        "expBefore": 157845062,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 279641,
+        "lostExp": 279641,
+        "expAfter": 157565421,
+        "levelAfter": 70,
+        "recovery": 100,
+        "restored": 279641,
+        "expAfterRevive": 157845062,
+        "levelAfterRevive": 71
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-72",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 72,
+        "expBefore": 176122249,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 333840,
+        "lostExp": 333840,
+        "expAfter": 175788409,
+        "levelAfter": 71,
+        "recovery": 100,
+        "restored": 333840,
+        "expAfterRevive": 176122249,
+        "levelAfterRevive": 72
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-73",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 73,
+        "expBefore": 198988024,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 386362,
+        "lostExp": 386362,
+        "expAfter": 198601662,
+        "levelAfter": 72,
+        "recovery": 100,
+        "restored": 386362,
+        "expAfterRevive": 198988024,
+        "levelAfterRevive": 73
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-74",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 74,
+        "expBefore": 226783887,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 436669,
+        "lostExp": 436669,
+        "expAfter": 226347218,
+        "levelAfter": 73,
+        "recovery": 100,
+        "restored": 436669,
+        "expAfterRevive": 226783887,
+        "levelAfterRevive": 74
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-75",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 75,
+        "expBefore": 259864867,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 484186,
+        "lostExp": 484186,
+        "expAfter": 259380681,
+        "levelAfter": 74,
+        "recovery": 100,
+        "restored": 484186,
+        "expAfterRevive": 259864867,
+        "levelAfterRevive": 75
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-76",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 76,
+        "expBefore": 298599764,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 633966,
+        "lostExp": 633966,
+        "expAfter": 297965798,
+        "levelAfter": 75,
+        "recovery": 100,
+        "restored": 633966,
+        "expAfterRevive": 298599764,
+        "levelAfterRevive": 76
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-77",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 77,
+        "expBefore": 352325714,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 671722,
+        "lostExp": 671722,
+        "expAfter": 351653992,
+        "levelAfter": 76,
+        "recovery": 100,
+        "restored": 671722,
+        "expAfterRevive": 352325714,
+        "levelAfterRevive": 77
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-78",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 78,
+        "expBefore": 412841202,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 704349,
+        "lostExp": 704349,
+        "expAfter": 412136853,
+        "levelAfter": 77,
+        "recovery": 100,
+        "restored": 704349,
+        "expAfterRevive": 412841202,
+        "levelAfterRevive": 78
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-79",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 79,
+        "expBefore": 480567077,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 731108,
+        "lostExp": 731108,
+        "expAfter": 479835969,
+        "levelAfter": 78,
+        "recovery": 100,
+        "restored": 731108,
+        "expAfterRevive": 480567077,
+        "levelAfterRevive": 79
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "audit-12077-level-80",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12077,
+        "level": 80,
+        "expBefore": 555939039,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 751220,
+        "lostExp": 751220,
+        "expAfter": 555187819,
+        "levelAfter": 79,
+        "recovery": 100,
+        "restored": 751220,
+        "expAfterRevive": 555939039,
+        "levelAfterRevive": 80
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "sample-12780-level-1",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12780,
+        "level": 1,
+        "expBefore": 5001,
+        "recovery": 50,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 8038,
+        "lostExp": 5001,
+        "expAfter": 0,
+        "levelAfter": 1,
+        "recovery": 50,
+        "restored": 2501,
+        "expAfterRevive": 2501,
+        "levelAfterRevive": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "sample-12780-level-2",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12780,
+        "level": 2,
+        "expBefore": 130001,
+        "recovery": 50,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 7950,
+        "lostExp": 7950,
+        "expAfter": 122051,
+        "levelAfter": 1,
+        "recovery": 50,
+        "restored": 3975,
+        "expAfterRevive": 126026,
+        "levelAfterRevive": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "sample-12780-level-20",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12780,
+        "level": 20,
+        "expBefore": 2380001,
+        "recovery": 50,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 6375,
+        "lostExp": 6375,
+        "expAfter": 2373626,
+        "levelAfter": 19,
+        "recovery": 50,
+        "restored": 3188,
+        "expAfterRevive": 2376814,
+        "levelAfterRevive": 20
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "sample-12780-level-40",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12780,
+        "level": 40,
+        "expBefore": 4880001,
+        "recovery": 50,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 4625,
+        "lostExp": 4625,
+        "expAfter": 4875376,
+        "levelAfter": 40,
+        "recovery": 50,
+        "restored": 2313,
+        "expAfterRevive": 4877689,
+        "levelAfterRevive": 40
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "sample-12780-level-79",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12780,
+        "level": 79,
+        "expBefore": 9755001,
+        "recovery": 50,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 1212,
+        "lostExp": 1212,
+        "expAfter": 9753789,
+        "levelAfter": 79,
+        "recovery": 50,
+        "restored": 606,
+        "expAfterRevive": 9754395,
+        "levelAfterRevive": 79
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "sample-12780-level-80",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12780,
+        "level": 80,
+        "expBefore": 9880001,
+        "recovery": 50,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 1125,
+        "lostExp": 1125,
+        "expAfter": 9878876,
+        "levelAfter": 80,
+        "recovery": 50,
+        "restored": 563,
+        "expAfterRevive": 9879439,
+        "levelAfterRevive": 80
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "sample-12564-level-1",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12564,
+        "level": 1,
+        "expBefore": 60101,
+        "recovery": 50,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 3696,
+        "lostExp": 3696,
+        "expAfter": 56405,
+        "levelAfter": 1,
+        "recovery": 50,
+        "restored": 1848,
+        "expAfterRevive": 58253,
+        "levelAfterRevive": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "sample-12564-level-2",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12564,
+        "level": 2,
+        "expBefore": 117582,
+        "recovery": 50,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 3809,
+        "lostExp": 3809,
+        "expAfter": 113773,
+        "levelAfter": 2,
+        "recovery": 50,
+        "restored": 1905,
+        "expAfterRevive": 115678,
+        "levelAfterRevive": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "sample-12564-level-20",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12564,
+        "level": 20,
+        "expBefore": 1797908,
+        "recovery": 50,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 8410,
+        "lostExp": 8410,
+        "expAfter": 1789498,
+        "levelAfter": 19,
+        "recovery": 50,
+        "restored": 4205,
+        "expAfterRevive": 1793703,
+        "levelAfterRevive": 20
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "sample-12564-level-40",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12564,
+        "level": 40,
+        "expBefore": 7048983,
+        "recovery": 50,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 16462,
+        "lostExp": 16462,
+        "expAfter": 7032521,
+        "levelAfter": 39,
+        "recovery": 50,
+        "restored": 8231,
+        "expAfterRevive": 7040752,
+        "levelAfterRevive": 39
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "sample-12564-level-79",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12564,
+        "level": 79,
+        "expBefore": 41580826,
+        "recovery": 50,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 14561,
+        "lostExp": 14561,
+        "expAfter": 41566265,
+        "levelAfter": 78,
+        "recovery": 50,
+        "restored": 7281,
+        "expAfterRevive": 41573546,
+        "levelAfterRevive": 78
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "sample-12564-level-80",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcId": 12564,
+        "level": 80,
+        "expBefore": 43081915,
+        "recovery": 50,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 13818,
+        "lostExp": 13818,
+        "expAfter": 43068097,
+        "levelAfter": 79,
+        "recovery": 50,
+        "restored": 6909,
+        "expAfterRevive": 43075006,
+        "levelAfterRevive": 79
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "loss-exceeds-current-exp",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "loss-exceeds-current-exp",
+        "npcId": 12077,
+        "level": 2,
+        "expBefore": 10,
+        "recovery": 50,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 10,
+        "lostExp": 10,
+        "expAfter": 0,
+        "levelAfter": 1,
+        "recovery": 50,
+        "restored": 5,
+        "expAfterRevive": 5,
+        "levelAfterRevive": 1,
+        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "revive-0",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "revive-0",
+        "npcId": 12077,
+        "level": 20,
+        "expBefore": 405596,
+        "recovery": 0,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 4396,
+        "lostExp": 4396,
+        "expAfter": 401200,
+        "levelAfter": 20,
+        "recovery": 0,
+        "restored": 0,
+        "expAfterRevive": 401200,
+        "levelAfterRevive": 20,
+        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "revive-50",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "revive-50",
+        "npcId": 12077,
+        "level": 20,
+        "expBefore": 405596,
+        "recovery": 50,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 4396,
+        "lostExp": 4396,
+        "expAfter": 401200,
+        "levelAfter": 20,
+        "recovery": 50,
+        "restored": 2198,
+        "expAfterRevive": 403398,
+        "levelAfterRevive": 20,
+        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "revive-100",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "revive-100",
+        "npcId": 12077,
+        "level": 20,
+        "expBefore": 405596,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 4396,
+        "lostExp": 4396,
+        "expAfter": 401200,
+        "levelAfter": 20,
+        "recovery": 100,
+        "restored": 4396,
+        "expAfterRevive": 405596,
+        "levelAfterRevive": 20,
+        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "revive-negative-clamped",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "revive-negative-clamped",
+        "npcId": 12077,
+        "level": 20,
+        "expBefore": 405596,
+        "recovery": -10,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 4396,
+        "lostExp": 4396,
+        "expAfter": 401200,
+        "levelAfter": 20,
+        "recovery": 0,
+        "restored": 0,
+        "expAfterRevive": 401200,
+        "levelAfterRevive": 20,
+        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "revive-over-100-clamped",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "revive-over-100-clamped",
+        "npcId": 12077,
+        "level": 20,
+        "expBefore": 405596,
+        "recovery": 150,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 4396,
+        "lostExp": 4396,
+        "expAfter": 401200,
+        "levelAfter": 20,
+        "recovery": 100,
+        "restored": 4396,
+        "expAfterRevive": 405596,
+        "levelAfterRevive": 20,
+        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "revive-fractional",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "revive-fractional",
+        "npcId": 12077,
+        "level": 20,
+        "expBefore": 405596,
+        "recovery": 33.3,
+        "pvpZone": false,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": false,
+        "deathLoss": 4396,
+        "lostExp": 4396,
+        "expAfter": 401200,
+        "levelAfter": 20,
+        "recovery": 33.3,
+        "restored": 1464,
+        "expAfterRevive": 402664,
+        "levelAfterRevive": 20,
+        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "c4-pvp-zone-exempt",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "c4-pvp-zone-exempt",
+        "npcId": 12077,
+        "level": 20,
+        "expBefore": 405596,
+        "recovery": 100,
+        "pvpZone": true,
+        "siegeZone": false
+      },
+      "expected": {
+        "zoneExempt": true,
+        "deathLoss": 0,
+        "lostExp": 0,
+        "expAfter": 405596,
+        "levelAfter": 20,
+        "recovery": 100,
+        "restored": 0,
+        "expAfterRevive": 405596,
+        "levelAfterRevive": 20,
+        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "c4-siege-zone-exempt",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "c4-siege-zone-exempt",
+        "npcId": 12077,
+        "level": 20,
+        "expBefore": 405596,
+        "recovery": 100,
+        "pvpZone": false,
+        "siegeZone": true
+      },
+      "expected": {
+        "zoneExempt": true,
+        "deathLoss": 0,
+        "lostExp": 0,
+        "expAfter": 405596,
+        "levelAfter": 20,
+        "recovery": 100,
+        "restored": 0,
+        "expAfterRevive": 405596,
+        "levelAfterRevive": 20,
+        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    }
+  ]
+}

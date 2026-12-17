@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "sp.give_sp_skill"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-active-skills-data",
+      "l2solo-js-backpack",
+      "l2solo-js-c4-skill-effects",
+      "l2solo-js-skill-exec"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "data-skill-2167-powers",
+      "ruleId": "sp.give_sp_skill",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 2167
+      },
+      "expected": {
+        "name": "Scroll of SP",
+        "levels": [
+          {
+            "level": 1,
+            "power": 500
+          },
+          {
+            "level": 2,
+            "power": 5000
+          },
+          {
+            "level": 3,
+            "power": 100000
+          }
+        ],
+        "powers": [
+          500,
+          5000,
+          100000
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-exec",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "level1-sp0",
+      "ruleId": "sp.give_sp_skill",
+      "arithmetic": "integer",
+      "inputs": {
+        "sp": 0,
+        "skillLevel": 1,
+        "power": 500
+      },
+      "expected": {
+        "amount": 500,
+        "spAfter": 500
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-exec",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "level2-sp12345",
+      "ruleId": "sp.give_sp_skill",
+      "arithmetic": "integer",
+      "inputs": {
+        "sp": 12345,
+        "skillLevel": 2,
+        "power": 5000
+      },
+      "expected": {
+        "amount": 5000,
+        "spAfter": 17345
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-exec",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "level3-sp100000",
+      "ruleId": "sp.give_sp_skill",
+      "arithmetic": "integer",
+      "inputs": {
+        "sp": 100000,
+        "skillLevel": 3,
+        "power": 100000
+      },
+      "expected": {
+        "amount": 100000,
+        "spAfter": 200000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-exec",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "level3-sp-near-i32-max",
+      "ruleId": "sp.give_sp_skill",
+      "arithmetic": "integer",
+      "inputs": {
+        "sp": 2147483647,
+        "skillLevel": 3,
+        "power": 100000
+      },
+      "expected": {
+        "amount": 100000,
+        "spAfter": 2147583647
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-exec",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "fractional-power-rounds-up",
+      "ruleId": "sp.give_sp_skill",
+      "arithmetic": "integer",
+      "inputs": {
+        "sp": 10,
+        "skillLevel": null,
+        "power": 12.5
+      },
+      "expected": {
+        "amount": 13,
+        "spAfter": 23
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-exec",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "missing-power-zero",
+      "ruleId": "sp.give_sp_skill",
+      "arithmetic": "integer",
+      "inputs": {
+        "sp": 10,
+        "skillLevel": null,
+        "power": null
+      },
+      "expected": {
+        "amount": 0,
+        "spAfter": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-exec",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "non-numeric-power-zero",
+      "ruleId": "sp.give_sp_skill",
+      "arithmetic": "integer",
+      "inputs": {
+        "sp": 10,
+        "skillLevel": null,
+        "power": "abc"
+      },
+      "expected": {
+        "amount": 0,
+        "spAfter": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-exec",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "negative-power-subtracts",
+      "ruleId": "sp.give_sp_skill",
+      "arithmetic": "integer",
+      "inputs": {
+        "sp": 100,
+        "skillLevel": null,
+        "power": -5
+      },
+      "expected": {
+        "amount": -5,
+        "spAfter": 95
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-skill-exec",
+          "l2solo-js-backpack"
+        ]
+      }
+    }
+  ]
+}

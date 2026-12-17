@@ -1,0 +1,1200 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "progression.level_up_skills"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-data-skills-tree",
+      "l2solo-js-active-skills-data",
+      "l2solo-js-level-up",
+      "l2solo-js-skillset",
+      "lisvus-playablestat"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "class-0-level-1",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 0,
+        "targetLevel": 1,
+        "skillIds": [
+          3,
+          16,
+          56,
+          141,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "3": null,
+          "16": null,
+          "56": null,
+          "141": null,
+          "1320": null,
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-0-level-5",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 0,
+        "targetLevel": 5,
+        "skillIds": [
+          3,
+          16,
+          56,
+          141,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "3": {
+            "pLevel": 5,
+            "requested": 3,
+            "resolved": 3
+          },
+          "16": {
+            "pLevel": 5,
+            "requested": 3,
+            "resolved": 3
+          },
+          "56": {
+            "pLevel": 5,
+            "requested": 3,
+            "resolved": 3
+          },
+          "141": {
+            "pLevel": 5,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1320": {
+            "pLevel": 5,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 9
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-0-level-10",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 0,
+        "targetLevel": 10,
+        "skillIds": [
+          3,
+          16,
+          56,
+          141,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "3": {
+            "pLevel": 10,
+            "requested": 6,
+            "resolved": 6
+          },
+          "16": {
+            "pLevel": 10,
+            "requested": 6,
+            "resolved": 6
+          },
+          "56": {
+            "pLevel": 10,
+            "requested": 6,
+            "resolved": 6
+          },
+          "141": {
+            "pLevel": 10,
+            "requested": 2,
+            "resolved": 2
+          },
+          "1320": {
+            "pLevel": 5,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 9
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-0-level-20",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 0,
+        "targetLevel": 20,
+        "skillIds": [
+          3,
+          16,
+          56,
+          141,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "3": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "16": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "56": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "141": {
+            "pLevel": 15,
+            "requested": 3,
+            "resolved": 3
+          },
+          "1320": {
+            "pLevel": 5,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 9
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-0-level-40",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 0,
+        "targetLevel": 40,
+        "skillIds": [
+          3,
+          16,
+          56,
+          141,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "3": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "16": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "56": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "141": {
+            "pLevel": 15,
+            "requested": 3,
+            "resolved": 3
+          },
+          "1320": {
+            "pLevel": 5,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 9
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-0-level-78",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 0,
+        "targetLevel": 78,
+        "skillIds": [
+          3,
+          16,
+          56,
+          141,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "3": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "16": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "56": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "141": {
+            "pLevel": 15,
+            "requested": 3,
+            "resolved": 3
+          },
+          "1320": {
+            "pLevel": 5,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 9
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-10-level-1",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 10,
+        "targetLevel": 1,
+        "skillIds": [
+          118,
+          146,
+          163,
+          194,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "118": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "146": null,
+          "163": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "194": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1320": null,
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-10-level-10",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 10,
+        "targetLevel": 10,
+        "skillIds": [
+          118,
+          146,
+          163,
+          194,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "118": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "146": {
+            "pLevel": 7,
+            "requested": 2,
+            "resolved": 2
+          },
+          "163": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "194": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1320": {
+            "pLevel": 5,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 17
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-10-level-20",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 10,
+        "targetLevel": 20,
+        "skillIds": [
+          118,
+          146,
+          163,
+          194,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "118": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "146": {
+            "pLevel": 14,
+            "requested": 4,
+            "resolved": 4
+          },
+          "163": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "194": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1320": {
+            "pLevel": 5,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 21
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-10-level-40",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 10,
+        "targetLevel": 40,
+        "skillIds": [
+          118,
+          146,
+          163,
+          194,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "118": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "146": {
+            "pLevel": 14,
+            "requested": 4,
+            "resolved": 4
+          },
+          "163": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "194": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1320": {
+            "pLevel": 5,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 21
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-10-level-78",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 10,
+        "targetLevel": 78,
+        "skillIds": [
+          118,
+          146,
+          163,
+          194,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "118": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "146": {
+            "pLevel": 14,
+            "requested": 4,
+            "resolved": 4
+          },
+          "163": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "194": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1320": {
+            "pLevel": 5,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 21
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-44-level-20",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 44,
+        "targetLevel": 20,
+        "skillIds": [
+          3,
+          29,
+          134,
+          141,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "3": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "29": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "134": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "141": {
+            "pLevel": 15,
+            "requested": 3,
+            "resolved": 3
+          },
+          "1320": {
+            "pLevel": 5,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-44-level-40",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 44,
+        "targetLevel": 40,
+        "skillIds": [
+          3,
+          29,
+          134,
+          141,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "3": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "29": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "134": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "141": {
+            "pLevel": 15,
+            "requested": 3,
+            "resolved": 3
+          },
+          "1320": {
+            "pLevel": 5,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-44-level-78",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 44,
+        "targetLevel": 78,
+        "skillIds": [
+          3,
+          29,
+          134,
+          141,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "3": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "29": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "134": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          },
+          "141": {
+            "pLevel": 15,
+            "requested": 3,
+            "resolved": 3
+          },
+          "1320": {
+            "pLevel": 5,
+            "requested": 1,
+            "resolved": 1
+          },
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-118-level-40",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 118,
+        "targetLevel": 40,
+        "skillIds": [
+          329,
+          328,
+          362,
+          340,
+          347,
+          339
+        ]
+      },
+      "expected": {
+        "skills": {
+          "328": null,
+          "329": null,
+          "339": null,
+          "340": null,
+          "347": null,
+          "362": null
+        },
+        "awardCount": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "class-118-level-78",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 118,
+        "targetLevel": 78,
+        "skillIds": [
+          329,
+          328,
+          362,
+          340,
+          347,
+          339
+        ]
+      },
+      "expected": {
+        "skills": {
+          "328": {
+            "pLevel": 76,
+            "requested": 1,
+            "resolved": 1
+          },
+          "329": {
+            "pLevel": 76,
+            "requested": 1,
+            "resolved": 1
+          },
+          "339": {
+            "pLevel": 78,
+            "requested": 1,
+            "resolved": 1
+          },
+          "340": {
+            "pLevel": 77,
+            "requested": 1,
+            "resolved": 1
+          },
+          "347": {
+            "pLevel": 78,
+            "requested": 1,
+            "resolved": 1
+          },
+          "362": {
+            "pLevel": 77,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "no-downgrade-owned-higher",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 0,
+        "targetLevel": 10,
+        "owned": [
+          [
+            3,
+            9
+          ],
+          [
+            16,
+            2
+          ],
+          [
+            56,
+            1
+          ]
+        ],
+        "skillIds": [
+          3,
+          16,
+          56
+        ]
+      },
+      "expected": {
+        "upserts": [
+          {
+            "selfId": 16,
+            "level": 6
+          },
+          {
+            "selfId": 56,
+            "level": 6
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "multi-level-jump-final-level-once",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 0,
+        "jumpFrom": 5,
+        "targetLevel": 40,
+        "skillIds": [
+          3,
+          16,
+          56
+        ]
+      },
+      "expected": {
+        "atJumpFrom": {
+          "3": {
+            "pLevel": 5,
+            "requested": 3,
+            "resolved": 3
+          },
+          "16": {
+            "pLevel": 5,
+            "requested": 3,
+            "resolved": 3
+          },
+          "56": {
+            "pLevel": 5,
+            "requested": 3,
+            "resolved": 3
+          }
+        },
+        "atTarget": {
+          "3": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "16": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          },
+          "56": {
+            "pLevel": 15,
+            "requested": 9,
+            "resolved": 9
+          }
+        },
+        "totalAwardsAtTarget": 9,
+        "totalAwardsAtJumpFrom": 9
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "non-tree-skill-not-awarded",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 0,
+        "targetLevel": 78,
+        "skillIds": [
+          1
+        ]
+      },
+      "expected": {
+        "skills": {
+          "1": null
+        },
+        "awardCount": 9
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "level-1-initial-awards",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 0,
+        "targetLevel": 1,
+        "skillIds": [
+          3,
+          16,
+          56,
+          141,
+          1320,
+          1322
+        ]
+      },
+      "expected": {
+        "skills": {
+          "3": null,
+          "16": null,
+          "56": null,
+          "141": null,
+          "1320": null,
+          "1322": {
+            "pLevel": 1,
+            "requested": 1,
+            "resolved": 1
+          }
+        },
+        "awardCount": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "unknown-class-no-awards",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "classId": 9999,
+        "targetLevel": 78,
+        "skillIds": [
+          3,
+          16
+        ]
+      },
+      "expected": {
+        "skills": {
+          "3": null,
+          "16": null
+        },
+        "awardCount": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    },
+    {
+      "id": "tree-data-coverage",
+      "ruleId": "progression.level_up_skills",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "data/Skills/Tree/tree.json"
+      },
+      "expected": {
+        "classes": 89,
+        "distinctSkillIds": 510,
+        "entries": 1638,
+        "missingDefinitions": []
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-level-up",
+          "l2solo-js-skillset",
+          "l2solo-data-skills-tree",
+          "l2solo-js-active-skills-data",
+          "lisvus-playablestat"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,1596 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "math.f64_rounding"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_runtime_node",
+      "exact_rational_model"
+    ],
+    "citationIds": [
+      "ecma262-math-round",
+      "l2solo-js-formulas",
+      "l2solo-rust-cold-world-core-rng"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "round-0",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": 0
+      },
+      "expected": {
+        "value": 0,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-1",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": 1
+      },
+      "expected": {
+        "value": 1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round--1",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": -1
+      },
+      "expected": {
+        "value": -1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-0.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": 0.5
+      },
+      "expected": {
+        "value": 1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-1.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": 1.5
+      },
+      "expected": {
+        "value": 2,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-2.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": 2.5
+      },
+      "expected": {
+        "value": 3,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-3.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": 3.5
+      },
+      "expected": {
+        "value": 4,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round--0.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": -0.5
+      },
+      "expected": {
+        "value": 0,
+        "negativeZero": true
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round--1.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": -1.5
+      },
+      "expected": {
+        "value": -1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round--2.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": -2.5
+      },
+      "expected": {
+        "value": -2,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round--3.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": -3.5
+      },
+      "expected": {
+        "value": -3,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-0.49999999999999994",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": 0.49999999999999994
+      },
+      "expected": {
+        "value": 0,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round--0.5000000000000001",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": -0.5000000000000001
+      },
+      "expected": {
+        "value": -1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-2.4999999999999996",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": 2.4999999999999996
+      },
+      "expected": {
+        "value": 2,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-2.5000000000000004",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": 2.5000000000000004
+      },
+      "expected": {
+        "value": 3,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-1e-9",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": 1e-9
+      },
+      "expected": {
+        "value": 0,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round--1e-9",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": -1e-9
+      },
+      "expected": {
+        "value": 0,
+        "negativeZero": true
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-49.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": 49.5
+      },
+      "expected": {
+        "value": 50,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-50.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": 50.5
+      },
+      "expected": {
+        "value": 51,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-9007199254740991",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": 9007199254740991
+      },
+      "expected": {
+        "value": 9007199254740991,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round--9007199254740991",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": -9007199254740991
+      },
+      "expected": {
+        "value": -9007199254740991,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-4503599627370495.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "x": 4503599627370495.5
+      },
+      "expected": {
+        "value": 4503599627370496,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-0",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": 0
+      },
+      "expected": {
+        "value": 0,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-1",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": 1
+      },
+      "expected": {
+        "value": 1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor--1",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": -1
+      },
+      "expected": {
+        "value": -1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-0.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": 0.5
+      },
+      "expected": {
+        "value": 0,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-1.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": 1.5
+      },
+      "expected": {
+        "value": 1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-2.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": 2.5
+      },
+      "expected": {
+        "value": 2,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-3.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": 3.5
+      },
+      "expected": {
+        "value": 3,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor--0.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": -0.5
+      },
+      "expected": {
+        "value": -1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor--1.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": -1.5
+      },
+      "expected": {
+        "value": -2,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor--2.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": -2.5
+      },
+      "expected": {
+        "value": -3,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor--3.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": -3.5
+      },
+      "expected": {
+        "value": -4,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-0.49999999999999994",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": 0.49999999999999994
+      },
+      "expected": {
+        "value": 0,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor--0.5000000000000001",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": -0.5000000000000001
+      },
+      "expected": {
+        "value": -1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-2.4999999999999996",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": 2.4999999999999996
+      },
+      "expected": {
+        "value": 2,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-2.5000000000000004",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": 2.5000000000000004
+      },
+      "expected": {
+        "value": 2,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-1e-9",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": 1e-9
+      },
+      "expected": {
+        "value": 0,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor--1e-9",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": -1e-9
+      },
+      "expected": {
+        "value": -1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-49.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": 49.5
+      },
+      "expected": {
+        "value": 49,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-50.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": 50.5
+      },
+      "expected": {
+        "value": 50,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-9007199254740991",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": 9007199254740991
+      },
+      "expected": {
+        "value": 9007199254740991,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor--9007199254740991",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": -9007199254740991
+      },
+      "expected": {
+        "value": -9007199254740991,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-4503599627370495.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "x": 4503599627370495.5
+      },
+      "expected": {
+        "value": 4503599627370495,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-0",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": 0
+      },
+      "expected": {
+        "value": 0,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-1",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": 1
+      },
+      "expected": {
+        "value": 1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil--1",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": -1
+      },
+      "expected": {
+        "value": -1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-0.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": 0.5
+      },
+      "expected": {
+        "value": 1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-1.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": 1.5
+      },
+      "expected": {
+        "value": 2,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-2.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": 2.5
+      },
+      "expected": {
+        "value": 3,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-3.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": 3.5
+      },
+      "expected": {
+        "value": 4,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil--0.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": -0.5
+      },
+      "expected": {
+        "value": 0,
+        "negativeZero": true
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil--1.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": -1.5
+      },
+      "expected": {
+        "value": -1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil--2.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": -2.5
+      },
+      "expected": {
+        "value": -2,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil--3.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": -3.5
+      },
+      "expected": {
+        "value": -3,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-0.49999999999999994",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": 0.49999999999999994
+      },
+      "expected": {
+        "value": 1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil--0.5000000000000001",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": -0.5000000000000001
+      },
+      "expected": {
+        "value": 0,
+        "negativeZero": true
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-2.4999999999999996",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": 2.4999999999999996
+      },
+      "expected": {
+        "value": 3,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-2.5000000000000004",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": 2.5000000000000004
+      },
+      "expected": {
+        "value": 3,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-1e-9",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": 1e-9
+      },
+      "expected": {
+        "value": 1,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil--1e-9",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": -1e-9
+      },
+      "expected": {
+        "value": 0,
+        "negativeZero": true
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-49.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": 49.5
+      },
+      "expected": {
+        "value": 50,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-50.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": 50.5
+      },
+      "expected": {
+        "value": 51,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-9007199254740991",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": 9007199254740991
+      },
+      "expected": {
+        "value": 9007199254740991,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil--9007199254740991",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": -9007199254740991
+      },
+      "expected": {
+        "value": -9007199254740991,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-4503599627370495.5",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "x": 4503599627370495.5
+      },
+      "expected": {
+        "value": 4503599627370496,
+        "negativeZero": false
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-NaN",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "special": "NaN"
+      },
+      "expected": {
+        "special": "NaN",
+        "value": null
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round-Infinity",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "special": "Infinity"
+      },
+      "expected": {
+        "special": "Infinity",
+        "value": null
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "round--Infinity",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "round",
+        "special": "-Infinity"
+      },
+      "expected": {
+        "special": "-Infinity",
+        "value": null
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-NaN",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "special": "NaN"
+      },
+      "expected": {
+        "special": "NaN",
+        "value": null
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor-Infinity",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "special": "Infinity"
+      },
+      "expected": {
+        "special": "Infinity",
+        "value": null
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "floor--Infinity",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "floor",
+        "special": "-Infinity"
+      },
+      "expected": {
+        "special": "-Infinity",
+        "value": null
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-NaN",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "special": "NaN"
+      },
+      "expected": {
+        "special": "NaN",
+        "value": null
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil-Infinity",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "special": "Infinity"
+      },
+      "expected": {
+        "special": "Infinity",
+        "value": null
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "ceil--Infinity",
+      "ruleId": "math.f64_rounding",
+      "arithmetic": "f64",
+      "inputs": {
+        "op": "ceil",
+        "special": "-Infinity"
+      },
+      "expected": {
+        "special": "-Infinity",
+        "value": null
+      },
+      "provenance": {
+        "method": "reference_runtime_node",
+        "citationIds": [
+          "ecma262-math-round",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-js-formulas"
+        ]
+      }
+    }
+  ]
+}

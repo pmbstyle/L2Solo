@@ -1,0 +1,232 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "data.c4_table_schema"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-data-skills-tree",
+      "l2solo-js-active-skills-data",
+      "l2solo-js-experience-data",
+      "l2solo-js-npc-skills-data",
+      "l2solo-js-pet-stats-data"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "experience-table",
+      "ruleId": "data.c4_table_schema",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "table": "data/Templates/Experience/experience.json"
+      },
+      "expected": {
+        "length": 80,
+        "first": 0,
+        "last": 4200000000,
+        "strictlyIncreasing": true,
+        "c4CapThreshold": 2099275834,
+        "c4MaxAllowedExp": 2099275833,
+        "level78StartThreshold": 1511275834
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-pet-stats-data",
+          "l2solo-data-skills-tree",
+          "l2solo-js-npc-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "pet-stats-table",
+      "ruleId": "data.c4_table_schema",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "table": "data/Pets/c4-stats.json"
+      },
+      "expected": {
+        "rows": 972,
+        "npcIds": [
+          12077,
+          12311,
+          12312,
+          12313,
+          12526,
+          12527,
+          12528,
+          12564,
+          12621,
+          12780,
+          12781,
+          12782
+        ],
+        "rowsPerNpc": {
+          "12077": 81,
+          "12311": 81,
+          "12312": 81,
+          "12313": 81,
+          "12526": 81,
+          "12527": 81,
+          "12528": 81,
+          "12564": 81,
+          "12621": 81,
+          "12780": 81,
+          "12781": 81,
+          "12782": 81
+        },
+        "levels1to81": true,
+        "maxExpSentinel": {
+          "12077": 639402879,
+          "12564": 44612271,
+          "12780": 10000001
+        }
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-pet-stats-data",
+          "l2solo-data-skills-tree",
+          "l2solo-js-npc-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "active-skills-table",
+      "ruleId": "data.c4_table_schema",
+      "arithmetic": "integer",
+      "inputs": {
+        "table": "data/Skills/Active/active.json"
+      },
+      "expected": {
+        "count": 648,
+        "uniqueIds": 648,
+        "skill1016Powers": [
+          0,
+          20,
+          30,
+          40,
+          50,
+          55,
+          60,
+          65,
+          70
+        ],
+        "skill1254Powers": [
+          0,
+          20,
+          30,
+          40,
+          50,
+          55
+        ],
+        "skill2014": [
+          {
+            "power": 0,
+            "itemId": 0
+          }
+        ],
+        "skill2049": [
+          {
+            "power": 100,
+            "itemId": 0
+          }
+        ],
+        "skill2062": [
+          {
+            "power": 100,
+            "itemId": 3959
+          }
+        ],
+        "skill2167": [
+          {
+            "level": 1,
+            "power": 500
+          },
+          {
+            "level": 2,
+            "power": 5000
+          },
+          {
+            "level": 3,
+            "power": 100000
+          }
+        ],
+        "skill2179": [
+          {
+            "power": 100,
+            "itemId": 6387
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-pet-stats-data",
+          "l2solo-data-skills-tree",
+          "l2solo-js-npc-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "skill-tree-table",
+      "ruleId": "data.c4_table_schema",
+      "arithmetic": "integer",
+      "inputs": {
+        "table": "data/Skills/Tree/tree.json"
+      },
+      "expected": {
+        "classes": 89,
+        "distinctSkillIds": 510,
+        "entries": 1638,
+        "missingDefinitions": 0,
+        "pLevelMin": 1,
+        "pLevelMax": 78
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-pet-stats-data",
+          "l2solo-data-skills-tree",
+          "l2solo-js-npc-skills-data"
+        ]
+      }
+    },
+    {
+      "id": "data-audit-baseline",
+      "ruleId": "data.c4_table_schema",
+      "arithmetic": "integer",
+      "inputs": {
+        "manifest": "verification/c4/data-audit/d2-baseline.json"
+      },
+      "expected": {
+        "baselineId": "d2-item-inventory-data-audit",
+        "sourceFiles": 195,
+        "sections": 9
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-experience-data",
+          "l2solo-js-active-skills-data",
+          "l2solo-js-pet-stats-data",
+          "l2solo-data-skills-tree",
+          "l2solo-js-npc-skills-data"
+        ]
+      }
+    }
+  ]
+}

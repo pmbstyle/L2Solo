@@ -1,0 +1,2329 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "pet.owner_share",
+    "pet.damage_share",
+    "pet.level_penalty",
+    "pet.xp_rates_and_caps",
+    "pet.reward_pipeline"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_formula_checked_against_js",
+      "reference_formula_checked_against_data",
+      "pre_cutover_js_transcribed"
+    ],
+    "citationIds": [
+      "l2solo-js-c4-rules-native",
+      "l2solo-js-npc-died",
+      "l2solo-js-pet-rules",
+      "l2solo-js-pet-runtime",
+      "l2solo-js-pet-stats-data",
+      "lisvus-pcstat",
+      "lisvus-pet-instance"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "owner-share-npc-12780",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcId": 12780,
+        "controlItemId": 6648
+      },
+      "expected": {
+        "ownerShare": 0.1,
+        "controlItemId": 6648
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12782",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcId": 12782,
+        "controlItemId": 6649
+      },
+      "expected": {
+        "ownerShare": 0.1,
+        "controlItemId": 6649
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12781",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcId": 12781,
+        "controlItemId": 6650
+      },
+      "expected": {
+        "ownerShare": 0.1,
+        "controlItemId": 6650
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12564",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcId": 12564,
+        "controlItemId": 4425
+      },
+      "expected": {
+        "ownerShare": 1,
+        "controlItemId": 4425
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12077",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcId": 12077,
+        "controlItemId": 2375
+      },
+      "expected": {
+        "ownerShare": 0,
+        "controlItemId": 2375
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12311",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcId": 12311,
+        "controlItemId": 3500
+      },
+      "expected": {
+        "ownerShare": 0,
+        "controlItemId": 3500
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12312",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcId": 12312,
+        "controlItemId": 3501
+      },
+      "expected": {
+        "ownerShare": 0,
+        "controlItemId": 3501
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12313",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcId": 12313,
+        "controlItemId": 3502
+      },
+      "expected": {
+        "ownerShare": 0,
+        "controlItemId": 3502
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12526",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcId": 12526,
+        "controlItemId": 4422
+      },
+      "expected": {
+        "ownerShare": 0,
+        "controlItemId": 4422
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12527",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcId": 12527,
+        "controlItemId": 4423
+      },
+      "expected": {
+        "ownerShare": 0,
+        "controlItemId": 4423
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12528",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcId": 12528,
+        "controlItemId": 4424
+      },
+      "expected": {
+        "ownerShare": 0,
+        "controlItemId": 4424
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12621",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcId": 12621,
+        "controlItemId": null
+      },
+      "expected": {
+        "ownerShare": 0,
+        "controlItemId": null
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "split-baby-owner-share-01",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "baby-owner-share-01",
+        "exp": 1000,
+        "sp": 100,
+        "share": 0.1,
+        "servitorPenalty": 0,
+        "petAlive": true,
+        "petExpired": false,
+        "ownerMounted": false
+      },
+      "expected": {
+        "effectiveShare": 0.1,
+        "petExpBase": 100,
+        "petSpBase": 10,
+        "ownerExpBase": 900,
+        "ownerSpBase": 90
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "split-sin-eater-share-1",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "sin-eater-share-1",
+        "exp": 1000,
+        "sp": 100,
+        "share": 1,
+        "servitorPenalty": 0,
+        "petAlive": true,
+        "petExpired": false,
+        "ownerMounted": false
+      },
+      "expected": {
+        "effectiveShare": 1,
+        "petExpBase": 1000,
+        "petSpBase": 100,
+        "ownerExpBase": 0,
+        "ownerSpBase": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "split-share-0-owner-full",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "share-0-owner-full",
+        "exp": 1000,
+        "sp": 100,
+        "share": 0,
+        "servitorPenalty": 0,
+        "petAlive": true,
+        "petExpired": false,
+        "ownerMounted": false
+      },
+      "expected": {
+        "effectiveShare": 0,
+        "petExpBase": 0,
+        "petSpBase": 0,
+        "ownerExpBase": 1000,
+        "ownerSpBase": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "split-dead-pet-share-0",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "dead-pet-share-0",
+        "exp": 1000,
+        "sp": 100,
+        "share": 0.1,
+        "servitorPenalty": 0,
+        "petAlive": false,
+        "petExpired": false,
+        "ownerMounted": false
+      },
+      "expected": {
+        "effectiveShare": 0,
+        "petExpBase": 0,
+        "petSpBase": 0,
+        "ownerExpBase": 1000,
+        "ownerSpBase": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "split-expired-pet-share-0",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "expired-pet-share-0",
+        "exp": 1000,
+        "sp": 100,
+        "share": 0.1,
+        "servitorPenalty": 0,
+        "petAlive": true,
+        "petExpired": true,
+        "ownerMounted": false
+      },
+      "expected": {
+        "effectiveShare": 0,
+        "petExpBase": 0,
+        "petSpBase": 0,
+        "ownerExpBase": 1000,
+        "ownerSpBase": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "split-mounted-owner-share-0",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "mounted-owner-share-0",
+        "exp": 1000,
+        "sp": 100,
+        "share": 0.1,
+        "servitorPenalty": 0,
+        "petAlive": true,
+        "petExpired": false,
+        "ownerMounted": true
+      },
+      "expected": {
+        "effectiveShare": 0,
+        "petExpBase": 0,
+        "petSpBase": 0,
+        "ownerExpBase": 1000,
+        "ownerSpBase": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "split-baby-with-servitor-penalty",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "baby-with-servitor-penalty",
+        "exp": 1000,
+        "sp": 100,
+        "share": 0.1,
+        "servitorPenalty": 0.15,
+        "petAlive": true,
+        "petExpired": false,
+        "ownerMounted": false
+      },
+      "expected": {
+        "effectiveShare": 0.1,
+        "petExpBase": 100,
+        "petSpBase": 10,
+        "ownerExpBase": 765,
+        "ownerSpBase": 90
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "split-rounding-odd-values",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "rounding-odd-values",
+        "exp": 33,
+        "sp": 11,
+        "share": 0.1,
+        "servitorPenalty": 0,
+        "petAlive": true,
+        "petExpired": false,
+        "ownerMounted": false
+      },
+      "expected": {
+        "effectiveShare": 0.1,
+        "petExpBase": 3.3000000000000003,
+        "petSpBase": 1.1,
+        "ownerExpBase": 29.7,
+        "ownerSpBase": 9.9
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "damage-single-pet-10pct",
+      "ruleId": "pet.damage_share",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "single-pet-10pct",
+        "npcMaxHp": 1000,
+        "mobLevel": 40,
+        "adjustedExp": 1000,
+        "baseSp": 100,
+        "pets": [
+          {
+            "npcId": 12077,
+            "petLevel": 40,
+            "damage": 100,
+            "distance": 100
+          }
+        ]
+      },
+      "expected": {
+        "used": 0.1,
+        "remaining": 0.9,
+        "partyExpBase": 900,
+        "partySpBase": 90,
+        "awards": [
+          {
+            "npcId": 12077,
+            "share": 0.1,
+            "consumed": true,
+            "awarded": true,
+            "exp": 100,
+            "sp": 10,
+            "expBase": 100,
+            "spBase": 10
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "damage-two-pets-cap-used-at-1",
+      "ruleId": "pet.damage_share",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "two-pets-cap-used-at-1",
+        "npcMaxHp": 1000,
+        "mobLevel": 40,
+        "adjustedExp": 1000,
+        "baseSp": 100,
+        "pets": [
+          {
+            "npcId": 12077,
+            "petLevel": 40,
+            "damage": 600,
+            "distance": 100
+          },
+          {
+            "npcId": 12077,
+            "petLevel": 40,
+            "damage": 600,
+            "distance": 100
+          }
+        ]
+      },
+      "expected": {
+        "used": 1,
+        "remaining": 0,
+        "partyExpBase": 0,
+        "partySpBase": 0,
+        "awards": [
+          {
+            "npcId": 12077,
+            "share": 0.6,
+            "consumed": true,
+            "awarded": true,
+            "exp": 600,
+            "sp": 60,
+            "expBase": 600,
+            "spBase": 60
+          },
+          {
+            "npcId": 12077,
+            "share": 0.4,
+            "consumed": true,
+            "awarded": true,
+            "exp": 400,
+            "sp": 40,
+            "expBase": 400,
+            "spBase": 40
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "damage-overkill-clamped-by-recorded-hp",
+      "ruleId": "pet.damage_share",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "overkill-clamped-by-recorded-hp",
+        "npcMaxHp": 1000,
+        "mobLevel": 40,
+        "adjustedExp": 1000,
+        "baseSp": 100,
+        "pets": [
+          {
+            "npcId": 12077,
+            "petLevel": 40,
+            "damage": 5000,
+            "recordedHp": 200,
+            "distance": 100
+          }
+        ]
+      },
+      "expected": {
+        "used": 0.2,
+        "remaining": 0.8,
+        "partyExpBase": 800,
+        "partySpBase": 80,
+        "awards": [
+          {
+            "npcId": 12077,
+            "share": 0.2,
+            "consumed": true,
+            "awarded": true,
+            "exp": 200,
+            "sp": 20,
+            "expBase": 200,
+            "spBase": 20
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "damage-zero-damage-not-recorded",
+      "ruleId": "pet.damage_share",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "zero-damage-not-recorded",
+        "npcMaxHp": 1000,
+        "mobLevel": 40,
+        "adjustedExp": 1000,
+        "baseSp": 100,
+        "pets": [
+          {
+            "npcId": 12077,
+            "petLevel": 40,
+            "damage": 0,
+            "distance": 100
+          }
+        ]
+      },
+      "expected": {
+        "used": 0,
+        "remaining": 1,
+        "partyExpBase": 1000,
+        "partySpBase": 100,
+        "awards": [
+          {
+            "npcId": 12077,
+            "share": 0,
+            "consumed": true,
+            "awarded": true,
+            "exp": 0,
+            "sp": 0,
+            "expBase": 0,
+            "spBase": 0
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "damage-skipped-distance-consumes-share",
+      "ruleId": "pet.damage_share",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "skipped-distance-consumes-share",
+        "npcMaxHp": 1000,
+        "mobLevel": 40,
+        "adjustedExp": 1000,
+        "baseSp": 100,
+        "pets": [
+          {
+            "npcId": 12077,
+            "petLevel": 40,
+            "damage": 400,
+            "distance": 2501
+          },
+          {
+            "npcId": 12077,
+            "petLevel": 40,
+            "damage": 300,
+            "distance": 2500
+          }
+        ]
+      },
+      "expected": {
+        "used": 0.7,
+        "remaining": 0.30000000000000004,
+        "partyExpBase": 300.00000000000006,
+        "partySpBase": 30.000000000000004,
+        "awards": [
+          {
+            "npcId": 12077,
+            "share": 0.4,
+            "consumed": true,
+            "awarded": false,
+            "exp": 0,
+            "sp": 0
+          },
+          {
+            "npcId": 12077,
+            "share": 0.3,
+            "consumed": true,
+            "awarded": true,
+            "exp": 300,
+            "sp": 30,
+            "expBase": 300,
+            "spBase": 30
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "damage-owner-share-pet-skipped-consumes",
+      "ruleId": "pet.damage_share",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "owner-share-pet-skipped-consumes",
+        "npcMaxHp": 1000,
+        "mobLevel": 40,
+        "adjustedExp": 1000,
+        "baseSp": 100,
+        "pets": [
+          {
+            "npcId": 12780,
+            "petLevel": 40,
+            "damage": 400,
+            "distance": 100
+          },
+          {
+            "npcId": 12077,
+            "petLevel": 40,
+            "damage": 300,
+            "distance": 100
+          }
+        ]
+      },
+      "expected": {
+        "used": 0.7,
+        "remaining": 0.30000000000000004,
+        "partyExpBase": 300.00000000000006,
+        "partySpBase": 30.000000000000004,
+        "awards": [
+          {
+            "npcId": 12780,
+            "share": 0.4,
+            "consumed": true,
+            "awarded": false,
+            "exp": 0,
+            "sp": 0
+          },
+          {
+            "npcId": 12077,
+            "share": 0.3,
+            "consumed": true,
+            "awarded": true,
+            "exp": 300,
+            "sp": 30,
+            "expBase": 300,
+            "spBase": 30
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "damage-level-penalty-diff-6",
+      "ruleId": "pet.damage_share",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "level-penalty-diff-6",
+        "npcMaxHp": 1000,
+        "mobLevel": 40,
+        "adjustedExp": 1000,
+        "baseSp": 100,
+        "pets": [
+          {
+            "npcId": 12077,
+            "petLevel": 46,
+            "damage": 100,
+            "distance": 100
+          }
+        ]
+      },
+      "expected": {
+        "used": 0.1,
+        "remaining": 0.9,
+        "partyExpBase": 900,
+        "partySpBase": 90,
+        "awards": [
+          {
+            "npcId": 12077,
+            "share": 0.1,
+            "consumed": true,
+            "awarded": true,
+            "exp": 40,
+            "sp": 4,
+            "expBase": 40,
+            "spBase": 4
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "damage-npc-max-hp-zero-guard",
+      "ruleId": "pet.damage_share",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "npc-max-hp-zero-guard",
+        "npcMaxHp": 0,
+        "mobLevel": 40,
+        "adjustedExp": 1000,
+        "baseSp": 100,
+        "pets": [
+          {
+            "npcId": 12077,
+            "petLevel": 40,
+            "damage": 100,
+            "distance": 100
+          }
+        ]
+      },
+      "expected": {
+        "used": 0,
+        "remaining": 1,
+        "partyExpBase": 1000,
+        "partySpBase": 100,
+        "awards": [
+          {
+            "npcId": 12077,
+            "share": 0,
+            "consumed": true,
+            "awarded": true,
+            "exp": 0,
+            "sp": 0,
+            "expBase": 0,
+            "spBase": 0
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "penalty-40-40",
+      "ruleId": "pet.level_penalty",
+      "arithmetic": "f64",
+      "inputs": {
+        "petLevel": 40,
+        "mobLevel": 40
+      },
+      "expected": {
+        "diff": 0,
+        "penalty": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "penalty-46-40",
+      "ruleId": "pet.level_penalty",
+      "arithmetic": "f64",
+      "inputs": {
+        "petLevel": 46,
+        "mobLevel": 40
+      },
+      "expected": {
+        "diff": 6,
+        "penalty": 0.4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "penalty-47-40",
+      "ruleId": "pet.level_penalty",
+      "arithmetic": "f64",
+      "inputs": {
+        "petLevel": 47,
+        "mobLevel": 40
+      },
+      "expected": {
+        "diff": 7,
+        "penalty": 0.30000000000000004
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "penalty-48-40",
+      "ruleId": "pet.level_penalty",
+      "arithmetic": "f64",
+      "inputs": {
+        "petLevel": 48,
+        "mobLevel": 40
+      },
+      "expected": {
+        "diff": 8,
+        "penalty": 0.19999999999999996
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "penalty-49-40",
+      "ruleId": "pet.level_penalty",
+      "arithmetic": "f64",
+      "inputs": {
+        "petLevel": 49,
+        "mobLevel": 40
+      },
+      "expected": {
+        "diff": 9,
+        "penalty": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "penalty-45-40",
+      "ruleId": "pet.level_penalty",
+      "arithmetic": "f64",
+      "inputs": {
+        "petLevel": 45,
+        "mobLevel": 40
+      },
+      "expected": {
+        "diff": 5,
+        "penalty": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "penalty-30-40",
+      "ruleId": "pet.level_penalty",
+      "arithmetic": "f64",
+      "inputs": {
+        "petLevel": 30,
+        "mobLevel": 40
+      },
+      "expected": {
+        "diff": -10,
+        "penalty": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "penalty-1-80",
+      "ruleId": "pet.level_penalty",
+      "arithmetic": "f64",
+      "inputs": {
+        "petLevel": 1,
+        "mobLevel": 80
+      },
+      "expected": {
+        "diff": -79,
+        "penalty": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "penalty-80-1",
+      "ruleId": "pet.level_penalty",
+      "arithmetic": "f64",
+      "inputs": {
+        "petLevel": 80,
+        "mobLevel": 1
+      },
+      "expected": {
+        "diff": 79,
+        "penalty": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "xp-12077-zero-gain",
+      "ruleId": "pet.xp_rates_and_caps",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "12077-zero-gain",
+        "npcId": 12077,
+        "exp": 0,
+        "sp": 0,
+        "expRate": 1,
+        "spRate": 1
+      },
+      "expected": {
+        "expGain": 0,
+        "spGain": 0,
+        "expAfter": 0,
+        "spAfter": 0,
+        "level": 1,
+        "maxExp": 639402878
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "xp-12077-normal-gain",
+      "ruleId": "pet.xp_rates_and_caps",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "12077-normal-gain",
+        "npcId": 12077,
+        "exp": 600,
+        "sp": 100,
+        "expRate": 1,
+        "spRate": 1
+      },
+      "expected": {
+        "expGain": 600,
+        "spGain": 100,
+        "expAfter": 1200,
+        "spAfter": 200,
+        "level": 3,
+        "maxExp": 639402878
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "xp-12077-cap-max-exp",
+      "ruleId": "pet.xp_rates_and_caps",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "12077-cap-max-exp",
+        "npcId": 12077,
+        "exp": 639402800,
+        "sp": 0,
+        "expRate": 1,
+        "spRate": 1
+      },
+      "expected": {
+        "expGain": 639402800,
+        "spGain": 0,
+        "expAfter": 639402878,
+        "spAfter": 0,
+        "level": 80,
+        "maxExp": 639402878
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "xp-12077-sp-cap",
+      "ruleId": "pet.xp_rates_and_caps",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "12077-sp-cap",
+        "npcId": 12077,
+        "exp": 0,
+        "sp": 2147483000,
+        "expRate": 1,
+        "spRate": 10
+      },
+      "expected": {
+        "expGain": 0,
+        "spGain": 21474830000,
+        "expAfter": 0,
+        "spAfter": 2147483647,
+        "level": 1,
+        "maxExp": 639402878
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "xp-12077-half-tie",
+      "ruleId": "pet.xp_rates_and_caps",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "12077-half-tie",
+        "npcId": 12077,
+        "exp": 5,
+        "sp": 0,
+        "expRate": 0.5,
+        "spRate": 1
+      },
+      "expected": {
+        "expGain": 3,
+        "spGain": 0,
+        "expAfter": 8,
+        "spAfter": 0,
+        "level": 1,
+        "maxExp": 639402878
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "xp-12077-zero-rate",
+      "ruleId": "pet.xp_rates_and_caps",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "12077-zero-rate",
+        "npcId": 12077,
+        "exp": 600,
+        "sp": 100,
+        "expRate": 0,
+        "spRate": 0
+      },
+      "expected": {
+        "expGain": 0,
+        "spGain": 0,
+        "expAfter": 600,
+        "spAfter": 100,
+        "level": 1,
+        "maxExp": 639402878
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "xp-12077-negative-rate-no-loss",
+      "ruleId": "pet.xp_rates_and_caps",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "12077-negative-rate-no-loss",
+        "npcId": 12077,
+        "exp": 600,
+        "sp": 100,
+        "expRate": -1,
+        "spRate": -1
+      },
+      "expected": {
+        "expGain": 0,
+        "spGain": 0,
+        "expAfter": 600,
+        "spAfter": 100,
+        "level": 1,
+        "maxExp": 639402878
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "xp-12077-level2-boundary",
+      "ruleId": "pet.xp_rates_and_caps",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "12077-level2-boundary",
+        "npcId": 12077,
+        "exp": 636,
+        "sp": 0,
+        "expRate": 1,
+        "spRate": 1
+      },
+      "expected": {
+        "expGain": 636,
+        "spGain": 0,
+        "expAfter": 1272,
+        "spAfter": 0,
+        "level": 4,
+        "maxExp": 639402878
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "xp-12077-level1-just-below",
+      "ruleId": "pet.xp_rates_and_caps",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "12077-level1-just-below",
+        "npcId": 12077,
+        "exp": 635,
+        "sp": 0,
+        "expRate": 1,
+        "spRate": 1
+      },
+      "expected": {
+        "expGain": 635,
+        "spGain": 0,
+        "expAfter": 1270,
+        "spAfter": 0,
+        "level": 4,
+        "maxExp": 639402878
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "xp-12077-level3-boundary",
+      "ruleId": "pet.xp_rates_and_caps",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "12077-level3-boundary",
+        "npcId": 12077,
+        "exp": 798,
+        "sp": 0,
+        "expRate": 1,
+        "spRate": 1
+      },
+      "expected": {
+        "expGain": 798,
+        "spGain": 0,
+        "expAfter": 1596,
+        "spAfter": 0,
+        "level": 4,
+        "maxExp": 639402878
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "xp-12780-level1-just-below",
+      "ruleId": "pet.xp_rates_and_caps",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "12780-level1-just-below",
+        "npcId": 12780,
+        "exp": 125000,
+        "sp": 0,
+        "expRate": 1,
+        "spRate": 1
+      },
+      "expected": {
+        "expGain": 125000,
+        "spGain": 0,
+        "expAfter": 250000,
+        "spAfter": 0,
+        "level": 2,
+        "maxExp": 10000000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "xp-12780-level2-boundary",
+      "ruleId": "pet.xp_rates_and_caps",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "12780-level2-boundary",
+        "npcId": 12780,
+        "exp": 125001,
+        "sp": 0,
+        "expRate": 1,
+        "spRate": 1
+      },
+      "expected": {
+        "expGain": 125001,
+        "spGain": 0,
+        "expAfter": 250002,
+        "spAfter": 0,
+        "level": 3,
+        "maxExp": 10000000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "xp-12564-rate-scaling",
+      "ruleId": "pet.xp_rates_and_caps",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "12564-rate-scaling",
+        "npcId": 12564,
+        "exp": 100000,
+        "sp": 500,
+        "expRate": 2,
+        "spRate": 3
+      },
+      "expected": {
+        "expGain": 200000,
+        "spGain": 1500,
+        "expAfter": 300000,
+        "spAfter": 2000,
+        "level": 5,
+        "maxExp": 44612270
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "pipeline-solo-no-pets",
+      "ruleId": "pet.reward_pipeline",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "solo-no-pets",
+        "npcLevel": 40,
+        "baseExp": 1000,
+        "baseSp": 100,
+        "killerLevel": 40,
+        "participants": [
+          40
+        ],
+        "members": [
+          {
+            "index": 0,
+            "ownerShare": 0,
+            "servitorPenalty": 0
+          }
+        ],
+        "npcMaxHp": 1000,
+        "pets": [],
+        "overhit": {
+          "overHitEligible": false
+        },
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1
+      },
+      "expected": {
+        "rewardLevel": 40,
+        "gapExp": 1000,
+        "gapSp": 100,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 1000,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 1000
+        },
+        "petDamage": {
+          "used": 0,
+          "remaining": 1,
+          "partyExpBase": 1000,
+          "partySpBase": 100,
+          "awards": []
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 1000,
+            "sp": 100
+          }
+        ],
+        "memberAwards": [
+          {
+            "index": 0,
+            "shareExp": 1000,
+            "shareSp": 100,
+            "ownerShare": 0,
+            "servitorPenalty": 0,
+            "playerExp": 1000,
+            "playerSp": 100,
+            "petExpGain": 0,
+            "petSpGain": 0
+          }
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "pipeline-solo-damage-pet",
+      "ruleId": "pet.reward_pipeline",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "solo-damage-pet",
+        "npcLevel": 40,
+        "baseExp": 1000,
+        "baseSp": 100,
+        "killerLevel": 40,
+        "participants": [
+          40
+        ],
+        "members": [
+          {
+            "index": 0,
+            "ownerShare": 0,
+            "servitorPenalty": 0
+          }
+        ],
+        "npcMaxHp": 1000,
+        "pets": [
+          {
+            "npcId": 12077,
+            "petLevel": 40,
+            "damage": 100,
+            "distance": 100
+          }
+        ],
+        "overhit": {
+          "overHitEligible": false
+        },
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1
+      },
+      "expected": {
+        "rewardLevel": 40,
+        "gapExp": 1000,
+        "gapSp": 100,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 1000,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 1000
+        },
+        "petDamage": {
+          "used": 0.1,
+          "remaining": 0.9,
+          "partyExpBase": 900,
+          "partySpBase": 90,
+          "awards": [
+            {
+              "npcId": 12077,
+              "share": 0.1,
+              "consumed": true,
+              "awarded": true,
+              "exp": 100,
+              "sp": 10,
+              "expBase": 100,
+              "spBase": 10
+            }
+          ]
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 900,
+            "sp": 90
+          }
+        ],
+        "memberAwards": [
+          {
+            "index": 0,
+            "shareExp": 900,
+            "shareSp": 90,
+            "ownerShare": 0,
+            "servitorPenalty": 0,
+            "playerExp": 900,
+            "playerSp": 90,
+            "petExpGain": 0,
+            "petSpGain": 0
+          }
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "pipeline-solo-owner-share-baby",
+      "ruleId": "pet.reward_pipeline",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "solo-owner-share-baby",
+        "npcLevel": 40,
+        "baseExp": 1000,
+        "baseSp": 100,
+        "killerLevel": 40,
+        "participants": [
+          40
+        ],
+        "members": [
+          {
+            "index": 0,
+            "ownerShare": 0.1,
+            "servitorPenalty": 0
+          }
+        ],
+        "npcMaxHp": 1000,
+        "pets": [],
+        "overhit": {
+          "overHitEligible": false
+        },
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1
+      },
+      "expected": {
+        "rewardLevel": 40,
+        "gapExp": 1000,
+        "gapSp": 100,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 1000,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 1000
+        },
+        "petDamage": {
+          "used": 0,
+          "remaining": 1,
+          "partyExpBase": 1000,
+          "partySpBase": 100,
+          "awards": []
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 1000,
+            "sp": 100
+          }
+        ],
+        "memberAwards": [
+          {
+            "index": 0,
+            "shareExp": 1000,
+            "shareSp": 100,
+            "ownerShare": 0.1,
+            "servitorPenalty": 0,
+            "playerExp": 900,
+            "playerSp": 90,
+            "petExpGain": 100,
+            "petSpGain": 10
+          }
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "pipeline-party2-one-owner-share",
+      "ruleId": "pet.reward_pipeline",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "party2-one-owner-share",
+        "npcLevel": 40,
+        "baseExp": 2000,
+        "baseSp": 200,
+        "killerLevel": 40,
+        "participants": [
+          40,
+          40
+        ],
+        "members": [
+          {
+            "index": 0,
+            "ownerShare": 0.1,
+            "servitorPenalty": 0
+          },
+          {
+            "index": 1,
+            "ownerShare": 0,
+            "servitorPenalty": 0
+          }
+        ],
+        "npcMaxHp": 1000,
+        "pets": [],
+        "overhit": {
+          "overHitEligible": false
+        },
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1
+      },
+      "expected": {
+        "rewardLevel": 40,
+        "gapExp": 2000,
+        "gapSp": 200,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 2000,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 2000
+        },
+        "petDamage": {
+          "used": 0,
+          "remaining": 1,
+          "partyExpBase": 2000,
+          "partySpBase": 200,
+          "awards": []
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 1300,
+            "sp": 130
+          },
+          {
+            "index": 1,
+            "exp": 1300,
+            "sp": 130
+          }
+        ],
+        "memberAwards": [
+          {
+            "index": 0,
+            "shareExp": 1300,
+            "shareSp": 130,
+            "ownerShare": 0.1,
+            "servitorPenalty": 0,
+            "playerExp": 1170,
+            "playerSp": 117,
+            "petExpGain": 130,
+            "petSpGain": 13
+          },
+          {
+            "index": 1,
+            "shareExp": 1300,
+            "shareSp": 130,
+            "ownerShare": 0,
+            "servitorPenalty": 0,
+            "playerExp": 1300,
+            "playerSp": 130,
+            "petExpGain": 0,
+            "petSpGain": 0
+          }
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "pipeline-solo-servitor-penalty",
+      "ruleId": "pet.reward_pipeline",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "solo-servitor-penalty",
+        "npcLevel": 40,
+        "baseExp": 1000,
+        "baseSp": 100,
+        "killerLevel": 40,
+        "participants": [
+          40
+        ],
+        "members": [
+          {
+            "index": 0,
+            "ownerShare": 0,
+            "servitorPenalty": 0.3
+          }
+        ],
+        "npcMaxHp": 1000,
+        "pets": [],
+        "overhit": {
+          "overHitEligible": false
+        },
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1
+      },
+      "expected": {
+        "rewardLevel": 40,
+        "gapExp": 1000,
+        "gapSp": 100,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 1000,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 1000
+        },
+        "petDamage": {
+          "used": 0,
+          "remaining": 1,
+          "partyExpBase": 1000,
+          "partySpBase": 100,
+          "awards": []
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 1000,
+            "sp": 100
+          }
+        ],
+        "memberAwards": [
+          {
+            "index": 0,
+            "shareExp": 1000,
+            "shareSp": 100,
+            "ownerShare": 0,
+            "servitorPenalty": 0.3,
+            "playerExp": 700,
+            "playerSp": 100,
+            "petExpGain": 0,
+            "petSpGain": 0
+          }
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "pipeline-solo-overhit-damage-pet",
+      "ruleId": "pet.reward_pipeline",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "solo-overhit-damage-pet",
+        "npcLevel": 40,
+        "baseExp": 1000,
+        "baseSp": 100,
+        "killerLevel": 40,
+        "participants": [
+          40
+        ],
+        "members": [
+          {
+            "index": 0,
+            "ownerShare": 0,
+            "servitorPenalty": 0
+          }
+        ],
+        "npcMaxHp": 1000,
+        "pets": [
+          {
+            "npcId": 12077,
+            "petLevel": 40,
+            "damage": 100,
+            "distance": 100
+          }
+        ],
+        "overhit": {
+          "overHitEligible": true,
+          "overhitDamage": 250,
+          "targetMaxHp": 1000
+        },
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1
+      },
+      "expected": {
+        "rewardLevel": 40,
+        "gapExp": 1000,
+        "gapSp": 100,
+        "overhit": {
+          "eligible": true,
+          "baseExp": 1000,
+          "bonusRatio": 0.25,
+          "bonusExp": 250,
+          "adjustedExp": 1250
+        },
+        "petDamage": {
+          "used": 0.1,
+          "remaining": 0.9,
+          "partyExpBase": 1125,
+          "partySpBase": 90,
+          "awards": [
+            {
+              "npcId": 12077,
+              "share": 0.1,
+              "consumed": true,
+              "awarded": true,
+              "exp": 125,
+              "sp": 10,
+              "expBase": 125,
+              "spBase": 10
+            }
+          ]
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 1125,
+            "sp": 90
+          }
+        ],
+        "memberAwards": [
+          {
+            "index": 0,
+            "shareExp": 1125,
+            "shareSp": 90,
+            "ownerShare": 0,
+            "servitorPenalty": 0,
+            "playerExp": 1125,
+            "playerSp": 90,
+            "petExpGain": 0,
+            "petSpGain": 0
+          }
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "pipeline-solo-rates-and-expmul",
+      "ruleId": "pet.reward_pipeline",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "solo-rates-and-expmul",
+        "npcLevel": 40,
+        "baseExp": 1000,
+        "baseSp": 100,
+        "killerLevel": 40,
+        "participants": [
+          40
+        ],
+        "members": [
+          {
+            "index": 0,
+            "ownerShare": 0.1,
+            "servitorPenalty": 0
+          }
+        ],
+        "npcMaxHp": 1000,
+        "pets": [],
+        "overhit": {
+          "overHitEligible": false
+        },
+        "expRate": 3,
+        "spRate": 2,
+        "expMul": 0.22
+      },
+      "expected": {
+        "rewardLevel": 40,
+        "gapExp": 1000,
+        "gapSp": 100,
+        "overhit": {
+          "eligible": false,
+          "baseExp": 1000,
+          "bonusRatio": 0,
+          "bonusExp": 0,
+          "adjustedExp": 1000
+        },
+        "petDamage": {
+          "used": 0,
+          "remaining": 1,
+          "partyExpBase": 1000,
+          "partySpBase": 100,
+          "awards": []
+        },
+        "shares": [
+          {
+            "index": 0,
+            "exp": 1000,
+            "sp": 100
+          }
+        ],
+        "memberAwards": [
+          {
+            "index": 0,
+            "shareExp": 1000,
+            "shareSp": 100,
+            "ownerShare": 0.1,
+            "servitorPenalty": 0,
+            "playerExp": 594,
+            "playerSp": 180,
+            "petExpGain": 300,
+            "petSpGain": 20
+          }
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    }
+  ]
+}

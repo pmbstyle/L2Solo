@@ -1,0 +1,411 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "exp.kill_reward_eligibility"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-experience-reward",
+      "l2solo-js-mob-experience",
+      "l2solo-js-npc-died",
+      "l2solo-js-party-math",
+      "lisvus-attackable",
+      "lisvus-party"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "solo-in-range-boundary",
+      "ruleId": "exp.kill_reward_eligibility",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "solo-in-range-boundary",
+        "attackable": true,
+        "killer": {
+          "level": 40,
+          "alive": true,
+          "inWorld": true,
+          "distance": 2500
+        },
+        "baseExp": 1000,
+        "baseSp": 100,
+        "npcLevel": 40
+      },
+      "expected": {
+        "eligible": true,
+        "killerEligible": true,
+        "eligiblePartyIndexes": [],
+        "rewardLevel": 40,
+        "gapExp": 1000,
+        "gapSp": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "solo-out-of-range",
+      "ruleId": "exp.kill_reward_eligibility",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "solo-out-of-range",
+        "attackable": true,
+        "killer": {
+          "level": 40,
+          "alive": true,
+          "inWorld": true,
+          "distance": 2501
+        },
+        "baseExp": 1000,
+        "baseSp": 100,
+        "npcLevel": 40
+      },
+      "expected": {
+        "eligible": false,
+        "killerEligible": false,
+        "eligiblePartyIndexes": [],
+        "rewardLevel": null,
+        "gapExp": 0,
+        "gapSp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "non-attackable-npc",
+      "ruleId": "exp.kill_reward_eligibility",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "non-attackable-npc",
+        "attackable": false,
+        "killer": {
+          "level": 40,
+          "alive": true,
+          "inWorld": true,
+          "distance": 10
+        },
+        "baseExp": 1000,
+        "baseSp": 100,
+        "npcLevel": 40
+      },
+      "expected": {
+        "eligible": false,
+        "killerEligible": false,
+        "eligiblePartyIndexes": [],
+        "rewardLevel": null,
+        "gapExp": 0,
+        "gapSp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "dead-killer",
+      "ruleId": "exp.kill_reward_eligibility",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "dead-killer",
+        "attackable": true,
+        "killer": {
+          "level": 40,
+          "alive": false,
+          "inWorld": true,
+          "distance": 10
+        },
+        "baseExp": 1000,
+        "baseSp": 100,
+        "npcLevel": 40
+      },
+      "expected": {
+        "eligible": false,
+        "killerEligible": false,
+        "eligiblePartyIndexes": [],
+        "rewardLevel": null,
+        "gapExp": 0,
+        "gapSp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "killer-not-in-world",
+      "ruleId": "exp.kill_reward_eligibility",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "killer-not-in-world",
+        "attackable": true,
+        "killer": {
+          "level": 40,
+          "alive": true,
+          "inWorld": false,
+          "distance": 10
+        },
+        "baseExp": 1000,
+        "baseSp": 100,
+        "npcLevel": 40
+      },
+      "expected": {
+        "eligible": false,
+        "killerEligible": false,
+        "eligiblePartyIndexes": [],
+        "rewardLevel": null,
+        "gapExp": 0,
+        "gapSp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "party-filter-mixed",
+      "ruleId": "exp.kill_reward_eligibility",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "party-filter-mixed",
+        "attackable": true,
+        "killer": {
+          "level": 30,
+          "alive": true,
+          "inWorld": true,
+          "distance": 100
+        },
+        "baseExp": 2000,
+        "baseSp": 200,
+        "npcLevel": 30,
+        "party": [
+          {
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance": 2500
+          },
+          {
+            "level": 35,
+            "alive": true,
+            "inWorld": true,
+            "distance": 2501
+          },
+          {
+            "level": 20,
+            "alive": false,
+            "inWorld": true,
+            "distance": 10
+          },
+          {
+            "level": 25,
+            "alive": true,
+            "inWorld": false,
+            "distance": 10
+          }
+        ]
+      },
+      "expected": {
+        "eligible": true,
+        "killerEligible": true,
+        "eligiblePartyIndexes": [
+          0
+        ],
+        "rewardLevel": 40,
+        "gapExp": 803.755144032922,
+        "gapSp": 80.3755144032922
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "party-reward-level-killer-highest",
+      "ruleId": "exp.kill_reward_eligibility",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "party-reward-level-killer-highest",
+        "attackable": true,
+        "killer": {
+          "level": 50,
+          "alive": true,
+          "inWorld": true,
+          "distance": 100
+        },
+        "baseExp": 3000,
+        "baseSp": 300,
+        "npcLevel": 45,
+        "party": [
+          {
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance": 100
+          },
+          {
+            "level": 45,
+            "alive": true,
+            "inWorld": true,
+            "distance": 100
+          }
+        ]
+      },
+      "expected": {
+        "eligible": true,
+        "killerEligible": true,
+        "eligiblePartyIndexes": [
+          0,
+          1
+        ],
+        "rewardLevel": 50,
+        "gapExp": 3000,
+        "gapSp": 300
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "party-dead-killer-nothing",
+      "ruleId": "exp.kill_reward_eligibility",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "party-dead-killer-nothing",
+        "attackable": true,
+        "killer": {
+          "level": 50,
+          "alive": false,
+          "inWorld": true,
+          "distance": 100
+        },
+        "baseExp": 3000,
+        "baseSp": 300,
+        "npcLevel": 45,
+        "party": [
+          {
+            "level": 40,
+            "alive": true,
+            "inWorld": true,
+            "distance": 100
+          }
+        ]
+      },
+      "expected": {
+        "eligible": false,
+        "killerEligible": false,
+        "eligiblePartyIndexes": [],
+        "rewardLevel": null,
+        "gapExp": 0,
+        "gapSp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "owner-resolved-killer-level",
+      "ruleId": "exp.kill_reward_eligibility",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "owner-resolved-killer-level",
+        "attackable": true,
+        "killer": {
+          "level": 42,
+          "alive": true,
+          "inWorld": true,
+          "distance": 50
+        },
+        "baseExp": 1500,
+        "baseSp": 150,
+        "npcLevel": 42,
+        "party": [],
+        "note": "killer input is the owner after runtime resolution (kill_rewards::resolve_player_killer); resolution itself is runtime-tested, not vector-pinned"
+      },
+      "expected": {
+        "eligible": true,
+        "killerEligible": true,
+        "eligiblePartyIndexes": [],
+        "rewardLevel": 42,
+        "gapExp": 1500,
+        "gapSp": 150
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    }
+  ]
+}

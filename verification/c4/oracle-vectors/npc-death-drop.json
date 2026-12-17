@@ -1,0 +1,668 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "death.npc_kill_item_drop"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "lisvus_reference_transcribed"
+    ],
+    "citationIds": [
+      "l2solo-js-die",
+      "l2solo-js-pk-drop-policy",
+      "lisvus-pc-death",
+      "lisvus-pvp-properties",
+      "lisvus-rates-properties"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "lisvus-config-defaults",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "Lisvus Rates.properties"
+      },
+      "expected": {
+        "playerRateDropPct": 5,
+        "playerRateDropItemPct": 70,
+        "playerRateDropEquipPct": 25,
+        "playerRateDropEquipWeaponPct": 5,
+        "playerDropLimit": 3,
+        "minLevelExclusive": 4
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "npc-killer-normal",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "npc-killer-normal",
+        "killerKind": "npc",
+        "level": 20,
+        "rolls": [
+          0.01
+        ]
+      },
+      "expected": {
+        "branch": "npc_non_karma",
+        "dropRollHit": true,
+        "dropped": [],
+        "rngDraws": 1,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "npc-killer-level-4-exempt",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "npc-killer-level-4-exempt",
+        "killerKind": "npc",
+        "level": 4
+      },
+      "expected": {
+        "branch": "none",
+        "dropRollHit": false,
+        "dropped": [],
+        "rngDraws": 0,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "npc-killer-level-5-eligible",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "npc-killer-level-5-eligible",
+        "killerKind": "npc",
+        "level": 5,
+        "rolls": [
+          0.01
+        ]
+      },
+      "expected": {
+        "branch": "npc_non_karma",
+        "dropRollHit": true,
+        "dropped": [],
+        "rngDraws": 1,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "npc-killer-mutual-war-exempt",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "npc-killer-mutual-war-exempt",
+        "killerKind": "npc",
+        "level": 20,
+        "mutualClanWar": true
+      },
+      "expected": {
+        "branch": "none",
+        "dropRollHit": false,
+        "dropped": [],
+        "rngDraws": 0,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "npc-killer-festival-exempt",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "npc-killer-festival-exempt",
+        "killerKind": "npc",
+        "level": 20,
+        "festival": true
+      },
+      "expected": {
+        "branch": "none",
+        "dropRollHit": false,
+        "dropped": [],
+        "rngDraws": 0,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "npc-killer-lucky-raid-exempt",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "npc-killer-lucky-raid-exempt",
+        "killerKind": "npc",
+        "level": 20,
+        "luckyVsRaid": true
+      },
+      "expected": {
+        "branch": "none",
+        "dropRollHit": false,
+        "dropped": [],
+        "rngDraws": 0,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "npc-killer-gm-exempt",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "npc-killer-gm-exempt",
+        "killerKind": "npc",
+        "level": 20,
+        "gm": true
+      },
+      "expected": {
+        "branch": "none",
+        "dropRollHit": false,
+        "dropped": [],
+        "rngDraws": 0,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "npc-killer-pvp-zone-playable-exempt",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "npc-killer-pvp-zone-playable-exempt",
+        "killerKind": "npc",
+        "level": 20,
+        "pvpZonePlayableKiller": true
+      },
+      "expected": {
+        "branch": "none",
+        "dropRollHit": false,
+        "dropped": [],
+        "rngDraws": 0,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "player-killer-karma-branch",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "player-killer-karma-branch",
+        "killerKind": "player",
+        "level": 20
+      },
+      "expected": {
+        "branch": "karma",
+        "dropRollHit": false,
+        "dropped": [],
+        "rngDraws": 0,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "no-killer-none",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "no-killer-none",
+        "killerKind": "none",
+        "level": 20
+      },
+      "expected": {
+        "branch": "none",
+        "dropRollHit": false,
+        "dropped": [],
+        "rngDraws": 0,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "drop-roll-miss",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "drop-roll-miss",
+        "killerKind": "npc",
+        "level": 20,
+        "rolls": [
+          0.7
+        ],
+        "candidates": [
+          {
+            "itemId": 100,
+            "eligible": true
+          }
+        ]
+      },
+      "expected": {
+        "branch": "npc_non_karma",
+        "dropRollHit": false,
+        "dropped": [],
+        "rngDraws": 1,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "drop-roll-hit-one-unequipped",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "drop-roll-hit-one-unequipped",
+        "killerKind": "npc",
+        "level": 20,
+        "rolls": [
+          0.01,
+          0.1
+        ],
+        "candidates": [
+          {
+            "itemId": 100,
+            "eligible": true,
+            "equipped": false
+          }
+        ]
+      },
+      "expected": {
+        "branch": "npc_non_karma",
+        "dropRollHit": true,
+        "dropped": [
+          100
+        ],
+        "rngDraws": 2,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "unequipped-item-roll-miss-at-70",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "unequipped-item-roll-miss-at-70",
+        "killerKind": "npc",
+        "level": 20,
+        "rolls": [
+          0.01,
+          0.7
+        ],
+        "candidates": [
+          {
+            "itemId": 100,
+            "eligible": true,
+            "equipped": false
+          }
+        ]
+      },
+      "expected": {
+        "branch": "npc_non_karma",
+        "dropRollHit": true,
+        "dropped": [],
+        "rngDraws": 2,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "equipped-armor-25",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "equipped-armor-25",
+        "killerKind": "npc",
+        "level": 20,
+        "rolls": [
+          0.01,
+          0.2
+        ],
+        "candidates": [
+          {
+            "itemId": 101,
+            "eligible": true,
+            "equipped": true,
+            "isWeapon": false
+          }
+        ]
+      },
+      "expected": {
+        "branch": "npc_non_karma",
+        "dropRollHit": true,
+        "dropped": [
+          101
+        ],
+        "rngDraws": 2,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "equipped-weapon-5",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "equipped-weapon-5",
+        "killerKind": "npc",
+        "level": 20,
+        "rolls": [
+          0.01,
+          0.04
+        ],
+        "candidates": [
+          {
+            "itemId": 102,
+            "eligible": true,
+            "equipped": true,
+            "isWeapon": true
+          }
+        ]
+      },
+      "expected": {
+        "branch": "npc_non_karma",
+        "dropRollHit": true,
+        "dropped": [
+          102
+        ],
+        "rngDraws": 2,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "equipped-weapon-5-miss",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "equipped-weapon-5-miss",
+        "killerKind": "npc",
+        "level": 20,
+        "rolls": [
+          0.01,
+          0.05
+        ],
+        "candidates": [
+          {
+            "itemId": 102,
+            "eligible": true,
+            "equipped": true,
+            "isWeapon": true
+          }
+        ]
+      },
+      "expected": {
+        "branch": "npc_non_karma",
+        "dropRollHit": true,
+        "dropped": [],
+        "rngDraws": 2,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "limit-3-stops-rolling",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "limit-3-stops-rolling",
+        "killerKind": "npc",
+        "level": 20,
+        "rolls": [
+          0.01,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ],
+        "candidates": [
+          {
+            "itemId": 201,
+            "eligible": true
+          },
+          {
+            "itemId": 202,
+            "eligible": true
+          },
+          {
+            "itemId": 203,
+            "eligible": true
+          },
+          {
+            "itemId": 204,
+            "eligible": true
+          },
+          {
+            "itemId": 205,
+            "eligible": true
+          }
+        ]
+      },
+      "expected": {
+        "branch": "npc_non_karma",
+        "dropRollHit": true,
+        "dropped": [
+          201,
+          202,
+          203
+        ],
+        "rngDraws": 4,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    },
+    {
+      "id": "ineligible-items-skip-roll",
+      "ruleId": "death.npc_kill_item_drop",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "ineligible-items-skip-roll",
+        "killerKind": "npc",
+        "level": 20,
+        "rolls": [
+          0.01,
+          0.1
+        ],
+        "candidates": [
+          {
+            "itemId": 57,
+            "eligible": false
+          },
+          {
+            "itemId": 100,
+            "eligible": true
+          }
+        ]
+      },
+      "expected": {
+        "branch": "npc_non_karma",
+        "dropRollHit": true,
+        "dropped": [
+          100
+        ],
+        "rngDraws": 2,
+        "playerDropLimit": 3
+      },
+      "provenance": {
+        "method": "lisvus_reference_transcribed",
+        "citationIds": [
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-die"
+        ]
+      }
+    }
+  ]
+}

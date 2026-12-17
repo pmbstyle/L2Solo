@@ -1,0 +1,364 @@
+{
+  "schemaVersion": 1,
+  "generatedFrom": [
+    "verification/c4/gen-crosscutting-catalog.mjs",
+    "verification/c4/rule-registry.json",
+    "verification/c4/citations.json"
+  ],
+  "policy": "Hash anchors are recomputed from the working tree; every C4 table consumed by a registered rule must appear here or in the D2 data audit baseline. Rule oracle vectors and data-audit checks remain the semantic evidence; this inventory records schema invariants and anchors only.",
+  "existingAudits": [
+    {
+      "path": "verification/c4/data-audit/d2-baseline.json",
+      "scope": "item/recipe/reward/shop/NPC data manifest",
+      "sourceFiles": 195,
+      "sections": 9
+    },
+    {
+      "path": "oracle-vectors/item-data-invariants.json",
+      "scope": "item catalog, stackable flags, prices/masses, recipe closure, reward/spoil bounds, shop lists"
+    },
+    {
+      "path": "oracle-vectors/npc-strong-type-hp.json",
+      "scope": "588 Strong Type NPC rows and maxHpMul audit"
+    },
+    {
+      "path": "oracle-vectors/npc-template-content.json",
+      "scope": "Grand Boss overlay rows, skill rows and public Lisvus extract comparison"
+    },
+    {
+      "path": "oracle-vectors/exp-table-comparison.json",
+      "scope": "experience thresholds 1..78 against Lisvus and Mobius C4"
+    }
+  ],
+  "counts": {
+    "tables": 14,
+    "totalBytes": 8339372,
+    "ruleConsumers": 28
+  },
+  "tables": [
+    {
+      "path": "data/Templates/Experience/experience.json",
+      "sha256": "bb3975155e49e4dbe8d3f905cac1ad08e57d16d2341b17513bbe83e0a1dd7cff",
+      "bytes": 755,
+      "rows": 80,
+      "consumers": [
+        "exp.experience_table",
+        "progression.max_level",
+        "progression.exp_cap_award",
+        "progression.level_resolution",
+        "death.exp_loss_brackets",
+        "death.level_interval_rounding"
+      ],
+      "invariants": [
+        "80 entries, index 0 = 0",
+        "strictly increasing thresholds",
+        "index 77 = 1511275834 (level 78 start)",
+        "index 78 = 2099275834 (cap threshold; max allowed EXP = index 78 - 1)",
+        "index 79 = 4200000000 unused sentinel above C4 cap"
+      ],
+      "evidence": [
+        "oracle-vectors/exp-table-comparison.json",
+        "oracle-vectors/c4-table-schema.json"
+      ],
+      "citationIds": [
+        "l2solo-js-experience-data"
+      ]
+    },
+    {
+      "path": "data/Skills/Active/active.json",
+      "sha256": "2b66f1c39b1739248d89212636af927fe9a0864ec491f93e6f83320c88c503f6",
+      "bytes": 1108531,
+      "rows": 648,
+      "consumers": [
+        "resurrect.skill_recovery",
+        "resurrect.mass",
+        "resurrect.pet",
+        "sp.give_sp_skill",
+        "progression.level_up_skills"
+      ],
+      "invariants": [
+        "648 rows with unique selfId",
+        "skill 1016 powers 0/20/30/40/50/55/60/65/70",
+        "skill 1254 powers 0/20/30/40/50/55",
+        "skill 2014/2049/2062/2179 powers 0/100/100/100",
+        "skill 2167 powers 500/5000/100000"
+      ],
+      "evidence": [
+        "oracle-vectors/resurrect-mass-pet.json",
+        "oracle-vectors/sp-give-sp.json",
+        "oracle-vectors/c4-table-schema.json"
+      ],
+      "citationIds": [
+        "l2solo-js-active-skills-data"
+      ]
+    },
+    {
+      "path": "data/Skills/Passive/passive.json",
+      "sha256": "20b219d11cdc5e37961ba8db83a264ca78ee9d804007bca7d7565b37b3605662",
+      "bytes": 76225,
+      "rows": 87,
+      "consumers": [
+        "progression.level_up_skills",
+        "resurrect.pet"
+      ],
+      "invariants": [
+        "skill definitions resolve tree/quest skill ids by level"
+      ],
+      "evidence": [
+        "oracle-vectors/progression-level-up.json",
+        "oracle-vectors/c4-table-schema.json"
+      ],
+      "citationIds": [
+        "l2solo-data-skills-tree",
+        "l2solo-js-active-skills-data"
+      ]
+    },
+    {
+      "path": "data/Skills/Switch/switch.json",
+      "sha256": "f1b1ee3d628cf46d2e341dfc132b13db240c3d073a9dd08d0ac138fd40fc54a5",
+      "bytes": 8565,
+      "rows": 23,
+      "consumers": [
+        "progression.level_up_skills"
+      ],
+      "invariants": [
+        "skill definitions resolve tree/quest skill ids by level"
+      ],
+      "evidence": [
+        "oracle-vectors/progression-level-up.json",
+        "oracle-vectors/c4-table-schema.json"
+      ],
+      "citationIds": [
+        "l2solo-data-skills-tree",
+        "l2solo-js-active-skills-data"
+      ]
+    },
+    {
+      "path": "data/Skills/Tree/tree.json",
+      "sha256": "0f1b0e81ba65b94dc2a3dffd375bc023158b5f75f47b2d6d0b5caa81b42c20ec",
+      "bytes": 670061,
+      "rows": 89,
+      "consumers": [
+        "progression.level_up_skills"
+      ],
+      "invariants": [
+        "89 class trees",
+        "510 distinct skill ids",
+        "1,638 tree level entries",
+        "0 tree ids missing from active+passive+switch definitions",
+        "each row has level and pLevel"
+      ],
+      "evidence": [
+        "oracle-vectors/progression-level-up.json",
+        "oracle-vectors/c4-table-schema.json"
+      ],
+      "citationIds": [
+        "l2solo-data-skills-tree"
+      ]
+    },
+    {
+      "path": "data/Pets/c4-stats.json",
+      "sha256": "37a834dfff77a83b510b73d178e9b16dec29911958bca9e8eeb610fa872a1af9",
+      "bytes": 239545,
+      "rows": 972,
+      "consumers": [
+        "pet.xp_rates_and_caps",
+        "pet.death_loss",
+        "resurrect.pet"
+      ],
+      "invariants": [
+        "972 rows",
+        "12 pet npc ids",
+        "levels 1..81 per npc",
+        "level 81 exp is the max-exp sentinel; max EXP = stats(npc,81).exp - 1"
+      ],
+      "evidence": [
+        "oracle-vectors/pet-rewards.json",
+        "oracle-vectors/pet-death-loss.json",
+        "oracle-vectors/c4-table-schema.json"
+      ],
+      "citationIds": [
+        "l2solo-js-pet-stats-data"
+      ]
+    },
+    {
+      "path": "data/Npcs/npcs.json",
+      "sha256": "0fa8fc815edc0f6bd6eb9c8e5edfe40a926672cc57edbe8744c8d9893de2e91b",
+      "bytes": 1753115,
+      "rows": 2244,
+      "consumers": [
+        "exp.strong_type_reward",
+        "exp.kill_reward_eligibility",
+        "npc.grand_boss_overlay",
+        "death.karma_item_drop"
+      ],
+      "invariants": [
+        "base NPC templates replaced by Grand Boss overlay for 12 ids",
+        "attackable flag and reward coefficient level-gap inputs"
+      ],
+      "evidence": [
+        "oracle-vectors/npc-strong-type-hp.json",
+        "oracle-vectors/npc-template-content.json",
+        "oracle-vectors/item-data-invariants.json"
+      ],
+      "citationIds": [
+        "l2solo-js-npcs-data"
+      ]
+    },
+    {
+      "path": "data/Npcs/c4_mobius_monsters.json",
+      "sha256": "9ef7a2f901ee1f50cd4c0c03051614a6ecc85dea7145ac9c2e79f64740c4b7d0",
+      "bytes": 99324,
+      "rows": 95,
+      "consumers": [
+        "exp.strong_type_reward",
+        "npc.strong_type_max_hp"
+      ],
+      "invariants": [
+        "public-reference NPC template rows carry base EXP/SP and Strong Type bindings"
+      ],
+      "evidence": [
+        "oracle-vectors/npc-coefficient-comparison.json",
+        "oracle-vectors/npc-strong-type-hp.json"
+      ],
+      "citationIds": [
+        "l2solo-js-npc-data"
+      ]
+    },
+    {
+      "path": "data/Npcs/Skills/c4_mobius_monsters.json",
+      "sha256": "b0e4444994062281b5959bf2b7e1c93fd305a06b9c9ea219b258f516f29c31de",
+      "bytes": 26206,
+      "rows": 411,
+      "consumers": [
+        "exp.strong_type_reward",
+        "npc.strong_type_max_hp",
+        "damage.target_modifiers"
+      ],
+      "invariants": [
+        "permanent Strong Type maxHpMul bindings (4303 = 2x etc.)",
+        "passive vulnerability bindings merged into NPC templates"
+      ],
+      "evidence": [
+        "oracle-vectors/npc-strong-type-hp.json",
+        "oracle-vectors/damage-modifiers.json"
+      ],
+      "citationIds": [
+        "l2solo-js-npc-skills-data"
+      ]
+    },
+    {
+      "path": "data/Npcs/Rewards/rewards.json",
+      "sha256": "e40ed8e8833bdfa8800a3ef7c6ed1c48eef09c3f044d014332f028ffc01be641",
+      "bytes": 988985,
+      "rows": 2223,
+      "consumers": [
+        "drop.deep_blue",
+        "drop.group_rate",
+        "drop.chance_roll",
+        "drop.item_selection",
+        "drop.amount_roll",
+        "spoil.chance_and_amount"
+      ],
+      "invariants": [
+        "reward/spoil groups have item refs, chance and min/max amounts",
+        "overall chance <= 100 bound audited in D2 data baseline"
+      ],
+      "evidence": [
+        "oracle-vectors/item-data-invariants.json",
+        "oracle-vectors/drops-deep-blue.json",
+        "oracle-vectors/drops-roll.json",
+        "oracle-vectors/spoil.json"
+      ],
+      "citationIds": [
+        "l2solo-data-rewards-tree"
+      ]
+    },
+    {
+      "path": "data/RaidBoss/c4_grand_bosses.json",
+      "sha256": "5cb195450d2c71f633804549444dec805f6596364950a687760eef095e9bf292",
+      "bytes": 41209,
+      "rows": 14,
+      "consumers": [
+        "npc.grand_boss_overlay",
+        "damage.target_modifiers"
+      ],
+      "invariants": [
+        "12 overlay NPC rows replace placeholders",
+        "36 Lisvus skill rows + 3 scripted heal skill rows",
+        "sourceHashes anchor the Lisvus extract"
+      ],
+      "evidence": [
+        "oracle-vectors/npc-template-content.json",
+        "oracle-vectors/damage-modifiers.json"
+      ],
+      "citationIds": [
+        "l2solo-data-grand-bosses",
+        "lisvus-npc-sql",
+        "lisvus-npcskills-sql"
+      ]
+    },
+    {
+      "path": "data/Items/weapon_sa.json",
+      "sha256": "d1dac55b78b08490ee41e117be58d6b4e11691b8baafbc5d954e4b883eb2df18",
+      "bytes": 108100,
+      "rows": 4,
+      "consumers": [
+        "crit.physical",
+        "damage.target_modifiers",
+        "shot.item_grade_compatibility"
+      ],
+      "invariants": [
+        "weapon SA passives carry pvp/race/element/crit stats and conditional minEnchantLevel rows"
+      ],
+      "evidence": [
+        "oracle-vectors/hit-crit.json",
+        "oracle-vectors/damage-modifiers.json",
+        "oracle-vectors/shots.json"
+      ],
+      "citationIds": [
+        "l2solo-js-weapon-sa-data"
+      ]
+    },
+    {
+      "path": "data/Recipes/recipes.csv",
+      "sha256": "834f858d4747960a161768fe47eddc6399f6355a2e34c24d29419d545293ec7f",
+      "bytes": 111971,
+      "rows": 782,
+      "consumers": [
+        "craft.recipe_data"
+      ],
+      "invariants": [
+        "782 recipe rows (681 dwarven, 101 common)",
+        "133 recipes reference 179 distinct missing ids in 634 references (known D2 gap #318)",
+        "1 duplicate scroll mapping, 0 duplicate recipe ids"
+      ],
+      "evidence": [
+        "oracle-vectors/item-data-invariants.json",
+        "data-audit/d2-baseline.json"
+      ],
+      "citationIds": [
+        "l2solo-data-recipes-csv"
+      ]
+    },
+    {
+      "path": "data/KnowledgeBase/skills.json",
+      "sha256": "a02a7897bad3d2fe341f08b9164132f8cc79938aa18e939950cecd17ace7075b",
+      "bytes": 3106780,
+      "rows": 1071,
+      "consumers": [
+        "exp.strong_type_reward",
+        "npc.strong_type_max_hp"
+      ],
+      "invariants": [
+        "Strong Type 4303/4304/4305/4306/4307/4310 maxHpMul 2/3/4/5/6/9; 4311 Feeble Type 0.5"
+      ],
+      "evidence": [
+        "oracle-vectors/npc-strong-type-hp.json"
+      ],
+      "citationIds": [
+        "l2solo-js-skill-knowledgebase"
+      ]
+    }
+  ]
+}

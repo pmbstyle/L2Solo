@@ -1,0 +1,1102 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "rng.roll_semantics"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_formula_checked_against_js"
+    ],
+    "citationIds": [
+      "l2solo-js-formulas",
+      "l2solo-js-hit-rules",
+      "l2solo-js-pk-drop-policy",
+      "l2solo-js-progression-rates",
+      "l2solo-rust-cold-world-core-hit-rules",
+      "l2solo-rust-cold-world-core-rng",
+      "l2solo-rust-hot-combat-core"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "roll-strict-tie-miss",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "roll",
+        "id": "strict-tie-miss",
+        "u": 0.5,
+        "chance": 0.5,
+        "inclusive": false
+      },
+      "expected": {
+        "hit": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "roll-inclusive-tie-hit",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "roll",
+        "id": "inclusive-tie-hit",
+        "u": 0.5,
+        "chance": 0.5,
+        "inclusive": true
+      },
+      "expected": {
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "roll-strict-zero-zero-miss",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "roll",
+        "id": "strict-zero-zero-miss",
+        "u": 0,
+        "chance": 0,
+        "inclusive": false
+      },
+      "expected": {
+        "hit": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "roll-inclusive-zero-zero-hit",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "roll",
+        "id": "inclusive-zero-zero-hit",
+        "u": 0,
+        "chance": 0,
+        "inclusive": true
+      },
+      "expected": {
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "roll-strict-below-hit",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "roll",
+        "id": "strict-below-hit",
+        "u": 0.25,
+        "chance": 0.5,
+        "inclusive": false
+      },
+      "expected": {
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "roll-strict-above-miss",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "roll",
+        "id": "strict-above-miss",
+        "u": 0.75,
+        "chance": 0.5,
+        "inclusive": false
+      },
+      "expected": {
+        "hit": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "roll-strict-one-chance-hit",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "roll",
+        "id": "strict-one-chance-hit",
+        "u": 0.9999999999999999,
+        "chance": 1,
+        "inclusive": false
+      },
+      "expected": {
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "roll-inclusive-one-chance-hit",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "roll",
+        "id": "inclusive-one-chance-hit",
+        "u": 0.9999999999999999,
+        "chance": 1,
+        "inclusive": true
+      },
+      "expected": {
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "group-group-100-boundary-hit",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "group",
+        "id": "group-100-boundary-hit",
+        "overall": 100,
+        "rate": 1,
+        "minimumChance": 0,
+        "roll": 1
+      },
+      "expected": {
+        "chance": 100,
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "group-group-100-boundary-miss",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "group",
+        "id": "group-100-boundary-miss",
+        "overall": 100,
+        "rate": 1,
+        "minimumChance": 0,
+        "roll": 1.0000001
+      },
+      "expected": {
+        "chance": 100,
+        "hit": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "group-group-50-half-hit",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "group",
+        "id": "group-50-half-hit",
+        "overall": 50,
+        "rate": 1,
+        "minimumChance": 0,
+        "roll": 0.5
+      },
+      "expected": {
+        "chance": 50,
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "group-group-50-half-miss",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "group",
+        "id": "group-50-half-miss",
+        "overall": 50,
+        "rate": 1,
+        "minimumChance": 0,
+        "roll": 0.5000001
+      },
+      "expected": {
+        "chance": 50,
+        "hit": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "group-group-zero-chance-never-hits",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "group",
+        "id": "group-zero-chance-never-hits",
+        "overall": 0,
+        "rate": 1,
+        "minimumChance": 0,
+        "roll": 0
+      },
+      "expected": {
+        "chance": 0,
+        "hit": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "group-group-minimum-chance-floor",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "group",
+        "id": "group-minimum-chance-floor",
+        "overall": 0,
+        "rate": 1,
+        "minimumChance": 0.0001,
+        "roll": 9e-7
+      },
+      "expected": {
+        "chance": 0.0001,
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "group-group-minimum-chance-miss",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "group",
+        "id": "group-minimum-chance-miss",
+        "overall": 0,
+        "rate": 1,
+        "minimumChance": 0.0001,
+        "roll": 0.000001
+      },
+      "expected": {
+        "chance": 0.0001,
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "group-group-clamp-100",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "group",
+        "id": "group-clamp-100",
+        "overall": 200,
+        "rate": 1,
+        "minimumChance": 0,
+        "roll": 0.999
+      },
+      "expected": {
+        "chance": 100,
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "hit-cold-tie-miss",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "hit",
+        "id": "hit-cold-tie-miss",
+        "accuracy": 50,
+        "evasion": 50,
+        "roll": 0.8,
+        "mode": "cold",
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "chance": 0.8,
+        "hit": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "hit-hot-tie-hit",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "hit",
+        "id": "hit-hot-tie-hit",
+        "accuracy": 50,
+        "evasion": 50,
+        "roll": 0.8,
+        "mode": "hot",
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "chance": 0.8,
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "hit-cold-below-hit",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "hit",
+        "id": "hit-cold-below-hit",
+        "accuracy": 50,
+        "evasion": 50,
+        "roll": 0.799999,
+        "mode": "cold",
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "chance": 0.8,
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "hit-low-clamp",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "hit",
+        "id": "hit-low-clamp",
+        "accuracy": 0,
+        "evasion": 100,
+        "roll": 0.2,
+        "mode": "cold",
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "chance": 0.2,
+        "hit": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "hit-high-clamp",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "hit",
+        "id": "hit-high-clamp",
+        "accuracy": 100,
+        "evasion": 0,
+        "roll": 0.98,
+        "mode": "hot",
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "chance": 0.98,
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "hit-z-diff-modifier",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "hit",
+        "id": "hit-z-diff-modifier",
+        "accuracy": 20,
+        "evasion": 20,
+        "roll": 0.9,
+        "mode": "hot",
+        "context": {
+          "behind": true,
+          "front": false,
+          "night": false
+        },
+        "zDiff": 60
+      },
+      "expected": {
+        "chance": 0.904,
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "weighted-weighted-first",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "weighted",
+        "id": "weighted-first",
+        "weights": [
+          1,
+          1
+        ],
+        "roll": 0
+      },
+      "expected": {
+        "selectedIndex": 0,
+        "total": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "weighted-weighted-tie-selects-next",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "weighted",
+        "id": "weighted-tie-selects-next",
+        "weights": [
+          1,
+          1
+        ],
+        "roll": 1
+      },
+      "expected": {
+        "selectedIndex": 1,
+        "total": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "weighted-weighted-last-before-total",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "weighted",
+        "id": "weighted-last-before-total",
+        "weights": [
+          1,
+          1
+        ],
+        "roll": 1.999
+      },
+      "expected": {
+        "selectedIndex": 1,
+        "total": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "weighted-weighted-zero-skipped",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "weighted",
+        "id": "weighted-zero-skipped",
+        "weights": [
+          0,
+          2
+        ],
+        "roll": 0.5
+      },
+      "expected": {
+        "selectedIndex": 1,
+        "total": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "weighted-weighted-zero-between",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "weighted",
+        "id": "weighted-zero-between",
+        "weights": [
+          1,
+          0,
+          2
+        ],
+        "roll": 1
+      },
+      "expected": {
+        "selectedIndex": 2,
+        "total": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "weighted-weighted-fallback-last-positive",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "weighted",
+        "id": "weighted-fallback-last-positive",
+        "weights": [
+          1,
+          1
+        ],
+        "roll": 5
+      },
+      "expected": {
+        "selectedIndex": 1,
+        "total": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "weighted-weighted-all-zero-no-selection",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "weighted",
+        "id": "weighted-all-zero-no-selection",
+        "weights": [
+          0,
+          0
+        ],
+        "roll": 0
+      },
+      "expected": {
+        "selectedIndex": null,
+        "total": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "remainder-remainder-hit",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "remainder",
+        "id": "remainder-hit",
+        "remainder": 50,
+        "roll": 0.499
+      },
+      "expected": {
+        "bonus": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "remainder-remainder-tie-miss",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "remainder",
+        "id": "remainder-tie-miss",
+        "remainder": 50,
+        "roll": 0.5
+      },
+      "expected": {
+        "bonus": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "remainder-remainder-zero-miss",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "remainder",
+        "id": "remainder-zero-miss",
+        "remainder": 0,
+        "roll": 0
+      },
+      "expected": {
+        "bonus": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "remainder-remainder-100-hit",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "remainder",
+        "id": "remainder-100-hit",
+        "remainder": 100,
+        "roll": 0.999999
+      },
+      "expected": {
+        "bonus": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "crit-crit-below",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "crit",
+        "id": "crit-below",
+        "ratePermille": 500,
+        "roll": 0.499
+      },
+      "expected": {
+        "critical": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "crit-crit-tie-miss",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "crit",
+        "id": "crit-tie-miss",
+        "ratePermille": 500,
+        "roll": 0.5
+      },
+      "expected": {
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "crit-crit-zero",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "crit",
+        "id": "crit-zero",
+        "ratePermille": 0,
+        "roll": 0
+      },
+      "expected": {
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    },
+    {
+      "id": "crit-crit-max",
+      "ruleId": "rng.roll_semantics",
+      "arithmetic": "boolean+f64",
+      "inputs": {
+        "kind": "crit",
+        "id": "crit-max",
+        "ratePermille": 1000,
+        "roll": 0.999
+      },
+      "expected": {
+        "critical": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-hit-rules",
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-formulas",
+          "l2solo-rust-cold-world-core-rng",
+          "l2solo-rust-cold-world-core-hit-rules",
+          "l2solo-rust-hot-combat-core"
+        ]
+      }
+    }
+  ]
+}
