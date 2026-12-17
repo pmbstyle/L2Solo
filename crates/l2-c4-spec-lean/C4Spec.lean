@@ -84,3 +84,7 @@ import C4Spec.Proofs.Effects
 
 import C4Spec.Regen
 import C4Spec.Proofs.Regen
+
+import C4Spec.WeaponAbilities
+
+import C4Spec.Skills
