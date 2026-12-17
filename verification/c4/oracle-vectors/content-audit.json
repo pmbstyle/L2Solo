@@ -1,0 +1,260 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "content.cross_reference_integrity",
+    "content.hash_manifest",
+    "content.audit_coverage"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_data_audit"
+    ],
+    "citationIds": [
+      "l2solo-data-castle-services",
+      "l2solo-data-clan-halls-catalog",
+      "l2solo-data-clan-halls-doors",
+      "l2solo-data-clan-halls-support",
+      "l2solo-data-dimensional-diamonds",
+      "l2solo-data-extractable-items",
+      "l2solo-data-grand-bosses",
+      "l2solo-data-items-tree",
+      "l2solo-data-npcs-tree",
+      "l2solo-data-quest-content",
+      "l2solo-data-quest-content-spawns",
+      "l2solo-data-recipe-quests",
+      "l2solo-data-recipes-csv",
+      "l2solo-data-seven-signs",
+      "l2solo-data-wolf-quiz",
+      "l2solo-js-ai-data",
+      "l2solo-js-datacache",
+      "l2solo-js-npc-skills",
+      "l2solo-js-quest-registry",
+      "l2solo-js-recipe-field-contracts",
+      "l2solo-rust-data-loader"
+    ]
+  },
+  "references": {
+    "note": "D7 content audit summary, hash manifest and coverage metrics; full audit details live in the D7 discovery report and the repository data snapshot."
+  },
+  "vectors": [
+    {
+      "id": "audit-summary",
+      "ruleId": "content.cross_reference_integrity",
+      "arithmetic": "data_census",
+      "inputs": {
+        "scope": "quest definitions, data/Npcs/Spawns, item catalog, NPC skill bindings, recipe contract source rows"
+      },
+      "expected": {
+        "liveQuestNpcRefs": {
+          "resolved": 153,
+          "total": 153
+        },
+        "spawnDefs": {
+          "resolved": 10320,
+          "total": 10320,
+          "missing": 0
+        },
+        "strongType": {
+          "resolved": 588,
+          "total": 588
+        },
+        "questNpcRewardRefs": {
+          "resolved": 39,
+          "total": 39
+        },
+        "recipeSourceRefs": {
+          "resolved": 61,
+          "total": 123,
+          "missing": 62,
+          "missingIds": [
+            5868,
+            5966,
+            5967,
+            5968,
+            5969,
+            5989,
+            5990,
+            5991,
+            5992,
+            5993,
+            5994,
+            5995,
+            5996,
+            5997,
+            5998,
+            5999,
+            6000,
+            6001,
+            5889,
+            5888,
+            5944,
+            5890,
+            5937,
+            5938,
+            5939,
+            5940,
+            5941,
+            5932,
+            5933,
+            5934,
+            5935,
+            5936,
+            5922,
+            5923,
+            5924,
+            5925,
+            5926,
+            5927,
+            5928,
+            5929,
+            5930,
+            5931,
+            5955,
+            5945,
+            5946,
+            5947,
+            5948,
+            5949,
+            5950,
+            5951,
+            5952,
+            5953,
+            5954,
+            7264,
+            7254,
+            7075,
+            7255,
+            7196,
+            7198,
+            7200,
+            7199,
+            7201
+          ]
+        },
+        "npcSkillIdsWithoutNpcTemplate": 48,
+        "petOnlyNpcBindings": [
+          12526,
+          12527
+        ],
+        "disabledReasonMismatches": [
+          32,
+          35,
+          38,
+          39
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-data-recipes-csv",
+          "l2solo-data-items-tree",
+          "l2solo-data-npcs-tree",
+          "l2solo-js-datacache",
+          "l2solo-js-npc-skills",
+          "l2solo-js-recipe-field-contracts"
+        ]
+      }
+    },
+    {
+      "id": "content-file-hashes",
+      "ruleId": "content.hash_manifest",
+      "arithmetic": "data_census",
+      "inputs": {
+        "files": [
+          "data/World/c4_castle_services.json",
+          "data/World/c4_seven_signs.json",
+          "data/ClanHalls/catalog.json",
+          "data/ClanHalls/doors.json",
+          "data/ClanHalls/support.json",
+          "data/Items/dimensional_diamond_exchanges.json",
+          "data/ExtractableItems/extractable_items.csv",
+          "data/Npcs/c4_quest_content.json",
+          "data/Npcs/Spawns/c4_quest_content.json",
+          "data/Pets/c4-wolf-quiz.json",
+          "data/Recipes/c4_high_grade_recipe_quests.json",
+          "data/Npcs/ai.json",
+          "data/RaidBoss/c4_grand_bosses.json"
+        ]
+      },
+      "expected": {
+        "hashes": {
+          "data/World/c4_castle_services.json": "bb49699f65b8ec3c5c83cb32cb7590f6d1c59c9cf2f04a829fa1ce2d87e501ce",
+          "data/World/c4_seven_signs.json": "36050d960eec3473f95023f59bbc18143e99a4c9c410b4de4eac0ff7c4c7864a",
+          "data/ClanHalls/catalog.json": "0b16e25db1a880e6e293e3118726ebb124a0c15c4ed71a5462fd5eda7bb9eb66",
+          "data/ClanHalls/doors.json": "f4ee2ea02c79c9986902744a7430d1c55c90f2cfb6d5f9be6b090af5613d333e",
+          "data/ClanHalls/support.json": "e6037d250ff54e786a2da9a83631ceca73b29ddbd018e259583f24586e578f02",
+          "data/Items/dimensional_diamond_exchanges.json": "4c2c05a0a001a1e583785a2c282df57a42323b6be7a8c94d22b8fd5e414dfa3c",
+          "data/ExtractableItems/extractable_items.csv": "c2ea3e3d4456e45f98e0787e53ec7235ae12582b69c34def1e6aecc83621bd12",
+          "data/Npcs/c4_quest_content.json": "784211a3d69eb6cce7134538a9857742f7e982e5c627317125713224cd840f08",
+          "data/Npcs/Spawns/c4_quest_content.json": "1ab1a82738df5b0b73e3eb5cce7491c9791502f9077d94974ffa1881aaa5a50b",
+          "data/Pets/c4-wolf-quiz.json": "cbf84dc22e127b5fa4fadb94cc8838dddc909bc4898c3fc5bec63e86dc7e4044",
+          "data/Recipes/c4_high_grade_recipe_quests.json": "0858f3ce593c6f8f598536734f8b5e9e0641f5cba5717bf4d6221f8e53d104ad",
+          "data/Npcs/ai.json": "ed472450925d9095e65964e8f8d1d173b6c620da077a329d45a1235d852da4c4",
+          "data/RaidBoss/c4_grand_bosses.json": "5cb195450d2c71f633804549444dec805f6596364950a687760eef095e9bf292"
+        },
+        "snapshotCommit": "669313fbd366a414fcf8b9cff51e94639d66c9f0",
+        "provenanceRule": "data files pinned to the public data snapshot; public reference emulator files pinned to Lisvus fdc7e33a / Mobius 0da629c6"
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-data-castle-services",
+          "l2solo-data-seven-signs",
+          "l2solo-data-clan-halls-catalog",
+          "l2solo-data-clan-halls-doors",
+          "l2solo-data-clan-halls-support",
+          "l2solo-data-dimensional-diamonds",
+          "l2solo-data-extractable-items",
+          "l2solo-data-quest-content",
+          "l2solo-data-quest-content-spawns",
+          "l2solo-data-wolf-quiz",
+          "l2solo-data-recipe-quests",
+          "l2solo-js-ai-data",
+          "l2solo-data-grand-bosses"
+        ]
+      }
+    },
+    {
+      "id": "coverage-metrics",
+      "ruleId": "content.audit_coverage",
+      "arithmetic": "data_census",
+      "inputs": {
+        "scope": "D7 quest/NPC/content audit at develop ecc75441a"
+      },
+      "expected": {
+        "liveDeclarativeQuestsRuntimeCovered": 41,
+        "activeQuestsTotal": 164,
+        "activeQuestsUnchecked": 123,
+        "strongTypeBindingsValueAudited": 588,
+        "spawnTemplateRowsCountAudited": 4614,
+        "spawnDefsReferentialAudit": 10320,
+        "skillBindingsCountDuplicateTemplateAudit": 9781,
+        "representativeRewardRowsCompared": 7,
+        "recipeSourceQuestsItemAudited": 11,
+        "disabledReasonsAudited": 16,
+        "affectedIdsAudited": {
+          "grandBoss": 12,
+          "raidBalance": 586,
+          "missingServiceNpcs": 3
+        },
+        "perQuestScriptsModeledInLean": 0,
+        "uncheckedLedger": [
+          "full per-quest reward values for 164 active quests",
+          "full 3,750 NPC row audit",
+          "full item/recipe catalog audit (D2)",
+          "public C4 per-quest script comparison for every quest"
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-quest-registry",
+          "l2solo-rust-data-loader",
+          "l2solo-data-recipe-quests"
+        ]
+      }
+    }
+  ]
+}

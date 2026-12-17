@@ -1,0 +1,3039 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "siege.registration_eligibility",
+    "siege.side_and_participant",
+    "siege.relation_bits",
+    "siege.zone_and_territory",
+    "siege.artifacts_and_capture",
+    "siege.headquarters_and_siege_skills",
+    "siege.structures_and_guards",
+    "siege.castle_services_and_recovery",
+    "siege.death_and_restart"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "pre_cutover_js_transcribed",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-data-castle-services",
+      "l2solo-js-castle-finance",
+      "l2solo-js-castle-services",
+      "l2solo-js-castle-siege",
+      "l2solo-js-death-experience",
+      "l2solo-js-die",
+      "l2solo-js-restart-point",
+      "l2solo-js-siege-herald",
+      "l2solo-js-siege-player",
+      "l2solo-js-siege-rules",
+      "l2solo-js-siege-runtime",
+      "l2solo-rust-economy-verified"
+    ]
+  },
+  "references": {
+    "note": "Siege side/relation/registration/capture/permission rules from pre-cutover Siege JS and C4 catalog counts; player siege capture and clan-hall state remain runtime open gaps (issue 334)."
+  },
+  "vectors": [
+    {
+      "id": "register-attack-ok",
+      "ruleId": "siege.registration_eligibility",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasClan": 1,
+        "isLeader": true,
+        "level": 4,
+        "active": false,
+        "now": 100,
+        "startsAt": 1000,
+        "lead": 100,
+        "ownsAnotherCastle": false,
+        "action": "attack",
+        "hasPlayerOwner": true,
+        "isOwner": false
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "registrationOpen": true,
+        "pending": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-herald"
+        ]
+      }
+    },
+    {
+      "id": "register-non-leader",
+      "ruleId": "siege.registration_eligibility",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasClan": 1,
+        "isLeader": false,
+        "level": 4,
+        "active": false,
+        "now": 100,
+        "startsAt": 1000,
+        "lead": 100,
+        "ownsAnotherCastle": false,
+        "action": "attack",
+        "hasPlayerOwner": true,
+        "isOwner": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "not_leader",
+        "registrationOpen": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-herald"
+        ]
+      }
+    },
+    {
+      "id": "register-no-clan",
+      "ruleId": "siege.registration_eligibility",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasClan": 0,
+        "isLeader": true,
+        "level": 4,
+        "active": false,
+        "now": 100,
+        "startsAt": 1000,
+        "lead": 100,
+        "ownsAnotherCastle": false,
+        "action": "attack",
+        "hasPlayerOwner": true,
+        "isOwner": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "no_clan",
+        "registrationOpen": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-herald"
+        ]
+      }
+    },
+    {
+      "id": "register-level-3",
+      "ruleId": "siege.registration_eligibility",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasClan": 1,
+        "isLeader": true,
+        "level": 3,
+        "active": false,
+        "now": 100,
+        "startsAt": 1000,
+        "lead": 100,
+        "ownsAnotherCastle": false,
+        "action": "attack",
+        "hasPlayerOwner": true,
+        "isOwner": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "level_too_low",
+        "registrationOpen": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-herald"
+        ]
+      }
+    },
+    {
+      "id": "register-active-siege",
+      "ruleId": "siege.registration_eligibility",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasClan": 1,
+        "isLeader": true,
+        "level": 4,
+        "active": true,
+        "now": 100,
+        "startsAt": 1000,
+        "lead": 100,
+        "ownsAnotherCastle": false,
+        "action": "attack",
+        "hasPlayerOwner": true,
+        "isOwner": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "siege_active",
+        "registrationOpen": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-herald"
+        ]
+      }
+    },
+    {
+      "id": "register-at-close",
+      "ruleId": "siege.registration_eligibility",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasClan": 1,
+        "isLeader": true,
+        "level": 4,
+        "active": false,
+        "now": 900,
+        "startsAt": 1000,
+        "lead": 100,
+        "ownsAnotherCastle": false,
+        "action": "attack",
+        "hasPlayerOwner": true,
+        "isOwner": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "registration_closed",
+        "registrationOpen": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-herald"
+        ]
+      }
+    },
+    {
+      "id": "register-after-close",
+      "ruleId": "siege.registration_eligibility",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasClan": 1,
+        "isLeader": true,
+        "level": 4,
+        "active": false,
+        "now": 1000,
+        "startsAt": 1000,
+        "lead": 100,
+        "ownsAnotherCastle": false,
+        "action": "attack",
+        "hasPlayerOwner": true,
+        "isOwner": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "registration_closed",
+        "registrationOpen": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-herald"
+        ]
+      }
+    },
+    {
+      "id": "register-attack-owns-another-castle",
+      "ruleId": "siege.registration_eligibility",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasClan": 1,
+        "isLeader": true,
+        "level": 4,
+        "active": false,
+        "now": 100,
+        "startsAt": 1000,
+        "lead": 100,
+        "ownsAnotherCastle": true,
+        "action": "attack",
+        "hasPlayerOwner": true,
+        "isOwner": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "owns_another_castle",
+        "registrationOpen": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-herald"
+        ]
+      }
+    },
+    {
+      "id": "register-defend-owns-another-castle-ok",
+      "ruleId": "siege.registration_eligibility",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasClan": 1,
+        "isLeader": true,
+        "level": 4,
+        "active": false,
+        "now": 100,
+        "startsAt": 1000,
+        "lead": 100,
+        "ownsAnotherCastle": true,
+        "action": "defend",
+        "hasPlayerOwner": true,
+        "isOwner": false
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "registrationOpen": true,
+        "pending": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-herald"
+        ]
+      }
+    },
+    {
+      "id": "register-defend-pending",
+      "ruleId": "siege.registration_eligibility",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasClan": 1,
+        "isLeader": true,
+        "level": 4,
+        "active": false,
+        "now": 100,
+        "startsAt": 1000,
+        "lead": 100,
+        "ownsAnotherCastle": false,
+        "action": "defend",
+        "hasPlayerOwner": true,
+        "isOwner": false
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "registrationOpen": true,
+        "pending": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-herald"
+        ]
+      }
+    },
+    {
+      "id": "register-defend-no-player-owner",
+      "ruleId": "siege.registration_eligibility",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasClan": 1,
+        "isLeader": true,
+        "level": 4,
+        "active": false,
+        "now": 100,
+        "startsAt": 1000,
+        "lead": 100,
+        "ownsAnotherCastle": false,
+        "action": "defend",
+        "hasPlayerOwner": false,
+        "isOwner": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "no_player_owner",
+        "registrationOpen": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-herald"
+        ]
+      }
+    },
+    {
+      "id": "register-approve-owner",
+      "ruleId": "siege.registration_eligibility",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasClan": 1,
+        "isLeader": true,
+        "level": 4,
+        "active": false,
+        "now": 100,
+        "startsAt": 1000,
+        "lead": 100,
+        "ownsAnotherCastle": false,
+        "action": "approve",
+        "hasPlayerOwner": true,
+        "isOwner": true
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "registrationOpen": true,
+        "approved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-herald"
+        ]
+      }
+    },
+    {
+      "id": "register-approve-non-owner",
+      "ruleId": "siege.registration_eligibility",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasClan": 1,
+        "isLeader": true,
+        "level": 4,
+        "active": false,
+        "now": 100,
+        "startsAt": 1000,
+        "lead": 100,
+        "ownsAnotherCastle": false,
+        "action": "approve",
+        "hasPlayerOwner": true,
+        "isOwner": false
+      },
+      "expected": {
+        "ok": false,
+        "code": "not_owner",
+        "registrationOpen": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-herald"
+        ]
+      }
+    },
+    {
+      "id": "register-cancel",
+      "ruleId": "siege.registration_eligibility",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "hasClan": 1,
+        "isLeader": true,
+        "level": 4,
+        "active": false,
+        "now": 100,
+        "startsAt": 1000,
+        "lead": 100,
+        "ownsAnotherCastle": false,
+        "action": "cancel",
+        "hasPlayerOwner": true,
+        "isOwner": false
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "registrationOpen": true,
+        "pending": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-siege-herald"
+        ]
+      }
+    },
+    {
+      "id": "side-zero-clan",
+      "ruleId": "siege.side_and_participant",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "owner": 1,
+        "actor": 0,
+        "reg": null,
+        "hasBattle": false,
+        "formerOwner": false,
+        "originalOwner": 1
+      },
+      "expected": {
+        "side": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "side-owner",
+      "ruleId": "siege.side_and_participant",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "owner": 1,
+        "actor": 1,
+        "reg": "attacker",
+        "hasBattle": true,
+        "formerOwner": false,
+        "originalOwner": 2
+      },
+      "expected": {
+        "side": "defender"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "side-registered-attacker",
+      "ruleId": "siege.side_and_participant",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "owner": 1,
+        "actor": 2,
+        "reg": "attacker",
+        "hasBattle": false,
+        "formerOwner": false,
+        "originalOwner": 1
+      },
+      "expected": {
+        "side": "attacker"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "side-former-owner-attacker",
+      "ruleId": "siege.side_and_participant",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "owner": 3,
+        "actor": 1,
+        "reg": null,
+        "hasBattle": true,
+        "formerOwner": true,
+        "originalOwner": 1
+      },
+      "expected": {
+        "side": "attacker"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "side-defender-no-battle",
+      "ruleId": "siege.side_and_participant",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "owner": 1,
+        "actor": 2,
+        "reg": "defender",
+        "hasBattle": false,
+        "formerOwner": false,
+        "originalOwner": 1
+      },
+      "expected": {
+        "side": "defender"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "side-defender-original-owner",
+      "ruleId": "siege.side_and_participant",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "owner": 1,
+        "actor": 2,
+        "reg": "defender",
+        "hasBattle": true,
+        "formerOwner": false,
+        "originalOwner": 1
+      },
+      "expected": {
+        "side": "defender"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "side-defender-after-owner-change",
+      "ruleId": "siege.side_and_participant",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "owner": 3,
+        "actor": 2,
+        "reg": "defender",
+        "hasBattle": true,
+        "formerOwner": false,
+        "originalOwner": 1
+      },
+      "expected": {
+        "side": "attacker"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "side-neutral",
+      "ruleId": "siege.side_and_participant",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "owner": 1,
+        "actor": 4,
+        "reg": null,
+        "hasBattle": false,
+        "formerOwner": false,
+        "originalOwner": 1
+      },
+      "expected": {
+        "side": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "participant-active-attacker-inside",
+      "ruleId": "siege.side_and_participant",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": true,
+        "side": "attacker",
+        "insideBattlefield": true,
+        "ownsAnotherCastle": false
+      },
+      "expected": {
+        "participant": true,
+        "admitted": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "participant-active-defender-inside",
+      "ruleId": "siege.side_and_participant",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": true,
+        "side": "defender",
+        "insideBattlefield": true,
+        "ownsAnotherCastle": false
+      },
+      "expected": {
+        "participant": true,
+        "admitted": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "participant-inactive",
+      "ruleId": "siege.side_and_participant",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": false,
+        "side": "attacker",
+        "insideBattlefield": true,
+        "ownsAnotherCastle": false
+      },
+      "expected": {
+        "participant": false,
+        "admitted": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "participant-outside-zone",
+      "ruleId": "siege.side_and_participant",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": true,
+        "side": "attacker",
+        "insideBattlefield": false,
+        "ownsAnotherCastle": false
+      },
+      "expected": {
+        "participant": false,
+        "admitted": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "participant-attacker-owns-another-castle",
+      "ruleId": "siege.side_and_participant",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": true,
+        "side": "attacker",
+        "insideBattlefield": true,
+        "ownsAnotherCastle": true
+      },
+      "expected": {
+        "participant": false,
+        "admitted": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "participant-no-side",
+      "ruleId": "siege.side_and_participant",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": true,
+        "side": null,
+        "insideBattlefield": true,
+        "ownsAnotherCastle": false
+      },
+      "expected": {
+        "participant": false,
+        "admitted": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "relation-inactive",
+      "ruleId": "siege.relation_bits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "active": false,
+        "participant": true,
+        "attacker": false,
+        "viewerActive": false,
+        "viewerParticipant": false,
+        "viewerAttacker": false,
+        "sameClan": false
+      },
+      "expected": {
+        "bits": 0,
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "relation-nonparticipant",
+      "ruleId": "siege.relation_bits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "active": true,
+        "participant": false,
+        "attacker": false,
+        "viewerActive": false,
+        "viewerParticipant": false,
+        "viewerAttacker": false,
+        "sameClan": false
+      },
+      "expected": {
+        "bits": 0,
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "relation-defender-alone",
+      "ruleId": "siege.relation_bits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "active": true,
+        "participant": true,
+        "attacker": false,
+        "viewerActive": false,
+        "viewerParticipant": false,
+        "viewerAttacker": false,
+        "sameClan": false
+      },
+      "expected": {
+        "bits": 512,
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "relation-attacker-alone",
+      "ruleId": "siege.relation_bits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "active": true,
+        "participant": true,
+        "attacker": true,
+        "viewerActive": false,
+        "viewerParticipant": false,
+        "viewerAttacker": false,
+        "sameClan": false
+      },
+      "expected": {
+        "bits": 1536,
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "relation-defender-viewer-same-clan",
+      "ruleId": "siege.relation_bits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "active": true,
+        "participant": true,
+        "attacker": false,
+        "viewerActive": true,
+        "viewerParticipant": true,
+        "viewerAttacker": false,
+        "sameClan": true
+      },
+      "expected": {
+        "bits": 2560,
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "relation-defender-viewer-other-clan",
+      "ruleId": "siege.relation_bits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "active": true,
+        "participant": true,
+        "attacker": false,
+        "viewerActive": true,
+        "viewerParticipant": true,
+        "viewerAttacker": false,
+        "sameClan": false
+      },
+      "expected": {
+        "bits": 2560,
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "relation-defender-viewer-attacker",
+      "ruleId": "siege.relation_bits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "active": true,
+        "participant": true,
+        "attacker": false,
+        "viewerActive": true,
+        "viewerParticipant": true,
+        "viewerAttacker": true,
+        "sameClan": false
+      },
+      "expected": {
+        "bits": 4608,
+        "autoAttackable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "relation-attacker-viewer-defender-same-clan",
+      "ruleId": "siege.relation_bits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "active": true,
+        "participant": true,
+        "attacker": true,
+        "viewerActive": true,
+        "viewerParticipant": true,
+        "viewerAttacker": false,
+        "sameClan": true
+      },
+      "expected": {
+        "bits": 3584,
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "relation-attacker-viewer-attacker-other-clan",
+      "ruleId": "siege.relation_bits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "active": true,
+        "participant": true,
+        "attacker": true,
+        "viewerActive": true,
+        "viewerParticipant": true,
+        "viewerAttacker": true,
+        "sameClan": false
+      },
+      "expected": {
+        "bits": 5632,
+        "autoAttackable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "relation-viewer-outside",
+      "ruleId": "siege.relation_bits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "active": true,
+        "participant": true,
+        "attacker": true,
+        "viewerActive": false,
+        "viewerParticipant": false,
+        "viewerAttacker": false,
+        "sameClan": false
+      },
+      "expected": {
+        "bits": 1536,
+        "autoAttackable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "zone-bounds-inside",
+      "ruleId": "siege.zone_and_territory",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "zone": {
+          "bounds": [
+            0,
+            0,
+            0,
+            100,
+            100,
+            100
+          ]
+        },
+        "x": 50,
+        "y": 50,
+        "z": 50
+      },
+      "expected": {
+        "inside": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules"
+        ]
+      }
+    },
+    {
+      "id": "zone-bounds-edge-min",
+      "ruleId": "siege.zone_and_territory",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "zone": {
+          "bounds": [
+            0,
+            0,
+            0,
+            100,
+            100,
+            100
+          ]
+        },
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "expected": {
+        "inside": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules"
+        ]
+      }
+    },
+    {
+      "id": "zone-bounds-edge-max",
+      "ruleId": "siege.zone_and_territory",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "zone": {
+          "bounds": [
+            0,
+            0,
+            0,
+            100,
+            100,
+            100
+          ]
+        },
+        "x": 100,
+        "y": 100,
+        "z": 100
+      },
+      "expected": {
+        "inside": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules"
+        ]
+      }
+    },
+    {
+      "id": "zone-bounds-outside-x",
+      "ruleId": "siege.zone_and_territory",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "zone": {
+          "bounds": [
+            0,
+            0,
+            0,
+            100,
+            100,
+            100
+          ]
+        },
+        "x": 101,
+        "y": 50,
+        "z": 50
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules"
+        ]
+      }
+    },
+    {
+      "id": "zone-polygon-inside",
+      "ruleId": "siege.zone_and_territory",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "zone": {
+          "bounds": [
+            0,
+            0,
+            0,
+            100,
+            100,
+            100
+          ],
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              100,
+              0
+            ],
+            [
+              100,
+              100
+            ],
+            [
+              0,
+              100
+            ]
+          ]
+        },
+        "x": 50,
+        "y": 50,
+        "z": 10
+      },
+      "expected": {
+        "inside": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules"
+        ]
+      }
+    },
+    {
+      "id": "zone-polygon-outside-corner",
+      "ruleId": "siege.zone_and_territory",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "zone": {
+          "bounds": [
+            0,
+            0,
+            0,
+            100,
+            100,
+            100
+          ],
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              100,
+              0
+            ],
+            [
+              100,
+              100
+            ],
+            [
+              0,
+              100
+            ]
+          ]
+        },
+        "x": 150,
+        "y": 50,
+        "z": 10
+      },
+      "expected": {
+        "inside": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules"
+        ]
+      }
+    },
+    {
+      "id": "zone-union-second-area",
+      "ruleId": "siege.zone_and_territory",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "zone": {
+          "areas": [
+            {
+              "bounds": [
+                0,
+                0,
+                0,
+                10,
+                10,
+                10
+              ]
+            },
+            {
+              "bounds": [
+                20,
+                20,
+                0,
+                30,
+                30,
+                10
+              ]
+            }
+          ]
+        },
+        "x": 25,
+        "y": 25,
+        "z": 5
+      },
+      "expected": {
+        "inside": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules"
+        ]
+      }
+    },
+    {
+      "id": "tax-cell-0_0",
+      "ruleId": "siege.zone_and_territory",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "locX": -655260,
+        "locY": -589724,
+        "cell": "0_0"
+      },
+      "expected": {
+        "castleId": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "tax-cell-20_18",
+      "ruleId": "siege.zone_and_territory",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "locX": 100,
+        "locY": 100,
+        "cell": "20_18"
+      },
+      "expected": {
+        "castleId": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "tax-cell-26_25",
+      "ruleId": "siege.zone_and_territory",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "locX": 196708,
+        "locY": 229476,
+        "cell": "26_25"
+      },
+      "expected": {
+        "castleId": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "tax-cell-45_32",
+      "ruleId": "siege.zone_and_territory",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "locX": 819300,
+        "locY": 458852,
+        "cell": "45_32"
+      },
+      "expected": {
+        "castleId": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "tax-cell-25_25",
+      "ruleId": "siege.zone_and_territory",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "locX": 163940,
+        "locY": 229476,
+        "cell": "25_25"
+      },
+      "expected": {
+        "castleId": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "castle-data-counts",
+      "ruleId": "siege.zone_and_territory",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "data/World/c4_castle_services.json and l2-siege-core catalog_data"
+      },
+      "expected": {
+        "castles": 7,
+        "taxRegions": 87,
+        "supportTiers": 4,
+        "artifacts": 9,
+        "doors": 81,
+        "towers": 36,
+        "npcTemplates": 38,
+        "guardSkills": 7
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules"
+        ]
+      }
+    },
+    {
+      "id": "capture-empty",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "seals": [],
+        "clanId": 1,
+        "previousOwner": 3,
+        "formerOwners": [
+          3
+        ]
+      },
+      "expected": {
+        "complete": false,
+        "ownershipTransferred": false,
+        "formerOwnersIncludePrevious": [
+          3
+        ],
+        "sealsClearedOnCapture": false,
+        "atMostOneOwner": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-player",
+          "l2solo-js-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "capture-single-own",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "seals": [
+          1
+        ],
+        "clanId": 1,
+        "previousOwner": 3,
+        "formerOwners": [
+          3
+        ]
+      },
+      "expected": {
+        "complete": true,
+        "ownershipTransferred": true,
+        "formerOwnersIncludePrevious": [
+          3
+        ],
+        "sealsClearedOnCapture": true,
+        "atMostOneOwner": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-player",
+          "l2solo-js-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "capture-single-other",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "seals": [
+          1
+        ],
+        "clanId": 2,
+        "previousOwner": 3,
+        "formerOwners": [
+          3
+        ]
+      },
+      "expected": {
+        "complete": false,
+        "ownershipTransferred": false,
+        "formerOwnersIncludePrevious": [
+          3
+        ],
+        "sealsClearedOnCapture": false,
+        "atMostOneOwner": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-player",
+          "l2solo-js-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "capture-multi-all-own",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "seals": [
+          1,
+          1
+        ],
+        "clanId": 1,
+        "previousOwner": 3,
+        "formerOwners": [
+          3
+        ]
+      },
+      "expected": {
+        "complete": true,
+        "ownershipTransferred": true,
+        "formerOwnersIncludePrevious": [
+          3
+        ],
+        "sealsClearedOnCapture": true,
+        "atMostOneOwner": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-player",
+          "l2solo-js-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "capture-multi-mixed",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "seals": [
+          1,
+          2
+        ],
+        "clanId": 1,
+        "previousOwner": 3,
+        "formerOwners": [
+          3
+        ]
+      },
+      "expected": {
+        "complete": false,
+        "ownershipTransferred": false,
+        "formerOwnersIncludePrevious": [
+          3
+        ],
+        "sealsClearedOnCapture": false,
+        "atMostOneOwner": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-player",
+          "l2solo-js-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "capture-multi-all-other",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "seals": [
+          1,
+          1
+        ],
+        "clanId": 2,
+        "previousOwner": 3,
+        "formerOwners": [
+          3
+        ]
+      },
+      "expected": {
+        "complete": false,
+        "ownershipTransferred": false,
+        "formerOwnersIncludePrevious": [
+          3
+        ],
+        "sealsClearedOnCapture": false,
+        "atMostOneOwner": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-player",
+          "l2solo-js-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "seal-ok",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "distance": 100,
+        "lineOfSight": true,
+        "outerDoorOpen": true,
+        "requiredInnerOpen": true,
+        "alreadyOwnSeal": false
+      },
+      "expected": {
+        "ok": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "seal-not-attacker",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "attacker": false,
+        "leader": true,
+        "level": 4,
+        "distance": 100,
+        "lineOfSight": true,
+        "outerDoorOpen": true,
+        "requiredInnerOpen": true,
+        "alreadyOwnSeal": false
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "seal-not-leader",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "attacker": true,
+        "leader": false,
+        "level": 4,
+        "distance": 100,
+        "lineOfSight": true,
+        "outerDoorOpen": true,
+        "requiredInnerOpen": true,
+        "alreadyOwnSeal": false
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "seal-level-3",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "attacker": true,
+        "leader": true,
+        "level": 3,
+        "distance": 100,
+        "lineOfSight": true,
+        "outerDoorOpen": true,
+        "requiredInnerOpen": true,
+        "alreadyOwnSeal": false
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "seal-distance-121",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "distance": 121,
+        "lineOfSight": true,
+        "outerDoorOpen": true,
+        "requiredInnerOpen": true,
+        "alreadyOwnSeal": false
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "seal-no-los",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "distance": 100,
+        "lineOfSight": false,
+        "outerDoorOpen": true,
+        "requiredInnerOpen": true,
+        "alreadyOwnSeal": false
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "seal-outer-closed",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "distance": 100,
+        "lineOfSight": true,
+        "outerDoorOpen": false,
+        "requiredInnerOpen": true,
+        "alreadyOwnSeal": false
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "seal-inner-closed",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "distance": 100,
+        "lineOfSight": true,
+        "outerDoorOpen": true,
+        "requiredInnerOpen": false,
+        "alreadyOwnSeal": false
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "seal-already-own-seal",
+      "ruleId": "siege.artifacts_and_capture",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "distance": 100,
+        "lineOfSight": true,
+        "outerDoorOpen": true,
+        "requiredInnerOpen": true,
+        "alreadyOwnSeal": true
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "hq-ok",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": true,
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "inHqField": true,
+        "inNoHqArea": false,
+        "inCastleGrounds": false,
+        "onDryGround": true,
+        "existingHq": false,
+        "skillId": 247
+      },
+      "expected": {
+        "ok": true,
+        "consumesSkillItem": true,
+        "flagHpTemplateDriven": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "hq-inactive",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": false,
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "inHqField": true,
+        "inNoHqArea": false,
+        "inCastleGrounds": false,
+        "onDryGround": true,
+        "existingHq": false,
+        "skillId": 247
+      },
+      "expected": {
+        "ok": false,
+        "consumesSkillItem": false,
+        "flagHpTemplateDriven": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "hq-defender",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": true,
+        "attacker": false,
+        "leader": true,
+        "level": 4,
+        "inHqField": true,
+        "inNoHqArea": false,
+        "inCastleGrounds": false,
+        "onDryGround": true,
+        "existingHq": false,
+        "skillId": 247
+      },
+      "expected": {
+        "ok": false,
+        "consumesSkillItem": false,
+        "flagHpTemplateDriven": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "hq-level-3",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": true,
+        "attacker": true,
+        "leader": true,
+        "level": 3,
+        "inHqField": true,
+        "inNoHqArea": false,
+        "inCastleGrounds": false,
+        "onDryGround": true,
+        "existingHq": false,
+        "skillId": 247
+      },
+      "expected": {
+        "ok": false,
+        "consumesSkillItem": false,
+        "flagHpTemplateDriven": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "hq-no-zone",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": true,
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "inHqField": false,
+        "inNoHqArea": false,
+        "inCastleGrounds": false,
+        "onDryGround": true,
+        "existingHq": false,
+        "skillId": 247
+      },
+      "expected": {
+        "ok": false,
+        "consumesSkillItem": false,
+        "flagHpTemplateDriven": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "hq-no-hq-zone",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": true,
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "inHqField": true,
+        "inNoHqArea": true,
+        "inCastleGrounds": false,
+        "onDryGround": true,
+        "existingHq": false,
+        "skillId": 247
+      },
+      "expected": {
+        "ok": false,
+        "consumesSkillItem": false,
+        "flagHpTemplateDriven": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "hq-castle-grounds",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": true,
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "inHqField": true,
+        "inNoHqArea": false,
+        "inCastleGrounds": true,
+        "onDryGround": true,
+        "existingHq": false,
+        "skillId": 247
+      },
+      "expected": {
+        "ok": false,
+        "consumesSkillItem": false,
+        "flagHpTemplateDriven": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "hq-water",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": true,
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "inHqField": true,
+        "inNoHqArea": false,
+        "inCastleGrounds": false,
+        "onDryGround": false,
+        "existingHq": false,
+        "skillId": 247
+      },
+      "expected": {
+        "ok": false,
+        "consumesSkillItem": false,
+        "flagHpTemplateDriven": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "hq-already-placed",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "active": true,
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "inHqField": true,
+        "inNoHqArea": false,
+        "inCastleGrounds": false,
+        "onDryGround": true,
+        "existingHq": true,
+        "skillId": 247
+      },
+      "expected": {
+        "ok": false,
+        "consumesSkillItem": false,
+        "flagHpTemplateDriven": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "skill-seal-246-attacker-leader",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "skillId": 246,
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "active": true
+      },
+      "expected": {
+        "usable": true,
+        "doorOnly": false,
+        "consumesItem": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "skill-seal-246-defender",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "skillId": 246,
+        "attacker": false,
+        "leader": true,
+        "level": 4,
+        "active": true
+      },
+      "expected": {
+        "usable": false,
+        "doorOnly": false,
+        "consumesItem": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "skill-hq-247-leader",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "skillId": 247,
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "active": true
+      },
+      "expected": {
+        "usable": true,
+        "doorOnly": false,
+        "consumesItem": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "skill-summon-13",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "skillId": 13,
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "active": true
+      },
+      "expected": {
+        "usable": true,
+        "doorOnly": false,
+        "consumesItem": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "skill-summon-299",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "skillId": 299,
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "active": true
+      },
+      "expected": {
+        "usable": true,
+        "doorOnly": false,
+        "consumesItem": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "skill-siege-weapon-4079",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "skillId": 4079,
+        "attacker": true,
+        "leader": false,
+        "level": 4,
+        "active": true
+      },
+      "expected": {
+        "usable": true,
+        "doorOnly": true,
+        "consumesItem": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "skill-siege-weapon-4230",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "skillId": 4230,
+        "attacker": true,
+        "leader": false,
+        "level": 4,
+        "active": true
+      },
+      "expected": {
+        "usable": true,
+        "doorOnly": true,
+        "consumesItem": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "skill-non-siege-skill",
+      "ruleId": "siege.headquarters_and_siege_skills",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "skillId": 1,
+        "attacker": true,
+        "leader": true,
+        "level": 4,
+        "active": true
+      },
+      "expected": {
+        "usable": false,
+        "doorOnly": false,
+        "consumesItem": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "door-hp-and-structure-counts",
+      "ruleId": "siege.structures_and_guards",
+      "arithmetic": "data_census",
+      "inputs": {
+        "samples": {
+          "gludioServiceDoor": 316500,
+          "gludioOuterDoor": 633000,
+          "nonGludioServiceDoorsFrom158250": 0
+        },
+        "counts": {
+          "doors": 81,
+          "towers": 36,
+          "lifeTowers": 36,
+          "npcTemplates": 38,
+          "guardSkills": 7
+        }
+      },
+      "expected": {
+        "doorHpMatches": true,
+        "countsMatch": true,
+        "gludioServiceDoor": 316500,
+        "gludioOuterDoor": 633000
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-castle-services",
+          "l2solo-js-siege-rules",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "guard-respawn-gating",
+      "ruleId": "siege.structures_and_guards",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "doors": [
+          {
+            "group": "outer",
+            "hp": 0,
+            "open": true
+          },
+          {
+            "group": "service",
+            "hp": 316500,
+            "open": false
+          }
+        ],
+        "lifeTowerAlive": false,
+        "guardDead": true
+      },
+      "expected": {
+        "outerBreached": true,
+        "guardRespawnAllowed": false,
+        "respawnBlockedByAllTowersDead": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "support-mp-tiers",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "data_census",
+      "inputs": {
+        "blessShield": {
+          "1": null,
+          "2": {
+            "id": 1243,
+            "level": 2,
+            "name": "Bless Shield Lv.2",
+            "mp": 200
+          },
+          "3": {
+            "id": 1243,
+            "level": 6,
+            "name": "Bless Shield Lv.6",
+            "mp": 400
+          },
+          "4": {
+            "id": 1243,
+            "level": 6,
+            "name": "Bless Shield Lv.6",
+            "mp": 400
+          }
+        }
+      },
+      "expected": {
+        "mpByTier": {
+          "1": null,
+          "2": 200,
+          "3": 400,
+          "4": 400
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-castle-services",
+          "l2solo-js-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "auto-renew-exact",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "spendable": 50000,
+        "due": 50000
+      },
+      "expected": {
+        "autoRenew": true,
+        "dueTotal": 50000,
+        "disable": false,
+        "deleted": false,
+        "payPeriods": 1,
+        "weeklyRentReserve": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-services",
+          "l2solo-js-castle-finance"
+        ]
+      }
+    },
+    {
+      "id": "auto-renew-short",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "spendable": 49999,
+        "due": 50000
+      },
+      "expected": {
+        "autoRenew": false,
+        "dueTotal": 50000,
+        "disable": true,
+        "deleted": true,
+        "payPeriods": 0,
+        "weeklyRentReserve": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-services",
+          "l2solo-js-castle-finance"
+        ]
+      }
+    },
+    {
+      "id": "auto-renew-shortfall-many-periods",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "spendable": 149999,
+        "due": 50000,
+        "missedPeriods": 3
+      },
+      "expected": {
+        "autoRenew": false,
+        "dueTotal": 150000,
+        "disable": true,
+        "deleted": true,
+        "payPeriods": 0,
+        "weeklyRentReserve": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-services",
+          "l2solo-js-castle-finance"
+        ]
+      }
+    },
+    {
+      "id": "auto-renew-covered",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "spendable": 150000,
+        "due": 50000,
+        "missedPeriods": 3
+      },
+      "expected": {
+        "autoRenew": true,
+        "dueTotal": 150000,
+        "disable": false,
+        "deleted": false,
+        "payPeriods": 3,
+        "weeklyRentReserve": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-services",
+          "l2solo-js-castle-finance"
+        ]
+      }
+    },
+    {
+      "id": "mass-delay-mass-delay-towers-alive",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "integer",
+      "inputs": {
+        "allLifeTowersDead": false
+      },
+      "expected": {
+        "delayMs": 30000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-economy-verified",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "mass-delay-mass-delay-towers-dead",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "integer",
+      "inputs": {
+        "allLifeTowersDead": true
+      },
+      "expected": {
+        "delayMs": 480000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-rust-economy-verified",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "service-tables",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "data_census",
+      "inputs": {
+        "fees": {
+          "hp": {
+            "80": 1000,
+            "120": 1500,
+            "180": 2250,
+            "240": 3270,
+            "300": 5166
+          },
+          "mp": {
+            "5": 2000,
+            "15": 6500,
+            "30": 13750,
+            "40": 20000
+          },
+          "exp": {
+            "15": 9000,
+            "25": 15000,
+            "35": 21000,
+            "50": 30000
+          },
+          "teleport": {
+            "1": 7000,
+            "2": 14000
+          },
+          "support": {
+            "1": 7000,
+            "2": 21000,
+            "3": 37000,
+            "4": 52000
+          }
+        },
+        "periods": {
+          "daily": [
+            "hp",
+            "mp",
+            "exp",
+            "support"
+          ],
+          "weekly": [
+            "teleport"
+          ]
+        },
+        "levelRange": [
+          0,
+          300
+        ]
+      },
+      "expected": {
+        "feeTablesMatch": true,
+        "level0Disables": true,
+        "recoveryScope": {
+          "exp": "territory",
+          "hp": "castleGrounds",
+          "mp": "castleGrounds"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-data-castle-services",
+          "l2solo-js-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "regalia-owner-member-goods",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "regalia": "goods",
+        "ownerMember": true,
+        "lord": false
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-services",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "regalia-non-owner-goods",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "regalia": "goods",
+        "ownerMember": false,
+        "lord": false
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-services",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "regalia-lord-crown",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "regalia": "crown",
+        "ownerMember": true,
+        "lord": true
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-services",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "regalia-member-crown",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "regalia": "crown",
+        "ownerMember": true,
+        "lord": false
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-services",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "mercenary-lord-inside-60",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "lord": true,
+        "inZone": true,
+        "within60": true,
+        "siegeActive": false
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-player"
+        ]
+      }
+    },
+    {
+      "id": "mercenary-non-lord",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "lord": false,
+        "inZone": true,
+        "within60": true,
+        "siegeActive": false
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-player"
+        ]
+      }
+    },
+    {
+      "id": "mercenary-outside-zone",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "lord": true,
+        "inZone": false,
+        "within60": true,
+        "siegeActive": false
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-player"
+        ]
+      }
+    },
+    {
+      "id": "mercenary-too-far",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "lord": true,
+        "inZone": true,
+        "within60": false,
+        "siegeActive": false
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-player"
+        ]
+      }
+    },
+    {
+      "id": "mercenary-during-siege",
+      "ruleId": "siege.castle_services_and_recovery",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "lord": true,
+        "inZone": true,
+        "within60": true,
+        "siegeActive": true
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-services",
+          "l2solo-js-siege-player"
+        ]
+      }
+    },
+    {
+      "id": "death-siege-participant-playable-killer",
+      "ruleId": "siege.death_and_restart",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 40,
+        "siegeZone": true,
+        "siegeParticipant": true,
+        "killerSiegeNpc": false,
+        "killerPlayable": true,
+        "arena": false,
+        "pvpZone": false,
+        "clanWar": false,
+        "festival": false
+      },
+      "expected": {
+        "noPenalty": true,
+        "reason": "siege_participant",
+        "contextFlags": {
+          "siegeZone": true,
+          "siegeParticipant": true,
+          "killerSiegeNpc": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-death-experience",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "death-siege-zone-nonparticipant",
+      "ruleId": "siege.death_and_restart",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 40,
+        "siegeZone": true,
+        "siegeParticipant": false,
+        "killerSiegeNpc": false,
+        "killerPlayable": true,
+        "arena": false,
+        "pvpZone": false,
+        "clanWar": false,
+        "festival": false
+      },
+      "expected": {
+        "noPenalty": false,
+        "reason": null,
+        "contextFlags": {
+          "siegeZone": true,
+          "siegeParticipant": false,
+          "killerSiegeNpc": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-death-experience",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "death-killer-siege-npc",
+      "ruleId": "siege.death_and_restart",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 40,
+        "siegeZone": true,
+        "siegeParticipant": false,
+        "killerSiegeNpc": true,
+        "killerPlayable": false,
+        "arena": false,
+        "pvpZone": false,
+        "clanWar": false,
+        "festival": false
+      },
+      "expected": {
+        "noPenalty": false,
+        "reason": null,
+        "contextFlags": {
+          "siegeZone": true,
+          "siegeParticipant": false,
+          "killerSiegeNpc": true
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-death-experience",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "death-quarter-clan-war",
+      "ruleId": "siege.death_and_restart",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "level": 40,
+        "siegeZone": false,
+        "siegeParticipant": false,
+        "killerSiegeNpc": false,
+        "killerPlayable": true,
+        "arena": false,
+        "pvpZone": false,
+        "clanWar": true,
+        "festival": false
+      },
+      "expected": {
+        "noPenalty": false,
+        "reason": null,
+        "contextFlags": {
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerSiegeNpc": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-death-experience",
+          "l2solo-js-castle-siege",
+          "l2solo-js-siege-runtime"
+        ]
+      }
+    },
+    {
+      "id": "restart-attacker-hq",
+      "ruleId": "siege.death_and_restart",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "attackerHqAlive": true,
+        "defender": false,
+        "activeSiege": true
+      },
+      "expected": {
+        "destination": "headquarters",
+        "order": [
+          "headquarters",
+          "massPlatform",
+          "defenderCastle",
+          "town"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "restart-defender-active",
+      "ruleId": "siege.death_and_restart",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "attackerHqAlive": false,
+        "defender": true,
+        "activeSiege": true
+      },
+      "expected": {
+        "destination": "massPlatform",
+        "order": [
+          "headquarters",
+          "massPlatform",
+          "defenderCastle",
+          "town"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "restart-defender-inactive",
+      "ruleId": "siege.death_and_restart",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "attackerHqAlive": false,
+        "defender": true,
+        "activeSiege": false
+      },
+      "expected": {
+        "destination": "defenderCastle",
+        "order": [
+          "headquarters",
+          "massPlatform",
+          "defenderCastle",
+          "town"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "restart-attacker-no-hq",
+      "ruleId": "siege.death_and_restart",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "attackerHqAlive": false,
+        "defender": false,
+        "activeSiege": true
+      },
+      "expected": {
+        "destination": "town",
+        "order": [
+          "headquarters",
+          "massPlatform",
+          "defenderCastle",
+          "town"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-restart-point"
+        ]
+      }
+    }
+  ]
+}

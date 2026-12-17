@@ -1,0 +1,1187 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "clan_hall.auction_and_rent",
+    "clan_hall.functions"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-data-clan-hall-npcs",
+      "l2solo-data-clan-halls-catalog",
+      "l2solo-data-clan-halls-doors",
+      "l2solo-data-clan-halls-support",
+      "l2solo-js-clan-hall-doors",
+      "l2solo-js-clan-hall-npc",
+      "l2solo-js-clan-hall-policy",
+      "l2solo-js-clan-hall-repository",
+      "l2solo-js-clan-hall-runtime",
+      "l2solo-js-clan-hall-services",
+      "l2solo-js-clan-service"
+    ]
+  },
+  "references": {
+    "note": "Clan-hall auction/rent/function tables from pre-cutover JS and data/ClanHalls snapshots; runtime state is absent natively (new issue)."
+  },
+  "vectors": [
+    {
+      "id": "catalog-census",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "data_census",
+      "inputs": {
+        "source": "data/ClanHalls/catalog.json"
+      },
+      "expected": {
+        "halls": 27,
+        "gradeCounts": {
+          "1": 3,
+          "2": 9,
+          "3": 15
+        },
+        "townCounts": {
+          "Gludio": 4,
+          "Gludin": 5,
+          "Dion": 3,
+          "Aden": 6,
+          "Giran": 5,
+          "Goddard": 4
+        },
+        "auctioneerIds": [
+          7767,
+          7768,
+          7769,
+          7770,
+          7771
+        ],
+        "doors": 58
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-npc",
+          "l2solo-js-clan-hall-runtime",
+          "l2solo-js-clan-hall-repository",
+          "l2solo-js-clan-hall-services",
+          "l2solo-js-clan-hall-doors",
+          "l2solo-data-clan-halls-catalog",
+          "l2solo-data-clan-halls-doors",
+          "l2solo-data-clan-halls-support",
+          "l2solo-data-clan-hall-npcs",
+          "l2solo-js-clan-service"
+        ]
+      }
+    },
+    {
+      "id": "bid-ok",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 3,
+        "hasClan": true,
+        "isLeader": true,
+        "dissolving": false,
+        "alreadyOwns": false,
+        "auctionOpen": true,
+        "amount": 20000000,
+        "minimum": 20000000,
+        "previous": 0
+      },
+      "expected": {
+        "ok": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "bid-level-1",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 1,
+        "hasClan": true,
+        "isLeader": true,
+        "dissolving": false,
+        "alreadyOwns": false,
+        "auctionOpen": true,
+        "amount": 20000000,
+        "minimum": 20000000,
+        "previous": 0
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "bid-not-leader",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 3,
+        "hasClan": true,
+        "isLeader": false,
+        "dissolving": false,
+        "alreadyOwns": false,
+        "auctionOpen": true,
+        "amount": 20000000,
+        "minimum": 20000000,
+        "previous": 0
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "bid-dissolving",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 3,
+        "hasClan": true,
+        "isLeader": true,
+        "dissolving": true,
+        "alreadyOwns": false,
+        "auctionOpen": true,
+        "amount": 20000000,
+        "minimum": 20000000,
+        "previous": 0
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "bid-already-owns",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 3,
+        "hasClan": true,
+        "isLeader": true,
+        "dissolving": false,
+        "alreadyOwns": true,
+        "auctionOpen": true,
+        "amount": 20000000,
+        "minimum": 20000000,
+        "previous": 0
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "bid-auction-closed",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 3,
+        "hasClan": true,
+        "isLeader": true,
+        "dissolving": false,
+        "alreadyOwns": false,
+        "auctionOpen": false,
+        "amount": 20000000,
+        "minimum": 20000000,
+        "previous": 0
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "bid-below-min",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 3,
+        "hasClan": true,
+        "isLeader": true,
+        "dissolving": false,
+        "alreadyOwns": false,
+        "auctionOpen": true,
+        "amount": 19999999,
+        "minimum": 20000000,
+        "previous": 0
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "bid-not-above-previous",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 3,
+        "hasClan": true,
+        "isLeader": true,
+        "dissolving": false,
+        "alreadyOwns": false,
+        "auctionOpen": true,
+        "amount": 20000000,
+        "minimum": 20000000,
+        "previous": 20000000
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "bid-increased",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 3,
+        "hasClan": true,
+        "isLeader": true,
+        "dissolving": false,
+        "alreadyOwns": false,
+        "auctionOpen": true,
+        "amount": 20000001,
+        "minimum": 20000000,
+        "previous": 20000000
+      },
+      "expected": {
+        "ok": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "cancel-refund-0",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer",
+      "inputs": {
+        "amount": 0
+      },
+      "expected": {
+        "refund": 0,
+        "fee": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "cancel-refund-10",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer",
+      "inputs": {
+        "amount": 10
+      },
+      "expected": {
+        "refund": 9,
+        "fee": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "cancel-refund-99",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer",
+      "inputs": {
+        "amount": 99
+      },
+      "expected": {
+        "refund": 89,
+        "fee": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "cancel-refund-100",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer",
+      "inputs": {
+        "amount": 100
+      },
+      "expected": {
+        "refund": 90,
+        "fee": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "cancel-refund-20000000",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer",
+      "inputs": {
+        "amount": 20000000
+      },
+      "expected": {
+        "refund": 18000000,
+        "fee": 2000000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "cancel-refund-123456789",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer",
+      "inputs": {
+        "amount": 123456789
+      },
+      "expected": {
+        "refund": 111111110,
+        "fee": 12345679
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "settle-winner",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "bids": [
+          {
+            "clanId": 5,
+            "amount": 30000000,
+            "placedAt": 10
+          },
+          {
+            "clanId": 6,
+            "amount": 20000000,
+            "placedAt": 5
+          }
+        ]
+      },
+      "expected": {
+        "winnerClanId": 5,
+        "round": 1,
+        "nextAuctionDelayMs": 0,
+        "winnerAmount": 30000000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "settle-tie-earlier-wins",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "bids": [
+          {
+            "clanId": 6,
+            "amount": 30000000,
+            "placedAt": 10
+          },
+          {
+            "clanId": 5,
+            "amount": 30000000,
+            "placedAt": 5
+          }
+        ]
+      },
+      "expected": {
+        "winnerClanId": 5,
+        "round": 1,
+        "nextAuctionDelayMs": 0,
+        "winnerAmount": 30000000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "settle-tie-same-time-lower-clan",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "bids": [
+          {
+            "clanId": 7,
+            "amount": 30000000,
+            "placedAt": 5
+          },
+          {
+            "clanId": 5,
+            "amount": 30000000,
+            "placedAt": 5
+          }
+        ]
+      },
+      "expected": {
+        "winnerClanId": 5,
+        "round": 1,
+        "nextAuctionDelayMs": 0,
+        "winnerAmount": 30000000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "settle-no-bids",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "bids": []
+      },
+      "expected": {
+        "winnerClanId": null,
+        "round": 2,
+        "nextAuctionDelayMs": 86400000,
+        "winnerAmount": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "rent-paid",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "spendable": 500000,
+        "weeklyRent": 500000,
+        "periods": 1,
+        "rentDueAt": 1000,
+        "now": 2000,
+        "week": 604800
+      },
+      "expected": {
+        "payable": true,
+        "repossessed": false,
+        "ownerCleared": false,
+        "roundBump": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-runtime",
+          "l2solo-js-clan-hall-policy"
+        ]
+      }
+    },
+    {
+      "id": "rent-partial-periods",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "spendable": 1000000,
+        "weeklyRent": 500000,
+        "periods": 2,
+        "rentDueAt": 1000,
+        "now": 2000,
+        "week": 604800
+      },
+      "expected": {
+        "payable": true,
+        "repossessed": false,
+        "ownerCleared": false,
+        "roundBump": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-runtime",
+          "l2solo-js-clan-hall-policy"
+        ]
+      }
+    },
+    {
+      "id": "rent-grace",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "spendable": 0,
+        "weeklyRent": 500000,
+        "periods": 1,
+        "rentDueAt": 1000,
+        "now": 605799,
+        "week": 604800
+      },
+      "expected": {
+        "payable": false,
+        "repossessed": false,
+        "ownerCleared": false,
+        "roundBump": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-runtime",
+          "l2solo-js-clan-hall-policy"
+        ]
+      }
+    },
+    {
+      "id": "rent-repossess",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "spendable": 0,
+        "weeklyRent": 500000,
+        "periods": 1,
+        "rentDueAt": 1000,
+        "now": 605800,
+        "week": 604800
+      },
+      "expected": {
+        "payable": false,
+        "repossessed": true,
+        "ownerCleared": true,
+        "roundBump": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-runtime",
+          "l2solo-js-clan-hall-policy"
+        ]
+      }
+    },
+    {
+      "id": "fee-level-tables",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "data_census",
+      "inputs": {
+        "tables": {
+          "hp": {
+            "20": 700,
+            "40": 800,
+            "80": 1000,
+            "100": 1167,
+            "120": 1500,
+            "140": 1750,
+            "160": 2000,
+            "180": 2250,
+            "200": 2500,
+            "220": 3250,
+            "240": 3750,
+            "260": 4250,
+            "300": 5167
+          },
+          "mp": {
+            "5": 2000,
+            "10": 3750,
+            "15": 6500,
+            "25": 11250,
+            "30": 13750,
+            "40": 20000
+          },
+          "exp": {
+            "5": 3000,
+            "10": 6000,
+            "15": 9000,
+            "25": 15000,
+            "30": 18000,
+            "35": 21000,
+            "40": 23334,
+            "50": 30000
+          },
+          "support": {
+            "1": 2500,
+            "2": 5000,
+            "3": 7000,
+            "4": 11000,
+            "5": 21000,
+            "6": 36000,
+            "7": 37000,
+            "8": 52000
+          }
+        },
+        "gradeLevels": {
+          "1": {
+            "hp": [
+              40,
+              100,
+              160
+            ],
+            "mp": [
+              5,
+              15,
+              25
+            ],
+            "exp": [
+              5,
+              15,
+              30
+            ]
+          },
+          "2": {
+            "hp": [
+              80,
+              140,
+              200,
+              260
+            ],
+            "mp": [
+              5,
+              15,
+              30
+            ],
+            "exp": [
+              5,
+              15,
+              25,
+              40
+            ]
+          },
+          "3": {
+            "hp": [
+              80,
+              120,
+              180,
+              240,
+              300
+            ],
+            "mp": [
+              5,
+              15,
+              30,
+              40
+            ],
+            "exp": [
+              15,
+              25,
+              35,
+              50
+            ]
+          }
+        },
+        "supportTiers": 8,
+        "supportBuffs": {
+          "1": 5,
+          "2": 5,
+          "3": 5,
+          "4": 9,
+          "5": 14,
+          "6": 19,
+          "7": 14,
+          "8": 19
+        }
+      },
+      "expected": {
+        "tablesMatch": true,
+        "supportTierCount": 8,
+        "supportTiersMatchData": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-data-clan-halls-support"
+        ]
+      }
+    },
+    {
+      "id": "set-authorized",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "managerNpc": true,
+        "ownerClan": true,
+        "leader": true,
+        "serviceDue": true,
+        "grade": 3,
+        "kind": "hp",
+        "level": 180
+      },
+      "expected": {
+        "ok": true,
+        "enabled": true,
+        "stateChanged": true,
+        "error": null,
+        "fee": 2250,
+        "serviceDueAtDeltaMs": 0,
+        "serviceDueAtUnchanged": true,
+        "errorLabelNote": "JS configureClanHall/upgrade returns not_authorized/invalid_function/budget_reserved; service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt)."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-npc",
+          "l2solo-js-clan-hall-policy"
+        ]
+      }
+    },
+    {
+      "id": "set-disable-level0",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "managerNpc": true,
+        "ownerClan": true,
+        "leader": true,
+        "serviceDue": true,
+        "grade": 3,
+        "kind": "hp",
+        "level": 0
+      },
+      "expected": {
+        "ok": true,
+        "enabled": false,
+        "stateChanged": true,
+        "error": null,
+        "fee": 0,
+        "serviceDueAtDeltaMs": 0,
+        "serviceDueAtUnchanged": true,
+        "errorLabelNote": "JS configureClanHall/upgrade returns not_authorized/invalid_function/budget_reserved; service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt)."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-npc",
+          "l2solo-js-clan-hall-policy"
+        ]
+      }
+    },
+    {
+      "id": "set-not-manager",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "managerNpc": false,
+        "ownerClan": true,
+        "leader": true,
+        "serviceDue": true,
+        "grade": 3,
+        "kind": "hp",
+        "level": 180
+      },
+      "expected": {
+        "ok": false,
+        "enabled": false,
+        "stateChanged": false,
+        "error": "not_authorized",
+        "fee": null,
+        "serviceDueAtDeltaMs": 0,
+        "serviceDueAtUnchanged": true,
+        "errorLabelNote": "JS configureClanHall/upgrade returns not_authorized/invalid_function/budget_reserved; service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt)."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-npc",
+          "l2solo-js-clan-hall-policy"
+        ]
+      }
+    },
+    {
+      "id": "set-not-owner",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "managerNpc": true,
+        "ownerClan": false,
+        "leader": true,
+        "serviceDue": true,
+        "grade": 3,
+        "kind": "hp",
+        "level": 180
+      },
+      "expected": {
+        "ok": false,
+        "enabled": false,
+        "stateChanged": false,
+        "error": "not_authorized",
+        "fee": null,
+        "serviceDueAtDeltaMs": 0,
+        "serviceDueAtUnchanged": true,
+        "errorLabelNote": "JS configureClanHall/upgrade returns not_authorized/invalid_function/budget_reserved; service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt)."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-npc",
+          "l2solo-js-clan-hall-policy"
+        ]
+      }
+    },
+    {
+      "id": "set-not-leader",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "managerNpc": true,
+        "ownerClan": true,
+        "leader": false,
+        "serviceDue": true,
+        "grade": 3,
+        "kind": "hp",
+        "level": 180
+      },
+      "expected": {
+        "ok": false,
+        "enabled": false,
+        "stateChanged": false,
+        "error": "not_authorized",
+        "fee": null,
+        "serviceDueAtDeltaMs": 0,
+        "serviceDueAtUnchanged": true,
+        "errorLabelNote": "JS configureClanHall/upgrade returns not_authorized/invalid_function/budget_reserved; service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt)."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-npc",
+          "l2solo-js-clan-hall-policy"
+        ]
+      }
+    },
+    {
+      "id": "set-service-due-expired",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "managerNpc": true,
+        "ownerClan": true,
+        "leader": true,
+        "serviceDue": false,
+        "grade": 3,
+        "kind": "hp",
+        "level": 180
+      },
+      "expected": {
+        "ok": false,
+        "enabled": false,
+        "stateChanged": false,
+        "error": "service_not_due",
+        "fee": null,
+        "serviceDueAtDeltaMs": 0,
+        "serviceDueAtUnchanged": true,
+        "errorLabelNote": "JS configureClanHall/upgrade returns not_authorized/invalid_function/budget_reserved; service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt)."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-npc",
+          "l2solo-js-clan-hall-policy"
+        ]
+      }
+    },
+    {
+      "id": "set-invalid-level",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "managerNpc": true,
+        "ownerClan": true,
+        "leader": true,
+        "serviceDue": true,
+        "grade": 3,
+        "kind": "hp",
+        "level": 999
+      },
+      "expected": {
+        "ok": false,
+        "enabled": false,
+        "stateChanged": false,
+        "error": "invalid_function",
+        "fee": null,
+        "serviceDueAtDeltaMs": 0,
+        "serviceDueAtUnchanged": true,
+        "errorLabelNote": "JS configureClanHall/upgrade returns not_authorized/invalid_function/budget_reserved; service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt)."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-npc",
+          "l2solo-js-clan-hall-policy"
+        ]
+      }
+    },
+    {
+      "id": "set-level-not-allowed-for-grade",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "managerNpc": true,
+        "ownerClan": true,
+        "leader": true,
+        "serviceDue": true,
+        "grade": 1,
+        "kind": "hp",
+        "level": 180
+      },
+      "expected": {
+        "ok": false,
+        "enabled": false,
+        "stateChanged": false,
+        "error": "invalid_function",
+        "fee": null,
+        "serviceDueAtDeltaMs": 0,
+        "serviceDueAtUnchanged": true,
+        "errorLabelNote": "JS configureClanHall/upgrade returns not_authorized/invalid_function/budget_reserved; service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt)."
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-npc",
+          "l2solo-js-clan-hall-policy"
+        ]
+      }
+    },
+    {
+      "id": "reserve-reserve-buffer",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "spendable": 999999,
+        "due": 100000,
+        "weeklyRent": 500000
+      },
+      "expected": {
+        "disable": true,
+        "stateChanged": true,
+        "reserve": 1000000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "reserve-reserve-covered",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "spendable": 1100000,
+        "due": 100000,
+        "weeklyRent": 500000
+      },
+      "expected": {
+        "disable": false,
+        "stateChanged": false,
+        "reserve": 1000000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-policy",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    },
+    {
+      "id": "regen-hp",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "hp",
+        "level": 180
+      },
+      "expected": {
+        "fee": 2250,
+        "regenMultiplier": 23.5,
+        "expRestore": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-runtime",
+          "l2solo-js-clan-hall-services"
+        ]
+      }
+    },
+    {
+      "id": "regen-mp",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "mp",
+        "level": 30
+      },
+      "expected": {
+        "fee": 13750,
+        "regenMultiplier": 138.5,
+        "expRestore": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-runtime",
+          "l2solo-js-clan-hall-services"
+        ]
+      }
+    },
+    {
+      "id": "regen-exp",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "exp",
+        "level": 50
+      },
+      "expected": {
+        "fee": 30000,
+        "regenMultiplier": 301,
+        "expRestore": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-runtime",
+          "l2solo-js-clan-hall-services"
+        ]
+      }
+    },
+    {
+      "id": "regen-support",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "kind": "support",
+        "level": 8
+      },
+      "expected": {
+        "fee": 52000,
+        "regenMultiplier": 521,
+        "expRestore": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-runtime",
+          "l2solo-js-clan-hall-services"
+        ]
+      }
+    },
+    {
+      "id": "door-and-leave",
+      "ruleId": "clan_hall.functions",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "doorsOpen": [
+          true,
+          false,
+          false
+        ],
+        "ownerCanManage": true,
+        "nonOwnerCanManage": false,
+        "leaveDestination": "town"
+      },
+      "expected": {
+        "ownerToggle": true,
+        "nonOwnerToggle": false,
+        "leaveDestination": "town"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-hall-doors",
+          "l2solo-js-clan-hall-runtime"
+        ]
+      }
+    }
+  ]
+}

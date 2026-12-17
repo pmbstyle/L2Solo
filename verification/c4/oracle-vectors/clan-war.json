@@ -1,0 +1,1189 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "clan_war.declaration_requirements",
+    "clan_war.direction_and_state",
+    "clan_war.relation_bits",
+    "clan_war.quartering_input",
+    "clan_war.period_and_cooldown",
+    "alliance.identity_and_relations",
+    "alliance.management"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "pre_cutover_js_transcribed"
+    ],
+    "citationIds": [
+      "l2solo-js-castle-siege",
+      "l2solo-js-clan-alliance-rules",
+      "l2solo-js-clan-service",
+      "l2solo-js-clan-war-combat",
+      "l2solo-js-clan-war-config",
+      "l2solo-js-clan-war-director",
+      "l2solo-js-clan-war-policy",
+      "l2solo-js-clan-war-rules",
+      "l2solo-js-clan-war-runtime",
+      "l2solo-js-clan-wars-doc",
+      "l2solo-js-death-experience",
+      "l2solo-js-die",
+      "l2solo-js-seven-signs-dialog",
+      "l2solo-rust-c4-rules-verified"
+    ]
+  },
+  "references": {
+    "note": "C4/L2Solo clan-war rules: level 3+, 30 outgoing cap, 0x10000 declaration + 0x08000 mutual; manual declarations exempt the autonomous 15-member minimum (R-D6-2 authority note); automatic duration/cooldown unresolved (R-D6-3)."
+  },
+  "vectors": [
+    {
+      "id": "declare-ok-manual",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 15,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": null,
+        "accepted": true,
+        "declaration": {
+          "from": 1,
+          "to": 2,
+          "active": 1,
+          "revision": 1
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-unknown-clan",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": false,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 15,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": "clan_not_found"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-unknown-target",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": false,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 15,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": "clan_not_found"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-own-clan",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": true,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 15,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": "own_clan"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-same-alliance",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 9,
+        "targetAllyId": 9,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 15,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": "same_alliance"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-different-alliances",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 9,
+        "targetAllyId": 10,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 15,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": null,
+        "accepted": true,
+        "declaration": {
+          "from": 1,
+          "to": 2,
+          "active": 1,
+          "revision": 1
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-clan-dissolving",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 100,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 15,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": "clan_dissolving"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-target-dissolving",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 100,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 15,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": "clan_dissolving"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-clan-level-2",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 2,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 15,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": "clan_level"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-target-level-2",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 2,
+        "clanMembers": 15,
+        "targetMembers": 15,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": "clan_level"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-manual-members-14-exempt",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 14,
+        "targetMembers": 14,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": null,
+        "accepted": true,
+        "declaration": {
+          "from": 1,
+          "to": 2,
+          "active": 1,
+          "revision": 1
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-autonomous-members-14",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 14,
+        "targetMembers": 15,
+        "outgoingCount": 0,
+        "manual": false,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": "clan_members"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-autonomous-target-members-14",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 14,
+        "outgoingCount": 0,
+        "manual": false,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": "clan_members"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-autonomous-members-15",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 15,
+        "outgoingCount": 0,
+        "manual": false,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": null,
+        "accepted": true,
+        "declaration": {
+          "from": 1,
+          "to": 2,
+          "active": 1,
+          "revision": 1
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-reply-target-members-14",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 14,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": true,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": null,
+        "accepted": true,
+        "declaration": {
+          "from": 1,
+          "to": 2,
+          "active": 1,
+          "revision": 1
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-outgoing-29",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 15,
+        "outgoingCount": 29,
+        "manual": true,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": null,
+        "accepted": true,
+        "declaration": {
+          "from": 1,
+          "to": 2,
+          "active": 1,
+          "revision": 1
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-outgoing-30-limit",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 15,
+        "outgoingCount": 30,
+        "manual": true,
+        "replying": false,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": "war_limit"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-no-war-privilege",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 15,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": false,
+        "hasWarPrivilege": false
+      },
+      "expected": {
+        "reason": "no_privilege"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "relation-neutral",
+      "ruleId": "clan_war.direction_and_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "outgoing": 0,
+        "incoming": 0,
+        "outRevision": 0,
+        "inRevision": 0
+      },
+      "expected": {
+        "outgoing": false,
+        "incoming": false,
+        "mutual": false,
+        "revision": 0,
+        "status": "neutral"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-clan-wars-doc"
+        ]
+      }
+    },
+    {
+      "id": "relation-outgoing-rev3",
+      "ruleId": "clan_war.direction_and_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "outgoing": 1,
+        "incoming": 0,
+        "outRevision": 3,
+        "inRevision": 0
+      },
+      "expected": {
+        "outgoing": true,
+        "incoming": false,
+        "mutual": false,
+        "revision": 3,
+        "status": "outgoing"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-clan-wars-doc"
+        ]
+      }
+    },
+    {
+      "id": "relation-incoming-rev2",
+      "ruleId": "clan_war.direction_and_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "outgoing": 0,
+        "incoming": 1,
+        "outRevision": 0,
+        "inRevision": 2
+      },
+      "expected": {
+        "outgoing": false,
+        "incoming": true,
+        "mutual": false,
+        "revision": 2,
+        "status": "incoming"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-clan-wars-doc"
+        ]
+      }
+    },
+    {
+      "id": "relation-mutual-rev5",
+      "ruleId": "clan_war.direction_and_state",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "outgoing": 1,
+        "incoming": 1,
+        "outRevision": 3,
+        "inRevision": 5
+      },
+      "expected": {
+        "outgoing": true,
+        "incoming": true,
+        "mutual": true,
+        "revision": 5,
+        "status": "mutual"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-clan-wars-doc"
+        ]
+      }
+    },
+    {
+      "id": "withdraw-one-side",
+      "ruleId": "clan_war.direction_and_state",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "before": {
+          "outgoing": 1,
+          "incoming": 1,
+          "outRevision": 3,
+          "inRevision": 5
+        },
+        "withdraw": "outgoing",
+        "after": {
+          "outgoing": 0,
+          "incoming": 1,
+          "outRevision": 4,
+          "inRevision": 5
+        }
+      },
+      "expected": {
+        "before": {
+          "outgoing": true,
+          "incoming": true,
+          "mutual": true,
+          "revision": 5,
+          "status": "mutual"
+        },
+        "after": {
+          "outgoing": false,
+          "incoming": true,
+          "mutual": false,
+          "revision": 5,
+          "status": "incoming"
+        },
+        "otherSideIntact": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-runtime"
+        ]
+      }
+    },
+    {
+      "id": "accept-is-declare-back",
+      "ruleId": "clan_war.direction_and_state",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "incoming": {
+          "outgoing": false,
+          "incoming": true,
+          "mutual": false,
+          "revision": 2,
+          "status": "incoming"
+        },
+        "reply": {
+          "outgoing": 1,
+          "incoming": 1,
+          "outRevision": 1,
+          "inRevision": 2
+        }
+      },
+      "expected": {
+        "mutual": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc"
+        ]
+      }
+    },
+    {
+      "id": "bits-neutral",
+      "ruleId": "clan_war.relation_bits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "outgoing": false,
+        "incoming": false
+      },
+      "expected": {
+        "bits": 0,
+        "autoAttackable": false,
+        "nonDeclarationBitSet": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "bits-incoming-only",
+      "ruleId": "clan_war.relation_bits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "outgoing": false,
+        "incoming": true
+      },
+      "expected": {
+        "bits": 0,
+        "autoAttackable": false,
+        "nonDeclarationBitSet": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "bits-outgoing-only",
+      "ruleId": "clan_war.relation_bits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "outgoing": true,
+        "incoming": false
+      },
+      "expected": {
+        "bits": 65536,
+        "autoAttackable": true,
+        "nonDeclarationBitSet": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "bits-mutual",
+      "ruleId": "clan_war.relation_bits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "outgoing": true,
+        "incoming": true
+      },
+      "expected": {
+        "bits": 98304,
+        "autoAttackable": true,
+        "nonDeclarationBitSet": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-castle-siege"
+        ]
+      }
+    },
+    {
+      "id": "quarter-outgoing-one-sided-kill",
+      "ruleId": "clan_war.quartering_input",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerClanId": 1,
+        "victimClanId": 2,
+        "outgoing": true,
+        "incoming": false,
+        "killerIsSummon": false,
+        "victimLevel": 40,
+        "quarterPenalty": true
+      },
+      "expected": {
+        "outgoing": true,
+        "quarterPenalty": true,
+        "bps": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-death-experience",
+          "l2solo-js-die",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "quarter-mutual-kill",
+      "ruleId": "clan_war.quartering_input",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerClanId": 1,
+        "victimClanId": 2,
+        "outgoing": true,
+        "incoming": true,
+        "killerIsSummon": false,
+        "victimLevel": 40,
+        "quarterPenalty": true
+      },
+      "expected": {
+        "outgoing": true,
+        "quarterPenalty": true,
+        "bps": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-death-experience",
+          "l2solo-js-die",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "quarter-incoming-only-victim-kill",
+      "ruleId": "clan_war.quartering_input",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerClanId": 1,
+        "victimClanId": 2,
+        "outgoing": false,
+        "incoming": true,
+        "killerIsSummon": false,
+        "victimLevel": 40,
+        "quarterPenalty": false
+      },
+      "expected": {
+        "outgoing": false,
+        "quarterPenalty": false,
+        "bps": 400
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-death-experience",
+          "l2solo-js-die",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "quarter-summon-owner-outgoing",
+      "ruleId": "clan_war.quartering_input",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerClanId": 1,
+        "victimClanId": 2,
+        "outgoing": true,
+        "incoming": false,
+        "killerIsSummon": true,
+        "victimLevel": 50,
+        "quarterPenalty": true
+      },
+      "expected": {
+        "outgoing": true,
+        "quarterPenalty": true,
+        "bps": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-death-experience",
+          "l2solo-js-die",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "quarter-neutral-kill",
+      "ruleId": "clan_war.quartering_input",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "killerClanId": 1,
+        "victimClanId": 3,
+        "outgoing": false,
+        "incoming": false,
+        "killerIsSummon": false,
+        "victimLevel": 40,
+        "quarterPenalty": false
+      },
+      "expected": {
+        "outgoing": false,
+        "quarterPenalty": false,
+        "bps": 400
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-death-experience",
+          "l2solo-js-die",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "policy-timers",
+      "ruleId": "clan_war.period_and_cooldown",
+      "arithmetic": "data+policy",
+      "inputs": {
+        "config": {
+          "redeclareCooldownMs": 21600000,
+          "quietWithdrawMs": 3600000,
+          "operationMs": 900000
+        }
+      },
+      "expected": {
+        "c4AutoExpiry": false,
+        "redeclareCooldownMs": 21600000,
+        "quietWithdrawMs": 3600000,
+        "operationMs": 900000,
+        "authority": "unresolved"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-war-config",
+          "l2solo-js-clan-war-policy",
+          "l2solo-js-clan-war-director",
+          "l2solo-js-clan-war-combat"
+        ]
+      }
+    },
+    {
+      "id": "ally-display-and-same-alliance-refusal",
+      "ruleId": "alliance.identity_and_relations",
+      "arithmetic": "data+boolean",
+      "inputs": {
+        "allyId": 4,
+        "allyName": "TestAlly",
+        "allyCrestId": 123,
+        "targetAllyId": 4,
+        "castleOwnerClanId": 9,
+        "allianceClans": [
+          7,
+          9
+        ]
+      },
+      "expected": {
+        "sameAllianceRefusesWar": true,
+        "memberClanIsCastleClan": true,
+        "fields": [
+          "allyId",
+          "allyName",
+          "allyCrestId"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-js-seven-signs-dialog",
+          "l2solo-js-clan-wars-doc"
+        ]
+      }
+    },
+    {
+      "id": "gap-audit",
+      "ruleId": "alliance.management",
+      "arithmetic": "data",
+      "inputs": {
+        "handlers": 0,
+        "opcodes": 0,
+        "schemaTables": 0
+      },
+      "expected": {
+        "implemented": false,
+        "maxAllianceClans": null,
+        "authority": "unresolved",
+        "conflictingPublicLimits": [
+          3,
+          5,
+          12
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-js-clan-service"
+        ]
+      }
+    }
+  ]
+}

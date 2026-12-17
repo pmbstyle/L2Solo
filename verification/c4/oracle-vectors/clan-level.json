@@ -1,0 +1,553 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "clan.level_requirements",
+    "clan.level_up_cost"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-clan-alliance-rules",
+      "l2solo-js-clan-bypass",
+      "l2solo-js-clan-level-sp",
+      "l2solo-js-clan-rules",
+      "l2solo-rust-quest-low-level"
+    ]
+  },
+  "references": {
+    "note": "C4 clan level-up costs up to the level-5 cap; 3->4 and 4->5 require Q501/Q503 proof items 3874/3870 (cross-link quest runtime issue 327)."
+  },
+  "vectors": [
+    {
+      "id": "table-0",
+      "ruleId": "clan.level_requirements",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "currentLevel": 0
+      },
+      "expected": {
+        "nextLevel": 1,
+        "sp": 30000,
+        "adena": 650000,
+        "itemId": null,
+        "cap": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules"
+        ]
+      }
+    },
+    {
+      "id": "table-1",
+      "ruleId": "clan.level_requirements",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "currentLevel": 1
+      },
+      "expected": {
+        "nextLevel": 2,
+        "sp": 150000,
+        "adena": 2500000,
+        "itemId": null,
+        "cap": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules"
+        ]
+      }
+    },
+    {
+      "id": "table-2",
+      "ruleId": "clan.level_requirements",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "currentLevel": 2
+      },
+      "expected": {
+        "nextLevel": 3,
+        "sp": 500000,
+        "adena": 0,
+        "itemId": 1419,
+        "cap": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules"
+        ]
+      }
+    },
+    {
+      "id": "table-3",
+      "ruleId": "clan.level_requirements",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "currentLevel": 3
+      },
+      "expected": {
+        "nextLevel": 4,
+        "sp": 1400000,
+        "adena": 0,
+        "itemId": 3874,
+        "cap": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules"
+        ]
+      }
+    },
+    {
+      "id": "table-4",
+      "ruleId": "clan.level_requirements",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "currentLevel": 4
+      },
+      "expected": {
+        "nextLevel": 5,
+        "sp": 3500000,
+        "adena": 0,
+        "itemId": 3870,
+        "cap": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules"
+        ]
+      }
+    },
+    {
+      "id": "table-5",
+      "ruleId": "clan.level_requirements",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "currentLevel": 5
+      },
+      "expected": {
+        "nextLevel": null,
+        "sp": null,
+        "adena": null,
+        "itemId": null,
+        "cap": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules"
+        ]
+      }
+    },
+    {
+      "id": "levelup-0-to-1-ok",
+      "ruleId": "clan.level_up_cost",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "level": 0,
+        "isLeader": true,
+        "dissolving": false,
+        "sp": 30000,
+        "adena": 650000,
+        "proofItemId": null
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "nextLevel": 1,
+        "spAfter": 0,
+        "adenaAfter": 0,
+        "consumedItemId": null,
+        "rollback": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "levelup-0-to-1-one-sp-short",
+      "ruleId": "clan.level_up_cost",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "level": 0,
+        "isLeader": true,
+        "dissolving": false,
+        "sp": 29999,
+        "adena": 650000,
+        "proofItemId": null
+      },
+      "expected": {
+        "ok": false,
+        "code": "insufficient_sp"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "levelup-0-to-1-one-adena-short",
+      "ruleId": "clan.level_up_cost",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "level": 0,
+        "isLeader": true,
+        "dissolving": false,
+        "sp": 30000,
+        "adena": 649999,
+        "proofItemId": null
+      },
+      "expected": {
+        "ok": false,
+        "code": "insufficient_adena"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "levelup-1-to-2-ok",
+      "ruleId": "clan.level_up_cost",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "level": 1,
+        "isLeader": true,
+        "dissolving": false,
+        "sp": 150000,
+        "adena": 2500000,
+        "proofItemId": null
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "nextLevel": 2,
+        "spAfter": 0,
+        "adenaAfter": 0,
+        "consumedItemId": null,
+        "rollback": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "levelup-2-to-3-proof-missing",
+      "ruleId": "clan.level_up_cost",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "level": 2,
+        "isLeader": true,
+        "dissolving": false,
+        "sp": 500000,
+        "adena": 0,
+        "proofItemId": null
+      },
+      "expected": {
+        "ok": false,
+        "code": "missing_proof_item"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "levelup-2-to-3-wrong-proof",
+      "ruleId": "clan.level_up_cost",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "level": 2,
+        "isLeader": true,
+        "dissolving": false,
+        "sp": 500000,
+        "adena": 0,
+        "proofItemId": 3874
+      },
+      "expected": {
+        "ok": false,
+        "code": "missing_proof_item"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "levelup-2-to-3-ok",
+      "ruleId": "clan.level_up_cost",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "level": 2,
+        "isLeader": true,
+        "dissolving": false,
+        "sp": 500000,
+        "adena": 0,
+        "proofItemId": 1419
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "nextLevel": 3,
+        "spAfter": 0,
+        "adenaAfter": 0,
+        "consumedItemId": 1419,
+        "rollback": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "levelup-3-to-4-ok",
+      "ruleId": "clan.level_up_cost",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "level": 3,
+        "isLeader": true,
+        "dissolving": false,
+        "sp": 1400000,
+        "adena": 0,
+        "proofItemId": 3874
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "nextLevel": 4,
+        "spAfter": 0,
+        "adenaAfter": 0,
+        "consumedItemId": 3874,
+        "rollback": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "levelup-4-to-5-ok",
+      "ruleId": "clan.level_up_cost",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "level": 4,
+        "isLeader": true,
+        "dissolving": false,
+        "sp": 3500000,
+        "adena": 0,
+        "proofItemId": 3870
+      },
+      "expected": {
+        "ok": true,
+        "code": null,
+        "nextLevel": 5,
+        "spAfter": 0,
+        "adenaAfter": 0,
+        "consumedItemId": 3870,
+        "rollback": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "levelup-5-cap",
+      "ruleId": "clan.level_up_cost",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "level": 5,
+        "isLeader": true,
+        "dissolving": false,
+        "sp": 9999999,
+        "adena": 9999999,
+        "proofItemId": 3870
+      },
+      "expected": {
+        "ok": false,
+        "code": "max_level"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "levelup-non-leader",
+      "ruleId": "clan.level_up_cost",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "level": 0,
+        "isLeader": false,
+        "dissolving": false,
+        "sp": 30000,
+        "adena": 650000,
+        "proofItemId": null
+      },
+      "expected": {
+        "ok": false,
+        "code": "not_leader"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "levelup-dissolving",
+      "ruleId": "clan.level_up_cost",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "level": 0,
+        "isLeader": true,
+        "dissolving": true,
+        "sp": 30000,
+        "adena": 650000,
+        "proofItemId": null
+      },
+      "expected": {
+        "ok": false,
+        "code": "clan_dissolving"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "duplicate-serialization",
+      "ruleId": "clan.level_up_cost",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "first": {
+          "level": 0,
+          "isLeader": true,
+          "dissolving": false,
+          "sp": 30000,
+          "adena": 650000,
+          "proofItemId": null
+        },
+        "second": {
+          "level": 1,
+          "isLeader": true,
+          "dissolving": false,
+          "sp": 0,
+          "adena": 0,
+          "proofItemId": null
+        }
+      },
+      "expected": {
+        "first": {
+          "ok": true,
+          "code": null,
+          "nextLevel": 1,
+          "spAfter": 0,
+          "adenaAfter": 0,
+          "consumedItemId": null,
+          "rollback": false
+        },
+        "second": {
+          "ok": false,
+          "code": "insufficient_sp"
+        },
+        "atomic": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-level-sp"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "olympiad.competition",
+    "olympiad.hero_selection_and_status",
+    "noblesse.grant_and_status"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_data_audit"
+    ],
+    "citationIds": [
+      "l2solo-data-items-tree",
+      "l2solo-data-npcs-tree",
+      "l2solo-js-datacache",
+      "l2solo-js-npcs-data",
+      "l2solo-rust-quest-second-prof"
+    ]
+  },
+  "references": {
+    "note": "Authority-blocked subsystems: spawns 8688/8690 exist, but no Olympiad/hero/Noblesse implementation or data; no numeric formulas were invented."
+  },
+  "vectors": [
+    {
+      "id": "gap-audit",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "data_census",
+      "inputs": {
+        "npcIds": [
+          8688,
+          8690
+        ],
+        "handlerCount": 0,
+        "modulePresent": false
+      },
+      "expected": {
+        "templatesPresent": [
+          8688,
+          8690
+        ],
+        "olympiadHandlers": 0,
+        "olympiadStateTables": 0,
+        "authority": "unresolved"
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-data-npcs-tree",
+          "l2solo-data-items-tree",
+          "l2solo-js-npcs-data",
+          "l2solo-js-datacache"
+        ]
+      }
+    },
+    {
+      "id": "hero-data-audit",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "data_census",
+      "inputs": {
+        "heroItemIds": [
+          6611,
+          6621
+        ],
+        "heroFlag": false
+      },
+      "expected": {
+        "heroItemsPresent": false,
+        "heroFlagByte": 0,
+        "heroSelectionAuthority": "unresolved",
+        "pkDropHeroExclusionReference": "PkDropPolicy"
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-data-items-tree",
+          "l2solo-data-npcs-tree"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-state-audit",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "data_census",
+      "inputs": {
+        "thirdProfessionRoutes": 31,
+        "noblesseColumn": false,
+        "questRuntimeRegistered": false
+      },
+      "expected": {
+        "routes": 31,
+        "noblesseStatePresent": false,
+        "thirdProfessionQuestRuntime": false,
+        "authority": "unresolved"
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-data-npcs-tree",
+          "l2solo-rust-quest-second-prof"
+        ]
+      }
+    }
+  ]
+}

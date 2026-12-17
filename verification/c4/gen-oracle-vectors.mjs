@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { collectD2Audit, parseRecipeCsv } from "./data-audit/check_item_inventory_integrity.mjs";
+import { buildD67Vectors, crossCheckD67 } from "./gen-d67-vectors.mjs";
 
 // Expected vector values come from independent reference formulas and public C4/L2Solo
 // references, never from calling Rust. crossCheck() replays the real pre-cutover JS
@@ -8787,6 +8788,51 @@ function updateCitations(oracleHashes) {
   }
 }
 
+// ---- D6/D7 (social/events and quests/NPC/content) vector context ----
+function readD67ItemIds() {
+  const ids = new Set();
+  for (const sub of ['Armors', 'Weapons', 'Others']) {
+    const dir = path.join(REPO_ROOT, 'data/Items', sub);
+    if (!fs.existsSync(dir)) continue;
+    for (const name of fs.readdirSync(dir)) {
+      if (!name.endsWith('.json')) continue;
+      let rows; try { rows = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')); } catch { continue; }
+      if (!Array.isArray(rows)) continue;
+      for (const row of rows) if (row && Number.isInteger(row.selfId)) ids.add(row.selfId);
+    }
+  }
+  const grand = readRepoJson('data/RaidBoss/c4_grand_bosses.json');
+  for (const row of grand.items || []) if (row && Number.isInteger(row.selfId)) ids.add(row.selfId);
+  return ids;
+}
+function readD67ExtractableRows() {
+  const text = fs.readFileSync(path.join(REPO_ROOT, 'data/ExtractableItems/extractable_items.csv'), 'utf8');
+  const rows = [];
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const fields = trimmed.split(';');
+    const selfId = Number(fields[0]);
+    if (!Number.isFinite(selfId)) continue;
+    const groups = fields.slice(1).map((f) => {
+      const parts = f.split(',').map((x) => Number(x.trim()));
+      return { item: parts[0], amount: parts[1], chance: parts[2] };
+    });
+    rows.push({ selfId, groups });
+  }
+  return rows;
+}
+const D67_ACTIVE_SKILL_IDS = (() => {
+  const raw = readRepoJson('data/Skills/Active/active.json');
+  const rows = Array.isArray(raw) ? raw : (raw.rows || []);
+  return new Set(rows.map((r) => Number(r.selfId ?? r.id)));
+})();
+const D67_CTX = {
+  REPO_ROOT, JS_REF_COMMIT, readRepoJson, gitShow, loadPreCutover, assertClose, vec, makeFile, addFile, files,
+  refDeathBps, refNoPenaltyReason, readItemIds: readD67ItemIds, readExtractableRows: readD67ExtractableRows, ACTIVE_SKILL_IDS: D67_ACTIVE_SKILL_IDS,
+};
+
+buildD67Vectors(D67_CTX);
 buildExpAcquired();
 buildLevelGap();
 buildOverhit();
@@ -8839,6 +8885,7 @@ buildDropInstances();
 validateGeneratedFiles();
 crossCheck();
 crossCheckD2DataBaseline();
+crossCheckD67(D67_CTX);
 
 const oracleHashes = new Map();
 for (const [rel, text] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
