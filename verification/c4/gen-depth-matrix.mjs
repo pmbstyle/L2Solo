@@ -103,8 +103,11 @@ for (const shard of SHARDS) {
     if (FORMALIZABILITY.includes(entry.formalizability) && LEVELS.includes(entry.targetLevel) && !TARGET_BY_FORMALIZABILITY[entry.formalizability].includes(entry.targetLevel)) {
       fail(`${where}: formalizability ${entry.formalizability} cannot target level ${entry.targetLevel} (allowed: ${TARGET_BY_FORMALIZABILITY[entry.formalizability].join('/')})`);
     }
-    if (LIMIT_REQUIRED_LEVELS.includes(entry.targetLevel) && !isText(entry.limit)) {
+    if (LIMIT_REQUIRED_LEVELS.includes(entry.targetLevel) && isPlaceholder(entry.limit)) {
       fail(`${where}: targetLevel ${entry.targetLevel} requires a non-empty limit recording the component/data/vector boundary`);
+    }
+    if (entry.limit !== undefined && isPlaceholder(entry.limit)) {
+      fail(`${where}: limit must be a concrete non-placeholder string`);
     }
     if (!PRIORITIES.includes(entry.priority)) fail(`${where}: priority ${entry.priority} not in ${PRIORITIES.join('|')}`);
     if (isPlaceholder(entry.owner)) fail(`${where}: owner must be a concrete non-placeholder string`);

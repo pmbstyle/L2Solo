@@ -95,8 +95,8 @@
       "E": 0
     },
     "byTargetLevel": {
-      "A": 176,
-      "B": 34,
+      "A": 174,
+      "B": 36,
       "C": 79,
       "D": 27,
       "E": 0
@@ -113,8 +113,8 @@
           "E": 0
         },
         "target": {
-          "A": 32,
-          "B": 3,
+          "A": 30,
+          "B": 5,
           "C": 16,
           "D": 0,
           "E": 0
@@ -266,10 +266,10 @@
       "data-schema": 27
     },
     "notModeledByTarget": {
-      "A": 39,
+      "A": 37,
       "C": 46,
-      "D": 27,
-      "B": 22
+      "B": 24,
+      "D": 27
     }
   },
   "rules": [
@@ -841,14 +841,15 @@
       "issue": null,
       "formalizability": "exact",
       "currentLevel": null,
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d1d2d8",
       "justification": "Overlay totalExp=max(current,clampedTotal), level=max(current,resolved) over C4Spec Progression primitives; prove idempotence, monotonicity and cap/resolution agreement (DEC-1 policy).",
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "L2Solo staged-progression extension (DEC-1): the over-cap preservation policy has no C4 authority; target B as the documented policy overlay model over C4Spec Progression primitives."
     },
     {
       "ruleId": "rates.progression_profile",
@@ -884,14 +885,15 @@
       "issue": null,
       "formalizability": "exact",
       "currentLevel": null,
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d1d2d8",
       "justification": "Exact string normalization parser (trim/lower, positive xN parser, fallback x1); prove known values, fallback and idempotence (DEC-2).",
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Native QA extension (DEC-2): xN preset parsing has no C4 authority (standard x1/x10/x50 presets are identical); target B as the documented extension parser model."
     },
     {
       "ruleId": "quest.adena_scaling",
@@ -4184,7 +4186,7 @@
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d1d2d8",
-      "justification": "Reward scope = attacker party roster only (max 9), command-channel members excluded; extend C4Spec Party roster/scope model with full scope/weight invariants.",
+      "justification": "Reward scope = attacker party roster only (max 9), command-channel members excluded; extend C4Spec Party roster/scope model with full scope/weight invariants. Decision-dependent scope (DEC-5): command-channel/raid-group reward scope is a documented negative rule; no command-channel reward feature exists. Target A is defensible as a full predicate/scope spec, with the scope decision referenced.",
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
@@ -5212,7 +5214,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit.",
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit. Escape/recall rules follow C4/Lisvus and D4-owned destination tables; arena/duel authority is an L2Solo extension (issue 332) and is outside this rule's A scope.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheoremCount": 3,
       "refinementModule": null,
@@ -5639,7 +5641,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit.",
+      "justification": "Existing proven-component model (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Membership invariants are C4/Lisvus-backed; command-channel/raid-group reward scope is a documented negative rule (DEC-5).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheoremCount": 10,
       "refinementModule": null,
@@ -5681,7 +5683,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit.",
+      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Decision-dependent (DEC-13/R4): current vectors encode the 2500 2-D / 400-height radius while Lisvus 1600/1400 is recorded; ownership decision open under issue 363; the model proves the recorded radius/scope invariants.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheoremCount": 4,
       "refinementModule": null,
@@ -5723,7 +5725,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit.",
+      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Loot recipient order follows the documented L2Solo/JS party policy; party-scope decisions are referenced in DEC-5/DEC-13.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheoremCount": 6,
       "refinementModule": null,
@@ -5744,7 +5746,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit.",
+      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Command-channel invariants are C4/Lisvus-backed; command-channel rewards are a documented negative scope rule (DEC-5).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheoremCount": 6,
       "refinementModule": null,

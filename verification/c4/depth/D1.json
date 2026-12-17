@@ -202,10 +202,11 @@
     },
     "progression.overcap_policy": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d1d2d8",
-      "justification": "Overlay totalExp=max(current,clampedTotal), level=max(current,resolved) over C4Spec Progression primitives; prove idempotence, monotonicity and cap/resolution agreement (DEC-1 policy)."
+      "justification": "Overlay totalExp=max(current,clampedTotal), level=max(current,resolved) over C4Spec Progression primitives; prove idempotence, monotonicity and cap/resolution agreement (DEC-1 policy).",
+      "limit": "L2Solo staged-progression extension (DEC-1): the over-cap preservation policy has no C4 authority; target B as the documented policy overlay model over C4Spec Progression primitives."
     },
     "rates.progression_profile": {
       "formalizability": "f64-rational-rounding",
@@ -217,10 +218,11 @@
     },
     "rates.preset_normalization": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d1d2d8",
-      "justification": "Exact string normalization parser (trim/lower, positive xN parser, fallback x1); prove known values, fallback and idempotence (DEC-2)."
+      "justification": "Exact string normalization parser (trim/lower, positive xN parser, fallback x1); prove known values, fallback and idempotence (DEC-2).",
+      "limit": "Native QA extension (DEC-2): xN preset parsing has no C4 authority (standard x1/x10/x50 presets are identical); target B as the documented extension parser model."
     },
     "quest.adena_scaling": {
       "formalizability": "f64-rational-rounding",
@@ -285,7 +287,7 @@
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d1d2d8",
-      "justification": "Reward scope = attacker party roster only (max 9), command-channel members excluded; extend C4Spec Party roster/scope model with full scope/weight invariants."
+      "justification": "Reward scope = attacker party roster only (max 9), command-channel members excluded; extend C4Spec Party roster/scope model with full scope/weight invariants. Decision-dependent scope (DEC-5): command-channel/raid-group reward scope is a documented negative rule; no command-channel reward feature exists. Target A is defensible as a full predicate/scope spec, with the scope decision referenced."
     },
     "death.npc_kill_item_drop": {
       "formalizability": "rng-roll",

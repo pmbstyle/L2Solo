@@ -282,7 +282,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit. Escape/recall rules follow C4/Lisvus and D4-owned destination tables; arena/duel authority is an L2Solo extension (issue 332) and is outside this rule's A scope."
     },
     "npc.ai.combat_skill_choice": {
       "formalizability": "exact",

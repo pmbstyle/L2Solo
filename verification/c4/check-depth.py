@@ -163,8 +163,10 @@ def main():
                 errors.append(f'{ewhere}: invalid targetLevel {entry.get("targetLevel")!r}')
             if entry.get('formalizability') in TARGET_BY_FORMALIZABILITY and entry.get('targetLevel') in LEVELS and entry.get('targetLevel') not in TARGET_BY_FORMALIZABILITY[entry.get('formalizability')]:
                 errors.append(f'{ewhere}: formalizability {entry.get("formalizability")!r} cannot target level {entry.get("targetLevel")!r} (allowed: {"/".join(TARGET_BY_FORMALIZABILITY[entry.get("formalizability")])})')
-            if entry.get('targetLevel') in LIMIT_REQUIRED_LEVELS and not is_text(entry.get('limit')):
+            if entry.get('targetLevel') in LIMIT_REQUIRED_LEVELS and is_placeholder(entry.get('limit')):
                 errors.append(f'{ewhere}: targetLevel {entry.get("targetLevel")} requires a non-empty limit recording the component/data/vector boundary')
+            elif 'limit' in entry and is_placeholder(entry.get('limit')):
+                errors.append(f'{ewhere}: limit must be a concrete non-placeholder string')
             if entry.get('priority') not in PRIORITIES:
                 errors.append(f'{ewhere}: invalid priority {entry.get("priority")!r}')
             if is_placeholder(entry.get('owner')):
