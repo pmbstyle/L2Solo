@@ -153,7 +153,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/364",
       "owner": "lead",
-      "status": "partially resolved: internal reference review (not public proof) adopts a 24-hour default war timeout and timeout DB path as internal canonical and found no server-enforced 5-day re-declaration cooldown; C4 client strings 245/247/628 state a 5-day restriction and remain an open client-vs-server question; bot timers are simulation policy"
+      "status": "partially resolved (D-03 revision): the public Gamechosis C4 clan-wars guide and C4 client strings 245/247/628 (mobius-system-messages) support a 5-day restriction on declaring new wars after war end/refusal; canonical C4 rule = 5 days; internal reference review (not public proof) observed a 24-hour default war timeout and no server-enforced 5-day check, treated as an implementation difference with the enforcement mechanism (client/DB/server) open; bot timers are simulation policy"
     },
     {
       "id": "DEC-16",
@@ -198,24 +198,24 @@
     },
     {
       "id": "DEC-20",
-      "topic": "Clan hall auction: 10% tax/lockout/min-bid canonical vs protected-reserve policy; rent/upkeep open",
+      "topic": "Clan hall auction: 10% tax/lockout/min-bid canonical vs protected-reserve policy; rent schedule resolved at data level",
       "ruleIds": [
         "clan_hall.auction_and_rent"
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/349",
       "owner": "lead",
-      "status": "confirmed by public emulators, C4 pages and internal reference review: 10% manual bid-cancel tax (automatic cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid; protected reserve is L2Solo simulation policy; rent/upkeep schedule and remaining auction-round/deposit details remain open"
+      "status": "confirmed by public emulators, C4 pages and internal reference review: 10% manual bid-cancel tax (automatic cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid; protected reserve is L2Solo simulation policy; public C4 DB resolves the per-hall rent schedule at data level (grade C Dion 8,000,000/500,000/200,000; grade B Gludio 20,000,000/1,000,000/500,000; grade A Giran 50,000,000/1,500,000/1,000,000 auction base/security deposit/weekly rent; per-hall data, not a formula); remaining auction-round/deposit edge details remain open"
     },
     {
       "id": "DEC-21",
-      "topic": "Manor treasury direction/accounting, 5% commission, 10% crop reduction and open sow/rent details",
+      "topic": "Manor treasury direction/accounting, 5% commission, 10% crop reduction and sow chance",
       "ruleIds": [
         "manor.order_and_trade",
         "manor.sow_chance"
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/348",
       "owner": "lead",
-      "status": "direction confirmed: seed sales credit treasury, crop procurement debits treasury, unspent reserve credited back; pre-cutover JS debit sign is correct; 5% commission on crop sale and 10% crop-count reduction (90% transfer) confirmed; C4 reservation/refund schedule and JS per-sale/no-fee/100%-harvest differences recorded as policy; per-level sow -5 vs flat -5 remains explicitly open pending tie-break"
+      "status": "direction confirmed: seed sales credit treasury, crop procurement debits treasury, unspent reserve credited back; pre-cutover JS debit sign is correct; 5% commission on crop sale and 10% crop-count reduction (90% transfer) confirmed; C4 reservation/refund schedule and JS per-sale/no-fee/100%-harvest differences recorded as policy; manor sow chance resolved publicly: base 90/20, -5 per target level outside seed +/-5, -5 per level beyond |player-target|-5, floor 1% (Czech C4 manor guide + Mobius C4 Sow.calcSuccess); Lisvus flat -5 and stale pre-cutover JS annotated; runtime absent (issue 348)"
     },
     {
       "id": "DEC-22",
@@ -290,6 +290,27 @@
       "issue": "https://github.com/TON14/L2Solo/issues/361",
       "owner": "lead",
       "status": "internal reference review adopts EXP-only multiplier 1 + min(0.25, overkill/maxHP) (cap 1.25); rounding/order differs (internal double then truncate vs pre-cutover JS Math.round/roundHalfUp) and remains explicitly open/tracked; check C4Spec/vector consistency in the model-correction work"
+    },
+    {
+      "id": "DEC-28",
+      "topic": "Strong Type public C4 resolution (4303=2x, 4304=3x, 4311=1/2; family 4302-4311)",
+      "ruleIds": [
+        "exp.strong_type_reward",
+        "npc.strong_type_max_hp"
+      ],
+      "issue": null,
+      "owner": "lead",
+      "status": "resolved publicly (2026-12-17): lineage2wiki C4 skill pages document Strong Type 4303 = 2x HP, 4304 = 3x HP and Feeble Type 4311 = 1/2 HP; l2hub covers the 4302-4311 family and the l2get page confirms 4303 = 2x HP; the existing public/emulator-backed model matches and is retained; internal naming-scan limitation closed (D-10); no model change"
+    },
+    {
+      "id": "DEC-29",
+      "topic": "Second-class / class-transfer quest reward values resolved (Q215/Q216/Q402)",
+      "ruleIds": [
+        "quest.authored_reward_data"
+      ],
+      "issue": "https://github.com/TON14/L2Solo/issues/335",
+      "owner": "lead",
+      "status": "resolved publicly (2026-12-17): Q215 77,382 EXP / 16,000 SP; Q216 80,993 EXP / 12,250 SP; Q402 3,200 EXP and SP 1,500 + 1,920 per extra coin for 3..6 Coins of Lords (1,500/3,420/5,340/7,260; max 7,260); old l2hub 31,000/3,700 (Q215) and 32,000/3,900 (Q216) pages are pre-patch/legacy; current L2Solo Q402 zero EXP/SP remains a recorded divergence to correct (D-11)"
     }
   ],
   "counts": {
@@ -298,9 +319,9 @@
     "divergences": 403,
     "byClassification": {
       "f64_tested_only": 26,
-      "reference_divergence": 74,
+      "reference_divergence": 75,
       "implementation_bug": 16,
-      "unresolved_authority": 8,
+      "unresolved_authority": 7,
       "runtime_gap": 31,
       "documented_behavior": 10,
       "implementation_detail": 3,
@@ -414,7 +435,11 @@
         "mobius-npc-20700",
         "mobius-npc-18300",
         "mobius-npc-20000",
-        "mobius-npc"
+        "mobius-npc",
+        "lineage2wiki-c4-skill-4303-strong-type",
+        "lineage2wiki-c4-skill-4304-strong-type",
+        "lineage2wiki-c4-skill-4311-feeble-type",
+        "l2get-c4-strong-type"
       ],
       "canonicalOutcome": [
         "oracle-vectors/exp-acquired.json",
@@ -640,7 +665,8 @@
         "mobius-player",
         "mobius-experience-loss-data",
         "mobius-experience-loss-xml",
-        "mobius-death-penalty"
+        "mobius-death-penalty",
+        "lineage2-c4-clan-guide"
       ],
       "canonicalOutcome": [
         "oracle-vectors/death-exp-loss.json"
@@ -662,7 +688,8 @@
         "lisvus-pc-death",
         "mobius-player",
         "mobius-experience-loss-data",
-        "mobius-experience-loss-xml"
+        "mobius-experience-loss-xml",
+        "lineage2-c4-clan-guide"
       ],
       "canonicalOutcome": [
         "oracle-vectors/death-exp-loss.json"
@@ -2509,7 +2536,11 @@
         "l2solo-js-strong-type-half-skills-data",
         "l2solo-js-strong-type-legacy-skills-data",
         "l2solo-js-world-data-native",
-        "lisvus-npcskills-sql"
+        "lisvus-npcskills-sql",
+        "lineage2wiki-c4-skill-4303-strong-type",
+        "lineage2wiki-c4-skill-4304-strong-type",
+        "lineage2wiki-c4-skill-4311-feeble-type",
+        "l2get-c4-strong-type"
       ],
       "canonicalOutcome": [
         "oracle-vectors/npc-strong-type-hp.json"
@@ -2538,7 +2569,11 @@
         "l2solo-js-strong-type-half-skills-data",
         "l2solo-js-strong-type-legacy-skills-data",
         "l2solo-js-world-data-native",
-        "lisvus-npcskills-sql"
+        "lisvus-npcskills-sql",
+        "lineage2wiki-c4-skill-4303-strong-type",
+        "lineage2wiki-c4-skill-4304-strong-type",
+        "lineage2wiki-c4-skill-4311-feeble-type",
+        "l2get-c4-strong-type"
       ],
       "canonicalOutcome": [
         "oracle-vectors/npc-strong-type-hp.json"
@@ -2567,7 +2602,11 @@
         "l2solo-js-strong-type-half-skills-data",
         "l2solo-js-strong-type-legacy-skills-data",
         "l2solo-js-world-data-native",
-        "lisvus-npcskills-sql"
+        "lisvus-npcskills-sql",
+        "lineage2wiki-c4-skill-4303-strong-type",
+        "lineage2wiki-c4-skill-4304-strong-type",
+        "lineage2wiki-c4-skill-4311-feeble-type",
+        "l2get-c4-strong-type"
       ],
       "canonicalOutcome": [
         "oracle-vectors/npc-strong-type-hp.json"
@@ -2596,7 +2635,11 @@
         "l2solo-js-strong-type-half-skills-data",
         "l2solo-js-strong-type-legacy-skills-data",
         "l2solo-js-world-data-native",
-        "lisvus-npcskills-sql"
+        "lisvus-npcskills-sql",
+        "lineage2wiki-c4-skill-4303-strong-type",
+        "lineage2wiki-c4-skill-4304-strong-type",
+        "lineage2wiki-c4-skill-4311-feeble-type",
+        "l2get-c4-strong-type"
       ],
       "canonicalOutcome": [
         "oracle-vectors/npc-strong-type-hp.json"
@@ -4782,7 +4825,8 @@
         "lisvus-request-start-pledge-war",
         "mobius-request-start-pledge-war",
         "c4-patch-notes-clan-wars",
-        "mobius-system-messages"
+        "mobius-system-messages",
+        "lineage2-c4-clan-guide"
       ],
       "canonicalOutcome": [
         "oracle-vectors/clan-war.json"
@@ -4796,13 +4840,14 @@
       "domain": "D6",
       "classification": "unresolved_authority",
       "severity": "low",
-      "summary": "Public emulators do not implement automatic war expiry; C4 client strings 245/247/628 state a 5-day re-declaration cooldown after war/refusal. Internal reference review (not a public citation) adopts a 24-hour default war timeout and timeout DB path as internal canonical, and found no server-enforced 5-day re-declaration cooldown; the 5-day client restriction remains an open client-vs-server question and bot timers are simulation policy (DEC-15).",
+      "summary": "The public Gamechosis C4 clan-wars guide and C4 client strings 245/247/628 (mobius-system-messages) support a 5-day restriction on declaring new wars after a war ends or is refused; canonical C4 rule = 5 days. Internal reference review (not a public citation) observed a 24-hour default war timeout and no server-enforced 5-day check in the reviewed server paths; treat the 24-hour timeout/missing enforcement as an implementation difference and keep the enforcement mechanism (client/DB/server) open (DEC-15). Bot timers are simulation policy.",
       "citations": [
         "l2solo-js-clan-war-config",
         "l2solo-js-clan-wars-doc",
         "mobius-request-start-pledge-war",
         "mobius-system-messages",
-        "c4-patch-notes-clan-wars"
+        "c4-patch-notes-clan-wars",
+        "gamechosis-c4-clan-wars"
       ],
       "canonicalOutcome": [
         "oracle-vectors/clan-war.json"
@@ -4816,12 +4861,15 @@
       "domain": "D6",
       "classification": "policy_decision",
       "severity": "medium",
-      "summary": "Confirmed by public emulators, C4 pages and internal reference review: 10% manual bid-cancel tax (automatic cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid. The protected reserve is L2Solo simulation policy; rent/upkeep schedule and remaining auction-round/deposit details stay open (DEC-20); runtime gap #349.",
+      "summary": "Confirmed by public emulators, C4 pages and internal reference review: 10% manual bid-cancel tax (automatic cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid. The protected reserve is L2Solo simulation policy. Public C4 DB location pages resolve the per-hall rent schedule at data level: grade C Dion auction base 8,000,000 / security deposit 500,000 / weekly rent 200,000; grade B Gludio 20,000,000 / 1,000,000 / 500,000; grade A Giran 50,000,000 / 1,500,000 / 1,000,000 (per-hall data, not a formula). Remaining auction-round/deposit edge details stay open (DEC-20); runtime gap #349.",
       "citations": [
         "l2solo-js-clan-hall-policy",
         "lisvus-auction",
         "mobius-clan-hall-auction",
-        "c4-patch-notes-clan-halls"
+        "c4-patch-notes-clan-halls",
+        "l2get-c4-clan-hall-dion",
+        "l2get-c4-clan-hall-gludio",
+        "l2get-c4-clan-hall-giran"
       ],
       "canonicalOutcome": [
         "oracle-vectors/clan-hall.json"
@@ -4852,12 +4900,14 @@
       "id": "manor.sow_chance#1",
       "ruleId": "manor.sow_chance",
       "domain": "D6",
-      "classification": "unresolved_authority",
+      "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Pre-cutover JS and Lisvus use a flat -5 outside the +/-5 seed level band, while Mobius C4 and current Rust apply -5 per level. No public C4 formula was found; per-level stays provisional and the question remains open under DEC-21 (issue #348).",
+      "summary": "Resolved publicly (Czech C4 manor guide and Mobius C4 Sow.calcSuccess): base 90% (alternative seeds 20%), -5% per target level outside seed level +/-5, -5% per level beyond |player-target|-5, floor 1%; the per-level penalty is canonical. Lisvus subtracts a flat -5 outside the band (incomplete) and pre-cutover JS subtracts flat -5 (stale). Authority question closed; the model/vectors already use the per-level formula; runtime wiring remains issue #348 (DEC-21).",
       "citations": [
         "l2solo-js-manor-data",
-        "lisvus-sow-handler"
+        "lisvus-sow-handler",
+        "scionsofdestiny-c4-manor-sow",
+        "mobius-sow-handler"
       ],
       "canonicalOutcome": [
         "oracle-vectors/manor-fishing-rift.json"
@@ -4890,7 +4940,7 @@
       "domain": "D7",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Q003 rewards item 956 only (l2hub/Mobius; Lisvus 4900 Adena + 5000 EXP is legacy). Q215/Q216 amounts conflict between l2hub pages and patch-notes/emulator final rewards and remain explicitly open. Q402 rewards 3+ coins, 3,200 EXP, SP 1,500 + 1,920 per extra coin (l2hub lower bound 2,260 open) and Sword of Ritual; current zero EXP/SP is wrong. Open under issues #218/#335.",
+      "summary": "Q003 rewards item 956 only (l2hub/Mobius; Lisvus 4900 Adena + 5000 EXP is legacy). Q215/Q216 current C4 rewards are resolved publicly: Q215 77,382 EXP / 16,000 SP; Q216 80,993 EXP / 12,250 SP (C4 patch notes, l2elo, l2-servera and Mobius); old l2hub pages showing 31,000/3,700 (Q215) and 32,000/3,900 (Q216) are pre-patch/legacy. Q402 rewards 3,200 EXP and SP 1,500 + 1,920 per extra coin for 3..6 Coins of Lords (1,500 / 3,420 / 5,340 / 7,260; max 7,260; l2hub's 2,260 SP lower bound is inconsistent with the explicit formula and treated as an outlier) plus Sword of Ritual; current L2Solo authored zero EXP/SP is a recorded divergence and remains to be corrected. Legacy Lisvus branches remain recorded divergences (issues #218/#335).",
       "citations": [
         "lisvus-quest-q003",
         "mobius-quest-q003",
@@ -4906,7 +4956,10 @@
         "l2hub-c4-quest-402",
         "l2hub-c4-item-956",
         "l2elo-c4-quest-402",
-        "c4-patch-notes-quest-awards"
+        "c4-patch-notes-quest-awards",
+        "l2elo-c4-quest-215",
+        "l2elo-c4-quest-216",
+        "l2-servera-c4-quest-216"
       ],
       "canonicalOutcome": [
         "oracle-vectors/quest-content.json"

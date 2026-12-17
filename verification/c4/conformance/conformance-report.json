@@ -7,8 +7,8 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "d2c31a73b63cfc77d66e8c9d89d7dcbf4f039601d252ed095c128ae0744768d8",
-        "bytes": 630873
+        "sha256": "b3f7f8526ddc3799645852b42a637b426c12a935bb7bbd9e6f5b1de0831bbce3",
+        "bytes": 631339
       },
       "adapter-results.json": {
         "sha256": "df34ea759daa7ffff439d333db4fef6e66ccef0150ced17446829010262ab87f",
@@ -19,24 +19,24 @@
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "b0759cc59c5f48e5b776a65258ce169652750475a079f7c0ebbdfd0e2022981e",
-        "bytes": 3618
+        "sha256": "a1b2f2d5b91e8449b3b91277d0d984669288384ec03155345dc67c95b5d40c6c",
+        "bytes": 3856
       },
       "handoff-notes.md": {
-        "sha256": "8b2e7734c334202f0f46a26000ba7a41769d7d7a31ea1a459a3dfcfc3d3db42e",
-        "bytes": 16386
+        "sha256": "fa12e33237b775d1421c0f0b996ad69e42655d6a8ad52a9f8d7391433c89bf43",
+        "bytes": 17546
       },
       "verification/c4/reference-divergences.json": {
-        "sha256": "252a88f4677834a11c0b3b7de162701f9cb2a4660084e10703ba69b977fcef7c",
-        "bytes": 342247
+        "sha256": "311c048ca577e636e2b34bbce1a1d1f540cdd3215559d7f92d3bd6b241d13b8f",
+        "bytes": 346414
       },
       "divergence-crosswalk.json": {
         "sha256": "c15c11e54a76d15fee8dc503de90cc46f52d22606fa79b550e443811af39515e",
         "bytes": 6581
       },
       "model-corrections.json": {
-        "sha256": "5d7a0747b6db55b01546b5ff5c515c767e5d64b9d804f75c17dae50e0e4461bc",
-        "bytes": 11188
+        "sha256": "16a2c3640bda916a532b003e62f3e9e215b7b7bba547106bb5930fb3984e9854",
+        "bytes": 12322
       }
     }
   },
@@ -150,7 +150,7 @@
       "decisions": 11,
       "pendingModelCorrectionRules": 12,
       "followUpRules": 2,
-      "openRules": 11
+      "openRules": 8
     },
     "unsupported": {
       "vectors": 745,
@@ -172,7 +172,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 81,
+      "rules": 82,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0
@@ -181,11 +181,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 235
+      "ruleCount": 234
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 81,
+      "ruleCount": 82,
       "rules": [
         "adena.wire_cap",
         "aggro.spawn_grace",
@@ -224,6 +224,7 @@
         "magic.success_rate",
         "manor.harvest_chance_and_yield",
         "manor.seed_catalog",
+        "manor.sow_chance",
         "math.f64_rounding",
         "progression.exp_cap_award",
         "progression.level_resolution",
@@ -2782,7 +2783,7 @@
   "modelCorrections": {
     "source": "model-corrections.json",
     "present": true,
-    "baselineNote": "Baseline conformance snapshot regenerated on post-PR #473 develop e19297e4f (PR #474 conformance bridge merged as e1864eb95; PR #473 reference arbitration merged as e19297e4f). A separate model-correction PR (v2.1) will update C4Spec/vectors/depth for D-01 and D-08; after it lands, rebase and regenerate mapping/report and reclassify affected rules.",
+    "baselineNote": "Snapshot refreshed after the Stage-0 public-resolution update (2026-12-17) on develop 279ae05ba: D-03/D-04/D-10/D-11 statuses updated and manor.sow_chance promoted to blocking (82 rules). A separate model-correction PR (v2.1) will update C4Spec/vectors/depth for D-01 and D-08; after it lands, rebase and regenerate mapping/report and reclassify affected rules.",
     "doNotTreatAsFinalNote": "Rules marked pending model correction MUST NOT be treated as final canonical models in conformance/clean-core decisions until the model-correction PR lands.",
     "decisions": [
       {
@@ -2816,24 +2817,24 @@
       {
         "id": "D-03",
         "topic": "clan_war.period_and_cooldown",
-        "status": "open question / no model change",
+        "status": "no model change (5-day public C4 rule; enforcement open)",
         "doNotTreatAsFinal": false,
         "rules": [
           "clan_war.period_and_cooldown"
         ],
         "ruleCount": 1,
-        "summary": "24h default war timeout accepted; no server-enforced 5-day re-declaration cooldown found; the 5-day client-string restriction stays an open client-vs-server question. No model change unless timeout is later modelled."
+        "summary": "The public Gamechosis C4 clan-wars guide and client strings 245/247/628 (mobius-system-messages) support a 5-day restriction on declaring new wars after war end/refusal; canonical C4 rule = 5 days. Internal reference review observed a 24-hour default timeout and no server-enforced 5-day check, treated as an implementation difference with the enforcement mechanism open. No C4Spec/vector change."
       },
       {
         "id": "D-04",
         "topic": "clan_hall.auction_and_rent",
-        "status": "no model change / rent open",
+        "status": "no model change (rent schedule resolved at data level; edge details open)",
         "doNotTreatAsFinal": false,
         "rules": [
           "clan_hall.auction_and_rent"
         ],
         "ruleCount": 1,
-        "summary": "Auction/rent policy accepted: 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid; rent/upkeep schedule remains open. No model change unless spec differs; keep open items explicit."
+        "summary": "Auction/rent policy accepted: 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid. Public C4 DB resolves the per-hall rent schedule at data level (grade C Dion 8,000,000/500,000/200,000; grade B Gludio 20,000,000/1,000,000/500,000; grade A Giran 50,000,000/1,500,000/1,000,000; per-hall data, not a formula). Remaining auction-round/deposit edge details stay open; runtime gap #349."
       },
       {
         "id": "D-05",
@@ -2897,32 +2898,31 @@
       {
         "id": "D-10",
         "topic": "Strong Type",
-        "status": "no change / open limitation",
+        "status": "no change (publicly resolved; model retained)",
         "doNotTreatAsFinal": false,
         "rules": [
           "exp.strong_type_reward",
           "npc.strong_type_max_hp"
         ],
         "ruleCount": 2,
-        "summary": "No change to current public/emulator-backed Strong Type model; internal negative scan inconclusive. Record as open limitation in handoff; do not overturn public evidence."
+        "summary": "Strong Type publicly resolved: lineage2wiki C4 skill pages document 4303 = 2x HP, 4304 = 3x HP and Feeble Type 4311 = 1/2 HP; l2hub covers the 4302-4311 family and the l2get 4303 page confirms 2x HP. The public/emulator-backed model already matches; the internal naming-scan limitation is closed. No C4Spec/vector change."
       },
       {
         "id": "D-11",
-        "topic": "Remaining explicitly open items",
-        "status": "open (no silent resolution)",
+        "topic": "Remaining explicitly open items (after public resolutions)",
+        "status": "partially resolved (public); remaining items open",
         "doNotTreatAsFinal": false,
         "rules": [
           "pet.death_loss",
           "pet.owner_share",
-          "manor.sow_chance",
           "sa.weapon_procs",
           "clan_hall.auction_and_rent",
           "shop.castle_tax",
           "drop.amount_roll",
           "warehouse.deposit_fee"
         ],
-        "ruleCount": 8,
-        "summary": "Leave explicitly open, no silent resolution: pet.death_loss, pet.owner_share, manor.sow_chance, sa.weapon_procs, quest Q215/Q216/Q402-SP, clan-hall rent/upkeep schedule, shop-tax field mapping, drop-table cardinality, warehouse fee. Goal 5 follow-up issues/DEC; conformance marks untested/needs-evidence."
+        "ruleCount": 7,
+        "summary": "Resolved publicly (2026-12-17): Q215/Q216/Q402 second-class quest rewards, Strong Type, manor.sow_chance per-level -5%, clan-hall rent schedule and the 5-day clan-war C4 rule. Remaining explicitly open (no silent resolution): pet.death_loss, pet.owner_share, sa.weapon_procs (Magic Paralyze duration), clan_hall.auction_and_rent edge details, shop.castle_tax field mapping, drop.amount_roll/drop-table cardinality, warehouse.deposit_fee runtime wiring, death.npc_kill_item_drop, progression.overcap_policy and servitor.exp_penalty policy. Goal 5 follow-up issues/DEC; conformance marks untested/needs-evidence."
       }
     ],
     "pendingModelCorrection": {
@@ -2963,23 +2963,19 @@
       "decisionIds": [
         "D-03",
         "D-04",
-        "D-10",
         "D-11"
       ],
       "ruleIds": [
         "clan_hall.auction_and_rent",
         "clan_war.period_and_cooldown",
         "drop.amount_roll",
-        "exp.strong_type_reward",
-        "manor.sow_chance",
-        "npc.strong_type_max_hp",
         "pet.death_loss",
         "pet.owner_share",
         "sa.weapon_procs",
         "shop.castle_tax",
         "warehouse.deposit_fee"
       ],
-      "count": 11,
+      "count": 8,
       "label": "open limitation / question"
     }
   },
@@ -14447,6 +14443,7 @@
       "magic.success_rate",
       "manor.harvest_chance_and_yield",
       "manor.seed_catalog",
+      "manor.sow_chance",
       "math.f64_rounding",
       "progression.exp_cap_award",
       "progression.level_resolution",
@@ -14675,6 +14672,11 @@
       },
       {
         "ruleId": "manor.seed_catalog",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "manor.sow_chance",
         "status": "pass",
         "reasons": []
       },
@@ -16690,8 +16692,8 @@
         ]
       },
       "modelCorrection": {
-        "level": "open",
-        "label": "open limitation / question",
+        "level": null,
+        "label": null,
         "decisionIds": [
           "D-10"
         ],
@@ -25283,8 +25285,8 @@
         ]
       },
       "modelCorrection": {
-        "level": "open",
-        "label": "open limitation / question",
+        "level": null,
+        "label": null,
         "decisionIds": [
           "D-10"
         ],
@@ -34829,7 +34831,7 @@
     {
       "ruleId": "clan_war.period_and_cooldown",
       "domain": "D6",
-      "title": "Clan-war duration, phases and redeclaration cooldown (authority blocked)",
+      "title": "Clan-war duration, phases and redeclaration cooldown (5-day public C4 rule; enforcement open)",
       "conformanceClass": "model-only",
       "handoffPriority": "none",
       "classification": "modeled-invariant",
@@ -35460,7 +35462,7 @@
         ],
         "runtime": []
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -35483,11 +35485,9 @@
       ],
       "divergenceAssessment": null,
       "modelCorrection": {
-        "level": "open",
-        "label": "open limitation / question",
-        "decisionIds": [
-          "D-11"
-        ],
+        "level": null,
+        "label": null,
+        "decisionIds": [],
         "doNotTreatAsFinal": false
       },
       "adapter": {

@@ -9,7 +9,7 @@
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
     "generated": "2026-12-17",
-    "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4866 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 9 modules (21 bridged rules: 18 proven, 3 partial; 12 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,207 vectors, 500 citations, 403 reference divergences across 220 rules and 27 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.",
+    "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4866 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 9 modules (21 bridged rules: 18 proven, 3 partial; 12 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,207 vectors, 514 citations, 403 reference divergences across 220 rules and 29 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
@@ -34,7 +34,7 @@
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: C4Spec 4866 theorem audits (clean-room, no Aeneas/Mathlib; proof-module decomposition in COVERAGE.md section 8.5); C4Refinement 62 theorem audits across 9 modules (DeathPenalty, Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty) bridging 21 rules (18 proven, 3 partial; 12 rules classified refined); kernel theorem counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0); D-rule data inventory 28 rules target D (D2 3, D5 1, D6 5, D7 18, D8 1), 28 with dataEvidence and 28 with dataAudit. P2 closure: jsRef 2536/2536, 102 files / 7,207 vectors, 500 citations, 403 divergences across 220 rules and 27 decisions, 14 tables / 5 audits, catalog 298/298, 377 rows / 316 rules. All declared/claimed theorems are audited in CheckAxioms with standard axioms only and no sorry/admit; 4,526 rule theorem claims across 6 projects are bound to their claimed module crate; no runtime, data or live-save change."
+      "notes": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: C4Spec 4866 theorem audits (clean-room, no Aeneas/Mathlib; proof-module decomposition in COVERAGE.md section 8.5); C4Refinement 62 theorem audits across 9 modules (DeathPenalty, Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty) bridging 21 rules (18 proven, 3 partial; 12 rules classified refined); kernel theorem counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0); D-rule data inventory 28 rules target D (D2 3, D5 1, D6 5, D7 18, D8 1), 28 with dataEvidence and 28 with dataAudit. P2 closure: jsRef 2536/2536, 102 files / 7,207 vectors, 514 citations, 403 divergences across 220 rules and 29 decisions, 14 tables / 5 audits, catalog 298/298, 377 rows / 316 rules. All declared/claimed theorems are audited in CheckAxioms with standard axioms only and no sorry/admit; 4,526 rule theorem claims across 6 projects are bound to their claimed module crate; no runtime, data or live-save change."
     }
   },
   "authorityOrder": [
@@ -209,7 +209,7 @@
     {
       "id": "exp.strong_type_reward",
       "title": "Strong Type maxHpMul scales NPC EXP/SP rewards",
-      "description": "Permanent NPC Strong Type skills carry maxHpMul (for example 4303 = 2x); C4 reward getters multiply acquired EXP and SP by that max HP multiplier. Lisvus stores base EXP in its NPC table and applies the MAX_HP stat multiplier at reward time; Mobius stores the already-scaled acquire value; both give the same effective reward.",
+      "description": "Permanent NPC Strong Type skills carry maxHpMul (4303 = 2x, 4304 = 3x, 4311 = 1/2; C4 family 4302-4311); C4 reward getters multiply acquired EXP and SP by that max HP multiplier. Lisvus stores base EXP in its NPC table and applies the MAX_HP stat multiplier at reward time; Mobius stores the already-scaled acquire value; both give the same effective reward.",
       "formula": "effectiveExp = level^2 * rewardExpCoefficient * maxHpMul; effectiveSp = rewardSp * maxHpMul",
       "authority": "C4 client/public C4 > public C4 reference emulators > NodeL2 lineage formula > pre-cutover L2Solo JS reference",
       "referenceSources": [
@@ -383,7 +383,11 @@
         "mobius-npc-20700",
         "mobius-npc-18300",
         "mobius-npc-20000",
-        "mobius-npc"
+        "mobius-npc",
+        "lineage2wiki-c4-skill-4303-strong-type",
+        "lineage2wiki-c4-skill-4304-strong-type",
+        "lineage2wiki-c4-skill-4311-feeble-type",
+        "l2get-c4-strong-type"
       ],
       "domain": "D1",
       "inScope": true,
@@ -1477,7 +1481,8 @@
             "mobius-player",
             "mobius-experience-loss-data",
             "mobius-experience-loss-xml",
-            "mobius-death-penalty"
+            "mobius-death-penalty",
+            "lineage2-c4-clan-guide"
           ]
         },
         {
@@ -1493,7 +1498,8 @@
         "lisvus-pc-death",
         "mobius-player",
         "mobius-experience-loss-data",
-        "mobius-experience-loss-xml"
+        "mobius-experience-loss-xml",
+        "lineage2-c4-clan-guide"
       ],
       "domain": "D1",
       "inScope": true,
@@ -10354,7 +10360,11 @@
         "l2solo-js-strong-type-half-skills-data",
         "l2solo-js-strong-type-legacy-skills-data",
         "l2solo-js-world-data-native",
-        "lisvus-npcskills-sql"
+        "lisvus-npcskills-sql",
+        "lineage2wiki-c4-skill-4303-strong-type",
+        "lineage2wiki-c4-skill-4304-strong-type",
+        "lineage2wiki-c4-skill-4311-feeble-type",
+        "l2get-c4-strong-type"
       ],
       "domain": "D3",
       "inScope": true,
@@ -22388,7 +22398,8 @@
             "lisvus-request-start-pledge-war",
             "mobius-request-start-pledge-war",
             "c4-patch-notes-clan-wars",
-            "mobius-system-messages"
+            "mobius-system-messages",
+            "lineage2-c4-clan-guide"
           ]
         }
       ],
@@ -22396,7 +22407,8 @@
         "l2solo-js-clan-wars-doc",
         "l2solo-js-clan-war-rules",
         "l2solo-js-clan-war-runtime",
-        "l2solo-rust-c4-rules-core"
+        "l2solo-rust-c4-rules-core",
+        "lineage2-c4-clan-guide"
       ],
       "domain": "D6",
       "inScope": true,
@@ -22951,9 +22963,9 @@
     },
     {
       "id": "clan_war.period_and_cooldown",
-      "title": "Clan-war duration, phases and redeclaration cooldown (authority blocked)",
-      "description": "Clan-war duration, phases and redeclaration cooldown (authority blocked). C4/Lisvus automatic war duration, phases and redeclaration cooldown are unresolved. Pre-cutover JS has no automatic war expiry or period; bot policy adds configurable timers (redeclare 6h, quiet withdraw 1h, operation 15min) that are simulation policy; public C4-era descriptions mention finite phases with varying values. No numbers are chosen without pinned Lisvus/Mobius ClanWar.",
-      "formula": "C4/Lisvus automatic war duration, phases and redeclaration cooldown are unresolved. Pre-cutover JS has no automatic war expiry or period; bot policy adds configurable timers (redeclare 6h, quiet withdraw 1h, operation 15min) that are simulation policy; public C4-era descriptions mention finite phases with varying values. No numbers are chosen without pinned Lisvus/Mobius ClanWar.",
+      "title": "Clan-war duration, phases and redeclaration cooldown (5-day public C4 rule; enforcement open)",
+      "description": "The public Gamechosis C4 clan-wars guide and C4 client strings 245/247/628 (mobius-system-messages) state a 5-day restriction on declaring new wars after a war ends or is refused; both clans are restricted from declaring new wars for 5 days. Internal reference review (not a public citation) observed a 24-hour default war timeout config and no server-enforced 5-day check in the reviewed server paths; treat the 24-hour timeout/missing enforcement as an implementation difference, not the C4 public rule, and keep the enforcement mechanism (client/DB/server) open. Pre-cutover JS has no automatic war expiry; bot policy adds configurable timers (redeclare 6h, quiet withdraw 1h, operation 15min) that are simulation policy.",
+      "formula": "The public Gamechosis C4 clan-wars guide and C4 client strings 245/247/628 (mobius-system-messages) state a 5-day restriction on declaring new wars after a war ends or is refused; both clans are restricted from declaring new wars for 5 days. Internal reference review (not a public citation) observed a 24-hour default war timeout config and no server-enforced 5-day check in the reviewed server paths; treat the 24-hour timeout/missing enforcement as an implementation difference, not the C4 public rule, and keep the enforcement mechanism (client/DB/server) open. Pre-cutover JS has no automatic war expiry; bot policy adds configurable timers (redeclare 6h, quiet withdraw 1h, operation 15min) that are simulation policy.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -23040,13 +23052,14 @@
         {
           "classification": "unresolved_authority",
           "severity": "low",
-          "summary": "Public emulators do not implement automatic war expiry; C4 client strings 245/247/628 state a 5-day re-declaration cooldown after war/refusal. Internal reference review (not a public citation) adopts a 24-hour default war timeout and timeout DB path as internal canonical, and found no server-enforced 5-day re-declaration cooldown; the 5-day client restriction remains an open client-vs-server question and bot timers are simulation policy (DEC-15).",
+          "summary": "The public Gamechosis C4 clan-wars guide and C4 client strings 245/247/628 (mobius-system-messages) support a 5-day restriction on declaring new wars after a war ends or is refused; canonical C4 rule = 5 days. Internal reference review (not a public citation) observed a 24-hour default war timeout and no server-enforced 5-day check in the reviewed server paths; treat the 24-hour timeout/missing enforcement as an implementation difference and keep the enforcement mechanism (client/DB/server) open (DEC-15). Bot timers are simulation policy.",
           "citations": [
             "l2solo-js-clan-war-config",
             "l2solo-js-clan-wars-doc",
             "mobius-request-start-pledge-war",
             "mobius-system-messages",
-            "c4-patch-notes-clan-wars"
+            "c4-patch-notes-clan-wars",
+            "gamechosis-c4-clan-wars"
           ]
         }
       ],
@@ -23055,7 +23068,8 @@
         "l2solo-js-clan-war-policy",
         "l2solo-js-clan-war-director",
         "l2solo-js-clan-war-combat",
-        "l2solo-js-clan-wars-doc"
+        "l2solo-js-clan-wars-doc",
+        "gamechosis-c4-clan-wars"
       ],
       "domain": "D6",
       "inScope": true,
@@ -23086,10 +23100,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Unresolved authority (R-D6-3): if C4 requires finite war periods, current JS/native are wrong; if wars persist until withdrawal, bot timers remain simulation-only. No automatic expiry exists in Rust or pre-cutover JS.",
+      "gapNotes": "Authority update (D-03): the public Gamechosis C4 clan-wars guide and client strings 245/247/628 support a 5-day restriction on declaring new wars; the canonical C4 rule is 5 days. Internal reference review observed a 24-hour default war timeout and no server-enforced 5-day check, so the enforcement mechanism remains open. No automatic expiry exists in Rust or pre-cutover JS; bot timers remain simulation policy (issue 334).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
-      "plan": "Pin Lisvus/Mobius ClanWar duration/cooldown; decide canonical; if finite, add a pure state/clock invariant and vectors; keep bot timers out-of-scope (issue 334).",
+      "plan": "Keep the 5-day re-declaration cooldown as the canonical public C4 rule; identify the enforcement layer and any finite war period, then add a pure state/clock invariant and vectors if finite expiry is modelled; keep bot timers out-of-scope (issue 334).",
       "crossDomains": [
         "D5"
       ],
@@ -24816,12 +24830,15 @@
         {
           "classification": "policy_decision",
           "severity": "medium",
-          "summary": "Confirmed by public emulators, C4 pages and internal reference review: 10% manual bid-cancel tax (automatic cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid. The protected reserve is L2Solo simulation policy; rent/upkeep schedule and remaining auction-round/deposit details stay open (DEC-20); runtime gap #349.",
+          "summary": "Confirmed by public emulators, C4 pages and internal reference review: 10% manual bid-cancel tax (automatic cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid. The protected reserve is L2Solo simulation policy. Public C4 DB location pages resolve the per-hall rent schedule at data level: grade C Dion auction base 8,000,000 / security deposit 500,000 / weekly rent 200,000; grade B Gludio 20,000,000 / 1,000,000 / 500,000; grade A Giran 50,000,000 / 1,500,000 / 1,000,000 (per-hall data, not a formula). Remaining auction-round/deposit edge details stay open (DEC-20); runtime gap #349.",
           "citations": [
             "l2solo-js-clan-hall-policy",
             "lisvus-auction",
             "mobius-clan-hall-auction",
-            "c4-patch-notes-clan-halls"
+            "c4-patch-notes-clan-halls",
+            "l2get-c4-clan-hall-dion",
+            "l2get-c4-clan-hall-gludio",
+            "l2get-c4-clan-hall-giran"
           ]
         }
       ],
@@ -24833,7 +24850,10 @@
         "l2solo-js-clan-hall-doors",
         "l2solo-data-clan-halls-catalog",
         "l2solo-data-clan-halls-doors",
-        "l2solo-data-clan-hall-npcs"
+        "l2solo-data-clan-hall-npcs",
+        "l2get-c4-clan-hall-dion",
+        "l2get-c4-clan-hall-gludio",
+        "l2get-c4-clan-hall-giran"
       ],
       "domain": "D6",
       "inScope": true,
@@ -24866,10 +24886,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Entire hall auction/rent state is absent natively; data/ClanHalls and NPC dialogs are unloaded/spawned without handlers; C4-vs-policy split for the 10% cancel fee and protected reserves is recorded (issue 349). Bid Adena debit from unreserved clan warehouse Adena, ineligible-bidder refunds and reserve/round ledger bookkeeping are runtime/vector-pinned; the model covers bid eligibility/tie-break, floor(0.9) refund, weekly rent/repossession, two-week reserve and settle/repossess state (issue 334).",
+      "gapNotes": "Entire hall auction/rent state is absent natively; data/ClanHalls and NPC dialogs are unloaded/spawned without handlers; C4-vs-policy split for the 10% cancel fee and protected reserves is recorded (issue 349). Bid Adena debit from unreserved clan warehouse Adena, ineligible-bidder refunds and reserve/round ledger bookkeeping are runtime/vector-pinned; the model covers bid eligibility/tie-break, floor(0.9) refund, weekly rent/repossession, two-week reserve and settle/repossess state (issue 334). Public C4 DB rent schedule resolved at data level for representative grade C/B/A halls (Dion/Gludio/Giran); remaining auction-round/deposit edge details open.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/349",
-      "plan": "Pin C4/Lisvus auction/rent/cancel-fee tables; add a pure state/invariant model (vectors present) and then implement with tests once hall state is scoped (issue 349).",
+      "plan": "Pin C4/Lisvus auction/rent/cancel-fee tables (rent schedule resolved from public C4 DB; remaining auction-round/deposit edges open); add a pure state/invariant model (vectors present) and then implement with tests once hall state is scoped (issue 349).",
       "crossDomains": [
         "D2"
       ],
@@ -27607,19 +27627,23 @@
       },
       "knownDivergences": [
         {
-          "classification": "unresolved_authority",
+          "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Pre-cutover JS and Lisvus use a flat -5 outside the +/-5 seed level band, while Mobius C4 and current Rust apply -5 per level. No public C4 formula was found; per-level stays provisional and the question remains open under DEC-21 (issue #348).",
+          "summary": "Resolved publicly (Czech C4 manor guide and Mobius C4 Sow.calcSuccess): base 90% (alternative seeds 20%), -5% per target level outside seed level +/-5, -5% per level beyond |player-target|-5, floor 1%; the per-level penalty is canonical. Lisvus subtracts a flat -5 outside the band (incomplete) and pre-cutover JS subtracts flat -5 (stale). Authority question closed; the model/vectors already use the per-level formula; runtime wiring remains issue #348 (DEC-21).",
           "citations": [
             "l2solo-js-manor-data",
-            "lisvus-sow-handler"
+            "lisvus-sow-handler",
+            "scionsofdestiny-c4-manor-sow",
+            "mobius-sow-handler"
           ]
         }
       ],
       "citationIds": [
         "l2solo-js-manor-data",
         "l2solo-js-castle-manor",
-        "l2solo-data-castle-services"
+        "l2solo-data-castle-services",
+        "scionsofdestiny-c4-manor-sow",
+        "mobius-sow-handler"
       ],
       "domain": "D6",
       "inScope": true,
@@ -27649,10 +27673,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "No runtime caller; pre-cutover JS is stale relative to C4/Rust (recorded as R-D6-1; seed 5016 target 0/player 0 gives Rust 65 vs JS 85); manor runtime absent (issue 348). Model domain: Int seed/player/target levels (sowChance/sowChanceForSeed; Nat levels are a subset, negative levels ARE modeled); only NaN/+-Infinity inputs and JS Number/f64 evaluation are outside the domain and pinned by oracle vectors (no double-exactness claim).",
+      "gapNotes": "Public C4 guide and Mobius C4 confirm the per-level -5% penalty (base 90/20, floor 1%) and close the authority question; JS/Lisvus flat -5 is stale/incomplete (R-D6-1; seed 5016 target 0/player 0 gives Rust 65 vs JS 85); manor runtime absent (issue 348). Model domain: Int seed/player/target levels (sowChance/sowChanceForSeed; Nat levels are a subset, negative levels ARE modeled); only NaN/+-Infinity inputs and JS Number/f64 evaluation are outside the domain and pinned by oracle vectors (no double-exactness claim).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/348",
-      "plan": "Keep the canonical Rust/C4 formula and vectors (stale JS annotated); pin Lisvus/Mobius; wire with manor slice.",
+      "plan": "Keep the canonical Rust/C4 per-level formula and vectors (stale JS/Lisvus annotated); the public C4 guide + Mobius C4 resolve the authority question; wire with manor slice (issue 348).",
       "crossDomains": [
         "D2"
       ]
@@ -31629,8 +31653,8 @@
     {
       "id": "quest.authored_reward_data",
       "title": "Authored quest reward rows and representative family invariants",
-      "description": "Authored quest reward rows and representative family invariants. Per-quest authored reward data is integer and exact before rate scaling: first-profession active quests 401 and 403-418 award 3,200 EXP + class-path SP (Q402 no EXP/SP); Q003 item 956 only; Q011 22,787 EXP; Q215 77,382 EXP / 16,000 SP / 8x 7562 plus item; Q216 80,993/12,250/8x 7562 + item or 32,000/3,900 + item; Q303 2,000 EXP + 1,000 Adena; Q213 72,126/11,000; Q1002 100,000/4,000; Q1003 240,000/9,000. Quest reward item givens are not rate-scaled; authored Aquirements are exact before D1 rounding. Reference divergences Q003/Q215/Q216/Q402 are recorded against Lisvus/Mobius, not silently switched.",
-      "formula": "Per-quest authored reward data is integer and exact before rate scaling: first-profession active quests 401 and 403-418 award 3,200 EXP + class-path SP (Q402 no EXP/SP); Q003 item 956 only; Q011 22,787 EXP; Q215 77,382 EXP / 16,000 SP / 8x 7562 plus item; Q216 80,993/12,250/8x 7562 + item or 32,000/3,900 + item; Q303 2,000 EXP + 1,000 Adena; Q213 72,126/11,000; Q1002 100,000/4,000; Q1003 240,000/9,000. Quest reward item givens are not rate-scaled; authored Aquirements are exact before D1 rounding. Reference divergences Q003/Q215/Q216/Q402 are recorded against Lisvus/Mobius, not silently switched.",
+      "description": "Authored quest reward rows and representative family invariants. Per-quest authored reward data is integer and exact before rate scaling: first-profession active quests 401 and 403-418 award 3,200 EXP + class-path SP (Q402 no EXP/SP); Q003 item 956 only; Q011 22,787 EXP; Q215 77,382 EXP / 16,000 SP / 8x 7562 plus item; Q216 80,993/12,250/8x 7562 + item or 32,000/3,900 + item; Q303 2,000 EXP + 1,000 Adena; Q213 72,126/11,000; Q1002 100,000/4,000; Q1003 240,000/9,000. Quest reward item givens are not rate-scaled; authored Aquirements are exact before D1 rounding. Reference divergences Q003/Q215/Q216/Q402 are recorded against Lisvus/Mobius, not silently switched. Public resolution (DEC-29): Q215 77,382 EXP / 16,000 SP, Q216 80,993 EXP / 12,250 SP and Q402 3,200 EXP + SP 1,500 + 1,920 per extra coin (max 7,260; l2hub's 2,260 SP lower bound is an outlier against the explicit formula); current L2Solo Q402 zero EXP/SP and the legacy Q216 32,000/3,900 branch remain recorded divergences.",
+      "formula": "Per-quest authored reward data is integer and exact before rate scaling: first-profession active quests 401 and 403-418 award 3,200 EXP + class-path SP (Q402 no EXP/SP); Q003 item 956 only; Q011 22,787 EXP; Q215 77,382 EXP / 16,000 SP / 8x 7562 plus item; Q216 80,993/12,250/8x 7562 + item or 32,000/3,900 + item; Q303 2,000 EXP + 1,000 Adena; Q213 72,126/11,000; Q1002 100,000/4,000; Q1003 240,000/9,000. Quest reward item givens are not rate-scaled; authored Aquirements are exact before D1 rounding. Reference divergences Q003/Q215/Q216/Q402 are recorded against Lisvus/Mobius, not silently switched. Public resolution (DEC-29): Q215 77,382 EXP / 16,000 SP, Q216 80,993 EXP / 12,250 SP and Q402 3,200 EXP + SP 1,500 + 1,920 per extra coin (max 7,260; l2hub's 2,260 SP lower bound is an outlier against the explicit formula); current L2Solo Q402 zero EXP/SP and the legacy Q216 32,000/3,900 branch remain recorded divergences.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -31792,7 +31816,7 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Q003 rewards item 956 only (l2hub/Mobius; Lisvus 4900 Adena + 5000 EXP is legacy). Q215/Q216 amounts conflict between l2hub pages and patch-notes/emulator final rewards and remain explicitly open. Q402 rewards 3+ coins, 3,200 EXP, SP 1,500 + 1,920 per extra coin (l2hub lower bound 2,260 open) and Sword of Ritual; current zero EXP/SP is wrong. Open under issues #218/#335.",
+          "summary": "Q003 rewards item 956 only (l2hub/Mobius; Lisvus 4900 Adena + 5000 EXP is legacy). Q215/Q216 current C4 rewards are resolved publicly: Q215 77,382 EXP / 16,000 SP; Q216 80,993 EXP / 12,250 SP (C4 patch notes, l2elo, l2-servera and Mobius); old l2hub pages showing 31,000/3,700 (Q215) and 32,000/3,900 (Q216) are pre-patch/legacy. Q402 rewards 3,200 EXP and SP 1,500 + 1,920 per extra coin for 3..6 Coins of Lords (1,500 / 3,420 / 5,340 / 7,260; max 7,260; l2hub's 2,260 SP lower bound is inconsistent with the explicit formula and treated as an outlier) plus Sword of Ritual; current L2Solo authored zero EXP/SP is a recorded divergence and remains to be corrected. Legacy Lisvus branches remain recorded divergences (issues #218/#335).",
           "citations": [
             "lisvus-quest-q003",
             "mobius-quest-q003",
@@ -31808,7 +31832,10 @@
             "l2hub-c4-quest-402",
             "l2hub-c4-item-956",
             "l2elo-c4-quest-402",
-            "c4-patch-notes-quest-awards"
+            "c4-patch-notes-quest-awards",
+            "l2elo-c4-quest-215",
+            "l2elo-c4-quest-216",
+            "l2-servera-c4-quest-216"
           ]
         }
       ],
@@ -31825,7 +31852,10 @@
         "l2solo-js-forest-watch",
         "l2solo-js-recipe-contract",
         "l2solo-js-third-prof-trial",
-        "l2solo-data-recipe-quests"
+        "l2solo-data-recipe-quests",
+        "l2elo-c4-quest-215",
+        "l2elo-c4-quest-216",
+        "l2-servera-c4-quest-216"
       ],
       "domain": "D7",
       "inScope": true,
@@ -31858,7 +31888,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Reference divergences R-D7-1..4 (Q003/Q215/Q216/Q402) recorded; tests currently label Mobius/Lisvus choices as C4 without a tie-break decision; full authored reward audit for all families is unchecked (issues 218/335). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (15 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
+      "gapNotes": "Reference divergences R-D7-1..4 (Q003/Q215/Q216/Q402) recorded. Public resolution (DEC-29): Q215 77,382/16,000, Q216 80,993/12,250, Q402 3,200 EXP + SP 1,500 + 1,920/extra (max 7,260); legacy l2hub/Lisvus values remain recorded divergences and current L2Solo Q402 zero EXP/SP still needs correction; full authored reward audit for all families is unchecked (issues 218/335). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (15 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/218",
       "plan": "Generate a reference-sourced authored-reward audit snapshot for all active families, resolve reference tie-breaks (issue 335), add representative rows for each family and record unchecked items in the gap report.",
