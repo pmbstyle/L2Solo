@@ -9,8 +9,8 @@
 | mapping.json | `d16b55a46b55e570645c5eb12363c4bf1a4e2b291136d82cde5a42c25a20151f` | 630,879 |
 | adapter-results.json | `df34ea759daa7ffff439d333db4fef6e66ccef0150ced17446829010262ab87f` | 370,776 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
-| blocking-rules.json | `d7fb9ce3c8f793a4e8a4ea5f443a90d17765471caa02c6faa30b752bca6e4fea` | 3,365 |
-| handoff-notes.md | `8488a8ede1b8a29e8225af59bda3362e780c7cfd8e566dccb20aebab64a9ed79` | 13,594 |
+| blocking-rules.json | `b0759cc59c5f48e5b776a65258ce169652750475a079f7c0ebbdfd0e2022981e` | 3,618 |
+| handoff-notes.md | `62f64b1209a9bcb549263a506b10220d51b669e1098f746acaa0a48816ba7c4c` | 14,662 |
 | verification/c4/reference-divergences.json | `252a88f4677834a11c0b3b7de162701f9cb2a4660084e10703ba69b977fcef7c` | 342,247 |
 | divergence-crosswalk.json | `c15c11e54a76d15fee8dc503de90cc46f52d22606fa79b550e443811af39515e` | 6,581 |
 | model-corrections.json | `bd40aff3e29137c2aa983c43970d8836ec1eb0ebe5095e0b982645911d825cba` | 11,194 |
@@ -38,13 +38,13 @@
 | Handoff priorities | P0 15, P1 42, P2 2, none 257 |
 | Model correction status | 11 decision(s); pending model correction: 12 rule(s) (D-01, D-08); follow-up: 2; open: 11 |
 | Pending model correction rules | `death.exp_loss_brackets`, `death.karma_item_drop`, `death.level_interval_rounding`, `death.lucky_protection`, `death.no_penalty_contexts`, `death.penalty_context_derivation`, `death.quarter_penalty`, `exp.party_bonus_table`, `exp.party_shares`, `exp.party_valid_cutoff`, `party.group_scope`, `party.reward_scope` |
-| Blocking gate | PASS - 79 blocking rule(s) configured; existing tests pass |
+| Blocking gate | PASS - 81 blocking rule(s) configured; existing tests pass |
 
 ## Advisory vs blocking groups
 
-**Advisory group (never fails CI).** All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow. Rules: 237 of 316.
+**Advisory group (never fails CI).** All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow. Rules: 235 of 316.
 
-**Blocking group (fails CI).** Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result. Rules: 79; existing test binaries: 6.
+**Blocking group (fails CI).** Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result. Rules: 81; existing test binaries: 6.
 
 Every rule starts advisory. A rule or cohesive group is promoted to `blocking-rules.json` only after its adapter and/or linked existing tests pass consistently; see `verification/c4/conformance/README.md` for the promotion policy.
 
@@ -53,6 +53,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | Rule | Status | Reasons |
 | --- | --- | --- |
 | `adena.wire_cap` | pass | - |
+| `aggro.spawn_grace` | pass | - |
 | `clan.member_limit` | pass | - |
 | `clan.name_validation` | pass | - |
 | `clan_war.direction_and_state` | pass | - |
@@ -82,6 +83,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `inventory.capacity` | pass | - |
 | `inventory.pickup_capacity` | pass | - |
 | `inventory.weight_limit_and_penalty` | pass | - |
+| `item.data_reference_integrity` | pass | - |
 | `karma.town_travel_bot` | pass | - |
 | `magic.resist_outcome` | pass | - |
 | `magic.success_rate` | pass | - |
@@ -497,7 +499,7 @@ _Showing first 20 of 42; full list in `handoff.md` / `conformance-report.json`._
 
 ## Blocking gate details
 
-- Status: **PASS**; configured rules: **79**; existing tests pass: **yes**.
+- Status: **PASS**; configured rules: **81**; existing tests pass: **yes**.
 - Existing test run complete: **yes**; failed tests: **0**.
 
 Violations: none.
