@@ -1,0 +1,959 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "shop.price_resolution",
+    "shop.buy_guards"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_formula_checked_against_js"
+    ],
+    "citationIds": [
+      "l2solo-js-buy-shop",
+      "l2solo-js-inventory-limits",
+      "l2solo-js-npc-shop-buy-lists",
+      "l2solo-js-npc-shop-price-scale",
+      "l2solo-js-purchase",
+      "l2solo-js-weight-penalty",
+      "l2solo-rust-data-loader"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "price-0",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": 0
+      },
+      "expected": {
+        "price": 0,
+        "nativeClamped": 0,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "price--5",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": -5
+      },
+      "expected": {
+        "price": 0,
+        "nativeClamped": 0,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "price-0.4",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": 0.4
+      },
+      "expected": {
+        "price": 1,
+        "nativeClamped": 1,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "price-1",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": 1
+      },
+      "expected": {
+        "price": 1,
+        "nativeClamped": 1,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "price-1.4",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": 1.4
+      },
+      "expected": {
+        "price": 1,
+        "nativeClamped": 1,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "price-1.5",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": 1.5
+      },
+      "expected": {
+        "price": 2,
+        "nativeClamped": 2,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "price-2.5",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": 2.5
+      },
+      "expected": {
+        "price": 3,
+        "nativeClamped": 3,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "price-3.5",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": 3.5
+      },
+      "expected": {
+        "price": 4,
+        "nativeClamped": 4,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "price-10.5",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": 10.5
+      },
+      "expected": {
+        "price": 11,
+        "nativeClamped": 11,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "price-163202.5",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": 163202.5
+      },
+      "expected": {
+        "price": 163203,
+        "nativeClamped": 163203,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "price-48800000",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": 48800000
+      },
+      "expected": {
+        "price": 48800000,
+        "nativeClamped": 48800000,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "price-2147483647",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": 2147483647
+      },
+      "expected": {
+        "price": 2147483647,
+        "nativeClamped": 2147483647,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "price-2147483650",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": 2147483650
+      },
+      "expected": {
+        "price": 2147483650,
+        "nativeClamped": 2147483647,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      },
+      "notes": "Pre-cutover NpcShopPriceScale.price has no explicit clamp; native scale_npc_price clamps to i32::MAX. Current shop data is well below the cap."
+    },
+    {
+      "id": "price-\"abc\"",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": "abc"
+      },
+      "expected": {
+        "price": 0,
+        "nativeClamped": 0,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "price-null",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "basePrice": null
+      },
+      "expected": {
+        "price": 0,
+        "nativeClamped": 0,
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "fallback-1000",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "entryBasePrice": 1000,
+        "itemPrice": 900
+      },
+      "expected": {
+        "resolvedBase": 1000,
+        "price": 1000,
+        "nativeClamped": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "fallback-null",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "entryBasePrice": null,
+        "itemPrice": 900
+      },
+      "expected": {
+        "resolvedBase": 900,
+        "price": 900,
+        "nativeClamped": 900
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "fallback-0",
+      "ruleId": "shop.price_resolution",
+      "arithmetic": "integer+f64_rounding",
+      "inputs": {
+        "entryBasePrice": 0,
+        "itemPrice": 900
+      },
+      "expected": {
+        "resolvedBase": 0,
+        "price": 0,
+        "nativeClamped": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-shop-price-scale",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-buy-shop",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "admission-0",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isAdmin": false,
+        "lines": [
+          {
+            "amount": 1,
+            "unitPrice": 10,
+            "known": true
+          }
+        ],
+        "adena": 100,
+        "expectedAllowed": true
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "total": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "admission-1",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isAdmin": false,
+        "lines": [
+          {
+            "amount": 2,
+            "unitPrice": 50,
+            "known": true
+          }
+        ],
+        "adena": 100,
+        "expectedAllowed": true
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "total": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "admission-2",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isAdmin": false,
+        "lines": [
+          {
+            "amount": 1,
+            "unitPrice": 100,
+            "known": true
+          }
+        ],
+        "adena": 99,
+        "expectedAllowed": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "insufficient-adena",
+        "total": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "admission-3",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isAdmin": false,
+        "lines": [
+          {
+            "amount": 1,
+            "unitPrice": 0,
+            "known": true
+          }
+        ],
+        "adena": 100,
+        "expectedAllowed": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "unit-price",
+        "total": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "admission-4",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isAdmin": true,
+        "lines": [
+          {
+            "amount": 1,
+            "unitPrice": 0,
+            "known": true
+          }
+        ],
+        "adena": 0,
+        "expectedAllowed": true
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "total": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "admission-5",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isAdmin": false,
+        "lines": [
+          {
+            "amount": 1,
+            "unitPrice": 10,
+            "known": false
+          }
+        ],
+        "adena": 100,
+        "expectedAllowed": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "unknown-item",
+        "total": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "admission-6",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isAdmin": false,
+        "lines": [
+          {
+            "amount": 1,
+            "unitPrice": 10,
+            "known": true,
+            "activeUnitPrice": 11
+          }
+        ],
+        "adena": 100,
+        "expectedAllowed": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "price-mismatch",
+        "total": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "admission-7",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isAdmin": false,
+        "lines": [
+          {
+            "amount": 0,
+            "unitPrice": 10,
+            "known": true
+          }
+        ],
+        "adena": 100,
+        "expectedAllowed": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "amount",
+        "total": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "admission-8",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isAdmin": false,
+        "lines": [
+          {
+            "amount": 1,
+            "unitPrice": -1,
+            "known": true
+          }
+        ],
+        "adena": 100,
+        "expectedAllowed": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "unit-price",
+        "total": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "admission-9",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isAdmin": false,
+        "lines": [
+          {
+            "amount": 2,
+            "unitPrice": 2000000000,
+            "known": true
+          }
+        ],
+        "adena": 4000000000,
+        "expectedAllowed": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "line-overflow",
+        "total": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "admission-10",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isAdmin": false,
+        "lines": [
+          {
+            "amount": 1,
+            "unitPrice": 2000000000,
+            "known": true
+          }
+        ],
+        "adena": 2000000000,
+        "expectedAllowed": true
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "total": 2000000000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "admission-11",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isAdmin": false,
+        "lines": [],
+        "adena": 100,
+        "expectedAllowed": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "empty",
+        "total": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "admission-12",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isAdmin": false,
+        "listId": 3,
+        "activeListId": 4,
+        "lines": [
+          {
+            "amount": 1,
+            "unitPrice": 10,
+            "known": true
+          }
+        ],
+        "adena": 100,
+        "expectedAllowed": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "list",
+        "total": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "admission-13",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "isAdmin": false,
+        "listId": 3,
+        "activeListId": 3,
+        "lines": [
+          {
+            "amount": 1,
+            "unitPrice": 10,
+            "known": true
+          }
+        ],
+        "adena": 100,
+        "expectedAllowed": true
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "total": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "stack-cap-100-50",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "stackCurrent": 100,
+        "stackAdded": 50,
+        "expectedAllowed": true
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "stack-cap-2147483646-1",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "stackCurrent": 2147483646,
+        "stackAdded": 1,
+        "expectedAllowed": true
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    },
+    {
+      "id": "stack-cap-2147483647-1",
+      "ruleId": "shop.buy_guards",
+      "arithmetic": "integer",
+      "inputs": {
+        "stackCurrent": 2147483647,
+        "stackAdded": 1,
+        "expectedAllowed": false
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-purchase",
+          "l2solo-js-buy-shop",
+          "l2solo-js-npc-shop-buy-lists",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-npc-shop-price-scale"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,1082 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "inventory.slot_accounting",
+    "inventory.weight_limit_and_penalty",
+    "inventory.pickup_capacity"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_formula_checked_against_js"
+    ],
+    "citationIds": [
+      "l2hub-c4-skill-4270-weight-penalty",
+      "l2solo-js-bot-trade-service",
+      "l2solo-js-inventory-limits",
+      "l2solo-js-personal-warehouse",
+      "l2solo-js-pickup-capacity",
+      "l2solo-js-warehouse-item-rules",
+      "l2solo-js-weight-penalty",
+      "l2solo-rust-c4-rules-verified",
+      "l2solo-rust-economy-verified"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "row-stackable",
+      "ruleId": "inventory.slot_accounting",
+      "arithmetic": "integer+row_convention",
+      "inputs": {
+        "items": [
+          {
+            "selfId": 57,
+            "stackable": true,
+            "amount": 50
+          }
+        ]
+      },
+      "expected": {
+        "rows": 1,
+        "slots": 1,
+        "equippedRows": 0,
+        "stackKinds": 1,
+        "rawRows": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "row-nonstackable",
+      "ruleId": "inventory.slot_accounting",
+      "arithmetic": "integer+row_convention",
+      "inputs": {
+        "items": [
+          {
+            "selfId": 51,
+            "stackable": false,
+            "amount": 1
+          }
+        ]
+      },
+      "expected": {
+        "rows": 1,
+        "slots": 1,
+        "equippedRows": 0,
+        "stackKinds": 0,
+        "rawRows": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "row-nonstackable-legacy-amount-3",
+      "ruleId": "inventory.slot_accounting",
+      "arithmetic": "integer+row_convention",
+      "inputs": {
+        "items": [
+          {
+            "selfId": 51,
+            "stackable": false,
+            "amount": 3
+          }
+        ]
+      },
+      "expected": {
+        "rows": 1,
+        "slots": 3,
+        "equippedRows": 0,
+        "stackKinds": 0,
+        "rawRows": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "bag-mixed-equipped-rows",
+      "ruleId": "inventory.slot_accounting",
+      "arithmetic": "integer+row_convention",
+      "inputs": {
+        "items": [
+          {
+            "selfId": 57,
+            "stackable": true,
+            "amount": 100
+          },
+          {
+            "selfId": 1060,
+            "stackable": true,
+            "amount": 10
+          },
+          {
+            "selfId": 1463,
+            "stackable": true,
+            "amount": 500
+          },
+          {
+            "selfId": 51,
+            "stackable": false,
+            "amount": 1
+          },
+          {
+            "selfId": 18,
+            "stackable": false,
+            "amount": 1,
+            "equipped": true
+          }
+        ]
+      },
+      "expected": {
+        "rows": 5,
+        "slots": 5,
+        "equippedRows": 1,
+        "stackKinds": 3,
+        "rawRows": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "bag-duplicate-stack-rows",
+      "ruleId": "inventory.slot_accounting",
+      "arithmetic": "integer+row_convention",
+      "inputs": {
+        "items": [
+          {
+            "selfId": 57,
+            "stackable": true,
+            "amount": 100
+          },
+          {
+            "selfId": 57,
+            "stackable": true,
+            "amount": 50
+          },
+          {
+            "selfId": 1000,
+            "stackable": false,
+            "amount": 1
+          }
+        ]
+      },
+      "expected": {
+        "rows": 3,
+        "slots": 3,
+        "equippedRows": 0,
+        "stackKinds": 1,
+        "rawRows": 3,
+        "distinctSelfIds": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "bag-zero-amount-ignored",
+      "ruleId": "inventory.slot_accounting",
+      "arithmetic": "integer+row_convention",
+      "inputs": {
+        "items": [
+          {
+            "selfId": 57,
+            "stackable": true,
+            "amount": 0
+          },
+          {
+            "selfId": 1060,
+            "stackable": true,
+            "amount": 1
+          }
+        ]
+      },
+      "expected": {
+        "rows": 1,
+        "slots": 1,
+        "equippedRows": 0,
+        "stackKinds": 1,
+        "rawRows": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "weight-0-100",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 0,
+        "maxLoad": 100
+      },
+      "expected": {
+        "grade": 0,
+        "regenPct": 100,
+        "wireRunSpdPct": 100,
+        "c4RunSpdPct": 100,
+        "blocksCombat": false,
+        "blocksMove": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "weight-49-100",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 49,
+        "maxLoad": 100
+      },
+      "expected": {
+        "grade": 0,
+        "regenPct": 100,
+        "wireRunSpdPct": 100,
+        "c4RunSpdPct": 100,
+        "blocksCombat": false,
+        "blocksMove": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "weight-50-100",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 50,
+        "maxLoad": 100
+      },
+      "expected": {
+        "grade": 1,
+        "regenPct": 50,
+        "wireRunSpdPct": 100,
+        "c4RunSpdPct": 100,
+        "blocksCombat": false,
+        "blocksMove": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "weight-66-100",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 66,
+        "maxLoad": 100
+      },
+      "expected": {
+        "grade": 1,
+        "regenPct": 50,
+        "wireRunSpdPct": 100,
+        "c4RunSpdPct": 100,
+        "blocksCombat": false,
+        "blocksMove": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "weight-67-100",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 67,
+        "maxLoad": 100
+      },
+      "expected": {
+        "grade": 2,
+        "regenPct": 50,
+        "wireRunSpdPct": 50,
+        "c4RunSpdPct": 50,
+        "blocksCombat": false,
+        "blocksMove": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "weight-79-100",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 79,
+        "maxLoad": 100
+      },
+      "expected": {
+        "grade": 2,
+        "regenPct": 50,
+        "wireRunSpdPct": 50,
+        "c4RunSpdPct": 50,
+        "blocksCombat": false,
+        "blocksMove": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "weight-80-100",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 80,
+        "maxLoad": 100
+      },
+      "expected": {
+        "grade": 3,
+        "regenPct": 10,
+        "wireRunSpdPct": 50,
+        "c4RunSpdPct": 50,
+        "blocksCombat": true,
+        "blocksMove": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "weight-99-100",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 99,
+        "maxLoad": 100
+      },
+      "expected": {
+        "grade": 3,
+        "regenPct": 10,
+        "wireRunSpdPct": 50,
+        "c4RunSpdPct": 50,
+        "blocksCombat": true,
+        "blocksMove": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "weight-100-100",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 100,
+        "maxLoad": 100
+      },
+      "expected": {
+        "grade": 4,
+        "regenPct": 10,
+        "wireRunSpdPct": 50,
+        "c4RunSpdPct": 0,
+        "blocksCombat": true,
+        "blocksMove": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      },
+      "notes": "Lv4: C4 movement block (run_spd_pct 0) is enforced as immobility while the wire run-speed multiplier stays 0.5 (pre-cutover C4WeightPenalty.effect); combat is muted at Lv3+ and regen is 10%."
+    },
+    {
+      "id": "weight-150-100",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 150,
+        "maxLoad": 100
+      },
+      "expected": {
+        "grade": 4,
+        "regenPct": 10,
+        "wireRunSpdPct": 50,
+        "c4RunSpdPct": 0,
+        "blocksCombat": true,
+        "blocksMove": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "weight-1000-1000",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 1000,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "grade": 4,
+        "regenPct": 10,
+        "wireRunSpdPct": 50,
+        "c4RunSpdPct": 0,
+        "blocksCombat": true,
+        "blocksMove": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "weight-10-0",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 10,
+        "maxLoad": 0
+      },
+      "expected": {
+        "grade": 0,
+        "regenPct": 100,
+        "wireRunSpdPct": 100,
+        "c4RunSpdPct": 100,
+        "blocksCombat": false,
+        "blocksMove": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "weight-0-0",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 0,
+        "maxLoad": 0
+      },
+      "expected": {
+        "grade": 0,
+        "regenPct": 100,
+        "wireRunSpdPct": 100,
+        "c4RunSpdPct": 100,
+        "blocksCombat": false,
+        "blocksMove": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "weight-50-0",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 50,
+        "maxLoad": 0
+      },
+      "expected": {
+        "grade": 0,
+        "regenPct": 100,
+        "wireRunSpdPct": 100,
+        "c4RunSpdPct": 100,
+        "blocksCombat": false,
+        "blocksMove": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "weight-66.5-100",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 66.5,
+        "maxLoad": 100
+      },
+      "expected": {
+        "grade": 1,
+        "regenPct": 50,
+        "wireRunSpdPct": 100,
+        "c4RunSpdPct": 100,
+        "blocksCombat": false,
+        "blocksMove": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      },
+      "notes": "Fractional boundary: 66.5% is below 2/3 (grade 1), 66.7% is at/above it (grade 2)."
+    },
+    {
+      "id": "weight-66.7-100",
+      "ruleId": "inventory.weight_limit_and_penalty",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "load": 66.7,
+        "maxLoad": 100
+      },
+      "expected": {
+        "grade": 2,
+        "regenPct": 50,
+        "wireRunSpdPct": 50,
+        "c4RunSpdPct": 50,
+        "blocksCombat": false,
+        "blocksMove": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-pickup-capacity",
+          "l2solo-rust-c4-rules-verified",
+          "l2hub-c4-skill-4270-weight-penalty"
+        ]
+      },
+      "notes": "Fractional boundary: 66.5% is below 2/3 (grade 1), 66.7% is at/above it (grade 2)."
+    },
+    {
+      "id": "pickup-normal-new-stack",
+      "ruleId": "inventory.pickup_capacity",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "bag": {
+          "slots": 10,
+          "load": 100,
+          "limit": 80,
+          "maxLoad": 1000,
+          "held": false
+        },
+        "drop": {
+          "stackable": true,
+          "mass": 5,
+          "amount": 20
+        }
+      },
+      "expected": {
+        "refusal": null,
+        "addedSlots": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "pickup-held-stack-no-slot",
+      "ruleId": "inventory.pickup_capacity",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "bag": {
+          "slots": 10,
+          "load": 100,
+          "limit": 80,
+          "maxLoad": 1000,
+          "held": true
+        },
+        "drop": {
+          "stackable": true,
+          "mass": 5,
+          "amount": 20
+        }
+      },
+      "expected": {
+        "refusal": null,
+        "addedSlots": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "pickup-non-stackable-amount",
+      "ruleId": "inventory.pickup_capacity",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "bag": {
+          "slots": 10,
+          "load": 100,
+          "limit": 80,
+          "maxLoad": 1000,
+          "held": false
+        },
+        "drop": {
+          "stackable": false,
+          "mass": 5,
+          "amount": 4
+        }
+      },
+      "expected": {
+        "refusal": null,
+        "addedSlots": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "pickup-full-bag-new-stack",
+      "ruleId": "inventory.pickup_capacity",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "bag": {
+          "slots": 80,
+          "load": 100,
+          "limit": 80,
+          "maxLoad": 1000,
+          "held": false
+        },
+        "drop": {
+          "stackable": true,
+          "mass": 5,
+          "amount": 20
+        }
+      },
+      "expected": {
+        "refusal": "slots",
+        "addedSlots": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "pickup-full-bag-held-stack",
+      "ruleId": "inventory.pickup_capacity",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "bag": {
+          "slots": 80,
+          "load": 100,
+          "limit": 80,
+          "maxLoad": 1000,
+          "held": true
+        },
+        "drop": {
+          "stackable": true,
+          "mass": 5,
+          "amount": 20
+        }
+      },
+      "expected": {
+        "refusal": null,
+        "addedSlots": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "pickup-weight-refusal",
+      "ruleId": "inventory.pickup_capacity",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "bag": {
+          "slots": 10,
+          "load": 990,
+          "limit": 80,
+          "maxLoad": 1000,
+          "held": false
+        },
+        "drop": {
+          "stackable": true,
+          "mass": 5,
+          "amount": 3
+        }
+      },
+      "expected": {
+        "refusal": "weight",
+        "addedSlots": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "pickup-weightless-overload-allowed",
+      "ruleId": "inventory.pickup_capacity",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "bag": {
+          "slots": 10,
+          "load": 1200,
+          "limit": 80,
+          "maxLoad": 1000,
+          "held": false
+        },
+        "drop": {
+          "stackable": true,
+          "mass": 0,
+          "amount": 100
+        }
+      },
+      "expected": {
+        "refusal": null,
+        "addedSlots": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-weight-penalty"
+        ]
+      },
+      "notes": "Adena-style weightless drops do not worsen an existing overload; console message 129 (slots) and 422 (weight) map from the refusal."
+    },
+    {
+      "id": "pickup-heavy-overload-refused",
+      "ruleId": "inventory.pickup_capacity",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "bag": {
+          "slots": 10,
+          "load": 1200,
+          "limit": 80,
+          "maxLoad": 1000,
+          "held": false
+        },
+        "drop": {
+          "stackable": true,
+          "mass": 1,
+          "amount": 100
+        }
+      },
+      "expected": {
+        "refusal": "weight",
+        "addedSlots": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "pickup-weightless-normal",
+      "ruleId": "inventory.pickup_capacity",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "bag": {
+          "slots": 10,
+          "load": 100,
+          "limit": 80,
+          "maxLoad": 1000,
+          "held": false
+        },
+        "drop": {
+          "stackable": true,
+          "mass": 0,
+          "amount": 100
+        }
+      },
+      "expected": {
+        "refusal": null,
+        "addedSlots": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "pickup-nan-max-load-skip",
+      "ruleId": "inventory.pickup_capacity",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "bag": {
+          "slots": 10,
+          "load": 100,
+          "limit": 80,
+          "maxLoad": "NaN",
+          "held": false
+        },
+        "drop": {
+          "stackable": true,
+          "mass": 5,
+          "amount": 1000
+        }
+      },
+      "expected": {
+        "refusal": null,
+        "addedSlots": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "pickup-infinite-max-load-skip",
+      "ruleId": "inventory.pickup_capacity",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "bag": {
+          "slots": 10,
+          "load": 100,
+          "limit": 80,
+          "maxLoad": "Infinity",
+          "held": false
+        },
+        "drop": {
+          "stackable": true,
+          "mass": 5,
+          "amount": 1000000
+        }
+      },
+      "expected": {
+        "refusal": null,
+        "addedSlots": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "pickup-both-fail-slots-first",
+      "ruleId": "inventory.pickup_capacity",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "bag": {
+          "slots": 80,
+          "load": 1200,
+          "limit": 80,
+          "maxLoad": 1000,
+          "held": false
+        },
+        "drop": {
+          "stackable": false,
+          "mass": 5,
+          "amount": 1
+        }
+      },
+      "expected": {
+        "refusal": "slots",
+        "addedSlots": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "pickup-held-irrelevant-non-stackable",
+      "ruleId": "inventory.pickup_capacity",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "bag": {
+          "slots": 10,
+          "load": 100,
+          "limit": 80,
+          "maxLoad": 1000,
+          "held": true
+        },
+        "drop": {
+          "stackable": false,
+          "mass": 5,
+          "amount": 2
+        }
+      },
+      "expected": {
+        "refusal": null,
+        "addedSlots": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pickup-capacity",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,430 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "drop.ground_scatter_and_instances"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "audit"
+    ],
+    "citationIds": [
+      "l2solo-js-npc-died",
+      "l2solo-js-npc-rewards",
+      "l2solo-js-speck-math",
+      "l2solo-js-spoil-sweep",
+      "l2solo-rust-cold-world-core-rewards"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "instances-true-1",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "integer",
+      "inputs": {
+        "stackable": true,
+        "amount": 1
+      },
+      "expected": {
+        "instances": 1,
+        "instanceAmount": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "instances-true-50",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "integer",
+      "inputs": {
+        "stackable": true,
+        "amount": 50
+      },
+      "expected": {
+        "instances": 1,
+        "instanceAmount": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "instances-true-1000",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "integer",
+      "inputs": {
+        "stackable": true,
+        "amount": 1000
+      },
+      "expected": {
+        "instances": 1,
+        "instanceAmount": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "instances-false-1",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "integer",
+      "inputs": {
+        "stackable": false,
+        "amount": 1
+      },
+      "expected": {
+        "instances": 1,
+        "instanceAmount": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "instances-false-3",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "integer",
+      "inputs": {
+        "stackable": false,
+        "amount": 3
+      },
+      "expected": {
+        "instances": 3,
+        "instanceAmount": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "scatter-native-r0-a0",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "f64_trig+integer_coords",
+      "inputs": {
+        "id": "native-r0-a0",
+        "x": 1000,
+        "y": -2000,
+        "roll1": 0,
+        "roll2": 0,
+        "order": "native-angle-radius"
+      },
+      "expected": {
+        "dx": 0,
+        "dy": 0,
+        "x": 1000,
+        "y": -2000,
+        "distSq": 0,
+        "withinRadius": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      },
+      "notes": "Native scatter_point draws angle first then radius; both draws are uniform so the distribution is identical to JS but deterministic seed replay differs (RNG draw-order divergence recorded)."
+    },
+    {
+      "id": "scatter-native-r0.999-a0.25",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "f64_trig+integer_coords",
+      "inputs": {
+        "id": "native-r0.999-a0.25",
+        "x": 1000,
+        "y": -2000,
+        "roll1": 0.25,
+        "roll2": 0.999,
+        "order": "native-angle-radius"
+      },
+      "expected": {
+        "dx": 0,
+        "dy": 50,
+        "x": 1000,
+        "y": -1950,
+        "distSq": 2500,
+        "withinRadius": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      },
+      "notes": "Native scatter_point draws angle first then radius; both draws are uniform so the distribution is identical to JS but deterministic seed replay differs (RNG draw-order divergence recorded)."
+    },
+    {
+      "id": "scatter-native-r0.5-a0.5",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "f64_trig+integer_coords",
+      "inputs": {
+        "id": "native-r0.5-a0.5",
+        "x": 0,
+        "y": 0,
+        "roll1": 0.5,
+        "roll2": 0.5,
+        "order": "native-angle-radius"
+      },
+      "expected": {
+        "dx": -35,
+        "dy": 0,
+        "x": -35,
+        "y": 0,
+        "distSq": 1225,
+        "withinRadius": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      },
+      "notes": "Native scatter_point draws angle first then radius; both draws are uniform so the distribution is identical to JS but deterministic seed replay differs (RNG draw-order divergence recorded)."
+    },
+    {
+      "id": "scatter-js-r0.999-a0",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "f64_trig+integer_coords",
+      "inputs": {
+        "id": "js-r0.999-a0",
+        "x": 1000,
+        "y": -2000,
+        "roll1": 0.999,
+        "roll2": 0,
+        "order": "js-radius-angle"
+      },
+      "expected": {
+        "dx": 50,
+        "dy": 0,
+        "x": 1050,
+        "y": -2000,
+        "distSq": 2500,
+        "withinRadius": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      },
+      "notes": "Pre-cutover SpeckMath.Circle.createPointWithin draws radius (sqrt) first then angle; vectors pin geometry bounds and integer rounding, not a seed replay."
+    },
+    {
+      "id": "scatter-js-r0.25-a0.999",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "f64_trig+integer_coords",
+      "inputs": {
+        "id": "js-r0.25-a0.999",
+        "x": 1000,
+        "y": -2000,
+        "roll1": 0.25,
+        "roll2": 0.999,
+        "order": "js-radius-angle"
+      },
+      "expected": {
+        "dx": 25,
+        "dy": 0,
+        "x": 1025,
+        "y": -2000,
+        "distSq": 625,
+        "withinRadius": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      },
+      "notes": "Pre-cutover SpeckMath.Circle.createPointWithin draws radius (sqrt) first then angle; vectors pin geometry bounds and integer rounding, not a seed replay."
+    },
+    {
+      "id": "scatter-js-r0-a0.5",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "f64_trig+integer_coords",
+      "inputs": {
+        "id": "js-r0-a0.5",
+        "x": 10,
+        "y": 20,
+        "roll1": 0,
+        "roll2": 0.5,
+        "order": "js-radius-angle"
+      },
+      "expected": {
+        "dx": 0,
+        "dy": 0,
+        "x": 10,
+        "y": 20,
+        "distSq": 0,
+        "withinRadius": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      },
+      "notes": "Pre-cutover SpeckMath.Circle.createPointWithin draws radius (sqrt) first then angle; vectors pin geometry bounds and integer rounding, not a seed replay."
+    },
+    {
+      "id": "rng-draw-order-audit",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "audit",
+      "inputs": {},
+      "expected": {
+        "nativeOrder": [
+          "angle",
+          "radius"
+        ],
+        "jsOrder": [
+          "radius",
+          "angle"
+        ],
+        "distributionIdentical": true,
+        "geodataLanding": {
+          "js": "straightMoveEnd",
+          "native": "skipped"
+        }
+      },
+      "provenance": {
+        "method": "audit",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "reward-roll-attackable-fresh-corpse",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "attackable-fresh-corpse",
+        "attackable": true,
+        "alreadyRolled": false
+      },
+      "expected": {
+        "rollsRewards": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "reward-roll-attackable-second-hit",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "attackable-second-hit",
+        "attackable": true,
+        "alreadyRolled": true
+      },
+      "expected": {
+        "rollsRewards": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "reward-roll-non-attackable",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "non-attackable",
+        "attackable": false,
+        "alreadyRolled": false
+      },
+      "expected": {
+        "rollsRewards": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-speck-math",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-died",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,1541 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "trade.item_eligibility",
+    "trade.escrow_lifecycle",
+    "trade.settlement_conservation"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "state_machine"
+    ],
+    "citationIds": [
+      "l2solo-js-add-trade-item",
+      "l2solo-js-bot-trade-service",
+      "l2solo-js-c4-beginner-shots",
+      "l2solo-js-item",
+      "l2solo-js-private-store",
+      "l2solo-js-trade-done",
+      "l2solo-js-trade-request",
+      "l2solo-rust-economy-verified"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "eligibility-normal-potion",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "normal-potion",
+        "selfId": 1060,
+        "kind": "Other.Potion",
+        "class2": 5,
+        "equipped": false,
+        "amount": 5,
+        "petLocked": false
+      },
+      "expected": {
+        "tradable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "eligibility-adena",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "adena",
+        "selfId": 57,
+        "kind": "Other.None",
+        "class2": 4,
+        "equipped": false,
+        "amount": 100,
+        "petLocked": false
+      },
+      "expected": {
+        "tradable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "eligibility-weapon",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "weapon",
+        "selfId": 51,
+        "kind": "Weapon.Sword",
+        "class2": 0,
+        "equipped": false,
+        "amount": 1,
+        "petLocked": false
+      },
+      "expected": {
+        "tradable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "eligibility-equipped",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "equipped",
+        "selfId": 51,
+        "kind": "Weapon.Sword",
+        "class2": 0,
+        "equipped": true,
+        "amount": 1,
+        "petLocked": false
+      },
+      "expected": {
+        "tradable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "eligibility-beginner-soulshot",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "beginner-soulshot",
+        "selfId": 5789,
+        "kind": "Other.Shot",
+        "class2": 5,
+        "equipped": false,
+        "amount": 10,
+        "petLocked": false
+      },
+      "expected": {
+        "tradable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "eligibility-beginner-spiritshot",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "beginner-spiritshot",
+        "selfId": 5790,
+        "kind": "Other.Shot",
+        "class2": 5,
+        "equipped": false,
+        "amount": 10,
+        "petLocked": false
+      },
+      "expected": {
+        "tradable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "eligibility-ambition-seal",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "ambition-seal",
+        "selfId": 3870,
+        "kind": "Other.Quest",
+        "class2": 3,
+        "equipped": false,
+        "amount": 1,
+        "petLocked": false
+      },
+      "expected": {
+        "tradable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "eligibility-castle-regalia",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "castle-regalia",
+        "selfId": 6834,
+        "kind": "Armor.Wear",
+        "class2": 1,
+        "equipped": false,
+        "amount": 1,
+        "petLocked": false
+      },
+      "expected": {
+        "tradable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "eligibility-non-regalia-6842",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "non-regalia-6842",
+        "selfId": 6842,
+        "kind": "Armor.Wear",
+        "class2": 1,
+        "equipped": false,
+        "amount": 1,
+        "petLocked": false
+      },
+      "expected": {
+        "tradable": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "eligibility-quest-kind",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "quest-kind",
+        "selfId": 1000,
+        "kind": "Other.Quest",
+        "class2": 3,
+        "equipped": false,
+        "amount": 1,
+        "petLocked": false
+      },
+      "expected": {
+        "tradable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "eligibility-pet-collar",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "pet-collar",
+        "selfId": 2375,
+        "kind": "Other.PetCollar",
+        "class2": 5,
+        "equipped": false,
+        "amount": 1,
+        "petLocked": false
+      },
+      "expected": {
+        "tradable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "eligibility-pet-locked",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "pet-locked",
+        "selfId": 2375,
+        "kind": "Other.PetCollar",
+        "class2": 5,
+        "equipped": false,
+        "amount": 1,
+        "petLocked": true
+      },
+      "expected": {
+        "tradable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "eligibility-class2-three",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "class2-three",
+        "selfId": 1060,
+        "kind": "Other.Potion",
+        "class2": 3,
+        "equipped": false,
+        "amount": 1,
+        "petLocked": false
+      },
+      "expected": {
+        "tradable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "eligibility-zero-amount",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "zero-amount",
+        "selfId": 1060,
+        "kind": "Other.Potion",
+        "class2": 5,
+        "equipped": false,
+        "amount": 0,
+        "petLocked": false
+      },
+      "expected": {
+        "tradable": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "offer-stackable-count",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "stackable-count",
+        "selfId": 1060,
+        "kind": "Other.Potion",
+        "class2": 5,
+        "equipped": false,
+        "amount": 5,
+        "owned": 10,
+        "stackable": true,
+        "petLocked": false,
+        "lines": 0
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "offer-stackable-over-owned",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "stackable-over-owned",
+        "selfId": 1060,
+        "kind": "Other.Potion",
+        "class2": 5,
+        "equipped": false,
+        "amount": 11,
+        "owned": 10,
+        "stackable": true,
+        "petLocked": false,
+        "lines": 0
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "amount"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "offer-nonstackable-one",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "nonstackable-one",
+        "selfId": 51,
+        "kind": "Weapon.Sword",
+        "class2": 0,
+        "equipped": false,
+        "amount": 1,
+        "owned": 1,
+        "stackable": false,
+        "petLocked": false,
+        "lines": 0
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "offer-nonstackable-two",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "nonstackable-two",
+        "selfId": 51,
+        "kind": "Weapon.Sword",
+        "class2": 0,
+        "equipped": false,
+        "amount": 2,
+        "owned": 2,
+        "stackable": false,
+        "petLocked": false,
+        "lines": 0
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "non-stackable-count"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "offer-duplicate-object-id",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "duplicate-object-id",
+        "selfId": 51,
+        "kind": "Weapon.Sword",
+        "class2": 0,
+        "equipped": false,
+        "amount": 1,
+        "owned": 1,
+        "stackable": false,
+        "petLocked": false,
+        "lines": 1,
+        "duplicateObjectId": true
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "offer-line-limit-64",
+      "ruleId": "trade.item_eligibility",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "line-limit-64",
+        "selfId": 1060,
+        "kind": "Other.Potion",
+        "class2": 5,
+        "equipped": false,
+        "amount": 1,
+        "owned": 10,
+        "stackable": true,
+        "petLocked": false,
+        "lines": 64
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "line-limit"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-private-store",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-private-store",
+          "l2solo-js-item"
+        ]
+      }
+    },
+    {
+      "id": "escrow-request-open",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "request-open",
+        "state": {
+          "phase": "idle"
+        },
+        "action": {
+          "type": "request"
+        }
+      },
+      "expected": {
+        "phase": "requested",
+        "aConfirmed": false,
+        "bConfirmed": false,
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-accept-opens",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "accept-opens",
+        "state": {
+          "phase": "requested"
+        },
+        "action": {
+          "type": "accept"
+        }
+      },
+      "expected": {
+        "phase": "open",
+        "aConfirmed": false,
+        "bConfirmed": false,
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-decline-cancels",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "decline-cancels",
+        "state": {
+          "phase": "requested"
+        },
+        "action": {
+          "type": "decline"
+        }
+      },
+      "expected": {
+        "phase": "cancelled",
+        "aConfirmed": false,
+        "bConfirmed": false,
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-expire-cancels",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "expire-cancels",
+        "state": {
+          "phase": "requested"
+        },
+        "action": {
+          "type": "expire"
+        }
+      },
+      "expected": {
+        "phase": "cancelled",
+        "aConfirmed": false,
+        "bConfirmed": false,
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-accept-after-open-noop",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "accept-after-open-noop",
+        "state": {
+          "phase": "open"
+        },
+        "action": {
+          "type": "accept"
+        }
+      },
+      "expected": {
+        "phase": "open",
+        "aConfirmed": false,
+        "bConfirmed": false,
+        "changed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-confirm-first",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "confirm-first",
+        "state": {
+          "phase": "open",
+          "aConfirmed": false,
+          "bConfirmed": false
+        },
+        "action": {
+          "type": "confirmA"
+        }
+      },
+      "expected": {
+        "phase": "open",
+        "aConfirmed": true,
+        "bConfirmed": false,
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-confirm-both-settles",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "confirm-both-settles",
+        "state": {
+          "phase": "open",
+          "aConfirmed": true,
+          "bConfirmed": false
+        },
+        "action": {
+          "type": "confirmB"
+        }
+      },
+      "expected": {
+        "phase": "settled",
+        "aConfirmed": true,
+        "bConfirmed": true,
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-confirm-idempotent",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "confirm-idempotent",
+        "state": {
+          "phase": "open",
+          "aConfirmed": true,
+          "bConfirmed": false
+        },
+        "action": {
+          "type": "confirmA"
+        }
+      },
+      "expected": {
+        "phase": "open",
+        "aConfirmed": true,
+        "bConfirmed": false,
+        "changed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-confirm-B-first",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "confirm-B-first",
+        "state": {
+          "phase": "open",
+          "aConfirmed": false,
+          "bConfirmed": false
+        },
+        "action": {
+          "type": "confirmB"
+        }
+      },
+      "expected": {
+        "phase": "open",
+        "aConfirmed": false,
+        "bConfirmed": true,
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-settled-terminal",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "settled-terminal",
+        "state": {
+          "phase": "settled",
+          "aConfirmed": true,
+          "bConfirmed": true
+        },
+        "action": {
+          "type": "cancel"
+        }
+      },
+      "expected": {
+        "phase": "settled",
+        "aConfirmed": true,
+        "bConfirmed": true,
+        "changed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-cancel-open",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "cancel-open",
+        "state": {
+          "phase": "open",
+          "aConfirmed": true,
+          "bConfirmed": false
+        },
+        "action": {
+          "type": "cancel"
+        }
+      },
+      "expected": {
+        "phase": "cancelled",
+        "aConfirmed": false,
+        "bConfirmed": false,
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-partner-gone",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "partner-gone",
+        "state": {
+          "phase": "open",
+          "aConfirmed": false,
+          "bConfirmed": false
+        },
+        "action": {
+          "type": "partnerGone"
+        }
+      },
+      "expected": {
+        "phase": "cancelled",
+        "aConfirmed": false,
+        "bConfirmed": false,
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-partner-dead",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "partner-dead",
+        "state": {
+          "phase": "open",
+          "aConfirmed": false,
+          "bConfirmed": false
+        },
+        "action": {
+          "type": "partnerDead"
+        }
+      },
+      "expected": {
+        "phase": "cancelled",
+        "aConfirmed": false,
+        "bConfirmed": false,
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-partner-store",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "partner-store",
+        "state": {
+          "phase": "open",
+          "aConfirmed": false,
+          "bConfirmed": false
+        },
+        "action": {
+          "type": "partnerStore"
+        }
+      },
+      "expected": {
+        "phase": "cancelled",
+        "aConfirmed": false,
+        "bConfirmed": false,
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-out-of-range",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "out-of-range",
+        "state": {
+          "phase": "open",
+          "aConfirmed": false,
+          "bConfirmed": false
+        },
+        "action": {
+          "type": "outOfRange"
+        }
+      },
+      "expected": {
+        "phase": "cancelled",
+        "aConfirmed": false,
+        "bConfirmed": false,
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-add-while-confirmed-noop",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "add-while-confirmed-noop",
+        "state": {
+          "phase": "open",
+          "aConfirmed": true,
+          "bConfirmed": false
+        },
+        "action": {
+          "type": "add"
+        }
+      },
+      "expected": {
+        "phase": "open",
+        "aConfirmed": true,
+        "bConfirmed": false,
+        "changed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "escrow-cancelled-terminal",
+      "ruleId": "trade.escrow_lifecycle",
+      "arithmetic": "state_machine",
+      "inputs": {
+        "id": "cancelled-terminal",
+        "state": {
+          "phase": "cancelled"
+        },
+        "action": {
+          "type": "confirmA"
+        }
+      },
+      "expected": {
+        "phase": "cancelled",
+        "aConfirmed": false,
+        "bConfirmed": false,
+        "changed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-trade-request",
+          "l2solo-js-add-trade-item",
+          "l2solo-js-trade-done",
+          "l2solo-js-bot-trade-service"
+        ]
+      }
+    },
+    {
+      "id": "settlement-single-item-swap",
+      "ruleId": "trade.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "single-item-swap",
+        "aItems": [
+          {
+            "selfId": 51,
+            "amount": 1
+          }
+        ],
+        "bItems": [
+          {
+            "selfId": 57,
+            "amount": 1000
+          }
+        ],
+        "aOffer": [
+          {
+            "selfId": 51,
+            "amount": 1
+          }
+        ],
+        "bOffer": [
+          {
+            "selfId": 57,
+            "amount": 1000
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "aAfter": {
+          "57:0": 1000
+        },
+        "bAfter": {
+          "51:0": 1
+        },
+        "totalBefore": {
+          "51:0": 1,
+          "57:0": 1000
+        },
+        "totalAfter": {
+          "51:0": 1,
+          "57:0": 1000
+        },
+        "conserved": true,
+        "adenaConserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-trade-done",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "settlement-same-item-stacks",
+      "ruleId": "trade.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "same-item-stacks",
+        "aItems": [
+          {
+            "selfId": 1060,
+            "amount": 100
+          }
+        ],
+        "bItems": [
+          {
+            "selfId": 57,
+            "amount": 500
+          }
+        ],
+        "aOffer": [
+          {
+            "selfId": 1060,
+            "amount": 40
+          }
+        ],
+        "bOffer": [
+          {
+            "selfId": 57,
+            "amount": 500
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "aAfter": {
+          "1060:0": 60,
+          "57:0": 500
+        },
+        "bAfter": {
+          "1060:0": 40
+        },
+        "totalBefore": {
+          "1060:0": 100,
+          "57:0": 500
+        },
+        "totalAfter": {
+          "1060:0": 100,
+          "57:0": 500
+        },
+        "conserved": true,
+        "adenaConserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-trade-done",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "settlement-empty-swap",
+      "ruleId": "trade.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "empty-swap",
+        "aItems": [
+          {
+            "selfId": 57,
+            "amount": 100
+          }
+        ],
+        "bItems": [
+          {
+            "selfId": 57,
+            "amount": 200
+          }
+        ],
+        "aOffer": [],
+        "bOffer": []
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "aAfter": {
+          "57:0": 100
+        },
+        "bAfter": {
+          "57:0": 200
+        },
+        "totalBefore": {
+          "57:0": 300
+        },
+        "totalAfter": {
+          "57:0": 300
+        },
+        "conserved": true,
+        "adenaConserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-trade-done",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "settlement-adena-swap",
+      "ruleId": "trade.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "adena-swap",
+        "aItems": [
+          {
+            "selfId": 57,
+            "amount": 1000
+          }
+        ],
+        "bItems": [
+          {
+            "selfId": 57,
+            "amount": 250
+          }
+        ],
+        "aOffer": [
+          {
+            "selfId": 57,
+            "amount": 300
+          }
+        ],
+        "bOffer": [
+          {
+            "selfId": 57,
+            "amount": 50
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "aAfter": {
+          "57:0": 750
+        },
+        "bAfter": {
+          "57:0": 500
+        },
+        "totalBefore": {
+          "57:0": 1250
+        },
+        "totalAfter": {
+          "57:0": 1250
+        },
+        "conserved": true,
+        "adenaConserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-trade-done",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "settlement-enchant-keyed-stacks",
+      "ruleId": "trade.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "enchant-keyed-stacks",
+        "aItems": [
+          {
+            "selfId": 51,
+            "amount": 1,
+            "enchant": 3
+          },
+          {
+            "selfId": 51,
+            "amount": 1,
+            "enchant": 0
+          }
+        ],
+        "bItems": [
+          {
+            "selfId": 57,
+            "amount": 500
+          }
+        ],
+        "aOffer": [
+          {
+            "selfId": 51,
+            "amount": 1,
+            "enchant": 3
+          }
+        ],
+        "bOffer": [
+          {
+            "selfId": 57,
+            "amount": 500
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "aAfter": {
+          "51:0": 1,
+          "57:0": 500
+        },
+        "bAfter": {
+          "51:3": 1
+        },
+        "totalBefore": {
+          "51:0": 1,
+          "51:3": 1,
+          "57:0": 500
+        },
+        "totalAfter": {
+          "51:0": 1,
+          "51:3": 1,
+          "57:0": 500
+        },
+        "conserved": true,
+        "adenaConserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-trade-done",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "settlement-offer-missing-item",
+      "ruleId": "trade.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "offer-missing-item",
+        "aItems": [
+          {
+            "selfId": 51,
+            "amount": 1
+          }
+        ],
+        "bItems": [
+          {
+            "selfId": 57,
+            "amount": 100
+          }
+        ],
+        "aOffer": [
+          {
+            "selfId": 51,
+            "amount": 2
+          }
+        ],
+        "bOffer": []
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "offer-not-owned"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-trade-done",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "settlement-stack-overflow-receiver",
+      "ruleId": "trade.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "stack-overflow-receiver",
+        "aItems": [
+          {
+            "selfId": 57,
+            "amount": 2147483646
+          }
+        ],
+        "bItems": [
+          {
+            "selfId": 57,
+            "amount": 100
+          }
+        ],
+        "aOffer": [],
+        "bOffer": [
+          {
+            "selfId": 57,
+            "amount": 100
+          }
+        ]
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "stack-overflow"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-trade-done",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "settlement-double-swap-same-kind",
+      "ruleId": "trade.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "double-swap-same-kind",
+        "aItems": [
+          {
+            "selfId": 51,
+            "amount": 1
+          }
+        ],
+        "bItems": [
+          {
+            "selfId": 51,
+            "amount": 1
+          }
+        ],
+        "aOffer": [
+          {
+            "selfId": 51,
+            "amount": 1
+          }
+        ],
+        "bOffer": [
+          {
+            "selfId": 51,
+            "amount": 1
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "aAfter": {
+          "51:0": 1
+        },
+        "bAfter": {
+          "51:0": 1
+        },
+        "totalBefore": {
+          "51:0": 2
+        },
+        "totalAfter": {
+          "51:0": 2
+        },
+        "conserved": true,
+        "adenaConserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-trade-done",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    }
+  ]
+}

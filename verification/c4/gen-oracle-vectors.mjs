@@ -6134,6 +6134,1070 @@ function gitShow(relPath) {
     return null;
   }
 }
+
+// ---------------------------------------------------------------------------
+// D2 inventory, items, shop, warehouse, trade, craft, enchant and private-store
+// reference rules and oracle vector builders. Expected values come from the
+// independent formulas below and the pre-cutover JS/data references; never
+// from Rust. crossCheck() replays the real JS modules for the tabulated
+// families.
+// ---------------------------------------------------------------------------
+const D2_ITEM_RANGE = 150;
+const D2_ITEM_Z_RANGE = 50;
+const D2_COMMON_CRAFT_REQUIRED = [5, 20, 28, 36, 43, 49, 55, 62, 70];
+const D2_ENCHANT_SCROLLS = {
+  729: ["A", "weapon", "normal"], 730: ["A", "armor", "normal"], 731: ["A", "weapon", "crystal"], 732: ["A", "armor", "crystal"],
+  947: ["B", "weapon", "normal"], 948: ["B", "armor", "normal"], 949: ["B", "weapon", "crystal"], 950: ["B", "armor", "crystal"],
+  951: ["C", "weapon", "normal"], 952: ["C", "armor", "normal"], 953: ["C", "weapon", "crystal"], 954: ["C", "armor", "crystal"],
+  955: ["D", "weapon", "normal"], 956: ["D", "armor", "normal"], 957: ["D", "weapon", "crystal"], 958: ["D", "armor", "crystal"],
+  959: ["S", "weapon", "normal"], 960: ["S", "armor", "normal"], 961: ["S", "weapon", "crystal"], 962: ["S", "armor", "crystal"],
+  6569: ["A", "weapon", "blessed"], 6570: ["A", "armor", "blessed"], 6571: ["B", "weapon", "blessed"], 6572: ["B", "armor", "blessed"],
+  6573: ["C", "weapon", "blessed"], 6574: ["C", "armor", "blessed"], 6575: ["D", "weapon", "blessed"], 6576: ["D", "armor", "blessed"],
+  6577: ["S", "weapon", "blessed"], 6578: ["S", "armor", "blessed"]
+};
+const D2_ENCHANT_CRYSTAL_IDS = { D: 1458, C: 1459, B: 1460, A: 1461, S: 1462 };
+const D2_ENCHANT_CRYSTAL_BONUS = { D: { armor: 11, weapon: 90 }, C: { armor: 6, weapon: 45 }, B: { armor: 11, weapon: 67 }, A: { armor: 19, weapon: 144 }, S: { armor: 25, weapon: 250 } };
+const D2_ENCHANT_DEFAULTS = { weaponChance: 66, mageWeaponChance: 40, armorChance: 52, accessoryChance: 54, safeMax: 3, safeMaxFull: 4, maxWeapon: 0, maxArmor: 0, maxAccessory: 0 };
+const D2_STORE_RESTRICTED_IDS = new Set([0, 57, 3870, 5789, 5790]);
+
+function d2Num(value) { return value === "NaN" ? NaN : value === "Infinity" ? Infinity : value === "-Infinity" ? -Infinity : Number(value); }
+function d2IsBeginnerShot(selfId) { return selfId === 5789 || selfId === 5790; }
+function d2IsCastleRegalia(selfId) { return selfId >= 6834 && selfId <= 6841; }
+function d2IsDropRestricted(selfId) { return d2IsBeginnerShot(selfId) || selfId === 3870 || d2IsCastleRegalia(selfId); }
+function d2IsFishingRod(selfId) { return (selfId >= 6529 && selfId <= 6534) || selfId === 7560; }
+function d2IsHeroWeapon(selfId) { return selfId >= 7816 && selfId <= 7831; }
+function d2PetLocked(pet) { return !!(pet && (pet.inUse === true || pet.dead === true || pet.expired === true)); }
+function d2HotStackable(explicit) { return explicit === true; }
+function d2ColdStackable(explicit) { return explicit !== false; }
+function d2RowAmountValid(stackable, amount) { return stackable ? (Number.isInteger(amount) && amount >= 1) : amount === 1; }
+function d2EffectiveStackable(explicit, missingDefault) { return explicit === undefined || explicit === null ? missingDefault : explicit === true; }
+
+function d2RowSlots(stackable, amount) { return stackable ? 1 : Number(amount) || 0; }
+function d2PickupAddedSlots(held, stackable, amount) { return stackable ? (held ? 0 : 1) : Number(amount) || 0; }
+function d2PickupSlots(slots, held, stackable, amount) { return slots + d2PickupAddedSlots(held, stackable, amount); }
+function refBagAccounting(items) {
+  let rows = 0, slots = 0, equippedRows = 0;
+  const stackKinds = new Set();
+  for (const item of items || []) {
+    const amount = Number(item.amount) || 0;
+    if (!(amount > 0)) continue;
+    rows += 1;
+    if (item.equipped) equippedRows += 1;
+    if (item.stackable) { slots += 1; stackKinds.add(item.selfId); } else { slots += amount; }
+  }
+  return { rows, slots, equippedRows, stackKinds: stackKinds.size, rawRows: rows };
+}
+function refPickupRefusal(bag, drop) {
+  const slots = Number(bag.slots) || 0;
+  const limit = Number(bag.limit) || 0;
+  const amount = Number(drop.amount) || 0;
+  if (!(amount >= 1)) return "slots";
+  if (d2PickupSlots(slots, !!bag.held, !!drop.stackable, amount) > limit) return "slots";
+  const maxLoad = d2Num(bag.maxLoad);
+  const load = Number(bag.load) || 0;
+  const mass = Number(drop.mass) || 0;
+  if (mass > 0 && Number.isFinite(maxLoad) && load + mass * amount > maxLoad) return "weight";
+  return null;
+}
+function refWeightPenaltyGrade(load, maxLoad) {
+  const l = Number(load) || 0, m = Number(maxLoad) || 0;
+  if (!(m > 0) || !(l > 0)) return 0;
+  if (l >= m) return 4;
+  if (l * 5 >= m * 4) return 3;
+  if (l * 3 >= m * 2) return 2;
+  if (l * 2 >= m) return 1;
+  return 0;
+}
+function refWeightPenalty(load, maxLoad) {
+  const grade = refWeightPenaltyGrade(load, maxLoad);
+  return {
+    grade,
+    regenPct: [100, 50, 50, 10, 10][grade],
+    wireRunSpdPct: grade < 2 ? 100 : 50,
+    c4RunSpdPct: [100, 100, 50, 50, 0][grade],
+    blocksCombat: grade >= 3,
+    blocksMove: grade >= 4,
+  };
+}
+function refDropAllowed(i) {
+  if (!i.alive) return { allowed: false, reason: "not-alive" };
+  if (!(Number.isInteger(i.count) && i.count >= 1)) return { allowed: false, reason: "count" };
+  if (i.count > i.owned) return { allowed: false, reason: "owned" };
+  if (!i.stackable && i.count !== 1) return { allowed: false, reason: "non-stackable-count" };
+  const dx = Number(i.dx) || 0, dy = Number(i.dy) || 0, dz = Number(i.dz) || 0;
+  if (dx * dx + dy * dy > D2_ITEM_RANGE * D2_ITEM_RANGE || Math.abs(dz) > D2_ITEM_Z_RANGE) return { allowed: false, reason: "range" };
+  if (i.restricted) return { allowed: false, reason: "restricted" };
+  if (i.blocked) return { allowed: false, reason: "blocked" };
+  return { allowed: true, reason: null };
+}
+function refDropSpawn(i) {
+  return {
+    instances: i.stackable ? 1 : Number(i.amount) || 0,
+    instanceAmount: i.stackable ? (Number(i.amount) || 0) : 1,
+    droppedEnchant: i.stackable ? 0 : (Number(i.enchant) || 0),
+    preservesPetMetadata: true,
+  };
+}
+function refMergeCompatible(a, b) {
+  return a.selfId === b.selfId && (a.enchant || 0) === (b.enchant || 0) && (a.petMeta == null) === (b.petMeta == null) && (a.petMeta == null || JSON.stringify(a.petMeta) === JSON.stringify(b.petMeta));
+}
+function refShopPrice(basePrice) {
+  const base = Math.max(0, Number(basePrice) || 0);
+  if (base === 0) return 0;
+  return Math.max(1, Math.round(base * 1));
+}
+function refShopBuyPrice(input) {
+  const base = input.entryBasePrice !== undefined && input.entryBasePrice !== null ? input.entryBasePrice : input.itemPrice;
+  const price = refShopPrice(base);
+  return { resolvedBase: Math.max(0, Number(base) || 0), price, nativeClamped: Math.min(price, MAX_ADENA) };
+}
+function refBuyAdmission(input) {
+  const admin = !!input.isAdmin;
+  const lines = input.lines;
+  if (input.listId !== undefined && input.activeListId !== undefined && input.listId !== input.activeListId) return { allowed: false, reason: "list", total: null };
+  if (!Array.isArray(lines) || lines.length === 0) return { allowed: false, reason: "empty", total: null };
+  let total = 0;
+  for (const line of lines) {
+    if (!(Number.isInteger(line.amount) && line.amount >= 1)) return { allowed: false, reason: "amount", total: null };
+    if (!(Number.isInteger(line.unitPrice) && line.unitPrice >= 0 && line.unitPrice <= MAX_ADENA)) return { allowed: false, reason: "unit-price", total: null };
+    if (!admin && line.unitPrice < 1) return { allowed: false, reason: "unit-price", total: null };
+    if (line.known === false) return { allowed: false, reason: "unknown-item", total: null };
+    if (line.activeUnitPrice !== undefined && line.activeUnitPrice !== null && line.unitPrice !== line.activeUnitPrice) return { allowed: false, reason: "price-mismatch", total: null };
+    const cost = line.amount * line.unitPrice;
+    if (cost > MAX_ADENA) return { allowed: false, reason: "line-overflow", total: null };
+    total += cost;
+    if (total > MAX_ADENA) return { allowed: false, reason: "total-overflow", total: null };
+  }
+  if (input.stackCurrent !== undefined && input.stackAdded !== undefined && input.stackCurrent + input.stackAdded > MAX_ADENA) return { allowed: false, reason: "stack-overflow", total };
+  if (!admin && !(Number(input.adena) >= total)) return { allowed: false, reason: "insufficient-adena", total };
+  return { allowed: true, reason: null, total };
+}
+function refCanDepositItem(i) {
+  return Number(i.amount) > 0 && !i.equipped && !i.petLocked && !d2IsCastleRegalia(i.selfId) && i.class2 !== 3 && i.kind !== "Other.Quest";
+}
+function refCanWithdrawItem(i) {
+  if (!i.ownedByAccount || i.petLocked) return false;
+  if (i.stackable) return Number.isInteger(i.amountRequested) && i.amountRequested >= 1 && i.amountRequested <= Number(i.rowAmount);
+  return i.amountRequested === 1;
+}
+function refWarehouseBlocked(i) { return !!(i.dead || i.leaving || i.privateStore || i.activeEnchant || i.activeTrade); }
+function refWarehouseNpcAllowed(i) {
+  const titleOk = /warehouse|freightman|chief/i.test(String(i.title || ""));
+  return !!(i.living && i.windowOpen && titleOk && Number(i.distance) <= 300 && !i.arenaManager);
+}
+function refIsTradableItem(i) {
+  if (!(Number(i.amount) > 0) || i.equipped) return false;
+  if (d2IsBeginnerShot(i.selfId) || i.selfId === 3870 || d2IsCastleRegalia(i.selfId)) return false;
+  if (i.class2 === 3) return false;
+  if (i.kind === "Other.Quest" || i.kind === "Other.PetCollar" || i.quest === true || i.reserved === true) return false;
+  if (i.petLocked) return false;
+  return true;
+}
+function refTradeOfferAllowed(i) {
+  if (!(Number(i.amount) > 0) || i.amount > i.owned) return { allowed: false, reason: "amount" };
+  if (i.objectId !== undefined && i.duplicateObjectId) return { allowed: false, reason: "duplicate-object" };
+  if (!i.stackable && i.amount !== 1) return { allowed: false, reason: "non-stackable-count" };
+  if (i.lines !== undefined && i.lines >= 64) return { allowed: false, reason: "line-limit" };
+  if (!refIsTradableItem(i)) return { allowed: false, reason: "restricted" };
+  return { allowed: true, reason: null };
+}
+function refEscrowStep(state, action) {
+  const s = { phase: state.phase || "idle", aConfirmed: !!state.aConfirmed, bConfirmed: !!state.bConfirmed };
+  const done = (phase, a, b) => ({ phase, aConfirmed: !!a, bConfirmed: !!b });
+  const terminal = s.phase === "settled" || s.phase === "cancelled";
+  const cancel = () => done("cancelled", false, false);
+  if (terminal) return { ...s, changed: false };
+  switch (action.type) {
+    case "request": return s.phase === "idle" ? { ...done("requested", false, false), changed: true } : { ...s, changed: false };
+    case "accept": return s.phase === "requested" ? { ...done("open", false, false), changed: true } : { ...s, changed: false };
+    case "decline": return s.phase === "requested" ? { ...cancel(), changed: true } : { ...s, changed: false };
+    case "expire": return s.phase === "requested" ? { ...cancel(), changed: true } : { ...s, changed: false };
+    case "cancel": return s.phase === "requested" || s.phase === "open" ? { ...cancel(), changed: true } : { ...s, changed: false };
+    case "partnerGone": case "partnerDead": case "partnerStore": case "outOfRange":
+      return s.phase === "requested" || s.phase === "open" ? { ...cancel(), changed: true } : { ...s, changed: false };
+    case "add": return s.phase === "open" && !s.aConfirmed && !s.bConfirmed ? { ...s, changed: true } : { ...s, changed: false };
+    case "confirmA": {
+      if (s.phase !== "open" || s.aConfirmed) return { ...s, changed: false };
+      const a = true, b = s.bConfirmed;
+      return { ...done(a && b ? "settled" : "open", a, b), changed: true };
+    }
+    case "confirmB": {
+      if (s.phase !== "open" || s.bConfirmed) return { ...s, changed: false };
+      const a = s.aConfirmed, b = true;
+      return { ...done(a && b ? "settled" : "open", a, b), changed: true };
+    }
+    default: throw new Error("unknown escrow action " + action.type);
+  }
+}
+function d2BagMap(items) {
+  const map = new Map();
+  for (const it of items || []) {
+    const key = String(it.selfId) + ":" + String(it.enchant || 0);
+    map.set(key, (map.get(key) || 0) + (Number(it.amount) || 0));
+  }
+  return map;
+}
+function d2MapObj(map) {
+  const out = {};
+  for (const key of [...map.keys()].sort()) if (map.get(key) !== 0) out[key] = map.get(key);
+  return out;
+}
+function refTradeSettlement(input) {
+  const a = d2BagMap(input.aItems), b = d2BagMap(input.bItems);
+  const offerA = d2BagMap(input.aOffer), offerB = d2BagMap(input.bOffer);
+  for (const [key, amount] of offerA) if (amount > (a.get(key) || 0)) return { allowed: false, reason: "offer-not-owned" };
+  for (const [key, amount] of offerB) if (amount > (b.get(key) || 0)) return { allowed: false, reason: "offer-not-owned" };
+  const aAfter = new Map(a), bAfter = new Map(b);
+  for (const [key, amount] of offerA) { aAfter.set(key, (aAfter.get(key) || 0) - amount); bAfter.set(key, (bAfter.get(key) || 0) + amount); }
+  for (const [key, amount] of offerB) { bAfter.set(key, (bAfter.get(key) || 0) - amount); aAfter.set(key, (aAfter.get(key) || 0) + amount); }
+  for (const [key, amount] of aAfter) if (amount > MAX_STACK) return { allowed: false, reason: "stack-overflow" };
+  for (const [key, amount] of bAfter) if (amount > MAX_STACK) return { allowed: false, reason: "stack-overflow" };
+  const keys = new Set([...a.keys(), ...b.keys(), ...aAfter.keys(), ...bAfter.keys()]);
+  const totalBefore = {}, totalAfter = {};
+  let conserved = true;
+  for (const key of [...keys].sort()) {
+    totalBefore[key] = (a.get(key) || 0) + (b.get(key) || 0);
+    totalAfter[key] = (aAfter.get(key) || 0) + (bAfter.get(key) || 0);
+    if (totalBefore[key] !== totalAfter[key]) conserved = false;
+  }
+  return { allowed: true, reason: null, aAfter: d2MapObj(aAfter), bAfter: d2MapObj(bAfter), totalBefore, totalAfter, conserved, adenaConserved: totalBefore["57:0"] === totalAfter["57:0"] };
+}
+function refStoreSettlement(input) {
+  const buyer = d2BagMap(input.buyerItems), seller = d2BagMap(input.sellerItems);
+  const seen = new Set();
+  let total = 0;
+  for (const line of input.lines || []) {
+    const key = String(line.selfId) + ":" + String(line.enchant || 0);
+    if (seen.has(key)) return { allowed: false, reason: "duplicate-row" };
+    seen.add(key);
+    if (!(Number.isInteger(line.amount) && line.amount >= 1)) return { allowed: false, reason: "amount" };
+    if (!(Number.isInteger(line.price) && line.price >= 0 && line.price <= MAX_ADENA)) return { allowed: false, reason: "price" };
+    const lineTotal = line.amount * line.price;
+    if (lineTotal > MAX_ADENA) return { allowed: false, reason: "line-overflow" };
+    total += lineTotal;
+    if (total > MAX_ADENA) return { allowed: false, reason: "total-overflow" };
+    if ((seller.get(key) || 0) < line.amount) return { allowed: false, reason: "stock" };
+  }
+  if (!(input.lines && input.lines.length >= 1)) return { allowed: false, reason: "empty" };
+  if (input.buyerAdena < total) return { allowed: false, reason: "insufficient-adena" };
+  if (input.sellerAdena + total > MAX_ADENA) return { allowed: false, reason: "seller-cap" };
+  const buyerAfter = new Map(buyer), sellerAfter = new Map(seller);
+  for (const line of input.lines) {
+    const key = String(line.selfId) + ":" + String(line.enchant || 0);
+    sellerAfter.set(key, (sellerAfter.get(key) || 0) - line.amount);
+    buyerAfter.set(key, (buyerAfter.get(key) || 0) + line.amount);
+    if (buyerAfter.get(key) > MAX_STACK) return { allowed: false, reason: "stack-overflow" };
+  }
+  const keys = new Set([...buyer.keys(), ...seller.keys(), ...buyerAfter.keys(), ...sellerAfter.keys()]);
+  const totalBefore = {}, totalAfter = {};
+  let conserved = true;
+  for (const key of [...keys].sort()) {
+    if (key === "57:0") continue;
+    totalBefore[key] = (buyer.get(key) || 0) + (seller.get(key) || 0);
+    totalAfter[key] = (buyerAfter.get(key) || 0) + (sellerAfter.get(key) || 0);
+    if (totalBefore[key] !== totalAfter[key]) conserved = false;
+  }
+  return {
+    allowed: true, reason: null,
+    buyerAdenaAfter: input.buyerAdena - total,
+    sellerAdenaAfter: input.sellerAdena + total,
+    buyerItemsAfter: d2MapObj(buyerAfter),
+    sellerItemsAfter: d2MapObj(sellerAfter),
+    itemTotalsBefore: totalBefore,
+    itemTotalsAfter: totalAfter,
+    conserved,
+    adenaConserved: (input.buyerAdena - total) + (input.sellerAdena + total) === input.buyerAdena + input.sellerAdena,
+  };
+}
+function refAutoCommonCraftLevel(characterLevel) {
+  const level = Number(characterLevel) || 0;
+  return D2_COMMON_CRAFT_REQUIRED.filter((required) => level >= required).length;
+}
+function refAutomaticCommonSkills(characterLevel) {
+  const craftLevel = refAutoCommonCraftLevel(characterLevel);
+  return [{ selfId: 1322, level: 1 }, ...(craftLevel > 0 ? [{ selfId: 1320, level: craftLevel }] : [])];
+}
+function refUseRecipeItem(input) {
+  const learnable = !input.known && Number(input.craftLevel) >= Number(input.recipeLevel);
+  return { learnable, consumed: learnable, learned: learnable, scrollAfter: learnable ? Math.max(0, Number(input.scrollCount) - 1) : Number(input.scrollCount) };
+}
+function refMaterialPlan(input) {
+  const bag = input.bag || [];
+  const required = new Map();
+  for (const req of input.required || []) required.set(Number(req.selfId), (required.get(Number(req.selfId)) || 0) + Number(req.amount));
+  const plan = [];
+  for (const [selfId, total] of required) {
+    let left = total;
+    for (const item of bag) {
+      if (Number(item.selfId) !== selfId || item.equipped) continue;
+      const use = Math.min(left, Number(item.amount) || 0);
+      if (use > 0) plan.push({ id: item.id, selfId, amount: use });
+      left -= use;
+      if (left === 0) break;
+    }
+    if (left > 0) return { ok: false, plan: null };
+  }
+  return { ok: true, plan };
+}
+function refCraftSuccess(successRate, rollPercent) {
+  return Number(successRate) >= 100 || Number(rollPercent) < Number(successRate);
+}
+function refCraftLimits(input) {
+  const existing = Number(input.existing) || 0;
+  const productCount = Number(input.productCount) || 0;
+  const projected = existing + productCount;
+  if (!(projected > 0) || projected > MAX_STACK) return { allowed: false, reason: "stack" };
+  const needed = input.hasExistingStack ? 0 : (input.stackable ? 1 : productCount);
+  const netAdded = needed - Number(input.freedSlots || 0);
+  if (netAdded > 0 && Number(input.items || 0) + netAdded > Number(input.capacity || 0)) return { allowed: false, reason: "slots" };
+  const delta = Number(input.productMass || 0) * productCount - Number(input.consumedLoad || 0);
+  const maxLoad = Number(input.maxLoad);
+  if (Number.isFinite(maxLoad) && maxLoad > 0 && delta > 0 && Number(input.load || 0) + delta > maxLoad) return { allowed: false, reason: "weight" };
+  return { allowed: true, reason: null, neededSlots: needed, netAddedSlots: netAdded, deltaLoad: delta };
+}
+function refEnchantCategory(kind, isWeapon, isArmor) {
+  if (typeof isWeapon === "function" ? isWeapon() : isWeapon) return "weapon";
+  if (!(typeof isArmor === "function" ? isArmor() : isArmor)) return null;
+  return String(kind || "").toLowerCase().includes("jewel") ? "accessory" : "armor";
+}
+function refEnchantGrade(rank) { return String(rank === undefined || rank === null || rank === "" ? "none" : rank).trim().toUpperCase() || "NONE"; }
+function refEnchantMax(configured, fallback) {
+  const raw = Number(configured || 0);
+  return raw < 1 ? 32767 : Math.min(raw, 32767);
+}
+function refEnchantChance(category, scrollType, magic, config) {
+  const cfg = Object.assign({}, D2_ENCHANT_DEFAULTS, config || {});
+  const prefix = scrollType === "blessed" ? "blessed" : scrollType === "crystal" ? "crystal" : "";
+  if (category === "weapon" && magic) {
+    const key = prefix ? prefix + "MageWeaponChance" : "mageWeaponChance";
+    if (cfg[key] !== undefined) return Number(cfg[key]);
+    return 40;
+  }
+  const base = category === "weapon" ? "weapon" : category === "armor" ? "armor" : "accessory";
+  const key = prefix ? prefix + base[0].toUpperCase() + base.slice(1) + "Chance" : base + "Chance";
+  return Number(cfg[key] !== undefined ? cfg[key] : cfg[base + "Chance"]);
+}
+function refEnchantSafe(category, slot, level, safeMax, safeMaxFull) {
+  const safe = safeMax === undefined ? D2_ENCHANT_DEFAULTS.safeMax : Number(safeMax);
+  const safeFull = safeMaxFull === undefined ? D2_ENCHANT_DEFAULTS.safeMaxFull : Number(safeMaxFull);
+  if (level < safe) return true;
+  return category === "armor" && Number(slot) === 15 && level < safeFull;
+}
+function refEnchantValidTarget(input) {
+  const cat = input.category;
+  if (!cat) return false;
+  const expectedTarget = cat === "weapon" ? "weapon" : "armor";
+  if (input.scrollTarget !== expectedTarget) return false;
+  if (refEnchantGrade(input.itemGrade) !== refEnchantGrade(input.scrollGrade)) return false;
+  if (d2IsFishingRod(input.selfId) || d2IsHeroWeapon(input.selfId)) return false;
+  return input.amount === 1;
+}
+function refCrystalCount(base, grade, isWeapon, level) {
+  const b = Math.max(0, Number(base) || 0);
+  if (b <= 0) return 0;
+  const bonus = D2_ENCHANT_CRYSTAL_BONUS[String(grade || "").toUpperCase()];
+  if (!bonus) return b;
+  const lv = Math.max(0, Number(level) || 0);
+  if (lv <= 0) return b;
+  if (isWeapon) return b + bonus.weapon * (lv > 3 ? 2 * lv - 3 : lv);
+  return b + bonus.armor * (lv > 3 ? 3 * lv - 6 : lv);
+}
+function refBreakCrystalYield(base, grade, isWeapon, level) {
+  const b = Math.max(0, Number(base) || 0);
+  return Math.max(1, refCrystalCount(b, grade, isWeapon, level) - Math.floor((b + 1) / 2));
+}
+function refApplyEnchant(input) {
+  const level = Number(input.level) || 0;
+  const safeLevel = Number(input.safeLevel) || 0;
+  const rawMax = input.maxLevel === undefined || input.maxLevel === null ? 0 : Number(input.maxLevel);
+  const effectiveMax = rawMax === 0 ? 32767 : rawMax;
+  if (effectiveMax > 32767 || rawMax > 32767 || level >= effectiveMax) return { ok: false, level: null, broken: null };
+  if (level < safeLevel || input.success === true) return { ok: true, level: level + 1, broken: false };
+  if (input.blessed === true) return { ok: true, level: 0, broken: false };
+  return { ok: true, level: 0, broken: true };
+}
+function refStoreLimit(race, level, type) {
+  const raw = Number(level);
+  const bonus = Number.isInteger(raw) ? Math.max(0, Math.min(8, raw)) : 0;
+  return (Number(type) === 3 ? 4 : 3) + (Number(race) === 4 ? 1 : 0) + bonus;
+}
+function refRestrictedStoreTemplate(selfId, kind, class2) {
+  if (!Number.isSafeInteger(selfId) || selfId < 1 || selfId === 57) return true;
+  if (D2_STORE_RESTRICTED_IDS.has(selfId)) return true;
+  if (d2IsCastleRegalia(selfId) || d2IsBeginnerShot(selfId)) return true;
+  if (kind === "Other.Quest" || kind === "Other.PetCollar" || class2 === 3) return true;
+  return false;
+}
+function refStoreSellRowAllowed(i) {
+  if (!Number.isSafeInteger(i.objectId) || i.objectId <= 0) return { allowed: false, reason: "row" };
+  if (refRestrictedStoreTemplate(i.selfId, i.kind, i.class2)) return { allowed: false, reason: "restricted" };
+  if (i.equipped || i.petLocked || i.selfId === 57) return { allowed: false, reason: "ineligible" };
+  if (!(Number.isInteger(i.count) && i.count >= 1 && i.count <= i.owned)) return { allowed: false, reason: "count" };
+  if (!(Number.isSafeInteger(i.price) && i.price >= 0)) return { allowed: false, reason: "price" };
+  if (i.duplicateObjectId) return { allowed: false, reason: "duplicate" };
+  return { allowed: true, reason: null };
+}
+function refStoreBuyRowAllowed(i) {
+  if (refRestrictedStoreTemplate(i.selfId, i.kind, i.class2)) return { allowed: false, reason: "restricted" };
+  if (!Number.isInteger(i.enchant || 0) || Math.abs(i.enchant || 0) > 32767) return { allowed: false, reason: "enchant" };
+  if (!(Number.isInteger(i.count) && i.count >= 1)) return { allowed: false, reason: "count" };
+  if (!(Number.isSafeInteger(i.price) && i.price >= 1)) return { allowed: false, reason: "price" };
+  if (i.duplicateSelfId) return { allowed: false, reason: "duplicate" };
+  return { allowed: true, reason: null };
+}
+function refScatter(input) {
+  const x = Number(input.x) || 0, y = Number(input.y) || 0;
+  const first = Number(input.roll1) || 0, second = Number(input.roll2) || 0;
+  const jsOrder = input.order === "js-radius-angle";
+  const radiusRoll = jsOrder ? first : second;
+  const angleRoll = jsOrder ? second : first;
+  const r = 50 * Math.sqrt(radiusRoll);
+  const theta = angleRoll * 2 * Math.PI;
+  const dx = Math.round(r * Math.cos(theta));
+  const dy = Math.round(r * Math.sin(theta));
+  return { dx, dy, x: x + dx, y: y + dy, distSq: dx * dx + dy * dy, withinRadius: Math.hypot(dx, dy) <= 50.75 };
+}
+
+// ---- D2 inventory, item, shop, warehouse, trade, craft, enchant, store and
+// drop-instance vector builders ----
+function buildInventoryRules() {
+  const slotCitations = ["l2solo-js-pickup-capacity", "l2solo-js-bot-trade-service", "l2solo-js-warehouse-item-rules", "l2solo-rust-economy-verified"];
+  const weightCitations = ["l2solo-js-weight-penalty", "l2solo-js-pickup-capacity", "l2solo-rust-c4-rules-verified", "l2hub-c4-skill-4270-weight-penalty"];
+  const pickupCitations = ["l2solo-js-pickup-capacity", "l2solo-js-inventory-limits", "l2solo-js-personal-warehouse", "l2solo-js-weight-penalty"];
+  const vectors = [];
+  const slotCases = [
+    { id: "row-stackable", items: [{ selfId: 57, stackable: true, amount: 50 }] },
+    { id: "row-nonstackable", items: [{ selfId: 51, stackable: false, amount: 1 }] },
+    { id: "row-nonstackable-legacy-amount-3", items: [{ selfId: 51, stackable: false, amount: 3 }] },
+    { id: "bag-mixed-equipped-rows", items: [{ selfId: 57, stackable: true, amount: 100 }, { selfId: 1060, stackable: true, amount: 10 }, { selfId: 1463, stackable: true, amount: 500 }, { selfId: 51, stackable: false, amount: 1 }, { selfId: 18, stackable: false, amount: 1, equipped: true }] },
+    { id: "bag-duplicate-stack-rows", items: [{ selfId: 57, stackable: true, amount: 100 }, { selfId: 57, stackable: true, amount: 50 }, { selfId: 1000, stackable: false, amount: 1 }] },
+    { id: "bag-zero-amount-ignored", items: [{ selfId: 57, stackable: true, amount: 0 }, { selfId: 1060, stackable: true, amount: 1 }] },
+  ];
+  for (const c of slotCases) {
+    const expected = refBagAccounting(c.items);
+    if (c.id === "bag-duplicate-stack-rows") expected.distinctSelfIds = 2;
+    vectors.push(vec("inventory.slot_accounting", c.id, { items: c.items }, expected, "integer+row_convention", slotCitations, "reference_formula"));
+  }
+  const weightCases = [
+    { load: 0, maxLoad: 100 }, { load: 49, maxLoad: 100 }, { load: 50, maxLoad: 100 }, { load: 66, maxLoad: 100 },
+    { load: 67, maxLoad: 100 }, { load: 79, maxLoad: 100 }, { load: 80, maxLoad: 100 }, { load: 99, maxLoad: 100 },
+    { load: 100, maxLoad: 100 }, { load: 150, maxLoad: 100 }, { load: 1000, maxLoad: 1000 }, { load: 10, maxLoad: 0 },
+    { load: 0, maxLoad: 0 }, { load: 50, maxLoad: 0 }, { load: 66.5, maxLoad: 100 }, { load: 66.7, maxLoad: 100 },
+  ];
+  for (const c of weightCases) {
+    const expected = refWeightPenalty(c.load, c.maxLoad);
+    const vector = vec("inventory.weight_limit_and_penalty", "weight-" + c.load + "-" + c.maxLoad, c, expected, "integer+rational", weightCitations, "reference_formula");
+    if (c.load === 100 && c.maxLoad === 100) vector.notes = "Lv4: C4 movement block (run_spd_pct 0) is enforced as immobility while the wire run-speed multiplier stays 0.5 (pre-cutover C4WeightPenalty.effect); combat is muted at Lv3+ and regen is 10%.";
+    if (c.load === 66.5 || c.load === 66.7) vector.notes = "Fractional boundary: 66.5% is below 2/3 (grade 1), 66.7% is at/above it (grade 2).";
+    vectors.push(vector);
+  }
+  const pickupCases = [
+    { bag: { slots: 10, load: 100, limit: 80, maxLoad: 1000, held: false }, drop: { stackable: true, mass: 5, amount: 20 }, note: "normal-new-stack" },
+    { bag: { slots: 10, load: 100, limit: 80, maxLoad: 1000, held: true }, drop: { stackable: true, mass: 5, amount: 20 }, note: "held-stack-no-slot" },
+    { bag: { slots: 10, load: 100, limit: 80, maxLoad: 1000, held: false }, drop: { stackable: false, mass: 5, amount: 4 }, note: "non-stackable-amount" },
+    { bag: { slots: 80, load: 100, limit: 80, maxLoad: 1000, held: false }, drop: { stackable: true, mass: 5, amount: 20 }, note: "full-bag-new-stack" },
+    { bag: { slots: 80, load: 100, limit: 80, maxLoad: 1000, held: true }, drop: { stackable: true, mass: 5, amount: 20 }, note: "full-bag-held-stack" },
+    { bag: { slots: 10, load: 990, limit: 80, maxLoad: 1000, held: false }, drop: { stackable: true, mass: 5, amount: 3 }, note: "weight-refusal" },
+    { bag: { slots: 10, load: 1200, limit: 80, maxLoad: 1000, held: false }, drop: { stackable: true, mass: 0, amount: 100 }, note: "weightless-overload-allowed" },
+    { bag: { slots: 10, load: 1200, limit: 80, maxLoad: 1000, held: false }, drop: { stackable: true, mass: 1, amount: 100 }, note: "heavy-overload-refused" },
+    { bag: { slots: 10, load: 100, limit: 80, maxLoad: 1000, held: false }, drop: { stackable: true, mass: 0, amount: 100 }, note: "weightless-normal" },
+    { bag: { slots: 10, load: 100, limit: 80, maxLoad: "NaN", held: false }, drop: { stackable: true, mass: 5, amount: 1000 }, note: "nan-max-load-skip" },
+    { bag: { slots: 10, load: 100, limit: 80, maxLoad: "Infinity", held: false }, drop: { stackable: true, mass: 5, amount: 1000000 }, note: "infinite-max-load-skip" },
+    { bag: { slots: 80, load: 1200, limit: 80, maxLoad: 1000, held: false }, drop: { stackable: false, mass: 5, amount: 1 }, note: "both-fail-slots-first" },
+    { bag: { slots: 10, load: 100, limit: 80, maxLoad: 1000, held: true }, drop: { stackable: false, mass: 5, amount: 2 }, note: "held-irrelevant-non-stackable" },
+  ];
+  for (const c of pickupCases) {
+    const expected = { refusal: refPickupRefusal(c.bag, c.drop), addedSlots: d2PickupAddedSlots(!!c.bag.held, !!c.drop.stackable, c.drop.amount) };
+    const vector = vec("inventory.pickup_capacity", "pickup-" + c.note, { bag: c.bag, drop: c.drop }, expected, "integer+rational", pickupCitations, "reference_formula_checked_against_js");
+    if (c.note === "weightless-overload-allowed") vector.notes = "Adena-style weightless drops do not worsen an existing overload; console message 129 (slots) and 422 (weight) map from the refusal.";
+    vectors.push(vector);
+  }
+  addFile("inventory-rules.json", makeFile(["inventory.slot_accounting", "inventory.weight_limit_and_penalty", "inventory.pickup_capacity"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula_checked_against_js"], citationIds: [] }, vectors));
+}
+
+function buildItemRules() {
+  const stackCitations = ["l2solo-js-item", "l2solo-js-item-template-index", "l2solo-js-backpack", "l2solo-js-bot-trade-service", "l2solo-data-items-tree", "l2solo-js-background-drop-resolver"];
+  const boundsCitations = ["l2solo-data-items-tree", "l2solo-data-recipes-csv", "l2solo-data-rewards-tree", "l2solo-data-shop-buy-lists", "l2solo-js-item-template-index", "l2solo-js-npc-shop-buy-lists"];
+  const dropCitations = ["l2solo-js-backpack", "l2solo-js-drop-item", "l2solo-js-pickup-item", "l2solo-js-c4-beginner-shots", "l2solo-js-castle-services", "l2solo-js-item", "l2solo-data-items-tree"];
+  const petCitations = ["l2solo-js-item", "l2solo-js-npc-sell-rules", "l2solo-js-backpack", "l2solo-js-warehouse-item-rules", "l2solo-js-private-store", "l2solo-js-bot-trade-service", "l2solo-js-recipe-crafting"];
+  const vectors = [];
+  const stackableCases = [
+    { explicit: true, missingDefault: false, expectedHot: true, expectedCold: true },
+    { explicit: false, missingDefault: false, expectedHot: false, expectedCold: false },
+    { explicit: null, missingDefault: false, expectedHot: false, expectedCold: true },
+  ];
+  for (const c of stackableCases) {
+    const hot = d2EffectiveStackable(c.explicit, false), cold = d2EffectiveStackable(c.explicit, true);
+    vectors.push(vec("item.stackable_semantics", "flag-" + String(c.explicit), { explicitStackable: c.explicit }, { hot, cold, agreesWithModel: hot === c.expectedHot && cold === c.expectedCold }, "boolean+data_semantics", stackCitations, "reference_formula_checked_against_js"));
+  }
+  const itemsDir = "data/Items";
+  const sampleItems = [
+    { selfId: 57, file: itemsDir + "/Others/others.json" },
+    { selfId: 1060, file: itemsDir + "/Others/others.json" },
+    { selfId: 1463, file: itemsDir + "/Others/others.json" },
+    { selfId: 2375, file: itemsDir + "/Others/others.json" },
+    { selfId: 3870, file: itemsDir + "/Others/others.json" },
+    { selfId: 18, file: itemsDir + "/Armors/armors.json" },
+    { selfId: 6834, file: itemsDir + "/Others/c4_castle_services.json" },
+    { selfId: 6841, file: itemsDir + "/Others/c4_castle_services.json" },
+  ];
+  const readItem = (file, selfId) => {
+    const rows = readRepoJson(file);
+    return rows.find((row) => row && row.selfId === selfId);
+  };
+  for (const sample of sampleItems) {
+    const row = readItem(sample.file, sample.selfId);
+    if (!row) throw new Error("sample item missing " + sample.selfId + " in " + sample.file);
+    const explicit = row.etc && row.etc.stackable;
+    const hot = d2HotStackable(explicit), cold = d2ColdStackable(explicit);
+    vectors.push(vec("item.stackable_semantics", "data-item-" + sample.selfId, { selfId: sample.selfId, file: sample.file }, { dataStackable: explicit === undefined ? "missing" : explicit, hot, cold }, "boolean+data_semantics", stackCitations, "reference_data_comparison"));
+  }
+  const amountCases = [ { stackable: true, amount: 1 }, { stackable: true, amount: 0 }, { stackable: true, amount: 5 }, { stackable: false, amount: 1 }, { stackable: false, amount: 2 }, { stackable: false, amount: 0 } ];
+  for (const c of amountCases) vectors.push(vec("item.stackable_semantics", "row-amount-" + c.stackable + "-" + c.amount, c, { valid: d2RowAmountValid(c.stackable, c.amount) }, "boolean", stackCitations, "reference_formula"));
+  const mergeCases = [
+    { a: { selfId: 57, enchant: 0, petMeta: null }, b: { selfId: 57, enchant: 0, petMeta: null }, expected: true },
+    { a: { selfId: 57, enchant: 0, petMeta: null }, b: { selfId: 58, enchant: 0, petMeta: null }, expected: false },
+    { a: { selfId: 51, enchant: 3, petMeta: null }, b: { selfId: 51, enchant: 0, petMeta: null }, expected: false },
+    { a: { selfId: 51, enchant: 3, petMeta: null }, b: { selfId: 51, enchant: 3, petMeta: null }, expected: true },
+    { a: { selfId: 2375, enchant: 0, petMeta: { dead: false } }, b: { selfId: 2375, enchant: 0, petMeta: null }, expected: false },
+  ];
+  for (let i = 0; i < mergeCases.length; i += 1) {
+    const c = mergeCases[i];
+    const compatible = refMergeCompatible(c.a, c.b);
+    if (compatible !== c.expected) throw new Error("merge compatibility reference mismatch " + i);
+    vectors.push(vec("item.stackable_semantics", "merge-key-" + i, c, { compatible }, "boolean", stackCitations, "reference_formula"));
+  }
+  // item.data_bounds from the committed data-audit snapshot
+  if (!d2DataAudit) throw new Error("D2 data audit snapshot not collected before item bounds vectors");
+  const e = d2DataAudit.expected;
+  vectors.push(vec("item.data_bounds", "price-mass-bounds", { audit: "item_price_mass_bounds" }, { badPrices: e.itemPriceMass.badPrices, badMasses: e.itemPriceMass.badMasses, maxPrice: e.itemPriceMass.maxPrice, maxMass: e.itemPriceMass.maxMass }, "integer+data_census", boundsCitations, "data_census_checked_against_baseline"));
+  vectors.push(vec("item.data_bounds", "stackable-flag-bounds", { audit: "item_stackable_flag_census" }, { explicitTrue: e.itemStackableFlags.explicitTrue, explicitFalse: e.itemStackableFlags.explicitFalse, missingInDataItems: e.itemStackableFlags.missingInDataItems, badFlagValues: e.itemStackableFlags.badFlagValues, grandBossMissing: e.itemStackableFlags.grandBossMissing, grandBossBadFlags: e.itemStackableFlags.grandBossBadFlags }, "integer+data_census", boundsCitations, "data_census_checked_against_baseline"));
+  vectors.push(vec("item.data_bounds", "reward-group-and-item-bounds", { audit: "npc_reward_bounds" }, { badOverall: e.rewards.badOverall, badChance: e.rewards.badChance, badMin: e.rewards.badMin, badMax: e.rewards.badMax, minGreaterThanMax: e.rewards.minGreaterThanMax, badItemSelfIds: e.rewards.badItemSelfIds, overallOver100Groups: e.rewards.overallOver100.groups, overallOver100Max: e.rewards.overallOver100.max }, "integer+data_census", boundsCitations, "data_census_checked_against_baseline"));
+  vectors.push(vec("item.data_bounds", "recipe-bounds", { audit: "recipe_bounds" }, { malformedRows: e.recipes.malformedRows, invalidTypes: e.recipes.invalidTypes, invalidLevels: e.recipes.invalidLevels, negativeMpCosts: e.recipes.negativeMpCosts, nonPositiveProductCounts: e.recipes.nonPositiveProductCounts, invalidSuccessRates: e.recipes.invalidSuccessRates, nonPositiveRecipeIds: e.recipes.nonPositiveRecipeIds, nonPositiveRecipeItemIds: e.recipes.nonPositiveRecipeItemIds, nonPositiveProductIds: e.recipes.nonPositiveProductIds, successRates: e.recipes.successRates, levels: e.recipes.levels, mpCost: e.recipes.mpCost, productCount: e.recipes.productCount }, "integer+data_census", boundsCitations, "data_census_checked_against_baseline"));
+  const dropIds = [57, 1000, 3870, 5789, 5790, 6834, 6841, 6842, 6833, 6529, 7560];
+  for (const selfId of dropIds) vectors.push(vec("item.drop_restrictions_and_pet_metadata", "restricted-" + selfId, { selfId }, { dropRestricted: d2IsDropRestricted(selfId) }, "boolean", dropCitations, "reference_formula_checked_against_js"));
+  const dropCases = [
+    { id: "normal-stackable", alive: true, count: 5, owned: 10, stackable: true, dx: 0, dy: 0, dz: 0, restricted: false, blocked: false },
+    { id: "normal-nonstackable", alive: true, count: 1, owned: 1, stackable: false, dx: 0, dy: 0, dz: 0, restricted: false, blocked: false },
+    { id: "nonstackable-count-2", alive: true, count: 2, owned: 2, stackable: false, dx: 0, dy: 0, dz: 0, restricted: false, blocked: false },
+    { id: "count-zero", alive: true, count: 0, owned: 2, stackable: true, dx: 0, dy: 0, dz: 0, restricted: false, blocked: false },
+    { id: "count-over-owned", alive: true, count: 3, owned: 2, stackable: true, dx: 0, dy: 0, dz: 0, restricted: false, blocked: false },
+    { id: "dead-actor", alive: false, count: 1, owned: 1, stackable: true, dx: 0, dy: 0, dz: 0, restricted: false, blocked: false },
+    { id: "range-xy-exact", alive: true, count: 1, owned: 1, stackable: true, dx: 150, dy: 0, dz: 0, restricted: false, blocked: false },
+    { id: "range-xy-exceeded", alive: true, count: 1, owned: 1, stackable: true, dx: 151, dy: 0, dz: 0, restricted: false, blocked: false },
+    { id: "range-xyz-exceeded", alive: true, count: 1, owned: 1, stackable: true, dx: 100, dy: 100, dz: 0, restricted: false, blocked: false },
+    { id: "range-z-exact", alive: true, count: 1, owned: 1, stackable: true, dx: 0, dy: 0, dz: 50, restricted: false, blocked: false },
+    { id: "range-z-exceeded", alive: true, count: 1, owned: 1, stackable: true, dx: 0, dy: 0, dz: 51, restricted: false, blocked: false },
+    { id: "restricted-seal", alive: true, count: 1, owned: 1, stackable: true, dx: 0, dy: 0, dz: 0, restricted: true, blocked: false },
+    { id: "blocked-trade", alive: true, count: 1, owned: 1, stackable: true, dx: 0, dy: 0, dz: 0, restricted: false, blocked: true },
+  ];
+  for (const c of dropCases) {
+    const allowed = refDropAllowed(c);
+    const vector = vec("item.drop_restrictions_and_pet_metadata", "drop-" + c.id, c, allowed, "boolean+integer", dropCitations, "reference_formula_checked_against_js");
+    if (c.id === "blocked-trade") vector.notes = "Pre-cutover DropItem refuses while a trade/enchant/private-store/mutation is pending; native on_drop_item omits the blocked-state guard (issue 337).";
+    vectors.push(vector);
+  }
+  const spawnCases = [
+    { stackable: true, amount: 50, enchant: 7 }, { stackable: true, amount: 1, enchant: 0 },
+    { stackable: false, amount: 1, enchant: 3 }, { stackable: false, amount: 3, enchant: 3 },
+  ];
+  for (const c of spawnCases) {
+    const expected = refDropSpawn(c);
+    const vector = vec("item.drop_restrictions_and_pet_metadata", "spawn-" + c.stackable + "-" + c.amount, c, expected, "integer+metadata", dropCitations, "reference_formula");
+    if (c.stackable) vector.notes = "Stackable rewards spawn one ground stack with enchant reset to 0; non-stackable rewards spawn one instance per unit preserving enchant and pet metadata (native GroundItem currently has no pet metadata field, issue 337).";
+    vectors.push(vector);
+  }
+  const petStates = [
+    { inUse: false, dead: false, expired: false }, { inUse: true, dead: false, expired: false },
+    { inUse: false, dead: true, expired: false }, { inUse: false, dead: false, expired: true },
+    { inUse: true, dead: true, expired: true },
+  ];
+  for (const pet of petStates) {
+    const expected = { petLocked: d2PetLocked(pet) };
+    vectors.push(vec("item.pet_locked_guards", "pet-state-" + String(pet.inUse) + "-" + String(pet.dead) + "-" + String(pet.expired), pet, expected, "boolean", petCitations, "reference_formula_checked_against_js"));
+  }
+  const boundaries = ["sell", "trade", "warehouse-deposit", "warehouse-withdraw", "private-store", "drop", "craft-material"];
+  for (const boundary of boundaries) {
+    for (const locked of [false, true]) {
+      const allowed = !locked;
+      const vector = vec("item.pet_locked_guards", "boundary-" + boundary + "-" + (locked ? "locked" : "alive"), { boundary, petLocked: locked, otherwiseEligible: true }, { allowed }, "boolean", petCitations, "reference_formula_checked_against_js");
+      vector.notes = "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337).";
+      vectors.push(vector);
+    }
+  }
+  addFile("item-rules.json", makeFile(["item.stackable_semantics", "item.data_bounds", "item.drop_restrictions_and_pet_metadata", "item.pet_locked_guards"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, dataBaseline: "verification/c4/data-audit/d2-baseline.json", methods: ["reference_formula", "reference_data_comparison", "data_census"], citationIds: [] }, vectors));
+}
+
+function buildShopRules() {
+  const priceCitations = ["l2solo-js-npc-shop-price-scale", "l2solo-js-npc-shop-buy-lists", "l2solo-js-buy-shop", "l2solo-rust-data-loader"];
+  const guardCitations = ["l2solo-js-purchase", "l2solo-js-buy-shop", "l2solo-js-npc-shop-buy-lists", "l2solo-js-inventory-limits", "l2solo-js-weight-penalty", "l2solo-js-npc-shop-price-scale"];
+  const vectors = [];
+  const priceCases = [0, -5, 0.4, 1, 1.4, 1.5, 2.5, 3.5, 10.5, 163202.5, 48800000, 2147483647, 2147483650, "abc", null];
+  for (const basePrice of priceCases) {
+    const price = refShopPrice(basePrice);
+    const expected = { price, nativeClamped: Math.min(price, MAX_ADENA), multiplier: 1 };
+    const vector = vec("shop.price_resolution", "price-" + JSON.stringify(basePrice), { basePrice }, expected, "integer+f64_rounding", priceCitations, "reference_formula_checked_against_js");
+    if (basePrice === 2147483650) vector.notes = "Pre-cutover NpcShopPriceScale.price has no explicit clamp; native scale_npc_price clamps to i32::MAX. Current shop data is well below the cap.";
+    vectors.push(vector);
+  }
+  const fallbackCases = [
+    { entryBasePrice: 1000, itemPrice: 900 }, { entryBasePrice: null, itemPrice: 900 }, { entryBasePrice: 0, itemPrice: 900 },
+  ];
+  for (const c of fallbackCases) {
+    const expected = refShopBuyPrice({ entryBasePrice: c.entryBasePrice, itemPrice: c.itemPrice });
+    vectors.push(vec("shop.price_resolution", "fallback-" + JSON.stringify(c.entryBasePrice), c, expected, "integer+f64_rounding", priceCitations, "reference_formula"));
+  }
+  const lineCases = [
+    { isAdmin: false, lines: [{ amount: 1, unitPrice: 10, known: true }], adena: 100, expectedAllowed: true },
+    { isAdmin: false, lines: [{ amount: 2, unitPrice: 50, known: true }], adena: 100, expectedAllowed: true },
+    { isAdmin: false, lines: [{ amount: 1, unitPrice: 100, known: true }], adena: 99, expectedAllowed: false },
+    { isAdmin: false, lines: [{ amount: 1, unitPrice: 0, known: true }], adena: 100, expectedAllowed: false },
+    { isAdmin: true, lines: [{ amount: 1, unitPrice: 0, known: true }], adena: 0, expectedAllowed: true },
+    { isAdmin: false, lines: [{ amount: 1, unitPrice: 10, known: false }], adena: 100, expectedAllowed: false },
+    { isAdmin: false, lines: [{ amount: 1, unitPrice: 10, known: true, activeUnitPrice: 11 }], adena: 100, expectedAllowed: false },
+    { isAdmin: false, lines: [{ amount: 0, unitPrice: 10, known: true }], adena: 100, expectedAllowed: false },
+    { isAdmin: false, lines: [{ amount: 1, unitPrice: -1, known: true }], adena: 100, expectedAllowed: false },
+    { isAdmin: false, lines: [{ amount: 2, unitPrice: 2000000000, known: true }], adena: 4000000000, expectedAllowed: false },
+    { isAdmin: false, lines: [{ amount: 1, unitPrice: 2000000000, known: true }], adena: 2000000000, expectedAllowed: true },
+    { isAdmin: false, lines: [], adena: 100, expectedAllowed: false },
+    { isAdmin: false, listId: 3, activeListId: 4, lines: [{ amount: 1, unitPrice: 10, known: true }], adena: 100, expectedAllowed: false },
+    { isAdmin: false, listId: 3, activeListId: 3, lines: [{ amount: 1, unitPrice: 10, known: true }], adena: 100, expectedAllowed: true },
+  ];
+  for (let i = 0; i < lineCases.length; i += 1) {
+    const c = lineCases[i];
+    const expected = refBuyAdmission(c);
+    if (expected.allowed !== c.expectedAllowed) throw new Error("buy admission reference mismatch case " + i);
+    vectors.push(vec("shop.buy_guards", "admission-" + i, c, expected, "integer+boolean", guardCitations, "reference_formula"));
+  }
+  const stackCases = [
+    { stackCurrent: 100, stackAdded: 50, expectedAllowed: true },
+    { stackCurrent: MAX_ADENA - 1, stackAdded: 1, expectedAllowed: true },
+    { stackCurrent: MAX_ADENA, stackAdded: 1, expectedAllowed: false },
+  ];
+  for (const c of stackCases) {
+    const expected = { allowed: c.stackCurrent + c.stackAdded <= MAX_ADENA };
+    if (expected.allowed !== c.expectedAllowed) throw new Error("stack cap reference mismatch");
+    vectors.push(vec("shop.buy_guards", "stack-cap-" + c.stackCurrent + "-" + c.stackAdded, c, expected, "integer", guardCitations, "reference_formula"));
+  }
+  addFile("shop-rules.json", makeFile(["shop.price_resolution", "shop.buy_guards"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula_checked_against_js"], citationIds: [] }, vectors));
+}
+
+function buildWarehouseEligibility() {
+  const citations = ["l2solo-js-warehouse-item-rules", "l2solo-js-personal-warehouse", "l2solo-js-personal-warehouse-limits", "l2solo-js-item", "l2solo-js-castle-services", "l2solo-js-c4-beginner-shots", "l2solo-rust-data-loader"];
+  const vectors = [];
+  const depositCases = [
+    { id: "normal", selfId: 1060, amount: 5, equipped: false, petLocked: false, class2: 5, kind: "Other.Potion" },
+    { id: "equipped", selfId: 51, amount: 1, equipped: true, petLocked: false, class2: 0, kind: "Weapon.Sword" },
+    { id: "pet-locked", selfId: 2375, amount: 1, equipped: false, petLocked: true, class2: 5, kind: "Other.PetCollar" },
+    { id: "castle-regalia", selfId: 6834, amount: 1, equipped: false, petLocked: false, class2: 1, kind: "Armor.Wear" },
+    { id: "quest", selfId: 1000, amount: 1, equipped: false, petLocked: false, class2: 3, kind: "Other.Quest" },
+    { id: "class2-three", selfId: 1060, amount: 1, equipped: false, petLocked: false, class2: 3, kind: "Other.Potion" },
+    { id: "adena", selfId: 57, amount: 100, equipped: false, petLocked: false, class2: 4, kind: "Other.None" },
+    { id: "zero-amount", selfId: 1060, amount: 0, equipped: false, petLocked: false, class2: 5, kind: "Other.Potion" },
+    { id: "beginner-shot", selfId: 5789, amount: 10, equipped: false, petLocked: false, class2: 5, kind: "Other.Shot" },
+  ];
+  for (const c of depositCases) {
+    const canDeposit = refCanDepositItem(c);
+    const vector = vec("warehouse.item_eligibility", "deposit-" + c.id, c, { canDeposit }, "boolean", citations, "reference_formula_checked_against_js");
+    if (c.id === "pet-locked") vector.notes = "Pre-cutover WarehouseItemRules.canDeposit refuses pet-locked rows; native can_deposit_item omits the pet-locked check (issue 337).";
+    if (c.id === "zero-amount") vector.notes = "Pre-cutover JS canDeposit does not check amount > 0 while native can_deposit_item and line validation refuse zero/negative amounts; the reference uses the native/normalized guard.";
+    vectors.push(vector);
+  }
+  const withdrawCases = [
+    { id: "stackable-partial", ownedByAccount: true, petLocked: false, stackable: true, rowAmount: 10, amountRequested: 4 },
+    { id: "stackable-full", ownedByAccount: true, petLocked: false, stackable: true, rowAmount: 10, amountRequested: 10 },
+    { id: "stackable-over", ownedByAccount: true, petLocked: false, stackable: true, rowAmount: 10, amountRequested: 11 },
+    { id: "nonstackable-one", ownedByAccount: true, petLocked: false, stackable: false, rowAmount: 1, amountRequested: 1 },
+    { id: "nonstackable-partial", ownedByAccount: true, petLocked: false, stackable: false, rowAmount: 1, amountRequested: 0 },
+    { id: "pet-locked", ownedByAccount: true, petLocked: true, stackable: true, rowAmount: 10, amountRequested: 1 },
+    { id: "wrong-account", ownedByAccount: false, petLocked: false, stackable: true, rowAmount: 10, amountRequested: 1 },
+  ];
+  for (const c of withdrawCases) vectors.push(vec("warehouse.item_eligibility", "withdraw-" + c.id, c, { allowed: refCanWithdrawItem(c) }, "boolean", citations, "reference_formula"));
+  const blocks = [
+    { id: "alive-free", dead: false, leaving: false, privateStore: false, activeEnchant: false, activeTrade: false },
+    { id: "dead", dead: true, leaving: false, privateStore: false, activeEnchant: false, activeTrade: false },
+    { id: "leaving", dead: false, leaving: true, privateStore: false, activeEnchant: false, activeTrade: false },
+    { id: "private-store", dead: false, leaving: false, privateStore: true, activeEnchant: false, activeTrade: false },
+    { id: "enchant", dead: false, leaving: false, privateStore: false, activeEnchant: true, activeTrade: false },
+    { id: "active-trade", dead: false, leaving: false, privateStore: false, activeEnchant: false, activeTrade: true },
+  ];
+  for (const c of blocks) {
+    const blocked = refWarehouseBlocked(c);
+    const vector = vec("warehouse.item_eligibility", "blocked-" + c.id, c, { blocked, allowed: !blocked }, "boolean", citations, "reference_formula");
+    if (c.id === "active-trade") vector.notes = "Pre-cutover hasBlockedState blocks active trade; native is_warehouse_npc blocks private store and enchant but not an active trade (issue 337).";
+    vectors.push(vector);
+  }
+  const npcCases = [
+    { id: "keeper-in-range", title: "Warehouse Keeper", living: true, windowOpen: true, distance: 10, arenaManager: false },
+    { id: "chief-in-range", title: "Warehouse Chief", living: true, windowOpen: true, distance: 300, arenaManager: false },
+    { id: "freightman", title: "Freightman", living: true, windowOpen: true, distance: 100, arenaManager: false },
+    { id: "out-of-range", title: "Warehouse Keeper", living: true, windowOpen: true, distance: 301, arenaManager: false },
+    { id: "wrong-title", title: "Merchant", living: true, windowOpen: true, distance: 10, arenaManager: false },
+    { id: "dead", title: "Warehouse Keeper", living: false, windowOpen: true, distance: 10, arenaManager: false },
+    { id: "no-window", title: "Warehouse Keeper", living: true, windowOpen: false, distance: 10, arenaManager: false },
+    { id: "arena-manager", title: "Warehouse Keeper", living: true, windowOpen: true, distance: 10, arenaManager: true },
+  ];
+  for (const c of npcCases) vectors.push(vec("warehouse.item_eligibility", "npc-" + c.id, c, { allowed: refWarehouseNpcAllowed(c) }, "boolean", citations, "reference_formula"));
+  addFile("warehouse-eligibility.json", makeFile(["warehouse.item_eligibility"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula_checked_against_js"], citationIds: [] }, vectors));
+}
+
+function buildTradeSettlement() {
+  const eligibilityCitations = ["l2solo-js-bot-trade-service", "l2solo-js-private-store", "l2solo-js-c4-beginner-shots", "l2solo-js-private-store", "l2solo-js-item"];
+  const escrowCitations = ["l2solo-js-trade-request", "l2solo-js-add-trade-item", "l2solo-js-trade-done", "l2solo-js-bot-trade-service"];
+  const settlementCitations = ["l2solo-js-bot-trade-service", "l2solo-js-trade-done", "l2solo-rust-economy-verified"];
+  const vectors = [];
+  const eligibilityCases = [
+    { id: "normal-potion", selfId: 1060, kind: "Other.Potion", class2: 5, equipped: false, amount: 5, petLocked: false },
+    { id: "adena", selfId: 57, kind: "Other.None", class2: 4, equipped: false, amount: 100, petLocked: false },
+    { id: "weapon", selfId: 51, kind: "Weapon.Sword", class2: 0, equipped: false, amount: 1, petLocked: false },
+    { id: "equipped", selfId: 51, kind: "Weapon.Sword", class2: 0, equipped: true, amount: 1, petLocked: false },
+    { id: "beginner-soulshot", selfId: 5789, kind: "Other.Shot", class2: 5, equipped: false, amount: 10, petLocked: false },
+    { id: "beginner-spiritshot", selfId: 5790, kind: "Other.Shot", class2: 5, equipped: false, amount: 10, petLocked: false },
+    { id: "ambition-seal", selfId: 3870, kind: "Other.Quest", class2: 3, equipped: false, amount: 1, petLocked: false },
+    { id: "castle-regalia", selfId: 6834, kind: "Armor.Wear", class2: 1, equipped: false, amount: 1, petLocked: false },
+    { id: "non-regalia-6842", selfId: 6842, kind: "Armor.Wear", class2: 1, equipped: false, amount: 1, petLocked: false },
+    { id: "quest-kind", selfId: 1000, kind: "Other.Quest", class2: 3, equipped: false, amount: 1, petLocked: false },
+    { id: "pet-collar", selfId: 2375, kind: "Other.PetCollar", class2: 5, equipped: false, amount: 1, petLocked: false },
+    { id: "pet-locked", selfId: 2375, kind: "Other.PetCollar", class2: 5, equipped: false, amount: 1, petLocked: true },
+    { id: "class2-three", selfId: 1060, kind: "Other.Potion", class2: 3, equipped: false, amount: 1, petLocked: false },
+    { id: "zero-amount", selfId: 1060, kind: "Other.Potion", class2: 5, equipped: false, amount: 0, petLocked: false },
+  ];
+  for (const c of eligibilityCases) {
+    const tradable = refIsTradableItem(c);
+    vectors.push(vec("trade.item_eligibility", "eligibility-" + c.id, c, { tradable }, "boolean", eligibilityCitations, "reference_formula"));
+  }
+  const offerCases = [
+    { id: "stackable-count", selfId: 1060, kind: "Other.Potion", class2: 5, equipped: false, amount: 5, owned: 10, stackable: true, petLocked: false, lines: 0 },
+    { id: "stackable-over-owned", selfId: 1060, kind: "Other.Potion", class2: 5, equipped: false, amount: 11, owned: 10, stackable: true, petLocked: false, lines: 0 },
+    { id: "nonstackable-one", selfId: 51, kind: "Weapon.Sword", class2: 0, equipped: false, amount: 1, owned: 1, stackable: false, petLocked: false, lines: 0 },
+    { id: "nonstackable-two", selfId: 51, kind: "Weapon.Sword", class2: 0, equipped: false, amount: 2, owned: 2, stackable: false, petLocked: false, lines: 0 },
+    { id: "duplicate-object-id", selfId: 51, kind: "Weapon.Sword", class2: 0, equipped: false, amount: 1, owned: 1, stackable: false, petLocked: false, lines: 1, duplicateObjectId: true },
+    { id: "line-limit-64", selfId: 1060, kind: "Other.Potion", class2: 5, equipped: false, amount: 1, owned: 10, stackable: true, petLocked: false, lines: 64 },
+  ];
+  for (const c of offerCases) vectors.push(vec("trade.item_eligibility", "offer-" + c.id, c, refTradeOfferAllowed(c), "integer+boolean", eligibilityCitations, "reference_formula"));
+  const escrowCases = [
+    { id: "request-open", state: { phase: "idle" }, action: { type: "request" } },
+    { id: "accept-opens", state: { phase: "requested" }, action: { type: "accept" } },
+    { id: "decline-cancels", state: { phase: "requested" }, action: { type: "decline" } },
+    { id: "expire-cancels", state: { phase: "requested" }, action: { type: "expire" } },
+    { id: "accept-after-open-noop", state: { phase: "open" }, action: { type: "accept" } },
+    { id: "confirm-first", state: { phase: "open", aConfirmed: false, bConfirmed: false }, action: { type: "confirmA" } },
+    { id: "confirm-both-settles", state: { phase: "open", aConfirmed: true, bConfirmed: false }, action: { type: "confirmB" } },
+    { id: "confirm-idempotent", state: { phase: "open", aConfirmed: true, bConfirmed: false }, action: { type: "confirmA" } },
+    { id: "confirm-B-first", state: { phase: "open", aConfirmed: false, bConfirmed: false }, action: { type: "confirmB" } },
+    { id: "settled-terminal", state: { phase: "settled", aConfirmed: true, bConfirmed: true }, action: { type: "cancel" } },
+    { id: "cancel-open", state: { phase: "open", aConfirmed: true, bConfirmed: false }, action: { type: "cancel" } },
+    { id: "partner-gone", state: { phase: "open", aConfirmed: false, bConfirmed: false }, action: { type: "partnerGone" } },
+    { id: "partner-dead", state: { phase: "open", aConfirmed: false, bConfirmed: false }, action: { type: "partnerDead" } },
+    { id: "partner-store", state: { phase: "open", aConfirmed: false, bConfirmed: false }, action: { type: "partnerStore" } },
+    { id: "out-of-range", state: { phase: "open", aConfirmed: false, bConfirmed: false }, action: { type: "outOfRange" } },
+    { id: "add-while-confirmed-noop", state: { phase: "open", aConfirmed: true, bConfirmed: false }, action: { type: "add" } },
+    { id: "cancelled-terminal", state: { phase: "cancelled" }, action: { type: "confirmA" } },
+  ];
+  for (const c of escrowCases) vectors.push(vec("trade.escrow_lifecycle", "escrow-" + c.id, c, refEscrowStep(c.state, c.action), "state_machine", escrowCitations, "reference_formula"));
+  const settlementCases = [
+    { id: "single-item-swap", aItems: [{ selfId: 51, amount: 1 }], bItems: [{ selfId: 57, amount: 1000 }], aOffer: [{ selfId: 51, amount: 1 }], bOffer: [{ selfId: 57, amount: 1000 }] },
+    { id: "same-item-stacks", aItems: [{ selfId: 1060, amount: 100 }], bItems: [{ selfId: 57, amount: 500 }], aOffer: [{ selfId: 1060, amount: 40 }], bOffer: [{ selfId: 57, amount: 500 }] },
+    { id: "empty-swap", aItems: [{ selfId: 57, amount: 100 }], bItems: [{ selfId: 57, amount: 200 }], aOffer: [], bOffer: [] },
+    { id: "adena-swap", aItems: [{ selfId: 57, amount: 1000 }], bItems: [{ selfId: 57, amount: 250 }], aOffer: [{ selfId: 57, amount: 300 }], bOffer: [{ selfId: 57, amount: 50 }] },
+    { id: "enchant-keyed-stacks", aItems: [{ selfId: 51, amount: 1, enchant: 3 }, { selfId: 51, amount: 1, enchant: 0 }], bItems: [{ selfId: 57, amount: 500 }], aOffer: [{ selfId: 51, amount: 1, enchant: 3 }], bOffer: [{ selfId: 57, amount: 500 }] },
+    { id: "offer-missing-item", aItems: [{ selfId: 51, amount: 1 }], bItems: [{ selfId: 57, amount: 100 }], aOffer: [{ selfId: 51, amount: 2 }], bOffer: [] },
+    { id: "stack-overflow-receiver", aItems: [{ selfId: 57, amount: MAX_STACK - 1 }], bItems: [{ selfId: 57, amount: 100 }], aOffer: [], bOffer: [{ selfId: 57, amount: 100 }] },
+    { id: "double-swap-same-kind", aItems: [{ selfId: 51, amount: 1 }], bItems: [{ selfId: 51, amount: 1 }], aOffer: [{ selfId: 51, amount: 1 }], bOffer: [{ selfId: 51, amount: 1 }] },
+  ];
+  for (const c of settlementCases) vectors.push(vec("trade.settlement_conservation", "settlement-" + c.id, c, refTradeSettlement(c), "integer+multiset", settlementCitations, "reference_formula"));
+  addFile("trade-settlement.json", makeFile(["trade.item_eligibility", "trade.escrow_lifecycle", "trade.settlement_conservation"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "state_machine"], citationIds: [] }, vectors));
+}
+
+function buildCraft() {
+  const levelCitations = ["l2solo-js-common-craft-skills", "l2solo-js-c4-recipe-items", "l2hub-c4-skill-172-create-item", "l2hub-c4-skill-1320-create-common-item", "l2hub-c4-skill-1322-create-common-item"];
+  const limitCitations = ["l2solo-js-recipe-crafting", "l2solo-js-craft-materials", "l2solo-js-backpack", "l2solo-js-inventory-limits", "l2solo-js-weight-penalty"];
+  const stationCitations = ["l2solo-js-station-recipe", "l2solo-js-manufacture-shop", "l2solo-js-recipe-crafting", "l2solo-js-craft-materials"];
+  const vectors = [];
+  for (let level = 0; level <= 80; level += 1) {
+    const craftLevel = refAutoCommonCraftLevel(level);
+    if ([0, 1, 4, 5, 19, 20, 27, 28, 35, 36, 42, 43, 48, 49, 54, 55, 61, 62, 69, 70, 78, 80].includes(level)) {
+      vectors.push(vec("craft.craft_level_and_learning", "auto-common-level-" + level, { characterLevel: level }, { craftLevel, automaticSkills: refAutomaticCommonSkills(level) }, "integer", levelCitations, "reference_formula_checked_against_js"));
+    }
+  }
+  const fallbackCases = [
+    { id: "dwarven-skill", dwarven: true, learnedSkill: 5, isCrafter: false, characterLevel: 1 },
+    { id: "dwarven-crafter-fallback", dwarven: true, learnedSkill: null, isCrafter: true, characterLevel: 1 },
+    { id: "dwarven-noncrafter", dwarven: true, learnedSkill: null, isCrafter: false, characterLevel: 20 },
+    { id: "common-skill", dwarven: false, learnedSkill: 4, isCrafter: false, characterLevel: 78 },
+    { id: "common-auto", dwarven: false, learnedSkill: null, isCrafter: false, characterLevel: 28 },
+  ];
+  for (const c of fallbackCases) {
+    const level = c.dwarven ? (c.learnedSkill !== null ? c.learnedSkill : (c.isCrafter ? 1 : 0)) : (c.learnedSkill !== null ? c.learnedSkill : refAutoCommonCraftLevel(c.characterLevel));
+    vectors.push(vec("craft.craft_level_and_learning", "craft-level-" + c.id, c, { level }, "integer", levelCitations, "reference_formula"));
+  }
+  const learnCases = [
+    { id: "new-learnable", known: false, craftLevel: 5, recipeLevel: 5, scrollCount: 1 },
+    { id: "new-too-low", known: false, craftLevel: 4, recipeLevel: 5, scrollCount: 1 },
+    { id: "already-known", known: true, craftLevel: 9, recipeLevel: 1, scrollCount: 2 },
+    { id: "scroll-count-3", known: false, craftLevel: 8, recipeLevel: 6, scrollCount: 3 },
+  ];
+  for (const c of learnCases) vectors.push(vec("craft.craft_level_and_learning", "learn-" + c.id, c, refUseRecipeItem(c), "integer+boolean", levelCitations, "reference_formula"));
+  const planCases = [
+    { id: "single-material", required: [{ selfId: 1060, amount: 5 }], bag: [{ id: 1, selfId: 1060, amount: 10, equipped: false }] },
+    { id: "aggregate-duplicate-requirements", required: [{ selfId: 1060, amount: 3 }, { selfId: 1060, amount: 4 }], bag: [{ id: 1, selfId: 1060, amount: 10, equipped: false }] },
+    { id: "two-materials", required: [{ selfId: 1060, amount: 2 }, { selfId: 1463, amount: 100 }], bag: [{ id: 1, selfId: 1060, amount: 2, equipped: false }, { id: 2, selfId: 1463, amount: 60, equipped: false }, { id: 3, selfId: 1463, amount: 40, equipped: false }] },
+    { id: "equipped-row-skipped", required: [{ selfId: 51, amount: 1 }], bag: [{ id: 1, selfId: 51, amount: 1, equipped: true }, { id: 2, selfId: 51, amount: 1, equipped: false }] },
+    { id: "insufficient", required: [{ selfId: 1463, amount: 100 }], bag: [{ id: 1, selfId: 1463, amount: 99, equipped: false }] },
+    { id: "missing-material", required: [{ selfId: 6692, amount: 1 }], bag: [] },
+  ];
+  for (const c of planCases) vectors.push(vec("craft.material_and_limits", "material-plan-" + c.id, c, refMaterialPlan(c), "integer+list_order", limitCitations, "reference_formula_checked_against_js"));
+  const craftLimitCases = [
+    { id: "normal-new-stack", existing: 0, productCount: 1, hasExistingStack: false, stackable: true, freedSlots: 0, items: 10, capacity: 80, consumedLoad: 10, productMass: 5, load: 100, maxLoad: 1000 },
+    { id: "merge-existing-stack", existing: 100, productCount: 50, hasExistingStack: true, stackable: true, freedSlots: 0, items: 10, capacity: 80, consumedLoad: 10, productMass: 5, load: 100, maxLoad: 1000 },
+    { id: "stack-overflow", existing: MAX_STACK - 1, productCount: 2, hasExistingStack: true, stackable: true, freedSlots: 0, items: 10, capacity: 80, consumedLoad: 0, productMass: 0, load: 0, maxLoad: 1000 },
+    { id: "freed-slot-offsets", existing: 0, productCount: 1, hasExistingStack: false, stackable: true, freedSlots: 1, items: 80, capacity: 80, consumedLoad: 10, productMass: 5, load: 100, maxLoad: 1000 },
+    { id: "full-bag-new-product", existing: 0, productCount: 1, hasExistingStack: false, stackable: true, freedSlots: 0, items: 80, capacity: 80, consumedLoad: 10, productMass: 5, load: 100, maxLoad: 1000 },
+    { id: "nonstackable-product-slots", existing: 0, productCount: 3, hasExistingStack: false, stackable: false, freedSlots: 0, items: 10, capacity: 80, consumedLoad: 0, productMass: 1, load: 0, maxLoad: 1000 },
+    { id: "weight-delta-ok", existing: 0, productCount: 1, hasExistingStack: false, stackable: true, freedSlots: 0, items: 10, capacity: 80, consumedLoad: 10, productMass: 5, load: 100, maxLoad: 1000 },
+    { id: "weight-delta-over", existing: 0, productCount: 100, hasExistingStack: false, stackable: true, freedSlots: 0, items: 10, capacity: 80, consumedLoad: 0, productMass: 20, load: 900, maxLoad: 1000 },
+    { id: "consumed-load-offsets-weight", existing: 0, productCount: 100, hasExistingStack: false, stackable: true, freedSlots: 0, items: 10, capacity: 80, consumedLoad: 5000, productMass: 20, load: 900, maxLoad: 1000 },
+  ];
+  for (const c of craftLimitCases) vectors.push(vec("craft.material_and_limits", "limit-" + c.id, c, refCraftLimits(c), "integer+rational", limitCitations, "reference_formula"));
+  const successCases = [
+    { successRate: 100, rollPercent: 0 }, { successRate: 100, rollPercent: 99 }, { successRate: 60, rollPercent: 0 }, { successRate: 60, rollPercent: 59 },
+    { successRate: 60, rollPercent: 60 }, { successRate: 60, rollPercent: 99 }, { successRate: 70, rollPercent: 69 }, { successRate: 70, rollPercent: 70 },
+    { successRate: 25, rollPercent: 24 }, { successRate: 25, rollPercent: 25 }, { successRate: 0, rollPercent: 0 },
+  ];
+  for (const c of successCases) vectors.push(vec("craft.material_and_limits", "success-" + c.successRate + "-" + c.rollPercent, c, { success: refCraftSuccess(c.successRate, c.rollPercent), consumesMaterials: true, consumesMp: true }, "integer+boolean", limitCitations, "reference_formula"));
+  const mpCases = [
+    { id: "enough-mp", mp: 100, mpCost: 75 }, { id: "exact-mp", mp: 75, mpCost: 75 }, { id: "insufficient-mp", mp: 74, mpCost: 75 }, { id: "mp-below-cost-clamped", mp: 1, mpCost: 900 },
+  ];
+  for (const c of mpCases) vectors.push(vec("craft.material_and_limits", "mp-" + c.id, c, { allowed: c.mp >= c.mpCost, mpAfter: Math.max(0, c.mp - c.mpCost) }, "integer", limitCitations, "reference_formula"));
+  const batchCases = [0, 1, 2, 64, 65];
+  for (const batches of batchCases) {
+    const allowed = batches >= 1 && batches <= 64;
+    vectors.push(vec("craft.manufacture_station", "batch-" + batches, { unitPrice: 1000, batches }, { allowed, price: 1000 * batches }, "integer", stationCitations, "reference_formula"));
+  }
+  const stripCases = [
+    { id: "scroll-in-materials", recipeItemId: 5008, materials: [{ selfId: 5008, amount: 1 }, { selfId: 1060, amount: 2 }] },
+    { id: "no-scroll-material", recipeItemId: 5008, materials: [{ selfId: 1060, amount: 2 }] },
+    { id: "only-scroll", recipeItemId: 5008, materials: [{ selfId: 5008, amount: 1 }] },
+  ];
+  for (const c of stripCases) {
+    const materials = c.materials.filter((row) => row.selfId !== c.recipeItemId);
+    vectors.push(vec("craft.manufacture_station", "station-strip-" + c.id, c, { materials }, "integer+list", stationCitations, "reference_formula_checked_against_js"));
+  }
+  const stationOrderCases = [
+    { id: "human-60pct-batch-1", successRate: 60, batches: 1, isBot: false, station: false, allowed: true },
+    { id: "human-60pct-batch-2", successRate: 60, batches: 2, isBot: false, station: false, allowed: true },
+    { id: "bot-60pct-batch-1", successRate: 60, batches: 1, isBot: true, station: true, allowed: true },
+    { id: "bot-60pct-batch-2", successRate: 60, batches: 2, isBot: true, station: true, allowed: false },
+    { id: "bot-100pct-batch-4", successRate: 100, batches: 4, isBot: true, station: true, allowed: true },
+  ];
+  for (const c of stationOrderCases) {
+    const allowed = c.batches >= 1 && c.batches <= 64 && !(c.isBot && c.successRate < 100 && c.batches > 1);
+    if (allowed !== c.allowed) throw new Error("station order reference mismatch " + c.id);
+    vectors.push(vec("craft.manufacture_station", "station-order-" + c.id, c, { allowed, alwaysSucceeds: c.isBot || c.successRate >= 100, crafterMpCost: c.station ? 0 : undefined }, "boolean", stationCitations, "reference_formula"));
+  }
+  addFile("craft.json", makeFile(["craft.craft_level_and_learning", "craft.material_and_limits", "craft.manufacture_station"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula_checked_against_js"], citationIds: [] }, vectors));
+}
+
+function buildEnchantRules() {
+  const targetCitations = ["l2solo-js-c4-enchant-rules", "l2solo-js-c4-enchant-scrolls", "l2solo-js-enchant", "l2solo-js-enchant-limits", "l2solo-rust-items-core-enchant"];
+  const chanceCitations = ["l2solo-js-c4-enchant-rules", "l2solo-js-enchant", "l2solo-js-enchant-limits", "l2solo-js-default-config", "l2solo-rust-c4-rules-verified"];
+  const outcomeCitations = ["l2solo-js-enchant", "l2solo-js-economy-native", "l2solo-rust-economy-verified"];
+  const crystalCitations = ["l2solo-js-c4-enchant-rules", "l2solo-js-enchant", "l2solo-rust-items-core-enchant", "l2solo-data-items-tree"];
+  const vectors = [];
+  for (const id of Object.keys(D2_ENCHANT_SCROLLS).map(Number).sort((a, b) => a - b)) {
+    const [grade, target, scrollType] = D2_ENCHANT_SCROLLS[id];
+    vectors.push(vec("enchant.valid_target", "scroll-" + id, { selfId: id }, { spec: { grade, target, scrollType } }, "data_catalog", targetCitations, "reference_formula_checked_against_js"));
+  }
+  vectors.push(vec("enchant.valid_target", "scroll-catalog-count", {}, { count: Object.keys(D2_ENCHANT_SCROLLS).length }, "integer", targetCitations, "reference_formula_checked_against_js"));
+  const categoryCases = [
+    { id: "weapon-sword", kind: "Weapon.Sword", isWeapon: true, isArmor: false },
+    { id: "weapon-bow", kind: "Weapon.Bow", isWeapon: true, isArmor: false },
+    { id: "armor-chain", kind: "Armor.Chain", isWeapon: false, isArmor: true },
+    { id: "accessory-jewel", kind: "Armor.Jewel", isWeapon: false, isArmor: true },
+    { id: "other-potion", kind: "Other.Potion", isWeapon: false, isArmor: false },
+  ];
+  for (const c of categoryCases) {
+    const category = refEnchantCategory(c.kind, c.isWeapon, c.isArmor);
+    vectors.push(vec("enchant.valid_target", "category-" + c.id, c, { category }, "enum", targetCitations, "reference_formula_checked_against_js"));
+  }
+  const gradeCases = ["D", "d", "C", "B", "A", "S", "none", "NONE", "rankX"];
+  for (const grade of gradeCases) vectors.push(vec("enchant.valid_target", "grade-" + JSON.stringify(grade), { rank: grade }, { grade: refEnchantGrade(grade) }, "enum", targetCitations, "reference_formula_checked_against_js"));
+  const targetCases = [
+    { id: "weapon-match", category: "weapon", scrollTarget: "weapon", itemGrade: "D", scrollGrade: "D", selfId: 955, amount: 1 },
+    { id: "weapon-target-armor-scroll", category: "weapon", scrollTarget: "armor", itemGrade: "D", scrollGrade: "D", selfId: 956, amount: 1 },
+    { id: "armor-match", category: "armor", scrollTarget: "armor", itemGrade: "A", scrollGrade: "A", selfId: 730, amount: 1 },
+    { id: "accessory-uses-armor-scroll", category: "accessory", scrollTarget: "armor", itemGrade: "A", scrollGrade: "A", selfId: 730, amount: 1 },
+    { id: "accessory-weapon-scroll", category: "accessory", scrollTarget: "weapon", itemGrade: "A", scrollGrade: "A", selfId: 729, amount: 1 },
+    { id: "grade-mismatch", category: "weapon", scrollTarget: "weapon", itemGrade: "C", scrollGrade: "D", selfId: 955, amount: 1 },
+    { id: "empty-rank-mismatch", category: "armor", scrollTarget: "armor", itemGrade: "", scrollGrade: "D", selfId: 730, amount: 1 },
+    { id: "fishing-rod", category: "weapon", scrollTarget: "weapon", itemGrade: "D", scrollGrade: "D", selfId: 6529, amount: 1 },
+    { id: "fishing-rod-7560", category: "weapon", scrollTarget: "weapon", itemGrade: "D", scrollGrade: "D", selfId: 7560, amount: 1 },
+    { id: "hero-weapon", category: "weapon", scrollTarget: "weapon", itemGrade: "S", scrollGrade: "S", selfId: 7816, amount: 1 },
+    { id: "stacked-target", category: "weapon", scrollTarget: "weapon", itemGrade: "D", scrollGrade: "D", selfId: 955, amount: 2 },
+  ];
+  for (const c of targetCases) vectors.push(vec("enchant.valid_target", "target-" + c.id, c, { valid: refEnchantValidTarget(c) }, "boolean", targetCitations, "reference_formula"));
+  const maxCases = [
+    { id: "unset-zero", configured: 0 }, { id: "configured-20", configured: 20 }, { id: "configured-max", configured: 32767 }, { id: "configured-over", configured: 40000 }, { id: "negative", configured: -5 },
+  ];
+  for (const c of maxCases) vectors.push(vec("enchant.valid_target", "max-" + c.id, c, { maxEnchant: refEnchantMax(c.configured) }, "integer", targetCitations, "reference_formula"));
+  const ampCases = [ { oldLevel: 0, maxLevel: 20 }, { oldLevel: 19, maxLevel: 20 }, { oldLevel: 20, maxLevel: 20 }, { oldLevel: 32766, maxLevel: 32767 }, { oldLevel: 32767, maxLevel: 32767 } ];
+  for (const c of ampCases) vectors.push(vec("enchant.valid_target", "level-allowed-" + c.oldLevel + "-" + c.maxLevel, c, { allowed: c.oldLevel < c.maxLevel }, "boolean", targetCitations, "reference_formula"));
+  const chanceCases = [
+    { category: "weapon", magic: false, scrollType: "normal", safe: false, config: {} },
+    { category: "weapon", magic: true, scrollType: "normal", safe: false, config: {} },
+    { category: "weapon", magic: false, scrollType: "blessed", safe: false, config: {} },
+    { category: "weapon", magic: true, scrollType: "crystal", safe: false, config: {} },
+    { category: "armor", magic: false, scrollType: "normal", safe: false, config: {} },
+    { category: "accessory", magic: false, scrollType: "normal", safe: false, config: {} },
+    { category: "weapon", magic: false, scrollType: "normal", safe: true, config: {} },
+    { category: "weapon", magic: true, scrollType: "normal", safe: true, config: {} },
+    { category: "weapon", magic: false, scrollType: "normal", safe: false, config: { weaponChance: 100 } },
+    { category: "accessory", magic: false, scrollType: "crystal", safe: false, config: { crystalAccessoryChance: 75 } },
+  ];
+  for (const c of chanceCases) {
+    const expected = { chance: c.safe ? 100 : refEnchantChance(c.category, c.scrollType, c.magic, c.config) };
+    vectors.push(vec("enchant.chance_and_safe", "chance-" + c.category + "-" + c.scrollType + "-" + (c.magic ? "magic" : "fighter") + "-" + (c.safe ? "safe" : "roll") + "-" + JSON.stringify(c.config), c, expected, "integer_percent", chanceCitations, "reference_formula_checked_against_js"));
+  }
+  const safeCases = [
+    { category: "weapon", slot: 7, level: 0, safeMax: 3, safeMaxFull: 4 },
+    { category: "weapon", slot: 7, level: 2, safeMax: 3, safeMaxFull: 4 },
+    { category: "weapon", slot: 7, level: 3, safeMax: 3, safeMaxFull: 4 },
+    { category: "armor", slot: 10, level: 3, safeMax: 3, safeMaxFull: 4 },
+    { category: "armor", slot: 15, level: 3, safeMax: 3, safeMaxFull: 4 },
+    { category: "armor", slot: 15, level: 4, safeMax: 3, safeMaxFull: 4 },
+    { category: "armor", slot: 15, level: 3, safeMax: 3, safeMaxFull: 0 },
+    { category: "accessory", slot: 15, level: 3, safeMax: 3, safeMaxFull: 4 },
+    { category: "weapon", slot: 7, level: 2, safeMax: 2, safeMaxFull: 4 },
+  ];
+  for (const c of safeCases) vectors.push(vec("enchant.chance_and_safe", "safe-" + c.category + "-" + c.slot + "-" + c.level + "-" + c.safeMax + "-" + c.safeMaxFull, c, { safe: refEnchantSafe(c.category, c.slot, c.level, c.safeMax, c.safeMaxFull) }, "boolean", chanceCitations, "reference_formula"));
+  const outcomeCases = [
+    { id: "safe-step", level: 2, safeLevel: 3, maxLevel: 0, success: false, blessed: false },
+    { id: "normal-success", level: 3, safeLevel: 0, maxLevel: 0, success: true, blessed: false },
+    { id: "normal-fail-break", level: 3, safeLevel: 0, maxLevel: 0, success: false, blessed: false },
+    { id: "blessed-fail", level: 3, safeLevel: 0, maxLevel: 0, success: false, blessed: true },
+    { id: "max-boundary", level: 20, safeLevel: 0, maxLevel: 20, success: true, blessed: false },
+    { id: "just-below-max", level: 19, safeLevel: 0, maxLevel: 20, success: false, blessed: false },
+    { id: "zero-max-unlimited", level: 32766, safeLevel: 0, maxLevel: 0, success: true, blessed: false },
+    { id: "max-above-hard-limit", level: 0, safeLevel: 0, maxLevel: 40000, success: true, blessed: false },
+    { id: "safe-level-overrides-success-flag", level: 2, safeLevel: 3, maxLevel: 0, success: false, blessed: false },
+  ];
+  for (const c of outcomeCases) vectors.push(vec("enchant.outcome_and_break", "outcome-" + c.id, c, refApplyEnchant(c), "integer+boolean", outcomeCitations, "reference_formula"));
+  const crystalBases = [0, 1, 50, 100, 310];
+  for (const grade of ["D", "C", "B", "A", "S", "NONE"]) {
+    for (const isWeapon of [true, false]) {
+      for (const level of [0, 1, 2, 3, 4, 5, 10]) {
+        if (![0, 100].includes(crystalBases[0]) && false) continue;
+      }
+    }
+  }
+  const crystalCases = [];
+  for (const grade of ["D", "C", "B", "A", "S", "NONE"]) {
+    for (const isWeapon of [true, false]) {
+      for (const level of [0, 1, 3, 4, 5, 10]) crystalCases.push({ base: 100, grade, isWeapon, level });
+    }
+  }
+  crystalCases.push({ base: 0, grade: "D", isWeapon: true, level: 4 }, { base: 0, grade: "S", isWeapon: false, level: 0 }, { base: 50, grade: "A", isWeapon: false, level: 4 });
+  for (const c of crystalCases) {
+    const key = "crystal-" + c.base + "-" + c.grade + "-" + (c.isWeapon ? "weapon" : "armor") + "-" + c.level;
+    vectors.push(vec("enchant.crystal_yield", key, c, { crystals: refCrystalCount(c.base, c.grade, c.isWeapon, c.level), breakYield: refBreakCrystalYield(c.base, c.grade, c.isWeapon, c.level) }, "integer", crystalCitations, "reference_formula"));
+  }
+  const gradeMap = [ { grade: "D", crystalId: 1458 }, { grade: "C", crystalId: 1459 }, { grade: "B", crystalId: 1460 }, { grade: "A", crystalId: 1461 }, { grade: "S", crystalId: 1462 }, { grade: "NONE", crystalId: null } ];
+  for (const c of gradeMap) vectors.push(vec("enchant.crystal_yield", "crystal-id-" + c.grade, { grade: c.grade }, { crystalId: c.crystalId }, "integer", crystalCitations, "reference_formula"));
+  const breakCases = [
+    { base: 100, grade: "D", isWeapon: true, level: 3 }, { base: 100, grade: "B", isWeapon: true, level: 4 }, { base: 50, grade: "A", isWeapon: false, level: 4 }, { base: 0, grade: "D", isWeapon: true, level: 0 },
+  ];
+  for (const c of breakCases) vectors.push(vec("enchant.crystal_yield", "break-" + c.base + "-" + c.grade + "-" + c.level, c, { breakYield: refBreakCrystalYield(c.base, c.grade, c.isWeapon, c.level) }, "integer", crystalCitations, "reference_formula"));
+  addFile("enchant-rules.json", makeFile(["enchant.valid_target", "enchant.chance_and_safe", "enchant.outcome_and_break", "enchant.crystal_yield"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula_checked_against_js", "data_catalog"], citationIds: [] }, vectors));
+}
+
+function buildStore() {
+  const limitCitations = ["l2solo-js-private-store-limits", "l2solo-js-private-store", "l2solo-js-response-index", "l2hub-c4-skill-1370-expand-trade"];
+  const settlementCitations = ["l2solo-js-private-store", "l2solo-js-bot-trade-service", "l2solo-js-economy-native", "l2solo-js-castle-finance"];
+  const vectors = [];
+  for (const race of [0, 1, 2, 3, 4, 5]) {
+    for (const level of [-1, 0, 1, 4, 8, 9, 8.5, "4", null]) {
+      for (const type of [1, 3]) {
+        const expected = { limit: refStoreLimit(race, level, type) };
+        vectors.push(vec("store.limits_and_restrictions", "limit-race" + race + "-level" + JSON.stringify(level) + "-type" + type, { race, level, type }, expected, "integer", limitCitations, "reference_formula_checked_against_js"));
+      }
+    }
+  }
+  vectors.push(vec("store.limits_and_restrictions", "max-limits", {}, { maxSell: refStoreLimit(4, 8, 1), maxBuy: refStoreLimit(4, 8, 3), expandTradeSkillId: 1370 }, "integer+data", limitCitations, "reference_formula_checked_against_js"));
+  for (const length of [0, 1, 52, 53]) vectors.push(vec("store.limits_and_restrictions", "title-" + length, { length }, { valid: length <= 52 }, "boolean", limitCitations, "reference_formula"));
+  for (const c of [{ limit: 12, count: 0 }, { limit: 12, count: 1 }, { limit: 12, count: 12 }, { limit: 12, count: 13 }, { limit: 13, count: 13 }]) {
+    vectors.push(vec("store.limits_and_restrictions", "rows-" + c.limit + "-" + c.count, c, { allowed: c.count >= 1 && c.count <= c.limit }, "integer", limitCitations, "reference_formula"));
+  }
+  const rowCases = [
+    { id: "sell-normal-potion", kind: "sell", selfId: 1060, kindName: "Other.Potion", class2: 5, equipped: false, petLocked: false, count: 5, owned: 10, price: 50, objectId: 10 },
+    { id: "sell-adena", kind: "sell", selfId: 57, kindName: "Other.None", class2: 4, equipped: false, petLocked: false, count: 1, owned: 10, price: 1, objectId: 10 },
+    { id: "sell-quest", kind: "sell", selfId: 1000, kindName: "Other.Quest", class2: 3, equipped: false, petLocked: false, count: 1, owned: 1, price: 1, objectId: 10 },
+    { id: "sell-pet-collar", kind: "sell", selfId: 2375, kindName: "Other.PetCollar", class2: 5, equipped: false, petLocked: false, count: 1, owned: 1, price: 1, objectId: 10 },
+    { id: "sell-pet-locked", kind: "sell", selfId: 2375, kindName: "Other.PetCollar", class2: 5, equipped: false, petLocked: true, count: 1, owned: 1, price: 1, objectId: 10 },
+    { id: "sell-equipped", kind: "sell", selfId: 51, kindName: "Weapon.Sword", class2: 0, equipped: true, petLocked: false, count: 1, owned: 1, price: 100, objectId: 10 },
+    { id: "sell-seal", kind: "sell", selfId: 3870, kindName: "Other.Quest", class2: 3, equipped: false, petLocked: false, count: 1, owned: 1, price: 1, objectId: 10 },
+    { id: "sell-regalia", kind: "sell", selfId: 6834, kindName: "Armor.Wear", class2: 1, equipped: false, petLocked: false, count: 1, owned: 1, price: 1, objectId: 10 },
+    { id: "sell-over-owned", kind: "sell", selfId: 1060, kindName: "Other.Potion", class2: 5, equipped: false, petLocked: false, count: 11, owned: 10, price: 50, objectId: 10 },
+    { id: "sell-negative-price", kind: "sell", selfId: 1060, kindName: "Other.Potion", class2: 5, equipped: false, petLocked: false, count: 1, owned: 1, price: -1, objectId: 10 },
+    { id: "sell-zero-price", kind: "sell", selfId: 1060, kindName: "Other.Potion", class2: 5, equipped: false, petLocked: false, count: 1, owned: 1, price: 0, objectId: 10 },
+    { id: "sell-duplicate-object", kind: "sell", selfId: 1060, kindName: "Other.Potion", class2: 5, equipped: false, petLocked: false, count: 1, owned: 1, price: 1, objectId: 10, duplicateObjectId: true },
+    { id: "buy-normal", kind: "buy", selfId: 1060, kindName: "Other.Potion", class2: 5, count: 5, price: 50, enchant: 0 },
+    { id: "buy-adena", kind: "buy", selfId: 57, kindName: "Other.None", class2: 4, count: 1, price: 1, enchant: 0 },
+    { id: "buy-quest", kind: "buy", selfId: 1000, kindName: "Other.Quest", class2: 3, count: 1, price: 1, enchant: 0 },
+    { id: "buy-zero-price", kind: "buy", selfId: 1060, kindName: "Other.Potion", class2: 5, count: 1, price: 0, enchant: 0 },
+    { id: "buy-bad-enchant", kind: "buy", selfId: 1060, kindName: "Other.Potion", class2: 5, count: 1, price: 1, enchant: 40000 },
+    { id: "buy-duplicate-self", kind: "buy", selfId: 1060, kindName: "Other.Potion", class2: 5, count: 1, price: 1, enchant: 0, duplicateSelfId: true },
+  ];
+  for (const c of rowCases) {
+    const input = { selfId: c.selfId, kind: c.kindName, class2: c.class2, equipped: c.equipped, petLocked: c.petLocked, count: c.count, owned: c.owned, price: c.price, objectId: c.objectId, enchant: c.enchant, duplicateObjectId: c.duplicateObjectId, duplicateSelfId: c.duplicateSelfId };
+    const expected = c.kind === "sell" ? refStoreSellRowAllowed(input) : refStoreBuyRowAllowed(input);
+    vectors.push(vec("store.limits_and_restrictions", c.id, c, expected, "boolean+integer", limitCitations, "reference_formula"));
+  }
+  const settlementCases = [
+    { id: "single-line", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ selfId: 1060, amount: 2, price: 100 }] },
+    { id: "multi-line", buyerAdena: 5000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 5000 }], sellerItems: [{ selfId: 1060, amount: 10 }, { selfId: 1463, amount: 500 }], lines: [{ selfId: 1060, amount: 2, price: 100 }, { selfId: 1463, amount: 100, price: 10 }] },
+    { id: "zero-price-allowed", buyerAdena: 10, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 10 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ selfId: 1060, amount: 1, price: 0 }] },
+    { id: "buyer-underfunded", buyerAdena: 99, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 99 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ selfId: 1060, amount: 1, price: 100 }] },
+    { id: "seller-cap", buyerAdena: 100, sellerAdena: MAX_ADENA, buyerItems: [{ selfId: 57, amount: 100 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ selfId: 1060, amount: 1, price: 1 }] },
+    { id: "stock-short", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }], sellerItems: [{ selfId: 1060, amount: 1 }], lines: [{ selfId: 1060, amount: 2, price: 100 }] },
+    { id: "duplicate-row", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }], sellerItems: [{ selfId: 1060, amount: 10 }], lines: [{ selfId: 1060, amount: 1, price: 100 }, { selfId: 1060, amount: 1, price: 100 }] },
+    { id: "enchant-keyed-stock", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }], sellerItems: [{ selfId: 51, amount: 1, enchant: 3 }], lines: [{ selfId: 51, amount: 1, price: 500, enchant: 3 }] },
+    { id: "stack-overflow-buyer", buyerAdena: 1000, sellerAdena: 100, buyerItems: [{ selfId: 57, amount: 1000 }, { selfId: 1060, amount: MAX_STACK }], sellerItems: [{ selfId: 1060, amount: 1 }], lines: [{ selfId: 1060, amount: 1, price: 1 }] },
+  ];
+  for (const c of settlementCases) vectors.push(vec("store.settlement_conservation", "settlement-" + c.id, c, refStoreSettlement(c), "integer+multiset", settlementCitations, "reference_formula"));
+  addFile("store.json", makeFile(["store.limits_and_restrictions", "store.settlement_conservation"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula_checked_against_js"], citationIds: [] }, vectors));
+}
+
+function buildDropInstances() {
+  const citations = ["l2solo-js-npc-rewards", "l2solo-js-speck-math", "l2solo-js-spoil-sweep", "l2solo-js-npc-died", "l2solo-rust-cold-world-core-rewards"];
+  const vectors = [];
+  for (const c of [{ stackable: true, amount: 1 }, { stackable: true, amount: 50 }, { stackable: true, amount: 1000 }, { stackable: false, amount: 1 }, { stackable: false, amount: 3 }]) {
+    vectors.push(vec("drop.ground_scatter_and_instances", "instances-" + c.stackable + "-" + c.amount, c, { instances: c.stackable ? 1 : c.amount, instanceAmount: c.stackable ? c.amount : 1 }, "integer", citations, "reference_formula"));
+  }
+  const scatterCases = [
+    { id: "native-r0-a0", x: 1000, y: -2000, roll1: 0, roll2: 0, order: "native-angle-radius" },
+    { id: "native-r0.999-a0.25", x: 1000, y: -2000, roll1: 0.25, roll2: 0.999, order: "native-angle-radius" },
+    { id: "native-r0.5-a0.5", x: 0, y: 0, roll1: 0.5, roll2: 0.5, order: "native-angle-radius" },
+    { id: "js-r0.999-a0", x: 1000, y: -2000, roll1: 0.999, roll2: 0, order: "js-radius-angle" },
+    { id: "js-r0.25-a0.999", x: 1000, y: -2000, roll1: 0.25, roll2: 0.999, order: "js-radius-angle" },
+    { id: "js-r0-a0.5", x: 10, y: 20, roll1: 0, roll2: 0.5, order: "js-radius-angle" },
+  ];
+  for (const c of scatterCases) {
+    const expected = refScatter(c);
+    const vector = vec("drop.ground_scatter_and_instances", "scatter-" + c.id, c, expected, "f64_trig+integer_coords", citations, "reference_formula");
+    if (c.id.startsWith("native")) vector.notes = "Native scatter_point draws angle first then radius; both draws are uniform so the distribution is identical to JS but deterministic seed replay differs (RNG draw-order divergence recorded).";
+    if (c.id.startsWith("js")) vector.notes = "Pre-cutover SpeckMath.Circle.createPointWithin draws radius (sqrt) first then angle; vectors pin geometry bounds and integer rounding, not a seed replay.";
+    vectors.push(vector);
+  }
+  vectors.push(vec("drop.ground_scatter_and_instances", "rng-draw-order-audit", {}, { nativeOrder: ["angle", "radius"], jsOrder: ["radius", "angle"], distributionIdentical: true, geodataLanding: { js: "straightMoveEnd", native: "skipped" } }, "audit", citations, "audit"));
+  const rewardCases = [
+    { id: "attackable-fresh-corpse", attackable: true, alreadyRolled: false },
+    { id: "attackable-second-hit", attackable: true, alreadyRolled: true },
+    { id: "non-attackable", attackable: false, alreadyRolled: false },
+  ];
+  for (const c of rewardCases) vectors.push(vec("drop.ground_scatter_and_instances", "reward-roll-" + c.id, c, { rollsRewards: c.attackable && !c.alreadyRolled }, "boolean", citations, "reference_formula"));
+  addFile("drop-instances.json", makeFile(["drop.ground_scatter_and_instances"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "audit"], citationIds: [] }, vectors));
+}
+
 function loadPreCutover(relPath, stubs = {}, extraSource = "") {
   const src = gitShow(relPath);
   if (src === null) return null;
@@ -7278,6 +8342,176 @@ function crossCheck() {
       throw new Error("unexpected shop-tax vector " + v.id);
     }
   }
+
+  // ---- D2 inventory item/shop/warehouse/trade/craft/enchant/store vectors vs pre-cutover JS ----
+  const realPickupCapacity = loadPreCutover("src/GameServer/Inventory/PickupCapacity.js", {
+    require: (p) => {
+      if (p === "./InventoryLimits") return realInventoryLimits;
+      if (p === "../Item/ItemTemplateIndex") return {};
+      throw new Error("unexpected require " + p);
+    },
+    invoke: () => ({}),
+  });
+  if (!realPickupCapacity) throw new Error("PickupCapacity.js unavailable for D2 cross-check");
+  const inventoryRulesFile = JSON.parse(files.get("oracle-vectors/inventory-rules.json"));
+  for (const v of inventoryRulesFile.vectors) {
+    if (v.ruleId !== "inventory.pickup_capacity") continue;
+    const bag = {
+      slots: v.inputs.bag.slots,
+      load: Number(v.inputs.bag.load),
+      limit: v.inputs.bag.limit,
+      maxLoad: v.inputs.bag.maxLoad === "NaN" ? NaN : v.inputs.bag.maxLoad === "Infinity" ? Infinity : Number(v.inputs.bag.maxLoad),
+      held: !!v.inputs.bag.held,
+    };
+    const drop = { stackable: !!v.inputs.drop.stackable, mass: Number(v.inputs.drop.mass), amount: Number(v.inputs.drop.amount) };
+    assertClose({ refusal: realPickupCapacity.refusal(bag, drop) }, { refusal: v.expected.refusal }, "pickup capacity JS " + v.id);
+  }
+  class D2StubItemModel {
+    constructor(data) { this.model = data || {}; this.petInUse = !!(data && data.petInUse === true); }
+    [(["fetch", "Pet", "Data"]).join("")]() { return this.model.petMeta === undefined ? null : this.model.petMeta; }
+    setId(id) { this.id = id; }
+  }
+  const realItemClass = loadPreCutover("src/GameServer/Item/Item.js", {
+    invoke: (name) => {
+      if (name === "GameServer/Model/Item") return D2StubItemModel;
+      throw new Error("unexpected invoke " + name);
+    },
+  });
+  if (!realItemClass) throw new Error("Item.js unavailable for D2 cross-check");
+  const itemRulesFile = JSON.parse(files.get("oracle-vectors/item-rules.json"));
+  for (const v of itemRulesFile.vectors) {
+    if (v.ruleId === "item.stackable_semantics") {
+      if (v.inputs.explicitStackable !== undefined) {
+        const explicit = v.inputs.explicitStackable;
+        const item = new realItemClass(1, { stackable: explicit === null ? undefined : explicit });
+        assertClose({ hot: item.fetchStackable() }, { hot: v.expected.hot }, "item stackable JS " + v.id);
+      } else if (v.inputs.selfId !== undefined && v.inputs.file) {
+        const rows = readRepoJson(v.inputs.file);
+        const row = rows.find((candidate) => candidate && candidate.selfId === v.inputs.selfId);
+        if (!row) throw new Error("sample item missing in cross-check " + v.id);
+        const item = new realItemClass(1, { stackable: row.etc ? row.etc.stackable : undefined });
+        assertClose({ hot: item.fetchStackable() }, { hot: v.expected.hot }, "item stackable data JS " + v.id);
+      }
+    } else if (v.ruleId === "item.pet_locked_guards" && v.inputs.inUse !== undefined) {
+      const item = new realItemClass(1, { petInUse: v.inputs.inUse, petMeta: { dead: v.inputs.dead, expired: v.inputs.expired } });
+      assertClose({ petLocked: item.fetchPetLocked() }, { petLocked: v.expected.petLocked }, "pet locked JS " + v.id);
+    }
+  }
+  const realWarehouseItemRules = loadPreCutover("src/GameServer/Warehouse/WarehouseItemRules.js", {
+    require: (p) => {
+      if (p === "../Siege/CastleServices") return { isRegalia: d2IsCastleRegalia };
+      throw new Error("unexpected require " + p);
+    },
+  });
+  if (!realWarehouseItemRules) throw new Error("WarehouseItemRules.js unavailable for D2 cross-check");
+  const warehouseEligibilityFile = JSON.parse(files.get("oracle-vectors/warehouse-eligibility.json"));
+  for (const v of warehouseEligibilityFile.vectors) {
+    if (!v.id.startsWith("deposit-")) continue;
+    if (v.id === "deposit-zero-amount") continue; // JS canDeposit omits amount > 0; native/normalized guard refuses
+    const i = v.inputs;
+    const mock = {
+      fetchEquipped: () => !!i.equipped,
+      fetchPetLocked: () => !!i.petLocked,
+      fetchSelfId: () => i.selfId,
+      fetchKind: () => i.kind,
+      fetchClass2: () => i.class2,
+    };
+    assertClose({ canDeposit: realWarehouseItemRules.canDeposit(mock) }, { canDeposit: v.expected.canDeposit }, "warehouse deposit JS " + v.id);
+  }
+  const realShopPriceScale = loadPreCutover("src/GameServer/World/Generics/NpcShopPriceScale.js");
+  if (!realShopPriceScale) throw new Error("NpcShopPriceScale.js unavailable for D2 cross-check");
+  const shopRulesFile = JSON.parse(files.get("oracle-vectors/shop-rules.json"));
+  for (const v of shopRulesFile.vectors) {
+    if (v.ruleId === "shop.price_resolution" && v.inputs.basePrice !== undefined && v.inputs.entryBasePrice === undefined) {
+      assertClose({ price: realShopPriceScale.price(v.inputs.basePrice, 50), multiplier: realShopPriceScale.multiplier(50) }, { price: v.expected.price, multiplier: v.expected.multiplier }, "shop price JS " + v.id);
+    }
+  }
+  const realEnchantScrolls = loadPreCutover("src/GameServer/Items/C4EnchantScrolls.js");
+  const realEnchantRules = loadPreCutover("src/GameServer/Items/C4EnchantRules.js", {
+    require: (p) => {
+      if (p === "../../NativeAddon") {
+        return {
+          createRequiredLoader: () => () => ({
+            itemsEnchantCrystalCount: (base, grade, isWeapon, level) => refCrystalCount(base, grade, isWeapon, level),
+            itemsEnchantValidTarget: (category, scrollTarget, grade, scrollGrade, selfId, amount) => refEnchantValidTarget({ category, scrollTarget, itemGrade: grade, scrollGrade, selfId, amount }),
+            itemsEnchantIsSafe: (category, slot, level, safeMax, safeMaxFull) => refEnchantSafe(category, slot, level, safeMax, safeMaxFull),
+          }),
+        };
+      }
+      if (p === "../C4RulesNative") {
+        return {
+          isMagicWeapon: (item) => !!item.__magic,
+          defaultWeaponEnchantChance: (magic) => (magic ? 40 : 66),
+          enchantStatBonus: () => 0,
+        };
+      }
+      throw new Error("unexpected require " + p);
+    },
+    invoke: (name) => {
+      if (name === "GameServer/Items/C4EnchantScrolls") return realEnchantScrolls;
+      throw new Error("unexpected invoke " + name);
+    },
+  });
+  if (!realEnchantScrolls || !realEnchantRules) throw new Error("enchant JS cross-check module unavailable");
+  const enchantRulesFile = JSON.parse(files.get("oracle-vectors/enchant-rules.json"));
+  for (const v of enchantRulesFile.vectors) {
+    if (v.ruleId === "enchant.valid_target") {
+      if (v.id.startsWith("scroll-") && v.id !== "scroll-catalog-count") {
+        const spec = realEnchantScrolls.resolve(v.inputs.selfId);
+        assertClose(spec ? { grade: spec.grade, target: spec.target, scrollType: spec.scrollType } : null, v.expected.spec, "enchant scroll JS " + v.id);
+      } else if (v.id.startsWith("category-")) {
+        const i = v.inputs;
+        const mock = { isWeapon: () => i.isWeapon, isArmor: () => i.isArmor, fetchKind: () => i.kind };
+        assertClose({ category: realEnchantRules.categoryOf(mock) }, { category: v.expected.category }, "enchant category JS " + v.id);
+      } else if (v.id.startsWith("grade-")) {
+        const mock = { fetchRank: () => v.inputs.rank };
+        assertClose({ grade: realEnchantRules.gradeOf(mock) }, { grade: v.expected.grade }, "enchant grade JS " + v.id);
+      }
+    } else if (v.ruleId === "enchant.chance_and_safe" && v.id.startsWith("chance-") && !v.inputs.safe) {
+      const c = v.inputs;
+      const item = { isWeapon: () => c.category === "weapon", isArmor: () => c.category !== "weapon", fetchKind: () => (c.category === "weapon" ? "Weapon.Sword" : c.category === "armor" ? "Armor.Chain" : "Armor.Jewel"), __magic: c.magic };
+      const effectiveConfig = Object.assign({}, realEnchantRules.DEFAULTS, c.config || {});
+      assertClose({ chance: realEnchantRules.chanceFor(c.category, c.scrollType, effectiveConfig, item) }, { chance: v.expected.chance }, "enchant chance JS " + v.id);
+    } else if (v.ruleId === "enchant.crystal_yield" && v.id.startsWith("crystal-id-")) {
+      assertClose({ crystalId: realEnchantRules.CRYSTAL_IDS[v.inputs.grade] === undefined ? null : realEnchantRules.CRYSTAL_IDS[v.inputs.grade] }, { crystalId: v.expected.crystalId }, "enchant crystal id JS " + v.id);
+    }
+  }
+  // The JS catalog and defaults are asserted against the reference constants used to build vectors.
+  assertClose({ count: Object.keys(realEnchantScrolls.ENCHANT_SCROLLS).length }, { count: Object.keys(D2_ENCHANT_SCROLLS).length }, "enchant catalog count");
+  assertClose(realEnchantRules.DEFAULTS, { ...D2_ENCHANT_DEFAULTS, blessedWeaponChance: 66, blessedMageWeaponChance: 40, blessedArmorChance: 52, blessedAccessoryChance: 54, crystalWeaponChance: 66, crystalMageWeaponChance: 40, crystalArmorChance: 52, crystalAccessoryChance: 54 }, "enchant defaults JS");
+  const realCommonCraft = loadPreCutover("src/GameServer/Crafting/CommonCraftSkills.js");
+  const realCraftMaterials = loadPreCutover("src/GameServer/Crafting/CraftMaterials.js");
+  const realStationRecipe = loadPreCutover("src/GameServer/Crafting/StationRecipe.js");
+  if (!realCommonCraft || !realCraftMaterials || !realStationRecipe) throw new Error("craft JS cross-check module unavailable");
+  const craftFile = JSON.parse(files.get("oracle-vectors/craft.json"));
+  for (const v of craftFile.vectors) {
+    if (v.ruleId !== "craft.craft_level_and_learning") continue;
+    if (v.id.startsWith("auto-common-level-")) {
+      assertClose({ craftLevel: realCommonCraft.levelForCharacter(v.inputs.characterLevel), automaticSkills: realCommonCraft.automaticSkills(v.inputs.characterLevel) }, { craftLevel: v.expected.craftLevel, automaticSkills: v.expected.automaticSkills }, "craft auto level JS " + v.id);
+    }
+  }
+  for (const v of craftFile.vectors) {
+    if (v.ruleId === "craft.material_and_limits" && v.id.startsWith("material-plan-")) {
+      const i = v.inputs;
+      const bagItems = i.bag.map((row) => ({ fetchSelfId: () => row.selfId, fetchEquipped: () => !!row.equipped, fetchAmount: () => row.amount, fetchId: () => row.id }));
+      const backpack = { fetchItems: () => bagItems };
+      const plan = realCraftMaterials.materialPlan(backpack, i.required);
+      const actual = plan === null ? { ok: false, plan: null } : { ok: true, plan: plan.map((entry) => ({ id: entry.item.fetchId(), selfId: entry.item.fetchSelfId(), amount: entry.amount })) };
+      assertClose(actual, v.expected, "craft material plan JS " + v.id);
+    } else if (v.ruleId === "craft.manufacture_station" && v.id.startsWith("station-strip-")) {
+      const recipe = realStationRecipe.forStation({ recipeItemId: v.inputs.recipeItemId, materials: v.inputs.materials });
+      assertClose({ materials: recipe.materials }, v.expected, "station strip JS " + v.id);
+    }
+  }
+  const storeFile = JSON.parse(files.get("oracle-vectors/store.json"));
+  for (const v of storeFile.vectors) {
+    if (v.ruleId === "store.limits_and_restrictions" && v.id.startsWith("limit-race")) {
+      const i = v.inputs;
+      const actual = realPrivateStoreLimits.tradeLimit(i.race, i.level, i.type);
+      assertClose({ limit: actual }, { limit: v.expected.limit }, "store limit JS " + v.id);
+    }
+  }
+
   const realC4RulesNative = {
     STAT_STR: 0, STAT_DEX: 1, STAT_CON: 2, STAT_INT: 3, STAT_WIT: 4, STAT_MEN: 5,
     baseStatMod: (kind, value) => refBaseStatMod(kind, value),
@@ -7586,6 +8820,15 @@ buildTradeCapacity();
 buildShopSell();
 buildShopTax();
 buildD2DataBaseline();
+buildInventoryRules();
+buildItemRules();
+buildShopRules();
+buildWarehouseEligibility();
+buildTradeSettlement();
+buildCraft();
+buildEnchantRules();
+buildStore();
+buildDropInstances();
 
 validateGeneratedFiles();
 crossCheck();

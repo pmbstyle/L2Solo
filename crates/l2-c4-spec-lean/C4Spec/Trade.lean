@@ -36,7 +36,7 @@ def remainingRowCount (rowAmount outgoingAmount : Nat) : Nat :=
   if outgoingAmount < rowAmount then 1 else 0
 
 /-- Exact-rational weight allowance: projected load must not exceed
-`max maxLoad currentLoad` (JS `projectedLoad <= Math.max(maxLoad, load)`). -/
+`max maxLoad currentLoad` (JS `projectedLoad ≤ Math.max(maxLoad, load)`). -/
 def weightAllowed (currentLoad projectedLoad maxLoad : Rat) : Bool :=
   decide (projectedLoad ≤ max maxLoad currentLoad)
 
@@ -44,5 +44,49 @@ def weightAllowed (currentLoad projectedLoad maxLoad : Rat) : Bool :=
 stay within the signed 32-bit wire cap. -/
 def stackMergeAllowed (targetAmount incomingAmount : Nat) : Bool :=
   decide (targetAmount + incomingAmount ≤ maxStack)
+
+/-- Escrow confirmation state for a two-sided player trade. -/
+structure Escrow where
+  aConfirmed : Bool := false
+  bConfirmed : Bool := false
+  deriving Repr, DecidableEq
+
+/-- Both sides have confirmed, so the trade may settle. -/
+def readyToSettle (e : Escrow) : Bool := e.aConfirmed && e.bConfirmed
+
+/-- Confirm from side A; confirming again is idempotent. -/
+def confirmA (e : Escrow) : Escrow :=
+  if e.aConfirmed then e else { e with aConfirmed := true }
+
+/-- Confirm from side B; confirming again is idempotent. -/
+def confirmB (e : Escrow) : Escrow :=
+  if e.bConfirmed then e else { e with bConfirmed := true }
+
+/-- Decline/cancel resets both confirmations. -/
+def cancelEscrow (_ : Escrow) : Escrow := {}
+
+/-- Settlement is admitted only when both sides confirmed; the admission
+check carries a payload. -/
+def settleIfReady (e : Escrow) (payload : Nat) : Option Nat :=
+  if readyToSettle e then some payload else none
+
+/-- Abstract inventory vector: count of each item self id (Adena is item 57,
+so no separate Adena field is needed; trades charge no fee). -/
+structure TradeBag where
+  count : Nat → Nat
+
+/-- Offer vector for one side, 0 for items not offered. -/
+abbrev Offer := Nat → Nat
+
+/-- An offer is held by a bag when every offered amount is available. -/
+def offerHeldBy (bag : TradeBag) (offer : Offer) : Prop := forall x, offer x ≤ bag.count x
+
+/-- Receiver A after settlement: keeps own unoffered items plus B's offer. -/
+def settleSideA (a b : TradeBag) (offerA offerB : Offer) : TradeBag :=
+  { count := fun x => a.count x - offerA x + offerB x }
+
+/-- Receiver B after settlement: keeps own unoffered items plus A's offer. -/
+def settleSideB (a b : TradeBag) (offerA offerB : Offer) : TradeBag :=
+  { count := fun x => b.count x - offerB x + offerA x }
 
 end C4Spec.Trade

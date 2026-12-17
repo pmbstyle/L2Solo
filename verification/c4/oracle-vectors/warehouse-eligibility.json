@@ -1,0 +1,883 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "warehouse.item_eligibility"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_formula_checked_against_js"
+    ],
+    "citationIds": [
+      "l2solo-js-c4-beginner-shots",
+      "l2solo-js-castle-services",
+      "l2solo-js-item",
+      "l2solo-js-personal-warehouse",
+      "l2solo-js-personal-warehouse-limits",
+      "l2solo-js-warehouse-item-rules",
+      "l2solo-rust-data-loader"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "deposit-normal",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "normal",
+        "selfId": 1060,
+        "amount": 5,
+        "equipped": false,
+        "petLocked": false,
+        "class2": 5,
+        "kind": "Other.Potion"
+      },
+      "expected": {
+        "canDeposit": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "deposit-equipped",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "equipped",
+        "selfId": 51,
+        "amount": 1,
+        "equipped": true,
+        "petLocked": false,
+        "class2": 0,
+        "kind": "Weapon.Sword"
+      },
+      "expected": {
+        "canDeposit": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "deposit-pet-locked",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "pet-locked",
+        "selfId": 2375,
+        "amount": 1,
+        "equipped": false,
+        "petLocked": true,
+        "class2": 5,
+        "kind": "Other.PetCollar"
+      },
+      "expected": {
+        "canDeposit": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      },
+      "notes": "Pre-cutover WarehouseItemRules.canDeposit refuses pet-locked rows; native can_deposit_item omits the pet-locked check (issue 337)."
+    },
+    {
+      "id": "deposit-castle-regalia",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "castle-regalia",
+        "selfId": 6834,
+        "amount": 1,
+        "equipped": false,
+        "petLocked": false,
+        "class2": 1,
+        "kind": "Armor.Wear"
+      },
+      "expected": {
+        "canDeposit": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "deposit-quest",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "quest",
+        "selfId": 1000,
+        "amount": 1,
+        "equipped": false,
+        "petLocked": false,
+        "class2": 3,
+        "kind": "Other.Quest"
+      },
+      "expected": {
+        "canDeposit": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "deposit-class2-three",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "class2-three",
+        "selfId": 1060,
+        "amount": 1,
+        "equipped": false,
+        "petLocked": false,
+        "class2": 3,
+        "kind": "Other.Potion"
+      },
+      "expected": {
+        "canDeposit": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "deposit-adena",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "adena",
+        "selfId": 57,
+        "amount": 100,
+        "equipped": false,
+        "petLocked": false,
+        "class2": 4,
+        "kind": "Other.None"
+      },
+      "expected": {
+        "canDeposit": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "deposit-zero-amount",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "zero-amount",
+        "selfId": 1060,
+        "amount": 0,
+        "equipped": false,
+        "petLocked": false,
+        "class2": 5,
+        "kind": "Other.Potion"
+      },
+      "expected": {
+        "canDeposit": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      },
+      "notes": "Pre-cutover JS canDeposit does not check amount > 0 while native can_deposit_item and line validation refuse zero/negative amounts; the reference uses the native/normalized guard."
+    },
+    {
+      "id": "deposit-beginner-shot",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "beginner-shot",
+        "selfId": 5789,
+        "amount": 10,
+        "equipped": false,
+        "petLocked": false,
+        "class2": 5,
+        "kind": "Other.Shot"
+      },
+      "expected": {
+        "canDeposit": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "withdraw-stackable-partial",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "stackable-partial",
+        "ownedByAccount": true,
+        "petLocked": false,
+        "stackable": true,
+        "rowAmount": 10,
+        "amountRequested": 4
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "withdraw-stackable-full",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "stackable-full",
+        "ownedByAccount": true,
+        "petLocked": false,
+        "stackable": true,
+        "rowAmount": 10,
+        "amountRequested": 10
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "withdraw-stackable-over",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "stackable-over",
+        "ownedByAccount": true,
+        "petLocked": false,
+        "stackable": true,
+        "rowAmount": 10,
+        "amountRequested": 11
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "withdraw-nonstackable-one",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "nonstackable-one",
+        "ownedByAccount": true,
+        "petLocked": false,
+        "stackable": false,
+        "rowAmount": 1,
+        "amountRequested": 1
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "withdraw-nonstackable-partial",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "nonstackable-partial",
+        "ownedByAccount": true,
+        "petLocked": false,
+        "stackable": false,
+        "rowAmount": 1,
+        "amountRequested": 0
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "withdraw-pet-locked",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "pet-locked",
+        "ownedByAccount": true,
+        "petLocked": true,
+        "stackable": true,
+        "rowAmount": 10,
+        "amountRequested": 1
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "withdraw-wrong-account",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "wrong-account",
+        "ownedByAccount": false,
+        "petLocked": false,
+        "stackable": true,
+        "rowAmount": 10,
+        "amountRequested": 1
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "blocked-alive-free",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "alive-free",
+        "dead": false,
+        "leaving": false,
+        "privateStore": false,
+        "activeEnchant": false,
+        "activeTrade": false
+      },
+      "expected": {
+        "blocked": false,
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "blocked-dead",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "dead",
+        "dead": true,
+        "leaving": false,
+        "privateStore": false,
+        "activeEnchant": false,
+        "activeTrade": false
+      },
+      "expected": {
+        "blocked": true,
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "blocked-leaving",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "leaving",
+        "dead": false,
+        "leaving": true,
+        "privateStore": false,
+        "activeEnchant": false,
+        "activeTrade": false
+      },
+      "expected": {
+        "blocked": true,
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "blocked-private-store",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "private-store",
+        "dead": false,
+        "leaving": false,
+        "privateStore": true,
+        "activeEnchant": false,
+        "activeTrade": false
+      },
+      "expected": {
+        "blocked": true,
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "blocked-enchant",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "enchant",
+        "dead": false,
+        "leaving": false,
+        "privateStore": false,
+        "activeEnchant": true,
+        "activeTrade": false
+      },
+      "expected": {
+        "blocked": true,
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "blocked-active-trade",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "active-trade",
+        "dead": false,
+        "leaving": false,
+        "privateStore": false,
+        "activeEnchant": false,
+        "activeTrade": true
+      },
+      "expected": {
+        "blocked": true,
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      },
+      "notes": "Pre-cutover hasBlockedState blocks active trade; native is_warehouse_npc blocks private store and enchant but not an active trade (issue 337)."
+    },
+    {
+      "id": "npc-keeper-in-range",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "keeper-in-range",
+        "title": "Warehouse Keeper",
+        "living": true,
+        "windowOpen": true,
+        "distance": 10,
+        "arenaManager": false
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "npc-chief-in-range",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "chief-in-range",
+        "title": "Warehouse Chief",
+        "living": true,
+        "windowOpen": true,
+        "distance": 300,
+        "arenaManager": false
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "npc-freightman",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "freightman",
+        "title": "Freightman",
+        "living": true,
+        "windowOpen": true,
+        "distance": 100,
+        "arenaManager": false
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "npc-out-of-range",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "out-of-range",
+        "title": "Warehouse Keeper",
+        "living": true,
+        "windowOpen": true,
+        "distance": 301,
+        "arenaManager": false
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "npc-wrong-title",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "wrong-title",
+        "title": "Merchant",
+        "living": true,
+        "windowOpen": true,
+        "distance": 10,
+        "arenaManager": false
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "npc-dead",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "dead",
+        "title": "Warehouse Keeper",
+        "living": false,
+        "windowOpen": true,
+        "distance": 10,
+        "arenaManager": false
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "npc-no-window",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "no-window",
+        "title": "Warehouse Keeper",
+        "living": true,
+        "windowOpen": false,
+        "distance": 10,
+        "arenaManager": false
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    },
+    {
+      "id": "npc-arena-manager",
+      "ruleId": "warehouse.item_eligibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "arena-manager",
+        "title": "Warehouse Keeper",
+        "living": true,
+        "windowOpen": true,
+        "distance": 10,
+        "arenaManager": true
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-personal-warehouse",
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-item",
+          "l2solo-js-castle-services",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-rust-data-loader"
+        ]
+      }
+    }
+  ]
+}

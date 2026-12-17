@@ -1,0 +1,3617 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "store.limits_and_restrictions",
+    "store.settlement_conservation"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_formula_checked_against_js"
+    ],
+    "citationIds": [
+      "l2hub-c4-skill-1370-expand-trade",
+      "l2solo-js-bot-trade-service",
+      "l2solo-js-castle-finance",
+      "l2solo-js-economy-native",
+      "l2solo-js-private-store",
+      "l2solo-js-private-store-limits",
+      "l2solo-js-response-index"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "limit-race0-level-1-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": -1,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level-1-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": -1,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level0-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": 0,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level0-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": 0,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level1-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": 1,
+        "type": 1
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level1-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": 1,
+        "type": 3
+      },
+      "expected": {
+        "limit": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level4-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": 4,
+        "type": 1
+      },
+      "expected": {
+        "limit": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level4-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": 4,
+        "type": 3
+      },
+      "expected": {
+        "limit": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level8-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": 8,
+        "type": 1
+      },
+      "expected": {
+        "limit": 11
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level8-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": 8,
+        "type": 3
+      },
+      "expected": {
+        "limit": 12
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level9-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": 9,
+        "type": 1
+      },
+      "expected": {
+        "limit": 11
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level9-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": 9,
+        "type": 3
+      },
+      "expected": {
+        "limit": 12
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level8.5-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": 8.5,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level8.5-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": 8.5,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level\"4\"-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": "4",
+        "type": 1
+      },
+      "expected": {
+        "limit": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-level\"4\"-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": "4",
+        "type": 3
+      },
+      "expected": {
+        "limit": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-levelnull-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": null,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race0-levelnull-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "level": null,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level-1-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": -1,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level-1-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": -1,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level0-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": 0,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level0-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": 0,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level1-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": 1,
+        "type": 1
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level1-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": 1,
+        "type": 3
+      },
+      "expected": {
+        "limit": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level4-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": 4,
+        "type": 1
+      },
+      "expected": {
+        "limit": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level4-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": 4,
+        "type": 3
+      },
+      "expected": {
+        "limit": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level8-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": 8,
+        "type": 1
+      },
+      "expected": {
+        "limit": 11
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level8-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": 8,
+        "type": 3
+      },
+      "expected": {
+        "limit": 12
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level9-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": 9,
+        "type": 1
+      },
+      "expected": {
+        "limit": 11
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level9-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": 9,
+        "type": 3
+      },
+      "expected": {
+        "limit": 12
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level8.5-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": 8.5,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level8.5-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": 8.5,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level\"4\"-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": "4",
+        "type": 1
+      },
+      "expected": {
+        "limit": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-level\"4\"-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": "4",
+        "type": 3
+      },
+      "expected": {
+        "limit": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-levelnull-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": null,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race1-levelnull-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "level": null,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level-1-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": -1,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level-1-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": -1,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level0-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": 0,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level0-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": 0,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level1-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": 1,
+        "type": 1
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level1-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": 1,
+        "type": 3
+      },
+      "expected": {
+        "limit": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level4-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": 4,
+        "type": 1
+      },
+      "expected": {
+        "limit": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level4-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": 4,
+        "type": 3
+      },
+      "expected": {
+        "limit": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level8-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": 8,
+        "type": 1
+      },
+      "expected": {
+        "limit": 11
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level8-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": 8,
+        "type": 3
+      },
+      "expected": {
+        "limit": 12
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level9-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": 9,
+        "type": 1
+      },
+      "expected": {
+        "limit": 11
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level9-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": 9,
+        "type": 3
+      },
+      "expected": {
+        "limit": 12
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level8.5-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": 8.5,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level8.5-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": 8.5,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level\"4\"-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": "4",
+        "type": 1
+      },
+      "expected": {
+        "limit": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-level\"4\"-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": "4",
+        "type": 3
+      },
+      "expected": {
+        "limit": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-levelnull-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": null,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race2-levelnull-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "level": null,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level-1-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": -1,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level-1-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": -1,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level0-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": 0,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level0-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": 0,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level1-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": 1,
+        "type": 1
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level1-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": 1,
+        "type": 3
+      },
+      "expected": {
+        "limit": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level4-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": 4,
+        "type": 1
+      },
+      "expected": {
+        "limit": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level4-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": 4,
+        "type": 3
+      },
+      "expected": {
+        "limit": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level8-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": 8,
+        "type": 1
+      },
+      "expected": {
+        "limit": 11
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level8-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": 8,
+        "type": 3
+      },
+      "expected": {
+        "limit": 12
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level9-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": 9,
+        "type": 1
+      },
+      "expected": {
+        "limit": 11
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level9-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": 9,
+        "type": 3
+      },
+      "expected": {
+        "limit": 12
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level8.5-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": 8.5,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level8.5-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": 8.5,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level\"4\"-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": "4",
+        "type": 1
+      },
+      "expected": {
+        "limit": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-level\"4\"-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": "4",
+        "type": 3
+      },
+      "expected": {
+        "limit": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-levelnull-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": null,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race3-levelnull-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "level": null,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level-1-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": -1,
+        "type": 1
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level-1-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": -1,
+        "type": 3
+      },
+      "expected": {
+        "limit": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level0-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": 0,
+        "type": 1
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level0-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": 0,
+        "type": 3
+      },
+      "expected": {
+        "limit": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level1-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": 1,
+        "type": 1
+      },
+      "expected": {
+        "limit": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level1-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": 1,
+        "type": 3
+      },
+      "expected": {
+        "limit": 6
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level4-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": 4,
+        "type": 1
+      },
+      "expected": {
+        "limit": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level4-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": 4,
+        "type": 3
+      },
+      "expected": {
+        "limit": 9
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level8-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": 8,
+        "type": 1
+      },
+      "expected": {
+        "limit": 12
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level8-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": 8,
+        "type": 3
+      },
+      "expected": {
+        "limit": 13
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level9-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": 9,
+        "type": 1
+      },
+      "expected": {
+        "limit": 12
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level9-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": 9,
+        "type": 3
+      },
+      "expected": {
+        "limit": 13
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level8.5-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": 8.5,
+        "type": 1
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level8.5-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": 8.5,
+        "type": 3
+      },
+      "expected": {
+        "limit": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level\"4\"-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": "4",
+        "type": 1
+      },
+      "expected": {
+        "limit": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-level\"4\"-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": "4",
+        "type": 3
+      },
+      "expected": {
+        "limit": 9
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-levelnull-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": null,
+        "type": 1
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race4-levelnull-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "level": null,
+        "type": 3
+      },
+      "expected": {
+        "limit": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level-1-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": -1,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level-1-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": -1,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level0-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": 0,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level0-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": 0,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level1-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": 1,
+        "type": 1
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level1-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": 1,
+        "type": 3
+      },
+      "expected": {
+        "limit": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level4-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": 4,
+        "type": 1
+      },
+      "expected": {
+        "limit": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level4-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": 4,
+        "type": 3
+      },
+      "expected": {
+        "limit": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level8-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": 8,
+        "type": 1
+      },
+      "expected": {
+        "limit": 11
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level8-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": 8,
+        "type": 3
+      },
+      "expected": {
+        "limit": 12
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level9-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": 9,
+        "type": 1
+      },
+      "expected": {
+        "limit": 11
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level9-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": 9,
+        "type": 3
+      },
+      "expected": {
+        "limit": 12
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level8.5-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": 8.5,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level8.5-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": 8.5,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level\"4\"-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": "4",
+        "type": 1
+      },
+      "expected": {
+        "limit": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-level\"4\"-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": "4",
+        "type": 3
+      },
+      "expected": {
+        "limit": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-levelnull-type1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": null,
+        "type": 1
+      },
+      "expected": {
+        "limit": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "limit-race5-levelnull-type3",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "level": null,
+        "type": 3
+      },
+      "expected": {
+        "limit": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "max-limits",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer+data",
+      "inputs": {},
+      "expected": {
+        "maxSell": 12,
+        "maxBuy": 13,
+        "expandTradeSkillId": 1370
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "title-0",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean",
+      "inputs": {
+        "length": 0
+      },
+      "expected": {
+        "valid": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "title-1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean",
+      "inputs": {
+        "length": 1
+      },
+      "expected": {
+        "valid": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "title-52",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean",
+      "inputs": {
+        "length": 52
+      },
+      "expected": {
+        "valid": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "title-53",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean",
+      "inputs": {
+        "length": 53
+      },
+      "expected": {
+        "valid": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "rows-12-0",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "limit": 12,
+        "count": 0
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "rows-12-1",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "limit": 12,
+        "count": 1
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "rows-12-12",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "limit": 12,
+        "count": 12
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "rows-12-13",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "limit": 12,
+        "count": 13
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "rows-13-13",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "integer",
+      "inputs": {
+        "limit": 13,
+        "count": 13
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "sell-normal-potion",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "sell-normal-potion",
+        "kind": "sell",
+        "selfId": 1060,
+        "kindName": "Other.Potion",
+        "class2": 5,
+        "equipped": false,
+        "petLocked": false,
+        "count": 5,
+        "owned": 10,
+        "price": 50,
+        "objectId": 10
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "sell-adena",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "sell-adena",
+        "kind": "sell",
+        "selfId": 57,
+        "kindName": "Other.None",
+        "class2": 4,
+        "equipped": false,
+        "petLocked": false,
+        "count": 1,
+        "owned": 10,
+        "price": 1,
+        "objectId": 10
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "restricted"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "sell-quest",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "sell-quest",
+        "kind": "sell",
+        "selfId": 1000,
+        "kindName": "Other.Quest",
+        "class2": 3,
+        "equipped": false,
+        "petLocked": false,
+        "count": 1,
+        "owned": 1,
+        "price": 1,
+        "objectId": 10
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "restricted"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "sell-pet-collar",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "sell-pet-collar",
+        "kind": "sell",
+        "selfId": 2375,
+        "kindName": "Other.PetCollar",
+        "class2": 5,
+        "equipped": false,
+        "petLocked": false,
+        "count": 1,
+        "owned": 1,
+        "price": 1,
+        "objectId": 10
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "restricted"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "sell-pet-locked",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "sell-pet-locked",
+        "kind": "sell",
+        "selfId": 2375,
+        "kindName": "Other.PetCollar",
+        "class2": 5,
+        "equipped": false,
+        "petLocked": true,
+        "count": 1,
+        "owned": 1,
+        "price": 1,
+        "objectId": 10
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "restricted"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "sell-equipped",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "sell-equipped",
+        "kind": "sell",
+        "selfId": 51,
+        "kindName": "Weapon.Sword",
+        "class2": 0,
+        "equipped": true,
+        "petLocked": false,
+        "count": 1,
+        "owned": 1,
+        "price": 100,
+        "objectId": 10
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "ineligible"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "sell-seal",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "sell-seal",
+        "kind": "sell",
+        "selfId": 3870,
+        "kindName": "Other.Quest",
+        "class2": 3,
+        "equipped": false,
+        "petLocked": false,
+        "count": 1,
+        "owned": 1,
+        "price": 1,
+        "objectId": 10
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "restricted"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "sell-regalia",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "sell-regalia",
+        "kind": "sell",
+        "selfId": 6834,
+        "kindName": "Armor.Wear",
+        "class2": 1,
+        "equipped": false,
+        "petLocked": false,
+        "count": 1,
+        "owned": 1,
+        "price": 1,
+        "objectId": 10
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "restricted"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "sell-over-owned",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "sell-over-owned",
+        "kind": "sell",
+        "selfId": 1060,
+        "kindName": "Other.Potion",
+        "class2": 5,
+        "equipped": false,
+        "petLocked": false,
+        "count": 11,
+        "owned": 10,
+        "price": 50,
+        "objectId": 10
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "count"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "sell-negative-price",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "sell-negative-price",
+        "kind": "sell",
+        "selfId": 1060,
+        "kindName": "Other.Potion",
+        "class2": 5,
+        "equipped": false,
+        "petLocked": false,
+        "count": 1,
+        "owned": 1,
+        "price": -1,
+        "objectId": 10
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "price"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "sell-zero-price",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "sell-zero-price",
+        "kind": "sell",
+        "selfId": 1060,
+        "kindName": "Other.Potion",
+        "class2": 5,
+        "equipped": false,
+        "petLocked": false,
+        "count": 1,
+        "owned": 1,
+        "price": 0,
+        "objectId": 10
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "sell-duplicate-object",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "sell-duplicate-object",
+        "kind": "sell",
+        "selfId": 1060,
+        "kindName": "Other.Potion",
+        "class2": 5,
+        "equipped": false,
+        "petLocked": false,
+        "count": 1,
+        "owned": 1,
+        "price": 1,
+        "objectId": 10,
+        "duplicateObjectId": true
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "duplicate"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "buy-normal",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "buy-normal",
+        "kind": "buy",
+        "selfId": 1060,
+        "kindName": "Other.Potion",
+        "class2": 5,
+        "count": 5,
+        "price": 50,
+        "enchant": 0
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "buy-adena",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "buy-adena",
+        "kind": "buy",
+        "selfId": 57,
+        "kindName": "Other.None",
+        "class2": 4,
+        "count": 1,
+        "price": 1,
+        "enchant": 0
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "restricted"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "buy-quest",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "buy-quest",
+        "kind": "buy",
+        "selfId": 1000,
+        "kindName": "Other.Quest",
+        "class2": 3,
+        "count": 1,
+        "price": 1,
+        "enchant": 0
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "restricted"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "buy-zero-price",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "buy-zero-price",
+        "kind": "buy",
+        "selfId": 1060,
+        "kindName": "Other.Potion",
+        "class2": 5,
+        "count": 1,
+        "price": 0,
+        "enchant": 0
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "price"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "buy-bad-enchant",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "buy-bad-enchant",
+        "kind": "buy",
+        "selfId": 1060,
+        "kindName": "Other.Potion",
+        "class2": 5,
+        "count": 1,
+        "price": 1,
+        "enchant": 40000
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "enchant"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "buy-duplicate-self",
+      "ruleId": "store.limits_and_restrictions",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "buy-duplicate-self",
+        "kind": "buy",
+        "selfId": 1060,
+        "kindName": "Other.Potion",
+        "class2": 5,
+        "count": 1,
+        "price": 1,
+        "enchant": 0,
+        "duplicateSelfId": true
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "duplicate"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store-limits",
+          "l2solo-js-private-store",
+          "l2solo-js-response-index",
+          "l2hub-c4-skill-1370-expand-trade"
+        ]
+      }
+    },
+    {
+      "id": "settlement-single-line",
+      "ruleId": "store.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "single-line",
+        "buyerAdena": 1000,
+        "sellerAdena": 100,
+        "buyerItems": [
+          {
+            "selfId": 57,
+            "amount": 1000
+          }
+        ],
+        "sellerItems": [
+          {
+            "selfId": 1060,
+            "amount": 10
+          }
+        ],
+        "lines": [
+          {
+            "selfId": 1060,
+            "amount": 2,
+            "price": 100
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "buyerAdenaAfter": 800,
+        "sellerAdenaAfter": 300,
+        "buyerItemsAfter": {
+          "1060:0": 2,
+          "57:0": 1000
+        },
+        "sellerItemsAfter": {
+          "1060:0": 8
+        },
+        "itemTotalsBefore": {
+          "1060:0": 10
+        },
+        "itemTotalsAfter": {
+          "1060:0": 10
+        },
+        "conserved": true,
+        "adenaConserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-economy-native",
+          "l2solo-js-castle-finance"
+        ]
+      }
+    },
+    {
+      "id": "settlement-multi-line",
+      "ruleId": "store.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "multi-line",
+        "buyerAdena": 5000,
+        "sellerAdena": 100,
+        "buyerItems": [
+          {
+            "selfId": 57,
+            "amount": 5000
+          }
+        ],
+        "sellerItems": [
+          {
+            "selfId": 1060,
+            "amount": 10
+          },
+          {
+            "selfId": 1463,
+            "amount": 500
+          }
+        ],
+        "lines": [
+          {
+            "selfId": 1060,
+            "amount": 2,
+            "price": 100
+          },
+          {
+            "selfId": 1463,
+            "amount": 100,
+            "price": 10
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "buyerAdenaAfter": 3800,
+        "sellerAdenaAfter": 1300,
+        "buyerItemsAfter": {
+          "1060:0": 2,
+          "1463:0": 100,
+          "57:0": 5000
+        },
+        "sellerItemsAfter": {
+          "1060:0": 8,
+          "1463:0": 400
+        },
+        "itemTotalsBefore": {
+          "1060:0": 10,
+          "1463:0": 500
+        },
+        "itemTotalsAfter": {
+          "1060:0": 10,
+          "1463:0": 500
+        },
+        "conserved": true,
+        "adenaConserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-economy-native",
+          "l2solo-js-castle-finance"
+        ]
+      }
+    },
+    {
+      "id": "settlement-zero-price-allowed",
+      "ruleId": "store.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "zero-price-allowed",
+        "buyerAdena": 10,
+        "sellerAdena": 100,
+        "buyerItems": [
+          {
+            "selfId": 57,
+            "amount": 10
+          }
+        ],
+        "sellerItems": [
+          {
+            "selfId": 1060,
+            "amount": 10
+          }
+        ],
+        "lines": [
+          {
+            "selfId": 1060,
+            "amount": 1,
+            "price": 0
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "buyerAdenaAfter": 10,
+        "sellerAdenaAfter": 100,
+        "buyerItemsAfter": {
+          "1060:0": 1,
+          "57:0": 10
+        },
+        "sellerItemsAfter": {
+          "1060:0": 9
+        },
+        "itemTotalsBefore": {
+          "1060:0": 10
+        },
+        "itemTotalsAfter": {
+          "1060:0": 10
+        },
+        "conserved": true,
+        "adenaConserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-economy-native",
+          "l2solo-js-castle-finance"
+        ]
+      }
+    },
+    {
+      "id": "settlement-buyer-underfunded",
+      "ruleId": "store.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "buyer-underfunded",
+        "buyerAdena": 99,
+        "sellerAdena": 100,
+        "buyerItems": [
+          {
+            "selfId": 57,
+            "amount": 99
+          }
+        ],
+        "sellerItems": [
+          {
+            "selfId": 1060,
+            "amount": 10
+          }
+        ],
+        "lines": [
+          {
+            "selfId": 1060,
+            "amount": 1,
+            "price": 100
+          }
+        ]
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "insufficient-adena"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-economy-native",
+          "l2solo-js-castle-finance"
+        ]
+      }
+    },
+    {
+      "id": "settlement-seller-cap",
+      "ruleId": "store.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "seller-cap",
+        "buyerAdena": 100,
+        "sellerAdena": 2147483647,
+        "buyerItems": [
+          {
+            "selfId": 57,
+            "amount": 100
+          }
+        ],
+        "sellerItems": [
+          {
+            "selfId": 1060,
+            "amount": 10
+          }
+        ],
+        "lines": [
+          {
+            "selfId": 1060,
+            "amount": 1,
+            "price": 1
+          }
+        ]
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "seller-cap"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-economy-native",
+          "l2solo-js-castle-finance"
+        ]
+      }
+    },
+    {
+      "id": "settlement-stock-short",
+      "ruleId": "store.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "stock-short",
+        "buyerAdena": 1000,
+        "sellerAdena": 100,
+        "buyerItems": [
+          {
+            "selfId": 57,
+            "amount": 1000
+          }
+        ],
+        "sellerItems": [
+          {
+            "selfId": 1060,
+            "amount": 1
+          }
+        ],
+        "lines": [
+          {
+            "selfId": 1060,
+            "amount": 2,
+            "price": 100
+          }
+        ]
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "stock"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-economy-native",
+          "l2solo-js-castle-finance"
+        ]
+      }
+    },
+    {
+      "id": "settlement-duplicate-row",
+      "ruleId": "store.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "duplicate-row",
+        "buyerAdena": 1000,
+        "sellerAdena": 100,
+        "buyerItems": [
+          {
+            "selfId": 57,
+            "amount": 1000
+          }
+        ],
+        "sellerItems": [
+          {
+            "selfId": 1060,
+            "amount": 10
+          }
+        ],
+        "lines": [
+          {
+            "selfId": 1060,
+            "amount": 1,
+            "price": 100
+          },
+          {
+            "selfId": 1060,
+            "amount": 1,
+            "price": 100
+          }
+        ]
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "duplicate-row"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-economy-native",
+          "l2solo-js-castle-finance"
+        ]
+      }
+    },
+    {
+      "id": "settlement-enchant-keyed-stock",
+      "ruleId": "store.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "enchant-keyed-stock",
+        "buyerAdena": 1000,
+        "sellerAdena": 100,
+        "buyerItems": [
+          {
+            "selfId": 57,
+            "amount": 1000
+          }
+        ],
+        "sellerItems": [
+          {
+            "selfId": 51,
+            "amount": 1,
+            "enchant": 3
+          }
+        ],
+        "lines": [
+          {
+            "selfId": 51,
+            "amount": 1,
+            "price": 500,
+            "enchant": 3
+          }
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "buyerAdenaAfter": 500,
+        "sellerAdenaAfter": 600,
+        "buyerItemsAfter": {
+          "51:3": 1,
+          "57:0": 1000
+        },
+        "sellerItemsAfter": {},
+        "itemTotalsBefore": {
+          "51:3": 1
+        },
+        "itemTotalsAfter": {
+          "51:3": 1
+        },
+        "conserved": true,
+        "adenaConserved": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-economy-native",
+          "l2solo-js-castle-finance"
+        ]
+      }
+    },
+    {
+      "id": "settlement-stack-overflow-buyer",
+      "ruleId": "store.settlement_conservation",
+      "arithmetic": "integer+multiset",
+      "inputs": {
+        "id": "stack-overflow-buyer",
+        "buyerAdena": 1000,
+        "sellerAdena": 100,
+        "buyerItems": [
+          {
+            "selfId": 57,
+            "amount": 1000
+          },
+          {
+            "selfId": 1060,
+            "amount": 2147483647
+          }
+        ],
+        "sellerItems": [
+          {
+            "selfId": 1060,
+            "amount": 1
+          }
+        ],
+        "lines": [
+          {
+            "selfId": 1060,
+            "amount": 1,
+            "price": 1
+          }
+        ]
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "stack-overflow"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-economy-native",
+          "l2solo-js-castle-finance"
+        ]
+      }
+    }
+  ]
+}

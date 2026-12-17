@@ -4,14 +4,14 @@
 
 Schema version: 1 - Generated: 2026-12-17 - Registry: `rule-registry.json` - Matrix base commit: `85a9c5734c2dd130b692e1595f414d43acd8aea2`
 
-Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-4 warehouse capacity/Expand Storage, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers registered; D4 restart destination/ValidatePosition/fall-damage world slice; D7 Grand Boss overlay templates (npc.grand_boss_overlay) registered
+Scope: C4 reference model coverage across domains D1-D8; D2 coverage complete across the 40 discovery proposals (A-I: adena/items/stacks, inventory capacity/slots/weight/pickup, drops/spoil/Deep Blue/scatter, NPC shops/tax/buy/sell, warehouse capacity/fee/conservation/eligibility, player trade eligibility/escrow/settlement/capacity, craft recipe/level/limits/station, enchant target/chance/safe/outcome/crystal, private-store limits/settlement); D1 progression/rewards, D3 combat/skills/shots, D4 world, D7 Grand Boss overlay and D8 data/process rows remain as registered
 
 ## Summary
 
-- Rows: **128**
-- Registry rules mapped: **68**
-- Open-gap rows: **53**
-- Data-verified rows: **3**
+- Rows: **151**
+- Registry rules mapped: **91**
+- Open-gap rows: **54**
+- Data-verified rows: **5**
 - Out-of-scope boundaries: **7**
 - Domains present: **8/8**
 - Unmapped rows: **0** (enforced by `check-coverage.py`)
@@ -21,26 +21,26 @@ Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Ty
 | Domain | Name | Rows | Registry rules | Open-gap | Data-verified | Out-of-scope |
 | --- | --- | --- | --- | --- | --- | --- |
 | D1 | Progression & rewards | 40 | 33 | 7 | 0 | 0 |
-| D2 | Economy / inventory / trade / items | 23 | 17 | 8 | 0 | 0 |
+| D2 | Economy / inventory / trade / items | 46 | 40 | 9 | 2 | 0 |
 | D3 | Combat / stats / skills / effects / enchant | 22 | 11 | 11 | 0 | 0 |
 | D4 | World / actor rules | 14 | 6 | 7 | 0 | 1 |
 | D5 | PvP / karma / PK, party / raid | 6 | 0 | 6 | 0 | 0 |
 | D6 | Social / events | 6 | 0 | 6 | 0 | 0 |
 | D7 | Quests / NPC / content rules | 5 | 1 | 4 | 1 | 0 |
 | D8 | Data & cross-cutting | 12 | 0 | 4 | 2 | 6 |
-| **Total** | | **128** | **68** | **53** | **3** | **7** |
+| **Total** | | **151** | **91** | **54** | **5** | **7** |
 
 ### Rows by classification
 
 | Classification | Rows | Definition |
 | --- | --- | --- |
-| `proven` | 11 | Lean 4 theorems prove the rule model and the rule is classified proven; requires a Lean module and non-empty theorem evidence. |
+| `proven` | 12 | Lean 4 theorems prove the rule model and the rule is classified proven; requires a Lean module and non-empty theorem evidence. |
 | `refined` | 0 | A Lean refinement theorem links an extracted Rust implementation to the proven model; requires Lean module/theorems plus refinement module/theorems. |
-| `tested-only` | 54 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
+| `tested-only` | 73 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
 | `modeled-invariant` | 0 | The rule or invariant is expressed as a Lean model without a full behavioural proof. |
-| `data-verified` | 3 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
+| `data-verified` | 5 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
 | `out-of-scope` | 7 | Implementation/platform boundary intentionally excluded from the C4 reference/Lean model; requires an explicit reason. |
-| `open-gap` | 53 | Not yet modelled/registered or a known open gap; requires a concrete plan and, where known, an issue. |
+| `open-gap` | 54 | Not yet modelled/registered or a known open gap; requires a concrete plan and, where known, an issue. |
 
 ### Status vocabulary for Lean, refinement and gap fields
 
@@ -439,7 +439,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Data audit: Lisvus Rates.properties Karma*/Player* defaults and PVP.properties MinimumPKRequiredToDrop=5 audited against the public pinned files; item exclusion list compared with pre-cutover PkDropPolicy.js and the Lisvus non-droppable list (D1 R8 divergence recorded). Runtime eligibility hardcodes is_shadow/is_hero/is_newbie/pet_locked=false (pre-existing metadata limitation).
 - Gap status: `partial` - Wired: karma/pk enablement, configurable drop chance, per-item chance classes, eligibility exclusions, 10-item limit and RNG draw order, active-siege PK-drop skip and C4 either-direction clan-war/PvP-zone guard criteria; pure policy cross-checked against PkDropPolicy.js and Die.js. Runtime item metadata hardcodes is_shadow/is_hero/is_newbie/pet_locked=false (pre-existing limitation). Unwired: arena/duel PK-drop skip (no arena model), PvP-zone guard (no PvP-zone model), GM/festival guards, configurable non-droppable lists/pet-lock taxonomy and the deferred C4 non-karma NPC-killer drop branch. Tracked in issue 295.
 - Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
-- Cross domains: D2, D5
+- Cross domains: D5
 
 ##### `quest.reward_scaling` - Quest step EXP/SP scaling by quest rates, preset and expMul
 
@@ -699,7 +699,6 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Data audit: Lisvus Rates.properties defaults (RateXp/RateSp/RateDropAdena/RateDropItems/RateDropSpoil/RateQuestReward*/RateKarmaExpLost all 1) compared with the profile vectors.
 - Gap status: `partial` - Valid preset profiles match pre-cutover JS including spRate/spoilRate/questAdenaRate fallbacks and independent epicDrop; native config parses rate fallbacks at load time and stores RateProfile without quest fields (quest rates computed separately). G-07 non-standard xN preset parser extension is documented under rates.preset_normalization. L2NODE_PROGRESSION_RATE env override is JS QA only and stripped by the launcher; native uses [General] progressionPreset only.
 - Issue: none
-- Cross domains: D2
 
 ##### `rates.preset_normalization` - Progression preset normalization (G-07 xN extension)
 
@@ -719,7 +718,6 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Data audit: No data table; PRESETS = x1/x10/x50 audited in ProgressionRates.js.
 - Gap status: `partial` - Standard presets x1/x10/x50 match pre-cutover JS. Non-standard xN remains an intentional native QA extension (G-07); documented in knownDivergences and vectors but not changed in this slice.
 - Issue: none
-- Cross domains: D2
 
 ##### `quest.adena_scaling` - Quest Adena (item 57) scaling by preset and quest Adena rate
 
@@ -739,7 +737,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Data audit: Authored Q303 Adena 1000 and Q257 10-item bonus Adena 1000 / sale+bonus 1100 audited against pinned Rust quest definitions at the pre-cutover commit; vectors enumerate preset x1/x10/x50 and rate overrides.
 - Gap status: `closed` - C4-D1-1 fixed in this branch: General.questAdenaRate (fallback questRewardRate) parsed, effective preset x rate passed into ActorContext, declarative floor unchanged. Q303 1000*10*3=30000, Q257 1100*10*3=33000, x1/rate1=1000, override 2.0=20000 tests green; G-09 updated. f64 rate/floor remains tested-only. Blank questAdenaRate INI semantics and the raw stage.gives item-57 exception (Q370 3600) are documented in knownDivergences and vectors.
 - Issue: none
-- Cross domains: D2, D7
+- Cross domains: D7
 
 ##### `karma.exp_wash` - EXP-driven karma wash and death-loss karma reduction
 
@@ -861,7 +859,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Data audit: Lisvus Rates/PVP defaults for the PK drop audited (KarmaDropLimit=10, KarmaRateDrop=70, KarmaRateDropItem/Equip/EquipWeapon 50/40/10, MinimumPKRequiredToDrop=5); derivation mapping audited against Die.js/ReceivedHit and the siege/clan-war/arena helpers.
 - Gap status: `partial` - death.penalty_context_derivation, death.karma_item_drop, karma.exp_wash and pvp.kill_tally are registered with vectors and runtime tests (owner path, active siege, outgoing clan war, PK-drop suppression, karma wash). Runtime PK eligibility hardcodes is_shadow/is_hero/is_newbie/pet_locked=false (pre-existing limitation); clan-war context reads SimClan bot-sim declarations only (player war requests are rejected). Open: arena/duel, PvP-zone, event, festival and killer-siege-NPC contexts; explicit no-penalty runtime caller; C4 non-karma NPC-killer drop branch; player-vs-player kill credit (issue 295).
 - Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
-- Cross domains: D5, D2
+- Cross domains: D5
 - Plan: Remaining M2-2 follow-ups: decide/implement the C4 non-karma NPC-killer drop branch with D2 item taxonomy (including real shadow/hero/newbie/pet-locked flags); wire death context for PvP zones, arena/duel, Seven Signs festival and killer siege guards when those models exist; implement player clan wars/player-vs-player kill credit; keep G-03 partial flags listed in the derivation rule.
 
 ##### `D1.mass-pet-resurrection` - Mass and pet resurrection runtime wiring (pure rules/vectors covered)
@@ -945,37 +943,38 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Data audit: Planned: audit preset and event rate configuration values and compose order against public references.
 - Gap status: `partial` - rates.progression_profile and rates.preset_normalization are registered and vector-pinned; G-07 xN extension and the JS-only L2NODE_PROGRESSION_RATE env override are documented (currentL2SoloBehavior; native reads only [General] progressionPreset). Open: event reward overrides and festival kill ordering.
 - Issue: none
-- Cross domains: D2
 - Plan: Add event reward override rules/vectors (Seven Signs festival kill, Christmas drops) when event/D6 scope lands; keep G-07 as documented divergence unless product decides to restrict native presets.
 
 
 ### D2 - Economy / inventory / trade / items
 
-Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/prices/tax; warehouse/fees; trade escrow/settlement/conservation; crafting/recipes; item data invariants.
+Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/prices/tax; warehouse/fees; trade escrow/settlement/conservation; crafting/recipes; enchant/scroll/crystal rules; private stores/settlement; item data invariants.
 
 #### Area inventory
 
 | Area | Rows |
 | --- | --- |
 | Adena, items and stacks | `D2.adena-items-stacks`, `adena.wire_cap`, `stack.split_merge_cap` |
-| Inventory capacity, weight and slots | `D2.inventory-weight-slots`, `inventory.capacity` |
-| Drops, spoil and Adena rounding | `D2.drops-spoil-adena`, `drop.deep_blue`, `drop.group_rate`, `drop.chance_roll`, `drop.item_selection`, `drop.amount_roll`, `spoil.chance_and_amount` |
-| Shops, prices and tax | `D2.shops-prices-tax`, `shop.sell_price_and_guards`, `shop.castle_tax` |
-| Warehouse and fees | `D2.warehouse-fees`, `warehouse.deposit_fee`, `warehouse.deposit_withdraw_conservation`, `warehouse.capacity` |
-| Trade escrow, settlement and conservation | `D2.trade-escrow`, `trade.capacity_guards` |
-| Crafting and recipes | `D2.crafting-recipes` |
-| Item data invariants | `D2.item-data-invariants` |
+| Inventory capacity, weight and slots | `D2.inventory-weight-slots`, `inventory.capacity`, `inventory.slot_accounting`, `inventory.weight_limit_and_penalty`, `inventory.pickup_capacity` |
+| Drops, spoil and Adena rounding | `D2.drops-spoil-adena`, `drop.deep_blue`, `drop.group_rate`, `drop.chance_roll`, `drop.item_selection`, `drop.amount_roll`, `spoil.chance_and_amount`, `item.drop_restrictions_and_pet_metadata`, `drop.ground_scatter_and_instances` |
+| Shops, prices and tax | `D2.shops-prices-tax`, `shop.sell_price_and_guards`, `shop.castle_tax`, `shop.price_resolution`, `shop.buy_guards` |
+| Warehouse and fees | `D2.warehouse-fees`, `warehouse.deposit_fee`, `warehouse.deposit_withdraw_conservation`, `warehouse.capacity`, `warehouse.item_eligibility` |
+| Trade escrow, settlement and conservation | `D2.trade-escrow`, `trade.capacity_guards`, `trade.item_eligibility`, `trade.escrow_lifecycle`, `trade.settlement_conservation` |
+| Crafting and recipes | `D2.crafting-recipes`, `craft.craft_level_and_learning`, `craft.material_and_limits`, `craft.manufacture_station` |
+| Item data invariants | `D2.item-data-invariants`, `item.stackable_semantics`, `item.data_bounds`, `item.pet_locked_guards` |
+| Enchant and crystal rules | `enchant.valid_target`, `enchant.chance_and_safe`, `enchant.outcome_and_break`, `enchant.crystal_yield` |
+| Private stores and settlement | `store.limits_and_restrictions`, `store.settlement_conservation` |
 
 #### Rows
 
 | Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `D2.adena-items-stacks` | - | Adena, items and stacks | open-gap | yes | not-modeled | none | 1 | partial | m3-d2 | - |
-| `D2.inventory-weight-slots` | - | Inventory capacity, weight and slots | open-gap | yes | not-modeled | none | 1 | partial | m3-d2 | - |
-| `D2.drops-spoil-adena` | - | Drops, spoil and Adena rounding | open-gap | yes | not-modeled | none | 3 | partial | m3-d2 | [#288](https://github.com/TON14/L2Solo/issues/288) |
-| `D2.shops-prices-tax` | - | Shops, prices and tax | open-gap | yes | not-modeled | none | 1 | partial | m3-d2 | [#317](https://github.com/TON14/L2Solo/issues/317) |
-| `D2.warehouse-fees` | - | Warehouse and fees | open-gap | yes | not-modeled | none | 1 | partial | m3-d2 | - |
-| `D2.trade-escrow` | - | Trade escrow, settlement and conservation | open-gap | yes | not-modeled | none | 1 | partial | m3-d2 | - |
+| `D2.adena-items-stacks` | - | Adena, items and stacks | open-gap | yes | not-modeled | none | 2 | partial | cov-d2 | [#338](https://github.com/TON14/L2Solo/issues/338) |
+| `D2.inventory-weight-slots` | - | Inventory capacity, weight and slots | open-gap | yes | not-modeled | none | 2 | partial | cov-d2 | [#340](https://github.com/TON14/L2Solo/issues/340) |
+| `D2.drops-spoil-adena` | - | Drops, spoil and Adena rounding | open-gap | yes | not-modeled | none | 4 | partial | cov-d2 | [#336](https://github.com/TON14/L2Solo/issues/336) |
+| `D2.shops-prices-tax` | - | Shops, prices and tax | open-gap | yes | not-modeled | none | 3 | partial | cov-d2 | [#317](https://github.com/TON14/L2Solo/issues/317) |
+| `D2.warehouse-fees` | - | Warehouse and fees | open-gap | yes | not-modeled | none | 3 | partial | cov-d2 | [#339](https://github.com/TON14/L2Solo/issues/339) |
+| `D2.trade-escrow` | - | Trade escrow, settlement and conservation | open-gap | yes | not-modeled | none | 2 | partial | cov-d2 | [#291](https://github.com/TON14/L2Solo/issues/291) |
 | `D2.crafting-recipes` | `craft.recipe_data` | Crafting and recipes | open-gap | yes | not-modeled | none | 1 | open | m3-data-audit | [#318](https://github.com/TON14/L2Solo/issues/318) |
 | `D2.item-data-invariants` | `item.data_reference_integrity` | Item data invariants | open-gap | yes | not-modeled | none | 1 | open | m3-data-audit | [#318](https://github.com/TON14/L2Solo/issues/318) |
 | `drop.deep_blue` | `drop.deep_blue` | Drops, spoil and Adena rounding | tested-only | yes | proven | none | 1 | partial | m3-d2 | [#336](https://github.com/TON14/L2Solo/issues/336) |
@@ -983,141 +982,164 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 | `drop.chance_roll` | `drop.chance_roll` | Drops, spoil and Adena rounding | tested-only | yes | not-modeled | none | 1 | closed | m3-d2 | - |
 | `drop.item_selection` | `drop.item_selection` | Drops, spoil and Adena rounding | tested-only | yes | not-modeled | none | 1 | closed | m3-d2 | - |
 | `drop.amount_roll` | `drop.amount_roll` | Drops, spoil and Adena rounding | tested-only | yes | not-modeled | none | 1 | closed | m3-d2 | - |
-| `spoil.chance_and_amount` | `spoil.chance_and_amount` | Drops, spoil and Adena rounding | tested-only | yes | proven | none | 1 | partial | m3-d2 | - |
-| `adena.wire_cap` | `adena.wire_cap` | Adena, items and stacks | proven | yes | proven | none | 1 | partial | m3-d2 | - |
+| `spoil.chance_and_amount` | `spoil.chance_and_amount` | Drops, spoil and Adena rounding | tested-only | yes | proven | none | 1 | partial | m3-d2 | [#338](https://github.com/TON14/L2Solo/issues/338) |
+| `adena.wire_cap` | `adena.wire_cap` | Adena, items and stacks | proven | yes | proven | none | 1 | partial | m3-d2 | [#338](https://github.com/TON14/L2Solo/issues/338) |
 | `stack.split_merge_cap` | `stack.split_merge_cap` | Adena, items and stacks | proven | yes | proven | none | 1 | closed | m3-d2 | - |
 | `warehouse.deposit_fee` | `warehouse.deposit_fee` | Warehouse and fees | proven | yes | proven | none | 1 | partial | m3-d2 | - |
-| `warehouse.deposit_withdraw_conservation` | `warehouse.deposit_withdraw_conservation` | Warehouse and fees | proven | yes | proven | none | 1 | partial | m3-d2 | - |
+| `warehouse.deposit_withdraw_conservation` | `warehouse.deposit_withdraw_conservation` | Warehouse and fees | proven | yes | proven | none | 1 | partial | m3-d2 | [#340](https://github.com/TON14/L2Solo/issues/340) |
 | `warehouse.capacity` | `warehouse.capacity` | Warehouse and fees | tested-only | yes | proven | none | 1 | partial | m3-warehouse | [#319](https://github.com/TON14/L2Solo/issues/319) |
 | `inventory.capacity` | `inventory.capacity` | Inventory capacity, weight and slots | tested-only | yes | not-modeled | none | 1 | closed | m3-d2 | - |
 | `trade.capacity_guards` | `trade.capacity_guards` | Trade escrow, settlement and conservation | tested-only | yes | proven | none | 1 | closed | m3-trade-capacity | [#320](https://github.com/TON14/L2Solo/issues/320) |
-| `shop.sell_price_and_guards` | `shop.sell_price_and_guards` | Shops, prices and tax | proven | yes | proven | none | 1 | partial | m3-d2 | - |
+| `shop.sell_price_and_guards` | `shop.sell_price_and_guards` | Shops, prices and tax | proven | yes | proven | none | 1 | partial | m3-d2 | [#337](https://github.com/TON14/L2Solo/issues/337) |
 | `shop.castle_tax` | `shop.castle_tax` | Shops, prices and tax | tested-only | yes | proven | none | 1 | partial | m3-shop-tax | [#317](https://github.com/TON14/L2Solo/issues/317) |
+| `item.stackable_semantics` | `item.stackable_semantics` | Item data invariants | data-verified | yes | proven | none | 1 | partial | cov-d2 | [#318](https://github.com/TON14/L2Solo/issues/318) |
+| `item.data_bounds` | `item.data_bounds` | Item data invariants | data-verified | yes | not-modeled | none | 1 | partial | cov-d2 | [#318](https://github.com/TON14/L2Solo/issues/318) |
+| `item.drop_restrictions_and_pet_metadata` | `item.drop_restrictions_and_pet_metadata` | Drops, spoil and Adena rounding | tested-only | yes | proven | none | 1 | open | cov-d2 | [#337](https://github.com/TON14/L2Solo/issues/337) |
+| `inventory.slot_accounting` | `inventory.slot_accounting` | Inventory capacity, weight and slots | tested-only | yes | proven | none | 1 | partial | cov-d2 | [#320](https://github.com/TON14/L2Solo/issues/320) |
+| `inventory.weight_limit_and_penalty` | `inventory.weight_limit_and_penalty` | Inventory capacity, weight and slots | tested-only | yes | proven | none | 1 | open | cov-d2 | [#340](https://github.com/TON14/L2Solo/issues/340) |
+| `inventory.pickup_capacity` | `inventory.pickup_capacity` | Inventory capacity, weight and slots | tested-only | yes | proven | none | 1 | open | cov-d2 | [#338](https://github.com/TON14/L2Solo/issues/338) |
+| `drop.ground_scatter_and_instances` | `drop.ground_scatter_and_instances` | Drops, spoil and Adena rounding | tested-only | yes | not-modeled | none | 1 | closed | cov-d2 | - |
+| `shop.price_resolution` | `shop.price_resolution` | Shops, prices and tax | tested-only | yes | proven | none | 1 | partial | cov-d2 | - |
+| `shop.buy_guards` | `shop.buy_guards` | Shops, prices and tax | tested-only | yes | proven | none | 1 | partial | cov-d2 | [#317](https://github.com/TON14/L2Solo/issues/317) |
+| `warehouse.item_eligibility` | `warehouse.item_eligibility` | Warehouse and fees | tested-only | yes | not-modeled | none | 1 | partial | cov-d2 | [#337](https://github.com/TON14/L2Solo/issues/337) |
+| `trade.item_eligibility` | `trade.item_eligibility` | Trade escrow, settlement and conservation | tested-only | yes | not-modeled | none | 1 | partial | cov-d2 | [#337](https://github.com/TON14/L2Solo/issues/337) |
+| `trade.escrow_lifecycle` | `trade.escrow_lifecycle` | Trade escrow, settlement and conservation | tested-only | yes | proven | none | 1 | partial | cov-d2 | - |
+| `trade.settlement_conservation` | `trade.settlement_conservation` | Trade escrow, settlement and conservation | tested-only | yes | proven | none | 1 | partial | cov-d2 | - |
+| `craft.craft_level_and_learning` | `craft.craft_level_and_learning` | Crafting and recipes | tested-only | yes | proven | none | 1 | partial | cov-d2 | [#318](https://github.com/TON14/L2Solo/issues/318) |
+| `craft.material_and_limits` | `craft.material_and_limits` | Crafting and recipes | tested-only | yes | proven | none | 1 | partial | cov-d2 | [#337](https://github.com/TON14/L2Solo/issues/337) |
+| `craft.manufacture_station` | `craft.manufacture_station` | Crafting and recipes | open-gap | yes | proven | none | 1 | open | cov-d2 | [#339](https://github.com/TON14/L2Solo/issues/339) |
+| `enchant.valid_target` | `enchant.valid_target` | Enchant and crystal rules | tested-only | yes | proven | none | 1 | partial | cov-d2 | [#347](https://github.com/TON14/L2Solo/issues/347) |
+| `enchant.chance_and_safe` | `enchant.chance_and_safe` | Enchant and crystal rules | tested-only | yes | proven | none | 1 | partial | cov-d2 | [#321](https://github.com/TON14/L2Solo/issues/321) |
+| `enchant.outcome_and_break` | `enchant.outcome_and_break` | Enchant and crystal rules | proven | yes | proven | none | 1 | partial | cov-d2 | [#347](https://github.com/TON14/L2Solo/issues/347) |
+| `enchant.crystal_yield` | `enchant.crystal_yield` | Enchant and crystal rules | tested-only | yes | proven | none | 1 | closed | cov-d2 | - |
+| `store.limits_and_restrictions` | `store.limits_and_restrictions` | Private stores and settlement | tested-only | yes | proven | none | 1 | partial | cov-d2 | [#339](https://github.com/TON14/L2Solo/issues/339) |
+| `store.settlement_conservation` | `store.settlement_conservation` | Private stores and settlement | tested-only | yes | proven | none | 1 | partial | cov-d2 | [#339](https://github.com/TON14/L2Solo/issues/339) |
+| `item.pet_locked_guards` | `item.pet_locked_guards` | Item data invariants | tested-only | yes | proven | none | 1 | open | cov-d2 | [#337](https://github.com/TON14/L2Solo/issues/337) |
 
 #### Row details
 
-##### `D2.adena-items-stacks` - Adena, items and stack arithmetic (residual after D2a)
+##### `D2.adena-items-stacks` - Adena, items and stack arithmetic (residual after D2 coverage)
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Adena, items and stacks
 - In scope: yes
-- Formula: Registered: adena.wire_cap and stack.split_merge_cap (MAX_ADENA/MAX_STACK 2,147,483,647, transfer/split/merge conservation). Residual: aggregate multi-row wallet cap, pickup stack-overflow precheck, item stackable semantics and stackable-flag data.
-- Model: Proved integer core: transfer_adena_spec, split_stack_spec, merge_stacks_spec + vectors. Residual item taxonomy and aggregate-wallet invariants remain open.
+- Formula: Registered: adena.wire_cap, stack.split_merge_cap, item.stackable_semantics, item.data_bounds, item.drop_restrictions_and_pet_metadata, item.pet_locked_guards. Residual: aggregate multi-row Adena wallet cap (per-row enforcement only) and pickup stack-overflow precheck/restore (issue 338).
+- Model: Proved integer core (transfer_adena_spec, split_stack_spec, merge_stacks_spec), C4Spec/Items models and vectors for item flags/guards/restricted sets. Residual aggregate-wallet, pickup conservation and canonical data-audit gaps remain.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-economy-verified / l2-items-core / l2-server persistence and inventory paths; row owner: m3-d2
+- Semantic owner: l2-economy-verified / l2-items-core / l2-server persistence and inventory paths; row owner: cov-d2
 - Public citations: `l2solo-js-economy-native`, `l2solo-rust-economy-verified`, `l2solo-js-database-player-warehouse`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: `oracle-vectors/economy-adena-stack.json`
+- Oracle vectors: `oracle-vectors/economy-adena-stack.json`, `oracle-vectors/item-rules.json`
 - Rust implementation: Registered rules: crates/l2-economy-verified/src/lib.rs (transfer_adena, split_stack, merge_stacks) and l2-server persistence/shop/warehouse/ground runtime. Residual: l2-items-core stackable semantics and aggregate wallet checks.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/EconomyNative.js, src/DatabasePlayerWarehouse.js, src/GameServer/Actor/Backpack.js, src/GameServer/Item/Item.js, src/GameServer/Inventory/InventoryLimits.js
-- Data audit: D2a registered: Adena/stack cap vectors (transfer/split/merge boundaries). The D2 data-invariant baseline (item.data_reference_integrity, issue 318; verification/c4/data-audit/) audits stackable-flag coverage (3,763 explicit true / 651 explicit false / 1,670 missing in data/Items + 3 grand-boss missing), 5 duplicate item selfIds (5550-5554) and reward/shop reference closure. Residual: aggregate multi-row wallet rows and the item.stackable_semantics rule (canonical C4 flag audit remains D2-11).
-- Gap status: `partial` - D2a registered adena.wire_cap and stack.split_merge_cap as proven rules with 12 transfer + 23 split/merge vectors. Residual gaps: aggregate multi-row Adena wallet cap (per-row enforcement only), pickup claim-before-award conservation (D2-8 family, no issue), item stackable-flag/duplicate-id data audit is now a read-only baseline under issue 318 (canonical C4 stackable reconciliation D2-11 remains open).
-- Issue: none
+- Data audit: D2 coverage registers Adena/stack vectors, item flag/guard vectors and the item data-invariant baseline. Residual: aggregate multi-row wallet rows, pickup claim-before-award conservation (issue 338) and canonical item/shop numeric audit (D2-11).
+- Gap status: `partial` - Adena/stack arithmetic and item guard models are registered; residual gaps are the aggregate multi-row Adena wallet cap, pickup conservation (issue 338), item metadata/guard wiring (issue 337) and canonical item/shop data reconciliation (D2-11, no confirmed mismatch).
+- Issue: [#338](https://github.com/TON14/L2Solo/issues/338)
 - Cross domains: D8, D3
-- Plan: Remaining: aggregate wallet SUM invariant and pickup stack-overflow precheck/restore-on-failure (D2-8, no issue); item.stackable_semantics rule and canonical C4 stackable-flag reconciliation (D2-11) after resolving the duplicate ids and missing explicit flags baseline in issue 318. Cross-link item data invariants row.
+- Plan: Decide and implement aggregate wallet cap or document per-row enforcement; fix pickup stack-overflow/restore conservation (issue 338); resolve item data gaps under issue 318 and run the canonical D2-11 audit; keep stack split/merge proofs unchanged.
 
-##### `D2.inventory-weight-slots` - Inventory capacity, weight and slots (residual after D2a/trade capacity)
+##### `D2.inventory-weight-slots` - Inventory slot, weight and pickup invariants (residual after D2 coverage)
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Inventory capacity, weight and slots
 - In scope: yes
-- Formula: Registered: inventory.capacity = (race == 4 ? 100 : 80) + clamp(Expand Inventory 1372 level, 0, 8) * 6, MAX_CAPACITY 148; trade.capacity_guards raw-row/weight allowance and delivery-target stack projection. Residual: slot-accounting conventions for warehouse/craft paths, weight/load accounting and weight-penalty runtime wiring.
-- Model: Capacity formula tested-only with vectors; trade receiver projection has C4Spec/Trade.lean proofs and trade-capacity vectors. Residual warehouse/craft slot conventions and weight-penalty parity are open.
+- Formula: Registered: inventory.capacity, inventory.slot_accounting, inventory.weight_limit_and_penalty, inventory.pickup_capacity. Residual: runtime weight-grade wiring duplicate, f64 fractional parity, cold-bot load projection and legacy row conventions.
+- Model: C4Spec/Warehouse (capacity/ExStorage), C4Spec/Inventory (slots, weight thresholds/effects, pickup refusal); vectors inventory-capacity.json and inventory-rules.json; proven C4Lean weight-penalty helpers. Residual wiring/duplicate helper and fractional parity remain.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-server inventory/load paths, l2-c4-rules-verified (weight penalty) and l2-items-core; row owner: m3-d2
+- Semantic owner: l2-server inventory/load paths, l2-c4-rules-verified (weight penalty) and l2-items-core; row owner: cov-d2
 - Public citations: `l2solo-js-inventory-limits`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: `oracle-vectors/inventory-capacity.json`
+- Oracle vectors: `oracle-vectors/inventory-capacity.json`, `oracle-vectors/inventory-rules.json`
 - Rust implementation: Registered rules: crates/l2-server/src/game_server/packets.rs (inventory_limit) consumed by persistence/private_store/shop/ground runtime; crates/l2-items-core/src/trade_capacity.rs consumed by persistence.rs::settle_player_trade. Residual: l2-server stat_sources weight penalty and warehouse/craft slot conventions.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Inventory/InventoryLimits.js, src/GameServer/Inventory/PickupCapacity.js, src/GameServer/Items/C4WeightPenalty.js, src/GameServer/Actor/Backpack.js
-- Data audit: D2a registered: capacity vectors across races 0..7 and Expand Inventory levels -1..9; trade-capacity.json adds receiver capacity vectors. Item mass bounds are audited in the D2 data baseline (0 bad masses, max mass 10,980 at item 60; canonical C4 mass reconciliation remains D2-11). Residual: warehouse/craft slot conventions (D2-7) and weight penalty.
-- Gap status: `partial` - inventory.capacity matches pre-cutover JS InventoryLimits.capacity/MAX_CAPACITY (23 vectors); trade.capacity_guards covers the D2-5 receiver allowance, raw-row counting and slots -> weight -> stack priority (30 vectors, C4Spec/Trade.lean proofs). Residual: warehouse/craft slot conventions, weight-penalty runtime uses a duplicate unproven f64 helper (D2-7, no issue), pickup overflow (D2-8, no issue), and C4 patch-notes URL/Lisvus 1372 citation are pending.
-- Issue: none
+- Data audit: inventory-capacity.json capacity matrix and inventory-rules.json slot/weight/pickup vectors (17 weight cases, 13 pickup cases cross-checked against PickupCapacity.refusal, slot accounting cases).
+- Gap status: `partial` - Capacity, slots, weight thresholds/effects and pickup refusal are registered/modeled. Residual: runtime weight grade uses the duplicate l2-bot-party-core f64 helper instead of the proven integer core (issue 340); fractional parity and cold-bot load projection are tested-only; pickup claim-before-award conservation (issue 338) and slot convention edges (craft enchant filter, warehouse legacy rows) remain.
+- Issue: [#340](https://github.com/TON14/L2Solo/issues/340)
 - Cross domains: D3
-- Plan: Remaining: inventory.slot_accounting matrix for warehouse/craft row-count conventions (D2-7, no issue); route runtime weight grade through l2-c4-rules-verified (D2-7, no issue); add C4 patch-notes and Lisvus Expand Inventory citations; pickup overflow precheck (D2-8); reconcile item masses against canonical C4 (D2-11, with the D2 data baseline already pinning 0 bad masses). Trade receiver raw-row/weight and delivery-target stack projection are covered by trade.capacity_guards (D2-5, issue 320).
+- Plan: Replace/prove the duplicate runtime weight grade with equivalence tests (issue 340); add fractional/cold-bot load parity vectors; fix pickup conservation (issue 338); decide craft/warehouse row conventions.
 
-##### `D2.drops-spoil-adena` - Drops, spoil and Adena rounding (residual after D2a)
+##### `D2.drops-spoil-adena` - Drops, spoil and Adena rounding (residual after D2 coverage)
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Drops, spoil and Adena rounding
 - In scope: yes
-- Formula: Registered: drop.group_rate, drop.chance_roll, drop.item_selection, drop.amount_roll, drop.deep_blue and spoil.chance_and_amount (rate classification, chance clamp/RNG hit, weighted selection, amount repeats, Deep Blue attacker-level penalty and Adena normalization, spoil 4-decimal rounding and guaranteed/remainder). Residual: party loot distribution, Spoil Festival timing, land_sweep full-bag conservation, scatter geodata landing.
-- Model: C4Spec/Drops exact rational/integer Deep Blue and spoil rounding model with 68 audited theorems; drop rate/chance/selection/amount f64/RNG paths pinned by 157 vectors from real pre-cutover JS. Residual: party loot distribution states and Spoil Festival override.
+- Formula: Registered: drop.group_rate, drop.chance_roll, drop.item_selection, drop.amount_roll, drop.deep_blue, spoil.chance_and_amount, drop.ground_scatter_and_instances. Residual: Grand Boss Deep Blue context (issue 336), DoT attacker-level recording (issue 293), R-D2-1 geodata landing, RNG draw order and land_sweep full-bag conservation (issue 338).
+- Model: C4Spec/Drops proves Deep Blue and spoil deterministic rules; drops-roll/deep-blue/spoil/drop-instances vectors cover the pipeline. Residual Grand Boss/DoT context, geodata landing and RNG draw-order parity are tested-only/recorded divergences.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-cold-world-core (rates) + l2-server kill_rewards/spoil_sweep runtime; row owner: m3-d2
+- Semantic owner: l2-cold-world-core (rates) + l2-server kill_rewards/spoil_sweep runtime; row owner: cov-d2
 - Public citations: `l2solo-js-progression-rates`, `l2solo-js-npc-rewards`, `l2solo-js-npc-received-hit`, `l2solo-js-spoil-sweep`, `lisvus-attackable`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: `oracle-vectors/drops-deep-blue.json`, `oracle-vectors/drops-roll.json`, `oracle-vectors/spoil.json`
+- Oracle vectors: `oracle-vectors/drops-deep-blue.json`, `oracle-vectors/drops-roll.json`, `oracle-vectors/spoil.json`, `oracle-vectors/drop-instances.json`
 - Rust implementation: pureCore: `crates/l2-cold-world-core/src/rates.rs::group_rate`, `crates/l2-cold-world-core/src/rates.rs::deep_blue_rule`, `crates/l2-cold-world-core/src/rates.rs::deep_blue_highest_level`, `crates/l2-cold-world-core/src/rates.rs::reward_group_chance`, `crates/l2-cold-world-core/src/rates.rs::reward_group_roll`, `crates/l2-cold-world-core/src/rates.rs::select_drop_item`, `crates/l2-cold-world-core/src/rates.rs::roll_drop_amount`, `crates/l2-cold-world-core/src/rates.rs::spoil_item_plan`, `crates/l2-cold-world-core/src/rates.rs::roll_spoil_group`; runtime: `crates/l2-server/src/game_server/combat.rs::attacker_drop_levels`, `crates/l2-server/src/game_server/npc_world.rs::record_drop_attacker_levels`, `crates/l2-server/src/game_server/kill_rewards.rs::roll_reward_groups`, `crates/l2-server/src/game_server/kill_rewards.rs::on_npc_killed`, `crates/l2-server/src/game_server/spoil_sweep.rs::land_sweep`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Npc/Generics/ReceivedHit.js`, `src/GameServer/Npc/SpoilSweep.js`, `src/GameServer/ProgressionRates.js`, `src/GameServer/World/Generics/NpcRewards.js`; symbols `calculateRewards`, `calculateRewardItem`, `deepBlueRule`, `dropAmountBounds`, `dropAmountPlan`, `dropItemBaseChance`, `dropItemSelectionWeight`, `groupRate`, `npcRewards`, `receivedHit`, `rewardGroupRoll`, `rollDropAmount`, `rollSpoils`, `rollSpoilGroup`, `selectDropItem`, `spoilItemPlan`
-- Data audit: D2a vectors: Deep Blue gap/multi-attacker/Adena matrix, group-rate precedence, chance/selection/amount RNG boundaries, spoil rounding ties and guaranteed/remainder; all cross-checked against real pre-cutover ProgressionRates.js. Runtime multi-attacker regression test and spoil positive control pass.
-- Gap status: `partial` - D2-2 fixed for ordinary NPCs in this slice: normal drops use recorded highest/last attacker levels like JS; spoil path was already correct and is covered by a positive control. Remaining open gaps: Grand Boss NPCs 12001/12052/12169 use JS GrandBossRuntime.dropContext (main in-range damage contributor as killerLevel, attackerLevels filtered to <= npcLevel+8) which native does not implement (issue 336, opened during review); native DoT ticks do not record attacker levels like JS EffectTicker (issue 293); party loot distribution modes and partyKillCredit (issue 298); Spoil Festival target-capture timing (issue 296); land_sweep full-bag/award-failure conservation (D2-8 family, no issue); and the documented scatter geodata landing simplification (R-D2-1).
-- Issue: [#288](https://github.com/TON14/L2Solo/issues/288)
+- Data audit: drops-roll.json (53 vectors), drops-deep-blue.json (24), spoil.json (19), drop-instances.json (15 instances/scatter/reward-roll vectors); cross-checked against ProgressionRates.js for drop/spoil/Deep Blue; scatter geometry reference formula.
+- Gap status: `partial` - Ordinary NPC Deep Blue, spoil rounding/amount, item selection/amount and ground instance/scatter rules are registered. Residual: Grand Boss NPCs 12001/12052/12169 use JS GrandBossRuntime.dropContext (issue 336); native DoT ticks do not record attacker levels (issue 293); R-D2-1 geodata landing and RNG draw order are recorded divergences; land_sweep full-bag/award-failure conservation (issue 338); party loot distribution modes remain issue 298.
+- Issue: [#336](https://github.com/TON14/L2Solo/issues/336)
 - Cross domains: D1, D3
-- Plan: Remaining: implement Grand Boss drop context (main damage contributor + <= npcLevel+8 attacker filter, issue 336); record attacker levels on DoT ticks like JS EffectTicker (issue 293); party loot distribution modes (issue 298) and Spoil Festival override (issue 296); define land_sweep capacity/overflow retention policy (D2-8 family, no issue); optionally align scatter draw order/geodata landing (R-D2-1 documented simplification); keep RNG/f64 tested-only.
+- Plan: Implement Grand Boss Deep Blue context (issue 336) and DoT attacker recording (issue 293); decide geodata landing/draw order; define land_sweep full-bag/award-failure policy (issue 338); leave party loot distribution to issue 298.
 
-##### `D2.shops-prices-tax` - Shops, prices and tax (residual after D2a and D2-1)
+##### `D2.shops-prices-tax` - Shops, prices and tax (residual after D2 coverage)
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Shops, prices and tax
 - In scope: yes
-- Formula: Registered: shop.sell_price_and_guards (npcBuyPrice = 0 for non-positive else max(1, floor(base/2)), canSell eligibility, no sale tax) and shop.castle_tax (taxQuote floor, per-item display vs aggregate charge, Aden tribute/treasury caps, quote invalidation). Residual: NPC buy-list price resolution/rate=1 registration, buy guards, canonical shop data audit.
-- Model: C4Lean npc_buy_price_spec proves non-positive/positive bounds; exact halving and eligibility are pinned by shop-sell.json; C4Spec/Economy proves the castle tax/treasury/quote model and shop-tax.json pins it. NPC buy-list price resolution and buy-guard matrices are not yet modelled.
+- Formula: Registered: shop.price_resolution, shop.castle_tax, shop.sell_price_and_guards, shop.buy_guards. Residual: canonical item/shop data audit (D2-11), embedded buy-list provenance, admin/free shop path, setTax/treasury-spend UI and line-cap alignment.
+- Model: C4Spec/Economy proves castle tax/treasury and shop price/buy cost/admission integers; C4Lean npc_buy_price_spec proves sale-price bounds; shop-sell/shop-tax/shop-rules vectors pin the matrix. SQL/observer wiring is tested-only.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-c4-rules-verified (npc_buy_price) + l2-siege-core tax + l2-server shop runtime; row owner: m3-d2
+- Semantic owner: l2-c4-rules-verified (npc_buy_price) + l2-siege-core tax + l2-server shop runtime; row owner: cov-d2
 - Public citations: `l2solo-js-npc-sell-rules`, `l2solo-js-c4-beginner-shots`, `l2solo-js-c4-rules-native`, `l2solo-rust-c4-rules-verified`, `l2solo-js-castle-finance`, `l2solo-js-castle-services`, `l2solo-js-buy-shop`, `l2solo-js-purchase`, `l2solo-js-seven-signs`, `lisvus-castle`, `lisvus-request-buy-item`, `l2solo-js-seven-signs-rules`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: `oracle-vectors/shop-sell.json`
+- Oracle vectors: `oracle-vectors/shop-sell.json`, `oracle-vectors/shop-tax.json`, `oracle-vectors/shop-rules.json`
 - Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::npc_buy_price`; runtime: `crates/l2-server/src/game_server/shop.rs::can_sell_item`, `crates/l2-server/src/game_server/shop.rs::sell_unit_price`, `crates/l2-server/src/game_server/shop.rs::build_sell_rows_and_map`, `crates/l2-server/src/game_server/shop.rs::on_sell`, `crates/l2-server/src/persistence.rs::sell_to_npc`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/C4RulesNative.js`, `src/GameServer/Items/C4BeginnerShots.js`, `src/GameServer/Items/NpcSellRules.js`; symbols `canSell`, `isRestricted`, `npcBuyPrice`, `npc_buy_price`, `rows`
-- Data audit: D2a: 15 liquidation-price and 15 canSell eligibility vectors cross-checked against real NpcSellRules. D2-1: 50 castle-tax vectors cross-checked against real CastleFinance/CastleServices/SevenSigns Rules. Residual: embedded NPC shop buy-list provenance and canonical C4 item/shop price/weight audit (D2-11) not started; no data files modified.
-- Gap status: `partial` - D2-1 is implemented in shop.castle_tax (native shop tax/treasury, quote invalidation, persistence and observer reporting) with shop-tax.json and C4Spec/Economy proofs. Open gaps: buy-list price resolution/buy guards are not yet registered; canonical shop data audit remains open; can_sell_item lacks the JS pet-locked guard while sell_to_npc rejects any pet-metadata row (D2-6, adjacent to G-05 issue 322); native 250 vs JS 148 sell-line cap and pre-rounding in sell_unit_price (no observed integer-data difference). Native still has no castle-service setTax/treasury-spend dialog and castle ownership/schedule persistence remains in-memory. Shop guard parity (JS near 3D <=250 vs native 300/|dz|<=300 require_merchant; JS transactionBusy/leaving checks) and malformed-packet ordering differences are documented in shop.castle_tax knownDivergences/gapNotes.
+- Data audit: shop-sell.json (24 vectors), shop-tax.json (50), shop-rules.json (35 price/admission vectors); buy-list closure and max base price audited in d2-baseline; canonical C4 merchant/shop audit still pending (D2-11).
+- Gap status: `partial` - Castle tax/treasury (issue 317), sale price/guards, shop price resolution and buy guards are registered. Residual: no castle setTax/treasury-spend UI and castle ownership persistence (issue 317); admin/free shop audit and 250-vs-148 line cap (shop.buy_guards); embedded buy-list provenance and D2-11 canonical shop/item numeric audit; no NPC-sale tax (recorded policy).
 - Issue: [#317](https://github.com/TON14/L2Solo/issues/317)
-- Plan: Remaining: register shop.price_resolution and shop.buy_guards with rounding/guard matrices; audit embedded shop lists against canonical C4 (D2-11); reconcile can_sell_item pet-locked guard (D2-6, adjacent #322), sell-line cap and fractional base rounding.
+- Plan: Finish issue 317 residual UI/persistence; audit admin/free path and line caps; document embedded buy-list provenance and run the D2-11 canonical audit; keep NPC-sale tax policy documented as no-tax.
 
-##### `D2.warehouse-fees` - Warehouse fees, conservation and residual eligibility/clan gaps (after D2-4)
+##### `D2.warehouse-fees` - Warehouse and fees (residual after D2 coverage)
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Warehouse and fees
 - In scope: yes
-- Formula: Registered: warehouse.deposit_fee = per-line 30 Adena (slot_count*30 <= MAX_ADENA); warehouse.deposit_withdraw_conservation = item conservation, exact fee debit, withdrawal conservation and caps; warehouse.capacity = C4 race base 100/120 + 6 per Expand Storage 1371 level (max 148/168), ExStorageMaxCount fields, legacy playerWarehouseSlots override and deposit/withdraw admission. Residual: clan warehouse runtime, eligibility/blocked-state guards, SQL-equivalence of the persistence transition and canonical deposit-dialog fee citation.
-- Model: l2-economy-lean proves warehouse_deposit_fee_spec, warehouse_deposit_spec, warehouse_withdraw_spec and deposit_then_withdraw_spec; C4Spec/Warehouse.lean proves the capacity/ExStorage/admission model; vectors pin fee/deposit/withdraw/round-trip and capacity boundaries. SQL persistence, config parsing and residual eligibility/clan gaps remain tested-only or unimplemented.
+- Formula: Registered: warehouse.capacity, warehouse.deposit_fee, warehouse.deposit_withdraw_conservation, warehouse.item_eligibility. Residual: clan/castle warehouse runtime, SQL reimplementation of proven deposit/withdraw, pet-locked/active-trade guards and canonical C4 fee citation.
+- Model: l2-economy-lean proves fee/deposit/withdraw/round-trip conservation; C4Spec/Warehouse proves capacity/Expand Storage/ExStorage/admission; vectors warehouse.json, warehouse-capacity.json and warehouse-eligibility.json. SQL persistence and item eligibility are tested-only.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-economy-verified (warehouse pure core) + l2-server persistence/warehouse runtime; row owner: m3-d2
+- Semantic owner: l2-economy-verified (warehouse pure core) + l2-server persistence/warehouse runtime; row owner: cov-d2
 - Public citations: `l2solo-js-database-player-warehouse`, `l2solo-js-default-config`, `l2solo-js-economy-native`, `l2solo-js-personal-warehouse-limits`, `l2solo-js-response-index`, `l2solo-rust-economy-verified`, `lisvus-config`, `lisvus-pc-warehouse`, `lisvus-pc-warehouse-limit`, `lisvus-skills-xml-1300-1399`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: `oracle-vectors/warehouse.json`
+- Oracle vectors: `oracle-vectors/warehouse.json`, `oracle-vectors/warehouse-capacity.json`, `oracle-vectors/warehouse-eligibility.json`
 - Rust implementation: pureCore: `crates/l2-economy-verified/src/lib.rs::warehouse_deposit_fee`, `crates/l2-economy-verified/src/lib.rs::warehouse_deposit`, `crates/l2-economy-verified/src/lib.rs::warehouse_withdraw`; runtime: `crates/l2-server/src/persistence.rs::compute_wh_deposit_fee`, `crates/l2-server/src/persistence.rs::warehouse_deposit_batch`, `crates/l2-server/src/persistence.rs::warehouse_withdraw_batch`, `crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit`, `crates/l2-server/src/game_server/warehouse.rs::on_warehouse_withdraw`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/DatabasePlayerWarehouse.js`, `src/GameServer/EconomyNative.js`; symbols `WAREHOUSE_DEPOSIT_FEE_PER_SLOT`, `computeDepositFee`, `deductAdenaFee`, `transferPlayerWarehouseBatch`, `warehouseDeposit`, `warehouseDepositFee`, `warehouseWithdraw`
-- Data audit: warehouse.json fee 0..MAX_ADENA boundary, deposit/withdraw/round-trip conservation and cap failures; warehouse-capacity.json C4 capacity samples, legacy override policy, ExStorageMaxCount fields, JS player-default 300 divergence and admission boundaries. Residual: canonical Lisvus deposit-dialog fee citation pending; eligibility/pet-locked/blocked-state and clan warehouse runtime not vectorised.
-- Gap status: `partial` - D2a registered warehouse.deposit_fee and warehouse.deposit_withdraw_conservation; D2-4 (warehouse.capacity) adds the C4 race/Expand Storage capacity, ExStorageMaxCount fields, pure deposit/withdraw admission and the playerWarehouseSlots config/default policy (issue 319). Remaining: canonical C4/Lisvus 30-Adena dialog citation pending; SQL runtime reimplements the pure conservation transition (D2-7, no issue); clan warehouse runtime absent (D2-9, no issue; cross-link issue 291); eligibility/pet-locked/blocked-state guards (D2-6, adjacent issue 322).
-- Issue: none
-- Plan: Remaining: pin canonical Lisvus RequestDepositItem/dialog fee citation; wire or prove SQL-equivalence of the persistence transition (D2-7); add item eligibility/pet-locked and blocked-state guards (D2-6, adjacent issue 322); clan warehouse runtime feature decision (D2-9, cross-link issue 291).
+- Data audit: warehouse.json (25 fee/deposit/withdraw vectors), warehouse-capacity.json (48 capacity/ExStorage/admission), warehouse-eligibility.json (30 deposit/withdraw/blocked/NPC vectors cross-checked against WarehouseItemRules.canDeposit).
+- Gap status: `partial` - Personal warehouse capacity/Expand Storage (issue 319), fee/conservation and deposit/withdraw eligibility are registered. Residual: proven warehouse_deposit/withdraw helpers are unused by l2-server (issue 340); pet-locked and active-trade admission guards (issue 337); no clan/castle warehouse runtime (issue 339); canonical C4 30-Adena fee citation still pending; SQL reimplementation and legacy slot counting tested-only.
+- Issue: [#339](https://github.com/TON14/L2Solo/issues/339)
+- Plan: Wire or prove SQL equivalence for warehouse deposit/withdraw (issue 340); add pet-locked/active-trade guards (issue 337); decide clan/castle warehouse scope (issue 339); pin the canonical C4 deposit-fee citation; keep capacity policy tests green.
 
-##### `D2.trade-escrow` - Trade escrow and settlement conservation (D2-5 capacity parity in trade.capacity_guards)
+##### `D2.trade-escrow` - Trade escrow, settlement and conservation (residual after D2 coverage)
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Trade escrow, settlement and conservation
 - In scope: yes
-- Formula: Registered: trade.capacity_guards covers the receiver raw-row/weight allowance, delivery-target stack projection and slots -> weight -> stack error priority. Residual: atomic player trade escrow, settlement and item/Adena conservation (no duplication or loss).
-- Model: Registered trade.capacity_guards has C4Spec/Trade.lean proofs and 30 trade-capacity vectors. Planned state-machine/conservation model for escrow and settlement remains open; proven adena/stack primitives are reusable but player SQL settlement remains tested-only.
+- Formula: Registered: trade.item_eligibility, trade.escrow_lifecycle, trade.settlement_conservation, trade.capacity_guards. Residual: bot-vs-player policy deltas (D2-12), player-to-bot trade scope (issue 291), AFK bot market (issue 308) and SQL/f64 runtime-tested settlement.
+- Model: C4Spec/Trade proves receiver capacity allowance, escrow confirmation state and settlement conservation (33 audited theorems total); trade-capacity.json and trade-settlement.json pin capacity, eligibility, escrow and conservation vectors. SQL transaction and f64 weight remain tested-only.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-trade-core / l2-server trade paths; row owner: m3-d2
+- Semantic owner: l2-trade-core / l2-server trade paths; row owner: cov-d2
 - Public citations: `l2solo-js-bot-trade-service`, `l2solo-js-economy-native`, `l2solo-js-inventory-limits`, `l2solo-rust-economy-verified`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: `oracle-vectors/trade-capacity.json`
+- Oracle vectors: `oracle-vectors/trade-capacity.json`, `oracle-vectors/trade-settlement.json`
 - Rust implementation: Registered: crates/l2-items-core/src/trade_capacity.rs and crates/l2-server/src/persistence.rs::settle_player_trade. Residual: trade escrow state machine and settlement conservation model.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Bot/BotTradeService.js (inventoryCapacity/prepareCommit), src/GameServer/PrivateStoreTrade.js, src/GameServer/Network/Request/AddTradeItem.js, src/GameServer/Network/Request/TradeDone.js, src/GameServer/Network/Request/TradeRequest.js
-- Data audit: Registered: 30 trade-capacity.json vectors covering give-away allowance, duplicate/enchanted stacks, outgoing freed slot, weight edges, slot limits and error priority. Residual: audit trade conservation invariants using deterministic fixtures.
-- Gap status: `partial` - D2-5 capacity/overweight give-away parity is closed by trade.capacity_guards (30 vectors, C4Spec/Trade.lean proofs); documented divergences are the delivery-target enchant/equipped/pet metadata projection versus JS selfId-only keying and D2-12 bot-vs-player policy. Remaining: escrow/settlement conservation model, bot-trade policy decision, AFK market non-conservation (issue 308) and player-to-bot trade follow-up issue 291.
-- Issue: none
-- Plan: Remaining: model trade escrow/settlement conservation in a verified core or C4Spec (outgoing removal, delivery merge/insert, multiset/Adena conservation, rollback); record D2-12 bot-vs-player policy decision (Adena retain, 10000 unit cap, line limit 8 vs 64, empty trade); keep AFK market issue 308 separate. D2-5 receiver capacity allowance, raw-row/delivery-target projection and error ordering are now covered by trade.capacity_guards (issue 320).
+- Data audit: trade-capacity.json (30 receiver capacity vectors cross-checked against BotTradeService.inventoryCapacity), trade-settlement.json (14 eligibility + 6 offer + 17 escrow + 8 settlement/conservation vectors).
+- Gap status: `partial` - Player trade offer eligibility, escrow lifecycle, settlement conservation and receiver capacity are registered. Residual: empty-trade allow/reject and bot retain/amount/line policy decision (D2-12, no confirmed bug); player-to-bot trade scope (issue 291); AFK bot market non-conservation is a separate path (issue 308); SQL transaction and f64 load stay tested-only.
+- Issue: [#291](https://github.com/TON14/L2Solo/issues/291)
+- Plan: Record/implement the D2-12 policy decision; add state-machine and randomized settlement tests; keep player-to-bot trade (issue 291) and AFK market (issue 308) separate; no player-trade conservation fix currently required.
 
 ##### `D2.crafting-recipes` - Recipe catalog CSV fields, parsing census and lookup data
 
@@ -1135,7 +1157,7 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Rust implementation: pureCore: `crates/l2-items-core/src/recipe_items.rs::parse_recipes_csv`, `crates/l2-items-core/src/recipe_items.rs::parse_item_list`, `crates/l2-items-core/src/recipe_items.rs::parse_num`; runtime: `crates/l2-server/src/data_loader.rs::load_recipes`, `crates/l2-server/src/game_server/craft.rs::on_use_recipe_item`, `crates/l2-server/src/game_server/craft.rs::on_recipe_book_open`, `crates/l2-server/src/game_server/craft.rs::on_recipe_item_make_info`, `crates/l2-server/src/game_server/craft.rs::on_recipe_item_make_self`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Items/C4RecipeItems.js`, `src/GameServer/Item/ItemTemplateIndex.js`; symbols `RECIPE_DATA_PATH`, `loadRecipeItems`, `resolve`, `resolveByRecipeId`, `resolveByProductId`, `nativeSource`, `indexFor`, `find`
 - Data audit: Read-only baseline in verification/c4/data-audit/d2-baseline.json and oracle vectors in oracle-vectors/item-data-invariants.json (recipe-census, recipe-lookup-collision and 6 recipe-parse-* example vectors). Snapshot: 782 rows (681 dwarven, 101 common), 0 malformed rows, 0 invalid types, 0 bad numeric fields, 0 extra-field rows, 0 malformed item lists, 0 empty materials, 0 empty NPC-fee lists, 0 non-positive material amounts, 0 negative NPC-fee amounts, 0 invalid levels, 0 negative MP costs, 0 non-positive product counts, 0 invalid success rates, 0 non-positive recipe/scroll/product ids; levels 1..9, mpCost 10..900, product counts 1..650, success rates 25:1, 60:139, 70:15, 100:627; 782 unique recipeIds and 781 unique recipeItemIds; duplicate recipeIds none; duplicate recipeItemIds [{recipeItemId:5008, recipeIds:[138,436], lines:[138,436], otherwiseIdentical:true, winnerRecipeId:138}]. Parse examples: recipe 1 mk_wooden_arrow product 17 x500, mpCost 30; recipe 143 mk_bone_arrow product 1341 x650, mpCost 80; recipe 680 common mk_fish_oil_average scroll 6920, product 6909, mpCost 75; recipe 138/436 mk_pata_i scroll 5008, product 264, mpCost 171, successRate 60; recipe 782 common mk_daisy_hairpin scroll 7700, product 7696, mpCost 138. Evidence: `verification/c4/data-audit/check_item_inventory_integrity.mjs`, `verification/c4/data-audit/d2-baseline.json`, `verification/c4/data-audit/README.md`
-- Gap status: `open` - Open-gap baseline: recipe CSV shape census, first-match lookup collision (scroll 5008) and sample parsed rows are now pinned by the audit baseline and oracle vectors; no data files were modified and no recipe rows were invented. The 179 missing item references / 133 affected recipes remain the main gap and are tracked together with item.data_reference_integrity under issue 318. Remaining crafting rules (craft level/learning, material plan and limits, manufacture stations) stay open-gap areas in the D2 crafting row.
+- Gap status: `open` - Open-gap baseline: recipe CSV shape census, first-match lookup collision (scroll 5008) and sample parsed rows are now pinned by the audit baseline and oracle vectors; no data files were modified and no recipe rows were invented. The 179 missing item references / 133 affected recipes remain the main gap and are tracked together with item.data_reference_integrity under issue 318. Craft level/learning, material/limit and manufacture-station rules are registered as craft.craft_level_and_learning, craft.material_and_limits and craft.manufacture_station (issue 339 feature gap); residual crafting areas stay in the D2 crafting row.
 - Issue: [#318](https://github.com/TON14/L2Solo/issues/318)
 - Plan: Remaining (issue 318): resolve the missing recipe item templates or prune/mark the 133 affected recipes; resolve the duplicate scroll 5008 collision; then add vectors/spec for craft level and learning, material plan and limits, and record the manufacture-station scope decision. Re-baseline with --emit-baseline and regenerate item-data-invariants.json after data changes.
 
@@ -1155,7 +1177,7 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Rust implementation: pureCore: `crates/l2-items-core/src/recipe_items.rs::parse_recipes_csv`, `crates/l2-items-core/src/npc_shop_buy_lists.rs::fetch_for_npc`, `crates/l2-items-core/src/npc_shop_buy_lists.rs::fetch_fallback`, `crates/l2-items-core/src/npc_shop_buy_lists.rs::all_entries`; runtime: `crates/l2-server/src/data_loader.rs::load_item_directory`, `crates/l2-server/src/data_loader.rs::insert_item_row`, `crates/l2-server/src/data_loader.rs::load_grand_boss_items`, `crates/l2-server/src/data_loader.rs::load_recipes`, `crates/l2-server/src/data_loader.rs::load_npc_rewards`, `crates/l2-server/src/game_server/craft.rs::on_use_recipe_item`, `crates/l2-server/src/game_server/shop.rs::on_purchase`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/DataCache.js`, `src/GameServer/Item/ItemTemplateIndex.js`, `src/GameServer/Item/Item.js`, `src/GameServer/Items/C4RecipeItems.js`, `src/GameServer/World/Generics/NpcShopBuyLists.js`, `src/GameServer/World/C4LateTownGatekeepers.js`; symbols `items`, `npcRewards`, `loadModel`, `indexFor`, `find`, `fetchStackable`, `RECIPE_DATA_PATH`, `loadRecipeItems`, `resolve`, `resolveByRecipeId`, `resolveByProductId`, `fetchForNpc`, `fetchFallback`, `allEntries`, `townNpc`, `npcs`
 - Data audit: Read-only baseline in verification/c4/data-audit/d2-baseline.json, produced and checked by verification/c4/data-audit/check_item_inventory_integrity.mjs, with oracle vectors in oracle-vectors/item-data-invariants.json. Source manifest: 195 files (74 item catalogs, recipes.csv, 51 reward files, quest-NPC rewards, grand-boss overlay, embedded buy-list module, 65 top-level data/Npcs JSON files and crates/l2-server/src/data_loader.rs), SHA-256 pinned. Snapshot: item catalog 6,089 raw rows -> 6,084 unique ids plus 3 grand-boss items = 6,087; 5 duplicate ids (5550-5554, differing at template.class2); stackable flags 3,763 explicit true, 651 explicit false, 1,670 missing in data/Items (+3 grand-boss = 1,673 full catalog), 0 bad flag values; 0 bad prices, 0 bad masses, max price 48,800,000 (item 6365, data/Items/Weapons/c4_raid_bosses.json), max mass 10,980 (item 60, data/Items/Armors/armors.json). Recipes: 782 rows (681 dwarven, 101 common), 0 malformed rows, 0 invalid types, 0 bad numeric fields, 0 extra-field rows, 0 malformed item lists, 133 recipes reference 179 distinct missing ids in 634 references (101 scrolls, 108 materials, 58 products, 101 NPC-fee scrolls; the scroll and NPC-fee missing sets are identical); 0 invalid reference ids. Rewards: 51 files (all 50 zone manifests plus rewards.json), 3,368 rows, 8,178 groups (4,584 reward + 3,594 spoil), 19,764 item references, 0 missing, 0 bound or structure violations, 11 groups overall>100 (max 200 at NPC 12211); quest-NPC rewards 8 rows / 18 groups / 35 references / 0 missing; epic drops 3 rows / 0 missing. Shops: 87 lists, 100 NPC shops, 8 fallback keys, 3,832 entries, 544 unique item ids, 0 missing templates, 3,799 explicit base prices + 33 fallback prices, 0 bad base prices, max base price 12,000,000 (list 73, item 5175), 0 bad list indices, unreferenced list [71], 0 missing NPC references (98 resolve in data/Npcs, 2 inline late-town merchants 8256/8300 in the loader table; all 65 top-level data/Npcs files and the loader source are hashed in sourceFiles). Evidence: `verification/c4/data-audit/check_item_inventory_integrity.mjs`, `verification/c4/data-audit/d2-baseline.json`, `verification/c4/data-audit/README.md`
-- Gap status: `open` - Open-gap baseline: the read-only harness now encodes the D2 discovery counts and fails on any drift; data files were not modified and no missing items were invented. Known gaps pinned in the baseline: 133 recipes / 179 missing ids, 5 duplicate item ids, 1,670 + 3 missing explicit stackable flags, 1 duplicate recipe-scroll mapping (recipeItemId 5008 maps recipes 138 and 436; recipe 436 is shadowed), unreferenced shop list 71 and untracked buy-list provenance. Next steps: resolve duplicate ids and stackable flags, import the missing item templates or prune/mark the affected recipes (issue 318), then run the canonical C4 item/shop price/weight/stackable audit (D2-11) and re-baseline before regenerating vectors.
+- Gap status: `open` - Open-gap baseline: the read-only harness now encodes the D2 discovery counts and fails on any drift; data files were not modified and no missing items were invented. Known gaps pinned in the baseline: 133 recipes / 179 missing ids, 5 duplicate item ids, 1,670 + 3 missing explicit stackable flags, 1 duplicate recipe-scroll mapping (recipeItemId 5008 maps recipes 138 and 436; recipe 436 is shadowed), unreferenced shop list 71 and untracked buy-list provenance. Next steps: resolve duplicate ids and stackable flags, import the missing item templates or prune/mark the affected recipes (issue 318), then run the canonical C4 item/shop price/weight/stackable audit (D2-11); item stackable flag semantics and numeric bounds are separately registered as item.stackable_semantics and item.data_bounds and re-baseline before regenerating vectors.
 - Issue: [#318](https://github.com/TON14/L2Solo/issues/318)
 - Cross domains: D3, D8
 - Plan: Remaining (issue 318): resolve duplicate selfIds 5550-5554 and decide the effective template.class2; add explicit etc.stackable flags (or document the dual default) for the 1,670 data/Items templates and 3 grand-boss items; import the 179 missing recipe items or prune/flag the 133 affected recipes; remove or justify unreferenced buy list 71 and track the buy-list data generator provenance; then run the canonical C4 item/shop price/weight/stackable audit (D2-11), refresh d2-baseline.json with --emit-baseline and regenerate item-data-invariants.json. extend the rule and audit to other relation catalogs (starter items, exchange/SA catalogs, PK/player-drop eligibility lists) when those are reconciled; D2-6 pet-metadata guards remain a separate follow-up.
@@ -1276,8 +1298,8 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Rust implementation: pureCore: `crates/l2-cold-world-core/src/rates.rs::spoil_item_plan`, `crates/l2-cold-world-core/src/rates.rs::roll_spoil_group`, `crates/l2-cold-world-core/src/rng.rs::js_round`; runtime: `crates/l2-server/src/game_server/spoil_sweep.rs::land_sweep`, `crates/l2-cold-world-core/src/rewards.rs::roll_spoil_for_fight`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Npc/Generics/ReceivedHit.js`, `src/GameServer/Npc/SpoilSweep.js`, `src/GameServer/ProgressionRates.js`; symbols `deepBlueRule`, `groupRate`, `receivedHit`, `rollSpoilGroup`, `rollSpoils`, `spoilItemPlan`
 - Data audit: spoil.json plan and roll vectors: 4-decimal rounding ties (312.5->313, 937.5->938, 156.25->156), 0.0001% floor, guaranteed/remainder splits (100.5, 150, 200, x50), min/max clamps, Adena normalization at x10, Deep Blue gap 8/10 and multi-attacker context, independent multi-row landing, and RNG draw counts; cross-checked against real ProgressionRates.spoilItemPlan/rollSpoilGroup.
-- Gap status: `partial` - Rounding tie/floor, guaranteed/remainder, min/max clamps, Adena normalization and Deep Blue attacker context are pinned by spoil.json (cross-checked against real JS); C4Spec proves the deterministic rational split while RNG/f64 stay tested-only. Remaining gap: land_sweep full-bag and award-failure conservation policy (D2-8 family, no issue).
-- Issue: none
+- Gap status: `partial` - Rounding tie/floor, guaranteed/remainder, min/max clamps, Adena normalization and Deep Blue attacker context are pinned by spoil.json (cross-checked against real JS); C4Spec proves the deterministic rational split while RNG/f64 stay tested-only. Remaining gap: land_sweep full-bag and award-failure conservation policy (D2-8 family, issue 338) and full-bag/spoil retention semantics versus pre-cutover JS bot reserved awards.
+- Issue: [#338](https://github.com/TON14/L2Solo/issues/338)
 - Cross domains: D1, D3
 
 ##### `adena.wire_cap` - Adena wire cap (2,147,483,647) and transfer conservation
@@ -1296,8 +1318,8 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Rust implementation: pureCore: `crates/l2-economy-verified/src/lib.rs::MAX_ADENA`, `crates/l2-economy-verified/src/lib.rs::MAX_STACK`, `crates/l2-economy-verified/src/lib.rs::transfer_adena`; runtime: `crates/l2-server/src/persistence.rs::tx_add_item`, `crates/l2-server/src/persistence.rs::tx_debit_adena`, `crates/l2-server/src/persistence.rs::sell_to_npc`, `crates/l2-server/src/persistence.rs::settle_player_trade`, `crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit`, `crates/l2-server/src/game_server/shop.rs::on_purchase`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/EconomyNative.js`; symbols `MAX_ADENA`, `MAX_STACK`, `transferAdena`
 - Data audit: economy-adena-stack.json transfer vectors: zero amount, underflow, sender/receiver over MAX_ADENA, receiver overflow at cap, exact cap fill, mid transfer, full-balance moves and from-zero boundaries; provenance from EconomyNative MAX_ADENA and the verified core.
-- Gap status: `partial` - transfer_adena_spec proves the pure transfer conservation and caps; vectors pin the boundary matrix. Remaining gaps are runtime-only: aggregate multi-row wallet cap, SQL settlement reimplementation and pickup claim-before-award conservation (D2-8 family, no issue).
-- Issue: none
+- Gap status: `partial` - transfer_adena_spec proves the pure transfer conservation and caps; vectors pin the boundary matrix. Remaining runtime gaps: aggregate multi-row wallet cap (per-row enforcement only), SQL settlement reimplementation, transfer_adena wired only to bot COW state (issue 340), and pickup claim-before-award conservation (D2-8, issue 338).
+- Issue: [#338](https://github.com/TON14/L2Solo/issues/338)
 - Cross domains: D5
 
 ##### `stack.split_merge_cap` - Stack split and merge conservation with wire caps
@@ -1316,7 +1338,7 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Rust implementation: pureCore: `crates/l2-economy-verified/src/lib.rs::MAX_STACK`, `crates/l2-economy-verified/src/lib.rs::split_stack`, `crates/l2-economy-verified/src/lib.rs::merge_stacks`; runtime: `crates/l2-server/src/persistence.rs::tx_add_item`, `crates/l2-server/src/persistence.rs::tx_consume_item`, `crates/l2-server/src/persistence.rs::warehouse_deposit_batch`, `crates/l2-server/src/persistence.rs::warehouse_withdraw_batch`, `crates/l2-server/src/persistence.rs::settle_player_trade`, `crates/l2-server/src/persistence.rs::buy_items_from_live_private_store`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/DatabasePlayerWarehouse.js`, `src/GameServer/EconomyNative.js`; symbols `MAX_STACK`, `mergeStacks`, `splitStack`, `transferPlayerWarehouseBatch`
 - Data audit: economy-adena-stack.json split vectors (zero/underflow/MAX_STACK boundaries, full split) and merge vectors (fill, leftover, max_stack 0/over MAX_STACK, dst > max_stack, src over MAX_STACK, exact fill at MAX_STACK, zero source); provenance from EconomyNative/caps and the verified core.
-- Gap status: `closed` - Pure split/merge arithmetic is proved and vector-pinned. Remaining gaps are caller-level policy/accounting edges tracked in D2-6 (craft/warehouse row conventions; trade receiver capacity and delivery-target stack projection are now covered by trade.capacity_guards) and residual D2-5 trade escrow conservation; no confirmed split/merge arithmetic bug.
+- Gap status: `closed` - Pure split/merge arithmetic is proved and vector-pinned. Remaining caller-level conventions are recorded under item.stackable_semantics, item.pet_locked_guards (merge keys, pet metadata, issue 337), inventory.slot_accounting and trade.capacity_guards/trade.settlement_conservation; no confirmed split/merge arithmetic bug.
 - Issue: none
 - Cross domains: D5, D7
 
@@ -1356,8 +1378,8 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Rust implementation: pureCore: `crates/l2-economy-verified/src/lib.rs::warehouse_deposit`, `crates/l2-economy-verified/src/lib.rs::warehouse_withdraw`; runtime: `crates/l2-server/src/persistence.rs::warehouse_deposit_batch`, `crates/l2-server/src/persistence.rs::warehouse_withdraw_batch`, `crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit`, `crates/l2-server/src/game_server/warehouse.rs::on_warehouse_withdraw`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/DatabasePlayerWarehouse.js`, `src/GameServer/EconomyNative.js`; symbols `computeDepositFee`, `transferPlayerWarehouseBatch`, `warehouseDeposit`, `warehouseDepositFee`, `warehouseWithdraw`
 - Data audit: warehouse.json deposit/withdraw/round-trip vectors: base deposit, fee-only line, zero/over-inventory items, fee > Adena, zero fee, near-cap accept/overflow, over-MAX inputs, withdrawal partial/full/over, and deposit-then-withdraw conservation; provenance from EconomyNative/DatabasePlayerWarehouse and verified core. Personal warehouse capacity/admission boundaries are pinned by warehouse-capacity.json under warehouse.capacity.
-- Gap status: `partial` - Pure deposit/withdraw/round-trip conservation and caps are proved and vector-pinned. Remaining gaps: SQL runtime reimplementation (tested-only) and legacy non-stackable row slot counting. Personal warehouse capacity, Expand Storage 1371, ExStorageMaxCount and deposit/withdraw admission policy are covered by warehouse.capacity (C4 formula plus optional legacy playerWarehouseSlots override, issue 319).
-- Issue: none
+- Gap status: `partial` - Pure deposit/withdraw/round-trip conservation and caps are proved and vector-pinned. Remaining gaps: SQL runtime reimplementation (proven warehouse_deposit/withdraw helpers are unused by l2-server, issue 340), legacy non-stackable row slot counting (inventory.slot_accounting), pet-locked/active-trade admission guards (issue 337). Personal warehouse capacity, Expand Storage 1371, ExStorageMaxCount and admission are covered by warehouse.capacity (issue 319); canonical C4 fee citation still pending.
+- Issue: [#340](https://github.com/TON14/L2Solo/issues/340)
 - Cross domains: D4, D5
 
 ##### `warehouse.capacity` - Personal warehouse capacity and ExStorageMaxCount (C4 race base + Expand Storage 1371)
@@ -1369,14 +1391,14 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Model: C4Spec/Warehouse.lean exact integer model of clamp, race base, 6-per-level capacity, 148/168 maxima, monotonicity, legacy override, ExStorageMaxCount composition and deposit/withdraw admission; C4Spec/Proofs/Warehouse.lean adds 47 audited theorems. Rust pure helpers in l2-server/src/warehouse_limits.rs mirror the model; INI parsing, i32 skill reads and SQLite row counts are tested-only through warehouse-capacity.json and Rust tests.
 - C4 authority: C4 public authority: L2J Lisvus getWareHouseLimit/PcWarehouse.validateCapacity/Expand Storage 1371 whLimit/Config warehouse bases > C4 patch-notes Expand Storage table > pre-cutover L2Solo JS parity reference (player 300 policy recorded as divergence)
 - Semantic owner: l2-server warehouse_limits pure helper + warehouse/persistence/private-store/config runtime (capacity consumer); row owner: m3-warehouse
-- Public citations: `l2solo-js-default-config`, `l2solo-js-inventory-limits`, `l2solo-js-personal-warehouse-limits`, `l2solo-js-private-store-limits`, `l2solo-js-response-index`, `lisvus-config`, `lisvus-pc-warehouse`, `lisvus-pc-warehouse-limit`, `lisvus-skills-xml-1300-1399`
+- Public citations: `l2hub-c4-skill-1371-expand-storage`, `l2solo-js-default-config`, `l2solo-js-inventory-limits`, `l2solo-js-personal-warehouse-limits`, `l2solo-js-private-store-limits`, `l2solo-js-response-index`, `lisvus-config`, `lisvus-pc-warehouse`, `lisvus-pc-warehouse-limit`, `lisvus-skills-xml-1300-1399`
 - Lean: module `crates/l2-c4-spec-lean/C4Spec/Warehouse.lean`; status `proven`; theorems `C4Spec.Proofs.Warehouse.clampExpandLevel_le_eight`, `C4Spec.Proofs.Warehouse.clampExpandLevel_known`, `C4Spec.Proofs.Warehouse.clampExpandLevel_mono`, `C4Spec.Proofs.Warehouse.warehouseCapacity_eq_at`, `C4Spec.Proofs.Warehouse.warehouseCapacity_def`, `C4Spec.Proofs.Warehouse.warehouseCapacity_nonDwarf_zero`, `C4Spec.Proofs.Warehouse.warehouseCapacity_dwarf_zero`, `C4Spec.Proofs.Warehouse.warehouseCapacity_nonDwarf_max`, `C4Spec.Proofs.Warehouse.warehouseCapacity_dwarf_max`, `C4Spec.Proofs.Warehouse.warehouseCapacity_clamped_high`, `C4Spec.Proofs.Warehouse.warehouseCapacity_negative_level`, `C4Spec.Proofs.Warehouse.warehouseCapacity_bounds`, `C4Spec.Proofs.Warehouse.warehouseCapacity_nonDwarf_bounds`, `C4Spec.Proofs.Warehouse.warehouseCapacity_dwarf_bounds`, `C4Spec.Proofs.Warehouse.warehouseCapacity_monotone`, `C4Spec.Proofs.Warehouse.warehouseCapacityAt_step`, `C4Spec.Proofs.Warehouse.effectiveWarehouseCapacity_none`, `C4Spec.Proofs.Warehouse.effectiveWarehouseCapacity_some`, `C4Spec.Proofs.Warehouse.legacyWarehouseSlotsValid_known`, `C4Spec.Proofs.Warehouse.warehouseDepositFits_iff`, `C4Spec.Proofs.Warehouse.warehouseDepositFits_merge`, `C4Spec.Proofs.Warehouse.warehouseDepositFits_new_row_iff`, `C4Spec.Proofs.Warehouse.warehouseDepositFits_new_row_at_capacity`, `C4Spec.Proofs.Warehouse.warehouseDepositFits_mono_capacity`, `C4Spec.Proofs.Warehouse.inventoryWithdrawFits_merge`, `C4Spec.Proofs.Warehouse.inventoryWithdrawFits_new_row_at_capacity`, `C4Spec.Proofs.Warehouse.inventoryCapacity_bounds`, `C4Spec.Proofs.Warehouse.inventoryCapacity_max`, `C4Spec.Proofs.Warehouse.clanWarehouseLimit_bounds`, `C4Spec.Proofs.Warehouse.clanWarehouseLimit_known`, `C4Spec.Proofs.Warehouse.exStorageMaxCount_inventory`, `C4Spec.Proofs.Warehouse.exStorageMaxCount_warehouse`, `C4Spec.Proofs.Warehouse.exStorageMaxCount_clanWarehouse`, `C4Spec.Proofs.Warehouse.exStorageMaxCount_privateSell`, `C4Spec.Proofs.Warehouse.exStorageMaxCount_privateBuy`, `C4Spec.Proofs.Warehouse.exStorageMaxCount_dwarfRecipe`, `C4Spec.Proofs.Warehouse.exStorageMaxCount_commonRecipe`, `C4Spec.Proofs.Warehouse.exStorageMaxCount_human_default`, `C4Spec.Proofs.Warehouse.exStorageMaxCount_dwarf_expanded`, `C4Spec.Proofs.Warehouse.exStorageMaxCount_legacy_override`
 - Refinement: status `none`
 - Oracle vectors: `oracle-vectors/warehouse-capacity.json`
 - Rust implementation: pureCore: `crates/l2-server/src/warehouse_limits.rs::personal_warehouse_capacity`, `crates/l2-server/src/warehouse_limits.rs::effective_personal_warehouse_capacity`, `crates/l2-server/src/warehouse_limits.rs::legacy_player_warehouse_slots_valid`, `crates/l2-server/src/warehouse_limits.rs::warehouse_deposit_fits`, `crates/l2-server/src/warehouse_limits.rs::inventory_withdraw_fits`, `crates/l2-server/src/warehouse_limits.rs::inventory_capacity`, `crates/l2-server/src/warehouse_limits.rs::clan_warehouse_limit`, `crates/l2-server/src/warehouse_limits.rs::private_sell_limit`, `crates/l2-server/src/warehouse_limits.rs::private_buy_limit`, `crates/l2-server/src/warehouse_limits.rs::recipe_limit`, `crates/l2-server/src/warehouse_limits.rs::ex_storage_max_count`; runtime: `crates/l2-server/src/persistence.rs::tx_inventory_slot_limit`, `crates/l2-server/src/persistence.rs::warehouse_deposit_batch`, `crates/l2-server/src/persistence.rs::warehouse_withdraw_batch`, `crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit`, `crates/l2-server/src/game_server/warehouse.rs::on_warehouse_withdraw`, `crates/l2-server/src/game_server/private_store.rs::send_ex_storage_max_count`, `crates/l2-server/src/config.rs::build_server_config`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `config/default.ini`, `src/GameServer/Inventory/InventoryLimits.js`, `src/GameServer/Network/Response/index.js`, `src/GameServer/PrivateStoreLimits.js`, `src/GameServer/Warehouse/PersonalWarehouseLimits.js`; symbols `capacity`, `clanCapacity`, `exStorageMaxCount`, `forActor`, `isPlayer`, `playerCapacity`, `playerWarehouseSlots`, `skillLevel`, `tradeLimit`
 - Data audit: warehouse-capacity.json pins C4 capacity samples for races {0,1,2,3,4,5,7,-1} and Expand Storage 1371 levels {-1,0,1,2,4,8,9} (100/120 bases and 148/168 maxima), legacy override cases (1, 300, 1000), a recorded pre-cutover JS player-default 300 divergence vector, ExStorageMaxCount 7-field composition for human/dwarf default/expanded/mixed/clamped cases, and deposit/withdraw exact-capacity/merge/legacy-over-capacity admission boundaries. Capacity/ExStorage components are cross-checked against real PersonalWarehouseLimits.forActor/playerCapacity, InventoryLimits.capacity and PrivateStoreLimits.tradeLimit; the 13 admission vectors use reference_formula from the proved C4Spec/Warehouse model and are not JS-replayed.
-- Gap status: `partial` - D2-4 personal warehouse capacity, Expand Storage 1371, ExStorageMaxCount fields, deposit/withdraw pure admission and the playerWarehouseSlots config/default policy are implemented, C4Spec-proved (47 theorems) and vector/test-covered; issue 319 tracks the D2-4 PR. Remaining residual: native clan warehouse runtime absent (D2-9, cross-link issue 291; ExStorage clan field matches the C4/JS packet 20+6*1371), SQL row-count/config reading tested-only, and pre-cutover JS default 300 retained only as an explicit 1..=1000 legacy override.
+- Gap status: `partial` - D2-4 personal warehouse capacity, Expand Storage 1371, ExStorageMaxCount fields, deposit/withdraw pure admission and the playerWarehouseSlots config/default policy are implemented, C4Spec-proved (47 theorems) and vector/test-covered; issue 319 tracks the D2-4 PR. Remaining residual: native clan warehouse runtime absent (D2-9, cross-link issues 339/291; ExStorage clan field matches the C4/JS packet 20+6*1371), SQL row-count/config reading tested-only, and pre-cutover JS default 300 retained only as an explicit 1..=1000 legacy override.
 - Issue: [#319](https://github.com/TON14/L2Solo/issues/319)
 
 ##### `inventory.capacity` - Inventory slot capacity (80/100 base plus 6 per Expand Inventory level)
@@ -1388,14 +1410,14 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Model: Inventory capacity formula is pinned by inventory-capacity.json vectors cross-checked against real InventoryLimits.capacity/MAX_CAPACITY; ExStorageMaxCount composition is modeled in C4Spec/Warehouse.lean under warehouse.capacity (the inventory formula itself is not a separate Lean rule here).
 - C4 authority: C4 inventory capacity table (80/100 base + 6 per Expand Inventory level, max 128/148) as recorded in D2 discovery; pre-cutover L2Solo JS InventoryLimits as parity reference
 - Semantic owner: l2-server packets/persistence/private-store/shop/warehouse runtime (capacity consumer); row owner: m3-d2
-- Public citations: `l2solo-js-inventory-limits`
+- Public citations: `l2hub-c4-skill-1372-expand-inventory`, `l2solo-js-inventory-limits`
 - Lean: status `not-modeled`
 - Refinement: status `none`
 - Oracle vectors: `oracle-vectors/inventory-capacity.json`
 - Rust implementation: pureCore: `crates/l2-server/src/game_server/packets.rs::inventory_limit`; runtime: `crates/l2-server/src/persistence.rs::tx_inventory_slot_limit`, `crates/l2-server/src/game_server/private_store.rs::send_ex_storage_max_count`, `crates/l2-server/src/game_server/shop.rs::on_purchase`, `crates/l2-server/src/game_server/ground_items.rs::execute_pickup_now`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Inventory/InventoryLimits.js`; symbols `MAX_CAPACITY`, `capacity`, `forActor`
 - Data audit: inventory-capacity.json vectors: races 0/1/2/3/4/5/7 and string/null races, skill levels -1/0/1/2/4/8/9/8.5/string/null, dwarf vs non-dwarf and MAX_CAPACITY 148; cross-checked against real InventoryLimits.capacity.
-- Gap status: `closed` - Inventory capacity formula matches C4/JS exactly (clamp 0..8, race 4 dwarf, +6/level) and MAX_CAPACITY = 148; vectors pin the matrix. C4 patch-notes URL and Lisvus skill 1372 citation are pending; ExStorageMaxCount warehouse field follows warehouse.capacity (C4 formula or legacy override) and the clan field matches the JS packet 20+6*1371 with no native clan warehouse runtime.
+- Gap status: `closed` - Inventory capacity formula matches C4/JS exactly (clamp 0..8, race 4 dwarf, +6/level) and MAX_CAPACITY = 148; vectors pin the matrix. C4 patch-notes URL remains pending; public C4 skill 1372 citation added. ExStorageMaxCount warehouse field follows warehouse.capacity (C4 formula or legacy override) and the clan field matches the JS packet 20+6*1371 with no native clan warehouse runtime (issue 339).
 - Issue: none
 - Cross domains: D3, D5
 
@@ -1415,7 +1437,7 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Rust implementation: pureCore: `crates/l2-items-core/src/trade_capacity.rs::project_trade_receiver_capacity`, `crates/l2-items-core/src/trade_capacity.rs::combine_trade_capacity_failures`; runtime: `crates/l2-server/src/persistence.rs::settle_player_trade`, `crates/l2-server/src/persistence.rs::tx_inventory_slot_limit`, `crates/l2-server/src/game_server/trade.rs::on_trade_done`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Bot/BotTradeService.js`, `src/GameServer/Inventory/InventoryLimits.js`; symbols `inventoryCapacity`, `prepareCommit`, `validateLine`, `finishCommit`, `transferEntries`, `forActor`, `capacity`, `MAX_CAPACITY`
 - Data audit: trade-capacity.json has 30 vectors: normal in-limit/at-limit trades, exact/over weight, overweight give-away and equal-weight swap, finite-zero/NaN/Infinity maxLoad edges, over-capacity give-away (83-row sender, 82-row over-limit neutral merge, 80-row partial-stack and growth checks, duplicate stack rows), duplicate stack target/overflow, enchanted stack keys and equipped/pet metadata delivery-target eligibility (JS divergence recorded), dwarf 100 and Expand Inventory Lv2 92 slot limits, and two-receiver error priority; JS-aligned vectors are cross-checked against real BotTradeService.inventoryCapacity and divergent vectors against the recorded JS output.
-- Gap status: `closed` - D2-5 fixed in feat/c4-trade-capacity: over-capacity/overweight give-away is admitted when projected rows <= max(slotLimit, currentRows) and projected load <= max(maxLoad, currentLoad); raw-row projection, delivery-target (selfId, enchant, equipped=0, pet metadata NULL) stack projection, non-finite/zero maxLoad edges and slots -> weight -> stack error priority are aligned. Enchant/equipped/pet metadata projection and bot-vs-player policy divergences are documented. Remaining trade settlement conservation modelling stays in the D2.trade-escrow open-gap row; D2-12 policy decision recorded in knownDivergences.
+- Gap status: `closed` - D2-5 fixed in feat/c4-trade-capacity: over-capacity/overweight give-away is admitted when projected rows <= max(slotLimit, currentRows) and projected load <= max(maxLoad, currentLoad); raw-row projection, delivery-target (selfId, enchant, equipped=0, pet metadata NULL) stack projection, non-finite/zero maxLoad edges and slots -> weight -> stack error priority are aligned. Enchant/equipped/pet metadata projection and bot-vs-player policy divergences are documented. Trade offer eligibility, escrow lifecycle and settlement conservation are covered by trade.item_eligibility/trade.escrow_lifecycle/trade.settlement_conservation. Remaining trade settlement conservation modelling stays in the D2.trade-escrow open-gap row; D2-12 policy decision recorded in knownDivergences.
 - Issue: [#320](https://github.com/TON14/L2Solo/issues/320)
 
 ##### `shop.sell_price_and_guards` - NPC sale price and sell eligibility guards
@@ -1434,8 +1456,8 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::npc_buy_price`; runtime: `crates/l2-server/src/game_server/shop.rs::can_sell_item`, `crates/l2-server/src/game_server/shop.rs::sell_unit_price`, `crates/l2-server/src/game_server/shop.rs::build_sell_rows_and_map`, `crates/l2-server/src/game_server/shop.rs::on_sell`, `crates/l2-server/src/persistence.rs::sell_to_npc`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/C4RulesNative.js`, `src/GameServer/Items/C4BeginnerShots.js`, `src/GameServer/Items/NpcSellRules.js`; symbols `canSell`, `isRestricted`, `npcBuyPrice`, `rows`
 - Data audit: shop-sell.json price vectors (0, negative, 1..5, 99..101, 163202, 999999, 48800000, 2147483646/7) and canSell eligibility vectors (normal items, Adena 57, beginner shots 5789/5790, regalia 6834/6835/6841/6842, Other.Quest, class2 3, pet-locked, equipped, zero/negative base); cross-checked against real NpcSellRules.
-- Gap status: `partial` - Price bounds are proved (npc_buy_price_spec) and price/eligibility vectors match real JS NpcSellRules. Remaining gaps: pet-locked guard inconsistency in can_sell_item (D2-6, adjacent to G-05 issue 322), native 250 vs JS 148 sell-line cap and pre-rounding in sell_unit_price (no observed integer-data difference), and SQL stale-list/overflow guards tested-only. Castle shop purchase tax/treasury is covered by `shop.castle_tax`; NPC sales remain untaxed.
-- Issue: none
+- Gap status: `partial` - Price bounds are proved (npc_buy_price_spec) and price/eligibility vectors match real JS NpcSellRules. Remaining gaps: pet-locked guard inconsistency in can_sell_item/sell_to_npc (D2-6, issue 337), native 250 vs JS 148 sell-line cap (shop.buy_guards), sell_unit_price rounds base price before npc_buy_price while JS floors (no observed difference on integer data), and SQL stale-list/overflow guards tested-only. Castle shop purchase tax/treasury is covered by shop.castle_tax (issue 317); NPC sales remain untaxed.
+- Issue: [#337](https://github.com/TON14/L2Solo/issues/337)
 - Cross domains: D4, D8
 
 ##### `shop.castle_tax` - Castle shop tax quote, aggregate charge and treasury distribution
@@ -1454,9 +1476,484 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Rust implementation: pureCore: `crates/l2-siege-core/src/tax.rs::tax_limit_pct`, `crates/l2-siege-core/src/tax.rs::tax_quote`, `crates/l2-siege-core/src/tax.rs::display_price_at_rate`, `crates/l2-siege-core/src/tax.rs::purchase_charge`, `crates/l2-siege-core/src/tax.rs::shop_tax_quote`, `crates/l2-siege-core/src/tax.rs::quote_changed`, `crates/l2-siege-core/src/tax.rs::distribute_tax`; runtime: `crates/l2-server/src/game_server/shop.rs::handle_bypass_buy_shop`, `crates/l2-server/src/game_server/shop.rs::on_purchase`, `crates/l2-server/src/persistence.rs::purchase_from_npc_with_castle_finance`, `crates/l2-server/src/persistence.rs::load_castle_finance`, `crates/l2-server/src/persistence.rs::castle_tax_income_24h`, `crates/l2-server/src/game_server/living_world.rs::initialize`, `crates/l2-server/src/game_server/observer_bridge.rs::build_live`, `crates/l2-server/src/game_server/seven_signs.rs::strife`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Siege/CastleFinance.js`, `src/GameServer/Siege/CastleServices.js`, `src/GameServer/World/Generics/NpcBypasses/BuyShop.js`, `src/GameServer/Network/Request/Purchase.js`, `src/GameServer/Events/SevenSigns/index.js`, `src/GameServer/Events/SevenSigns/Rules.js`, `src/GameServer/Items/NpcSellRules.js`; symbols `STRIFE`, `VALIDATE`, `controls`, `distributeTax`, `npcBuyPrice`, `purchaseTaxedShop`, `setTax`, `shopTaxes`, `strife`, `taxLimit`, `taxQuote`
 - Data audit: shop-tax.json has 50 vectors: 6 Seven Signs Strife tax ceilings, 11 taxQuote/display floor cases (0/1/33/100/163202/MAX with tax limits 5/15/25), 6 per-item display vs aggregate charge matrices (including 33x2=74 vs 75 and Short Sword 883x3=3045 vs 3046), 9 quote owner/tax/limit state transitions, 9 Aden tribute/cap distributions, 8 purchase-charge cap boundaries (MAX_ADENA 1,867,377,085/086), and 1 untaxed NPC-sale control. Expected values come from the pre-cutover JS formulas and are cross-checked in the generator against real CastleFinance/CastleServices/SevenSigns Rules/NpcSellRules modules; no expected value calls Rust.
-- Gap status: `partial` - D2-1 native shop tax/treasury path is implemented: per-item display tax, aggregate charge, quote snapshot and invalidation (owner/tax/Strife limit/range), treasury and Aden tribute caps, atomic persistence in castle_sieges/castle_tax_income, in-memory castle updates and observer taxRate/treasury/taxIncome24h reporting. Remaining gaps: native has no castle-service setTax/treasury-spend dialog (tax state is seeded at STARTING_TAX 15 and loaded/updated via state+persistence), castle ownership/schedule persistence remains in-memory (pre-existing), and NPC sales stay untaxed by design; shop buy-guard/price-resolution registration and canonical shop data audit remain in the residual D2 shops open-gap row. Residual/documentation notes: JS CastleServices.near is a 3D <=250 no-merchant check vs native is_nearby_npc_talk 300/|dz|<=300 require_merchant; JS transactionBusy/castleServicePending/characterLeaving checks are absent natively; malformed-packet guard order/messages differ (see knownDivergences); C4Spec/Economy is unrefined Nat-domain with Some-0 owner, taxLimit>100 and observer is_some edge differences; malformed castle_sieges state is reset on write.
+- Gap status: `partial` - D2-1 native shop tax/treasury path is implemented: per-item display tax, aggregate charge, quote snapshot and invalidation (owner/tax/Strife limit/range), treasury and Aden tribute caps, atomic persistence in castle_sieges/castle_tax_income, in-memory castle updates and observer taxRate/treasury/taxIncome24h reporting. Native buy-guard admission and purchase-cost bounds are covered by shop.buy_guards. Remaining gaps: native has no castle-service setTax/treasury-spend dialog (tax state is seeded at STARTING_TAX 15 and loaded/updated via state+persistence), castle ownership/schedule persistence remains in-memory (pre-existing), and NPC sales stay untaxed by design; shop buy-guard/price-resolution registration and canonical shop data audit remain in the residual D2 shops open-gap row. Residual/documentation notes: JS CastleServices.near is a 3D <=250 no-merchant check vs native is_nearby_npc_talk 300/|dz|<=300 require_merchant; JS transactionBusy/castleServicePending/characterLeaving checks are absent natively; malformed-packet guard order/messages differ (see knownDivergences); C4Spec/Economy is unrefined Nat-domain with Some-0 owner, taxLimit>100 and observer is_some edge differences; malformed castle_sieges state is reset on write.
 - Issue: [#317](https://github.com/TON14/L2Solo/issues/317)
 - Cross domains: D4, D8
+
+##### `item.stackable_semantics` - Item stackable flag semantics (explicit flags, hot/cold defaults, merge keys)
+
+- Rule mapping: registry rule `item.stackable_semantics`
+- Area: Item data invariants
+- In scope: yes
+- Formula: hotStackable(explicit) = explicit === true; coldStackable(explicit) = explicit !== false; rowAmountValid(stackable, amount) = stackable ? amount >= 1 : amount === 1; mergeCompatible(a,b) = a.selfId == b.selfId && a.enchant == b.enchant && a.petMeta == b.petMeta
+- Model: C4Spec/Items.lean models the hot strict default, cold default, explicit override, row amount and merge-key predicates (14 audited theorems). item-rules.json pins the flag matrix and eight sampled data rows (Adena 57, potion 1060, soulshot 1463, pet collar 2375, seal 3870, shield 18, regalia 6834/6841); item-data-invariants.json carries the census.
+- C4 authority: C4 item data stackable/normal semantics > pre-cutover L2Solo JS and data/Items catalogs; canonical C4 stackable reconciliation (D2-11) remains a residual audit, not a confirmed mismatch
+- Semantic owner: l2-world-data ItemTemplate stackable helpers + l2-server data_loader/item wire/ground/craft consumers; row owner: cov-d2
+- Public citations: `l2solo-data-items-tree`, `l2solo-js-background-drop-resolver`, `l2solo-js-backpack`, `l2solo-js-bot-trade-service`, `l2solo-js-item`, `l2solo-js-item-template-index`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Items.lean`; status `proven`; theorems `C4Spec.Proofs.Items.hotStackable_missing_false`, `C4Spec.Proofs.Items.coldStackable_missing_true`, `C4Spec.Proofs.Items.hotStackable_coldStackable_missing`, `C4Spec.Proofs.Items.rowAmountValid_known_values`, `C4Spec.Proofs.Items.petLocked_iff`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/item-rules.json`
+- Rust implementation: pureCore: `crates/l2-world-data/src/lib.rs::is_stackable`, `crates/l2-world-data/src/lib.rs::is_stackable_strict`, `crates/l2-world-data/src/lib.rs::is_item_stackable`; runtime: `crates/l2-server/src/data_loader.rs::insert_item_row`, `crates/l2-server/src/game_server/kill_rewards.rs::dropped_item_meta`, `crates/l2-server/src/game_server/ground_items.rs::item_wire_props`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Backpack.js`, `src/GameServer/Bot/BotTradeService.js`, `src/GameServer/Bot/Population/BackgroundDropResolver.js`, `src/GameServer/Item/Item.js`, `src/GameServer/Item/ItemTemplateIndex.js`; symbols `applyResurrection`, `canResurrectTarget`, `consumeSoulshot`, `consumeSpiritshot`, `deleteItem`, `fetchAutoShot`, `fetchAutoSpiritshot`, `fetchConsumable`, `fetchSelectedResurrectionTarget`, `fetchStackable`, `find`, `findRequired`, `findStrict`, `finishCommit`, `indexFor`, `inventoryCapacity`, `itemSnapshot`, `packRates`, `prepareCommit`, `rollDropForFight`, `rollSpoilForFight`, `shotChargeInfo`, `transferEntries`, `useItem`, `useResurrectionItem`, `useSkillItem`, `validateLine`
+- Data audit: item-rules.json flag vectors (explicit true/false/missing, hot vs cold defaults, non-stackable amount) and 8 data-derived rows cross-checked against real Item.fetchStackable; item-data-invariants.json stackable census (3,763 explicit true / 651 explicit false / 1,670 missing in data/Items + 3 grand-boss).
+- Gap status: `partial` - Hot/cold default behavior, explicit flags and merge keys are modeled and vector-pinned. Residual gaps: 1,670 data/Items templates and 3 grand-boss templates lack explicit stackable flags (issue 318); the canonical C4 stackable reconciliation against public C4 item data is still pending (D2-11, no confirmed mismatch); 5 duplicate selfIds (5550-5554) remain (issue 318).
+- Issue: [#318](https://github.com/TON14/L2Solo/issues/318)
+- Cross domains: D8, D1
+- Plan: Resolve duplicate selfIds and require/document explicit stackable flags under issue 318; run the canonical D2-11 item/shop numeric audit and add explicit C4 citations for the stackable table; keep the dual default documented if flags remain optional.
+
+##### `item.data_bounds` - Item, reward, recipe and shop numeric bounds and structural invariants
+
+- Rule mapping: registry rule `item.data_bounds`
+- Area: Item data invariants
+- In scope: yes
+- Formula: price >= 0 finite; mass >= 0 finite; stackable explicit true/false or missing; recipe level 1..9 && mpCost >= 0 && productCount > 0 && successRate <= 100; reward overall >= 0 finite (overall > 100 allowed) && 0 <= item chance <= 100 && 0 <= min <= max; shop base price >= 0 finite
+- Model: No Lean model: numeric/structural data bounds are verified by the read-only d2-baseline census and item-rules.json vectors; loaders clamp/cast fields without a validation layer, so the audit is the control.
+- C4 authority: C4 item/reward/recipe numeric ranges and data semantics > pre-cutover JS validators and L2Solo data schemas > committed read-only data-audit baseline
+- Semantic owner: l2-server data_loader + l2-items-core recipe parser + read-only D2 data-audit harness; row owner: cov-d2
+- Public citations: `l2solo-data-items-tree`, `l2solo-data-recipes-csv`, `l2solo-data-rewards-tree`, `l2solo-data-shop-buy-lists`, `l2solo-js-c4-recipe-items`, `l2solo-js-item-template-index`, `l2solo-js-npc-shop-buy-lists`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/item-rules.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/recipe_items.rs::parse_recipes_csv`; runtime: `crates/l2-server/src/data_loader.rs::insert_item_row`, `crates/l2-server/src/data_loader.rs::parse_reward_groups`, `crates/l2-server/src/data_loader.rs::load_recipes`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Item/ItemTemplateIndex.js`, `src/GameServer/Items/C4RecipeItems.js`, `src/GameServer/World/Generics/NpcShopBuyLists.js`; symbols `RECIPE_DATA_PATH`, `allEntries`, `fetchFallback`, `fetchForNpc`, `find`, `findRequired`, `findStrict`, `indexFor`, `loadRecipeItems`, `nativeSource`, `npcIds`, `resolve`, `resolveByProductId`, `resolveByRecipeId`, `rowForNpc`, `rowsForNpc`
+- Data audit: item-rules.json bounds vectors from d2-baseline.json: item price/mass bounds (0 bad, max 48,800,000 / 10,980), stackable flag census, reward bounds (0 bad overall/chance/min/max, 11 overall>100 groups max 200), recipe bounds (0 malformed/invalid rows, level 1..9, mpCost 10..900, productCount 1..650, success rates 25/60/70/100). The baseline SHA-256 manifest pins 195 source files.
+- Gap status: `partial` - Current data passes all audited bounds; no loader validation layer rejects future violations, so the baseline drift check is the enforcement. Residual: duplicate selfIds 5550-5554 and 1,670+3 missing stackable flags (issue 318); canonical C4 numeric reconciliation (D2-11) pending; reward group overall > 100 is intentionally valid (11 groups).
+- Issue: [#318](https://github.com/TON14/L2Solo/issues/318)
+- Cross domains: D8
+- Plan: Add a read-only loader/data test or checker that fails on new bound violations (reusing the D2 audit harness); resolve duplicate ids and missing flags under issue 318; run the canonical D2-11 item/shop numeric audit and classify any mismatch before changing data.
+
+##### `item.drop_restrictions_and_pet_metadata` - Ground drop restrictions, distance/ownership guards, metadata transfer and spawn instances
+
+- Rule mapping: registry rule `item.drop_restrictions_and_pet_metadata`
+- Area: Drops, spoil and Adena rounding
+- In scope: yes
+- Formula: allowed(actor,item,loc) iff alive && count in 1..owned && (!stackable => count == 1) && dx^2+dy^2 <= 150^2 && |dz| <= 50 && !restricted(selfId) && !blocked(trade/enchant/store/pending) && !petLocked(item); spawn: stackable => 1 instance with amount, non-stackable => amount instances of 1; droppedEnchant = stackable ? 0 : enchant; pet metadata preserved on ground and pickup
+- Model: C4Spec/Items.lean exact Boolean model of the restricted selfId set (beginner shots, ambition seal, regalia), Adena exclusion and dropped-enchant rule; item-rules.json pins the full drop eligibility/distance/ownership/blocked-state matrix, spawn instance counts and metadata expectations.
+- C4 authority: C4 item drop restrictions and item metadata behavior > pre-cutover L2Solo JS DropItem/Backpack/PickupItem/NpcRewards > native Rust ground-item helper mapping
+- Semantic owner: l2-items-core paperdoll restrictions + l2-server ground_items/kill_rewards drop runtime; row owner: cov-d2
+- Public citations: `l2solo-data-items-tree`, `l2solo-js-backpack`, `l2solo-js-c4-beginner-shots`, `l2solo-js-castle-services`, `l2solo-js-drop-item`, `l2solo-js-item`, `l2solo-js-npc-rewards`, `l2solo-js-pickup-item`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Items.lean`; status `proven`; theorems `C4Spec.Proofs.Items.isDropRestricted_beginner_shots`, `C4Spec.Proofs.Items.isDropRestricted_seal_and_regalia`, `C4Spec.Proofs.Items.isDropRestricted_known_allowed`, `C4Spec.Proofs.Items.isDropRestricted_iff`, `C4Spec.Proofs.Items.adena_not_drop_restricted`, `C4Spec.Proofs.Items.droppedEnchant_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/item-rules.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/paperdoll.rs::is_drop_restricted`, `crates/l2-items-core/src/paperdoll.rs::is_castle_regalia`; runtime: `crates/l2-server/src/game_server/ground_items.rs::on_drop_item`, `crates/l2-server/src/game_server/ground_items.rs::execute_pickup_now`, `crates/l2-server/src/game_server/ground_items.rs::spawn_ground_item_and_notify`, `crates/l2-server/src/game_server/kill_rewards.rs::drop_instances`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Backpack.js`, `src/GameServer/Item/Item.js`, `src/GameServer/Items/C4BeginnerShots.js`, `src/GameServer/Network/Request/DropItem.js`, `src/GameServer/Siege/CastleServices.js`, `src/GameServer/World/Generics/NpcRewards.js`, `src/GameServer/World/Generics/PickupItem.js`; symbols `SOULSHOT`, `SPIRITSHOT`, `applyResurrection`, `awardDrop`, `canResurrectTarget`, `consumeSoulshot`, `consumeSpiritshot`, `deleteItem`, `dropItem`, `fetchAutoShot`, `fetchAutoSpiritshot`, `fetchConsumable`, `fetchSelectedResurrectionTarget`, `fetchStackable`, `isRestricted`, `npcRewards`, `pickup`, `purchaseTaxedShop`, `setTax`, `shopTaxes`, `shotChargeInfo`, `spawnGroundDrop`, `treasury`, `useItem`, `useResurrectionItem`, `useSkillItem`
+- Data audit: item-rules.json drop vectors: restricted selfId table (57/1000/3870/5789/5790/6834/6841/6842/6833/6529/7560), 13 drop guard cases (alive/count/owned/non-stackable/range boundaries/restricted/blocked), spawn instance cases for stackable/non-stackable amounts and enchant reset/preserve, derived from data/Items flags; reference behavior cross-checked where pure JS helpers are loadable.
+- Gap status: `open` - Native gap (D2-6, issue 337): GroundItem has no pet-metadata field, so a dropped pet item loses its metadata and pickup cannot restore it; on_drop_item has no pet-locked or trade/enchant/store/pending blocked-state guard. Restricted selfId set, distance/count/ownership guards and stackable/non-stackable spawn instance rules match the pre-cutover JS. R-D2-1 geodata scatter landing is tracked under drop.ground_scatter_and_instances.
+- Issue: [#337](https://github.com/TON14/L2Solo/issues/337)
+- Cross domains: D1, D5
+- Plan: Add pet metadata to the ground-item and persistence add-item paths and cover drop/pickup round-trip; add the shared pet-locked and blocked-state guards at drop; add deterministic drop guard/restriction/metadata tests matching item-rules.json; cross-link issue 337.
+
+##### `inventory.slot_accounting` - Inventory slot accounting conventions across pickup, warehouse, shop, craft and trade
+
+- Rule mapping: registry rule `inventory.slot_accounting`
+- Area: Inventory capacity, weight and slots
+- In scope: yes
+- Formula: rowSlots(stackable, amount) = stackable ? 1 : amount; bagSlots = sum(rowSlots); pickupAddedSlots(held, stackable, amount) = stackable ? (held ? 0 : 1) : amount; trade raw rows = count(amount > 0 rows); warehouse DB row = 1 slot per row
+- Model: C4Spec/Inventory.lean exact integer slot-accounting model and pickup-slot projection; inventory-rules.json pins per-row/bag conventions (stackable, non-stackable legacy amount, equipped rows, duplicate stack rows, zero-amount rows).
+- C4 authority: C4 inventory slot capacity and stack-row conventions > pre-cutover L2Solo JS capacity helpers > native Rust row/slot consumers
+- Semantic owner: l2-server inventory slot accounting across pickup, warehouse, shop, craft and trade persistence; row owner: cov-d2
+- Public citations: `l2solo-js-bot-trade-service`, `l2solo-js-inventory-limits`, `l2solo-js-pickup-capacity`, `l2solo-js-private-store`, `l2solo-js-recipe-crafting`, `l2solo-js-warehouse-item-rules`, `l2solo-rust-economy-verified`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Inventory.lean`; status `proven`; theorems `C4Spec.Proofs.Inventory.rowSlots_stackable`, `C4Spec.Proofs.Inventory.rowSlots_nonstackable`, `C4Spec.Proofs.Inventory.pickupAddedSlots_held_stack`, `C4Spec.Proofs.Inventory.pickupAddedSlots_new_stack`, `C4Spec.Proofs.Inventory.pickupAddedSlots_nonstackable`, `C4Spec.Proofs.Inventory.pickupSlots_held_stack`, `C4Spec.Proofs.Inventory.pickupSlots_nonstackable`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/inventory-rules.json`
+- Rust implementation: pureCore: `crates/l2-server/src/game_server/packets.rs::inventory_limit`; runtime: `crates/l2-server/src/persistence.rs::tx_add_item`, `crates/l2-server/src/persistence.rs::tx_inventory_slot_limit`, `crates/l2-server/src/game_server/ground_items.rs::execute_pickup_now`, `crates/l2-server/src/game_server/craft.rs::check_craft_limits`, `crates/l2-server/src/game_server/shop.rs::on_purchase`, `crates/l2-server/src/persistence.rs::settle_player_trade`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Bot/BotTradeService.js`, `src/GameServer/Crafting/RecipeCrafting.js`, `src/GameServer/Inventory/InventoryLimits.js`, `src/GameServer/Inventory/PickupCapacity.js`, `src/GameServer/PrivateStore.js`, `src/GameServer/Warehouse/WarehouseItemRules.js`; symbols `MAX_CAPACITY`, `applyCommittedCraft`, `canDeposit`, `canHumanCraft`, `capacity`, `check`, `checkCraftLimits`, `checkRowCount`, `consumedValid`, `craftSelf`, `finishCommit`, `forActor`, `inventoryCapacity`, `isRestrictedTemplate`, `prepareCommit`, `publishBuy`, `publishSell`, `refusal`, `reserve`, `transferEntries`, `validateLine`
+- Data audit: inventory-rules.json slot_accounting vectors: stackable row = 1 slot, non-stackable row = amount, legacy non-stackable amount 3 = 3 slots, mixed bag with equipped row, duplicate stack rows (rows=3, slots=3, distinctSelfIds=2) and zero-amount rows ignored.
+- Gap status: `partial` - Normal data conventions agree across paths. Native trade uses raw-row projection with the max(current, limit) give-away allowance (D2-5 fixed, issue 320); craft counts active rows and matches the existing product stack only when enchant == 0 while JS matches by selfId without an enchant filter; warehouse DB checks count one slot per row while native non-stackable legacy rows count amount slots. These legacy/edge conventions remain partial and are pinned by vectors.
+- Issue: [#320](https://github.com/TON14/L2Solo/issues/320)
+- Plan: Keep the shared slot-accounting table and add path-parity tests for duplicate/replay rows; decide whether craft product-stack matching should key by selfId+enchant or selfId only (residual D2-5 follow-up); document warehouse legacy non-stackable amount slots as a recorded divergence.
+
+##### `inventory.weight_limit_and_penalty` - Carried load, C4 Weight Penalty grades/effects and capacity guards
+
+- Rule mapping: registry rule `inventory.weight_limit_and_penalty`
+- Area: Inventory capacity, weight and slots
+- In scope: yes
+- Formula: load = sum(mass * amount); maxLoad = base(CON,MEN,level) * maxLoadMul + maxLoadAdd; grade = 0 if maxLoad == 0 or load == 0 else 4 if load >= maxLoad else 3 if 5*load >= 4*maxLoad else 2 if 3*load >= 2*maxLoad else 1 if 2*load >= maxLoad else 0; regenPct = [100,50,50,10,10][grade]; wireRunSpdPct = grade < 2 ? 100 : 50; c4RunSpdPct = [100,100,50,50,0][grade]; blocksCombat = grade >= 3; blocksMove = grade >= 4
+- Model: C4Spec/Inventory.lean exact integer threshold/effect model (21 audited Inventory theorems in total); l2-c4-rules-lean already proves weight_penalty_grade_spec, weight_penalty_grade_thresholds, weight_penalty_run_spd_pct_spec, weight_penalty_regen_pct_spec, weight_penalty_blocks_combat_spec and weight_penalty_blocks_move_spec. inventory-rules.json pins 17 load/max-load cases including fractional 66.5/66.7 boundaries and effect tables.
+- C4 authority: C4 Weight Penalty (skill 4270) threshold/effect table and C4 carrying-capacity rule; public C4 skill page; pre-cutover JS C4WeightPenalty parity; proven l2-c4-rules-lean helper
+- Semantic owner: l2-c4-rules-verified/c4-rules-core weight-penalty rules + l2-server stat_sources and capacity consumers; row owner: cov-d2
+- Public citations: `l2hub-c4-skill-4270-weight-penalty`, `l2solo-js-bot-trade-service`, `l2solo-js-inventory-limits`, `l2solo-js-pickup-capacity`, `l2solo-js-recipe-crafting`, `l2solo-js-weight-penalty`, `l2solo-rust-c4-rules-verified`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Inventory.lean`; status `proven`; theorems `C4Spec.Proofs.Inventory.weightPenaltyGrade_zero_max`, `C4Spec.Proofs.Inventory.weightPenaltyGrade_zero_load`, `C4Spec.Proofs.Inventory.weightPenaltyGrade_at_least_four`, `C4Spec.Proofs.Inventory.weightPenaltyGrade_known_values`, `C4Spec.Proofs.Inventory.weightPenaltyGrade_le_four`, `C4Spec.Proofs.Inventory.weightPenaltyRegenPct_known_values`, `C4Spec.Proofs.Inventory.weightPenaltyRegenPct_le_hundred`, `C4Spec.Proofs.Inventory.weightPenaltyWireRunSpdPct_known_values`, `C4Spec.Proofs.Inventory.weightPenaltyBlocks_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/inventory-rules.json`
+- Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_grade`, `crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_regen_pct`, `crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_blocks_combat`, `crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_blocks_move`, `crates/l2-bot-party-core/src/party_loot_pvp.rs::weight_penalty_grade`; runtime: `crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_grade_for`, `crates/l2-server/src/game_server/stat_sources.rs::apply_weight_penalty`, `crates/l2-server/src/game_server/stat_sources.rs::total_item_load`, `crates/l2-server/src/game_server/ground_items.rs::execute_pickup_now`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Bot/BotTradeService.js`, `src/GameServer/Crafting/RecipeCrafting.js`, `src/GameServer/Inventory/InventoryLimits.js`, `src/GameServer/Inventory/PickupCapacity.js`, `src/GameServer/Items/C4WeightPenalty.js`; symbols `MAX_CAPACITY`, `applyCommittedCraft`, `canHumanCraft`, `capacity`, `check`, `checkCraftLimits`, `consumedValid`, `craftSelf`, `effect`, `finishCommit`, `forActor`, `inventoryCapacity`, `penalty`, `prepareCommit`, `refusal`, `reserve`, `sync`, `transferEntries`, `validateLine`
+- Data audit: inventory-rules.json weight vectors: load/maxLoad 0/49/50/66/67/79/80/99/100/150/1000, zero max loads, fractional 66.5/66.7 boundaries, and expected grade, regenPct, wireRunSpdPct, c4RunSpdPct, blocksCombat, blocksMove; picks cross-checked against C4Lean threshold semantics.
+- Gap status: `open` - Wiring gap (D2-7, issue 340): stat_sources.rs::weight_penalty_grade_for calls the duplicate f64 l2-bot-party-core helper instead of the proven integer l2_c4_rules_verified::weight_penalty_grade; regen and combat/movement block helpers do come from the verified core. The duplicate is an unproven implementation (integer fast path agrees; fractional behavior is tested-only). C4WeightPenalty Lv2-4 wire run-speed 0.5 vs C4 run_spd_pct(4)=0 is documented as wire-stat vs immobility distinction. Trade overweight give-away parity is fixed under trade.capacity_guards (issue 320).
+- Issue: [#340](https://github.com/TON14/L2Solo/issues/340)
+- Cross domains: D3
+- Plan: Replace the duplicate runtime weight grade with the verified integer core plus an explicit f64 rounding wrapper, or prove/refine the duplicate helper and add integer+fractional equivalence tests; keep the Lv4 wire-stat vs movement-block distinction documented; update COVERAGE wiring claims (issue 340).
+
+##### `inventory.pickup_capacity` - Pickup capacity refusal and claim-before-award conservation edge
+
+- Rule mapping: registry rule `inventory.pickup_capacity`
+- Area: Inventory capacity, weight and slots
+- In scope: yes
+- Formula: addedSlots = stackable ? (held ? 0 : 1) : amount; slotsRefused = slots + addedSlots > limit; weightRefused = mass > 0 && isFinite(maxLoad) && load + mass*amount > maxLoad; reason = slotsRefused ? "slots" (129) : weightRefused ? "weight" (422) : null
+- Model: C4Spec/Inventory.lean exact integer/rational pickup refusal (slots first, weight second, weightless-overload exception) with 21 audited Inventory theorems; inventory-rules.json has 13 pickup vectors cross-checked against the real pre-cutover PickupCapacity.refusal.
+- C4 authority: C4 pickup capacity rule and slot/weight refusal > pre-cutover L2Solo JS PickupCapacity/InventoryLimits > native l2-items-core pickup_capacity_refusal
+- Semantic owner: l2-items-core pickup_capacity_refusal + l2-server ground_items pickup runtime; row owner: cov-d2
+- Public citations: `l2solo-js-inventory-limits`, `l2solo-js-personal-warehouse`, `l2solo-js-pickup-capacity`, `l2solo-js-pickup-item`, `l2solo-js-weight-penalty`, `l2solo-rust-economy-verified`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Inventory.lean`; status `proven`; theorems `C4Spec.Proofs.Inventory.pickupRefusal_full_bag_new_stack`, `C4Spec.Proofs.Inventory.pickupRefusal_held_stack_weightless`, `C4Spec.Proofs.Inventory.pickupRefusal_weight`, `C4Spec.Proofs.Inventory.pickupRefusal_weightless_allowed`, `C4Spec.Proofs.Inventory.pickupRefusal_slots_before_weight`, `C4Spec.Proofs.Inventory.pickupSlots_held_stack`, `C4Spec.Proofs.Inventory.pickupSlots_nonstackable`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/inventory-rules.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/paperdoll.rs::pickup_capacity_refusal`; runtime: `crates/l2-server/src/game_server/ground_items.rs::execute_pickup_now`, `crates/l2-server/src/game_server/ground_items.rs::on_pickup_request`, `crates/l2-server/src/game_server/ground_items.rs::tick_ground_pickups`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Inventory/InventoryLimits.js`, `src/GameServer/Inventory/PickupCapacity.js`, `src/GameServer/Items/C4WeightPenalty.js`, `src/GameServer/Warehouse/PersonalWarehouse.js`, `src/GameServer/World/Generics/PickupItem.js`; symbols `MAX_CAPACITY`, `capacity`, `check`, `effect`, `forActor`, `hasBlockedState`, `isWarehouseNpc`, `penalty`, `pickup`, `playerTransfer`, `refusal`, `reserve`, `sync`, `validateLines`
+- Data audit: inventory-rules.json pickup vectors: normal new stack, held-stack no-slot, non-stackable amount, full-bag new/held stack, weight refusal, weightless overload allowed, heavy overload refused, NaN/Infinity max-load skip, both-fail slots priority and held-irrelevant non-stackable; cross-checked against real PickupCapacity.refusal.
+- Gap status: `open` - Normal refusal behavior matches JS (slots/weight, weightless exception, held stack by selfId, console 129/422) and vectors are cross-checked; JS in-flight reservations are unnecessary for synchronous native pickup. Remaining conservation edge (D2-8, issue 338): execute_pickup_now claims/deletes the ground item before add_item; the refusal does not precheck stack overflow at MAX_STACK, so a pickup into a full stack or an add_item failure can lose the item.
+- Issue: [#338](https://github.com/TON14/L2Solo/issues/338)
+- Plan: Add a stack-overflow precheck to the pickup refusal or restore the ground item on award failure; add a deterministic MAX_STACK pickup conservation test and an add_item failure/restore test; cross-link issue 338 and the spoil land_sweep conservation policy.
+
+##### `drop.ground_scatter_and_instances` - Ground drop instance split, scatter geometry and reward-roll guards
+
+- Rule mapping: registry rule `drop.ground_scatter_and_instances`
+- Area: Drops, spoil and Adena rounding
+- In scope: yes
+- Formula: instances = stackable ? 1 : amount; instanceAmount = stackable ? amount : 1; native scatter: angle = rng1 * TAU, radius = sqrt(rng2) * 50, dx = round(cos(angle)*radius), dy = round(sin(angle)*radius); JS scatter: radius = sqrt(rng1) * 50, angle = rng2 * TAU; rollsRewards = attackable && !alreadyRolled
+- Model: No Lean model: f64 trigonometry/RNG scatter geometry and integer instance counts are pinned by drop-instances.json vectors and runtime tests; geodata landing and RNG draw order are recorded divergences, not modeled.
+- C4 authority: C4 ground-drop scatter and stack/non-stack instance rules > pre-cutover L2Solo JS NpcRewards/SpeckMath > native kill_rewards/ground_items mapping
+- Semantic owner: l2-server kill_rewards reward-to-ground spawn path + ground_items world; row owner: cov-d2
+- Public citations: `l2solo-js-npc-died`, `l2solo-js-npc-rewards`, `l2solo-js-speck-math`, `l2solo-js-spoil-sweep`, `l2solo-rust-cold-world-core-rewards`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/drop-instances.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/kill_rewards.rs::scatter_point`, `crates/l2-server/src/game_server/kill_rewards.rs::drop_instances`, `crates/l2-server/src/game_server/kill_rewards.rs::on_npc_killed`, `crates/l2-server/src/game_server/ground_items.rs::spawn_ground_item_and_notify`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Generics/NpcDied.js`, `src/GameServer/Npc/SpoilSweep.js`, `src/GameServer/SpeckMath.js`, `src/GameServer/World/Generics/NpcRewards.js`; symbols `Circle`, `awardDrop`, `fetchSpoilGroups`, `hasSpoils`, `npcDied`, `npcRewards`, `partyRewardShares`, `rewardParticipants`, `rollSpoils`, `spawnGroundDrop`, `validPartyMembers`
+- Data audit: drop-instances.json: 5 stackable/non-stackable instance vectors (amounts 1/3/50/1000), 6 scatter geometry vectors for native angle-then-radius and JS radius-then-angle draw orders (radius bound <= 50.75 after integer rounding), RNG draw-order/geodata-landing audit, and 3 reward-roll guard vectors (attackable fresh/second-hit/non-attackable).
+- Gap status: `closed` - Stackable/non-stackable instance split and 50-radius scatter bounds match the pre-cutover JS. Recorded reference divergences: R-D2-1 native skips the JS geodata straightMoveEnd landing (a drop can land inside an obstacle/water tile), and the native draw order is angle-then-radius while JS draws radius-then-angle (identical distribution, different deterministic seed replay). Attackable/fresh-corpse guards match; land_sweep full-bag/award-failure conservation is tracked with spoil.chance_and_amount and issue 338.
+- Issue: none
+- Cross domains: D1
+- Plan: Keep R-D2-1 and the RNG draw-order difference as recorded divergences (or align draw order if seed-replay parity becomes required); add deterministic RNG-sequence tests when the draw order is decided; retain the bounded ground-world eviction policy documented as memory-safety rather than C4.
+
+##### `shop.price_resolution` - NPC shop buy-list price resolution (rate=1, rounding, fallback and clamp)
+
+- Rule mapping: registry rule `shop.price_resolution`
+- Area: Shops, prices and tax
+- In scope: yes
+- Formula: base = entryBasePrice ?? itemPrice; resolved = max(0, Number(base) || 0); price = resolved == 0 ? 0 : max(1, round(resolved * 1)); multiplier = 1 for every preset; nativeClamped = min(price, 2^31-1)
+- Model: C4Spec/Economy.lean exact integer model of the rate=1 canonical price; shop-rules.json has 15 price vectors covering 0, negative, fractional half-up values (0.4/1.4/1.5/2.5/3.5/10.5/163202.5), non-finite fallback, i32 boundary and native clamp, plus 3 entry-fallback vectors; price vectors cross-checked against real NpcShopPriceScale.price.
+- C4 authority: C4 NPC shop price semantics (prices x1; rates never scale shop prices) and embedded buy-list prices > pre-cutover JS NpcShopPriceScale/NpcShopBuyLists > native shop price mapping
+- Semantic owner: l2-server shop.rs price resolution + data_loader item price + embedded buy-list data; row owner: cov-d2
+- Public citations: `l2solo-data-shop-buy-lists`, `l2solo-js-buy-shop`, `l2solo-js-npc-shop-buy-lists`, `l2solo-js-npc-shop-price-scale`, `l2solo-rust-data-loader`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Economy.lean`; status `proven`; theorems `C4Spec.Proofs.Economy.shopPriceFromNat_zero`, `C4Spec.Proofs.Economy.shopPriceFromNat_positive`, `C4Spec.Proofs.Economy.shopPriceFromNat_ge_one`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/shop-rules.json`
+- Rust implementation: pureCore: `crates/l2-server/src/game_server/shop.rs::scale_npc_price`; runtime: `crates/l2-server/src/game_server/shop.rs::handle_bypass_buy_shop`, `crates/l2-server/src/game_server/shop.rs::on_purchase`, `crates/l2-server/src/data_loader.rs::insert_item_row`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/World/Generics/NpcBypasses/BuyShop.js`, `src/GameServer/World/Generics/NpcShopBuyLists.js`, `src/GameServer/World/Generics/NpcShopPriceScale.js`; symbols `activeNpcShop`, `allEntries`, `castleTax`, `fetchFallback`, `fetchForNpc`, `multiplier`, `npcIds`, `price`, `purchaseList`, `rowForNpc`, `rowsForNpc`
+- Data audit: shop-rules.json price vectors cross-checked against real NpcShopPriceScale.price/multiplier; the embedded buy-list closure (87 lists/100 NPCs/3,832 entries, 0 missing templates, 0 bad base prices) and max base price 12,000,000 are audited in d2-baseline/item-data-invariants; canonical C4 merchant buy-list reconciliation (D2-11) is still pending.
+- Gap status: `partial` - Price formula matches pre-cutover JS for finite base prices including Math.round half-up; native clamps to i32::MAX where JS has no explicit clamp, and skips unknown item templates (none in current data). Residual: embedded buy-list provenance is not documented in the repo and a secondary source comparison suggested broad list/price differences, not yet reconciled against canonical public C4 data (D2-11); no confirmed numeric bug for current data. Castle tax on purchases is covered by shop.castle_tax (issue 317).
+- Issue: none
+- Cross domains: D4
+- Plan: Run the canonical C4 merchant buy-list and item price audit (D2-11) with public citations and classify any discrepancy before changing data; document the embedded buy-list generator/provenance; add a rounding/fallback/unknown-item runtime test; keep i32 clamp documented.
+
+##### `shop.buy_guards` - NPC purchase admission guards (list, amounts, price, overflow, stack, slots/weight, Adena, atomicity)
+
+- Rule mapping: registry rule `shop.buy_guards`
+- Area: Shops, prices and tax
+- In scope: yes
+- Formula: allowed iff listId == activeListId && non-empty even item batch && known items && amount >= 1 && unitPrice >= (isAdmin ? 0 : 1) && unitPrice <= i32::MAX && lineCost = amount*unitPrice <= i32::MAX && total = sum(lineCost) <= i32::MAX && stackCurrent + stackAdded <= i32::MAX && slots/weight fit && (isAdmin || (hasAdena && adena >= total)); charge = isAdmin ? 0 : total
+- Model: C4Spec/Economy.lean exact integer purchase-cost/admission model (line costs, basket total, i32 caps, Adena coverage, admin bypass, stack cap); shop-rules.json pins line/basket/price-mismatch/unknown-item/insufficient-Adena/admin/list-id/stack-cap cases.
+- C4 authority: C4 NPC purchase guards and capacity/stack/price rules > pre-cutover JS Purchase/BuyShop parity > native shop.rs on_purchase
+- Semantic owner: l2-server shop.rs on_purchase + persistence purchase_from_npc transaction; row owner: cov-d2
+- Public citations: `l2solo-js-buy-shop`, `l2solo-js-inventory-limits`, `l2solo-js-npc-shop-buy-lists`, `l2solo-js-npc-shop-price-scale`, `l2solo-js-purchase`, `l2solo-js-weight-penalty`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Economy.lean`; status `proven`; theorems `C4Spec.Proofs.Economy.lineAllowed_cases`, `C4Spec.Proofs.Economy.lineCost_le_cap`, `C4Spec.Proofs.Economy.lineCost_positive`, `C4Spec.Proofs.Economy.basketTotal_known_values`, `C4Spec.Proofs.Economy.buyTotalFits_iff`, `C4Spec.Proofs.Economy.adenaCovers_iff`, `C4Spec.Proofs.Economy.chargeFor_admin`, `C4Spec.Proofs.Economy.chargeFor_normal`, `C4Spec.Proofs.Economy.buyAdmitted_admin`, `C4Spec.Proofs.Economy.buyAdmitted_normal_iff`, `C4Spec.Proofs.Economy.stackWithinCap_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/shop-rules.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/shop.rs::on_purchase`, `crates/l2-server/src/game_server/shop.rs::handle_bypass_buy_shop`, `crates/l2-server/src/game_server/shop.rs::is_nearby_npc_talk`, `crates/l2-server/src/persistence.rs::purchase_from_npc`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Inventory/InventoryLimits.js`, `src/GameServer/Items/C4WeightPenalty.js`, `src/GameServer/Network/Request/Purchase.js`, `src/GameServer/World/Generics/NpcBypasses/BuyShop.js`, `src/GameServer/World/Generics/NpcShopBuyLists.js`, `src/GameServer/World/Generics/NpcShopPriceScale.js`; symbols `MAX_CAPACITY`, `activeNpcShop`, `allEntries`, `capacity`, `castleTax`, `consume`, `effect`, `fetchFallback`, `fetchForNpc`, `forActor`, `multiplier`, `npcIds`, `penalty`, `price`, `purchase`, `purchaseList`, `rowForNpc`, `rowsForNpc`, `sync`
+- Data audit: shop-rules.json buy_guards vectors: 14 admission cases (normal, amount 0, unit price 0 normal/admin, unknown item, price mismatch, negative price, line overflow 2*2e9, total overflow, empty batch, list id match/mismatch, adena boundary) and 3 stack-cap cases; reference admission model from the pre-cutover Purchase guards.
+- Gap status: `partial` - Native matches JS for ordinary buy guards and atomic rollback; castle tax quote validation/taxed charging is implemented under shop.castle_tax (issue 317) with residual setTax/treasury-spend UI and ownership persistence. Residual: admin/free shop semantics are only partially audited (is_admin set false in the bypass path); purchase line decode limits depend on the protocol layer (native sell-line cap 250 vs JS 148); stack/slot held-row counting vs enchant/pet merge key has legacy edges (issue 337); canonical shop data audit D2-11 pending.
+- Issue: [#317](https://github.com/TON14/L2Solo/issues/317)
+- Cross domains: D4
+- Plan: Audit the admin/free shop path and reconcile batch line caps with the JS 148 limit; add rollback/failure-message tests for each guard; tie quote-change behavior to shop.castle_tax/issue 317; keep stack/slot legacy edge notes aligned with inventory.slot_accounting; run the D2-11 canonical shop data audit.
+
+##### `warehouse.item_eligibility` - Warehouse deposit/withdraw item eligibility, blocked states and NPC/window guards
+
+- Rule mapping: registry rule `warehouse.item_eligibility`
+- Area: Warehouse and fees
+- In scope: yes
+- Formula: canDeposit(item) = amount > 0 && !equipped && !petLocked && !regalia(selfId) && class2 != 3 && kind != Other.Quest; canWithdraw(row, req) = ownedByAccount && !petLocked && (stackable ? 1 <= req <= rowAmount : req == 1); blocked = dead || leaving || privateStore || activeEnchant || activeTrade; npcAllowed = living && windowOpen && title in {Warehouse Keeper/Chief/Freightman} && distance <= 300 && !arenaManager
+- Model: No dedicated Lean model: warehouse item eligibility is a Boolean guard table pinned by warehouse-eligibility.json; deposit vectors are cross-checked against real WarehouseItemRules.canDeposit. Capacity arithmetic is modeled separately in warehouse.capacity.
+- C4 authority: C4 warehouse mechanics and item eligibility > pre-cutover JS WarehouseItemRules/PersonalWarehouse parity > native warehouse.rs guards
+- Semantic owner: l2-server warehouse.rs guards + persistence warehouse batches; row owner: cov-d2
+- Public citations: `l2solo-js-c4-beginner-shots`, `l2solo-js-castle-services`, `l2solo-js-item`, `l2solo-js-personal-warehouse`, `l2solo-js-personal-warehouse-limits`, `l2solo-js-warehouse-item-rules`, `l2solo-rust-data-loader`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/warehouse-eligibility.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/warehouse.rs::can_deposit_item`, `crates/l2-server/src/game_server/warehouse.rs::is_warehouse_npc`, `crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit`, `crates/l2-server/src/game_server/warehouse.rs::on_warehouse_withdraw`, `crates/l2-server/src/persistence.rs::warehouse_deposit_batch`, `crates/l2-server/src/persistence.rs::warehouse_withdraw_batch`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Item/Item.js`, `src/GameServer/Items/C4BeginnerShots.js`, `src/GameServer/Siege/CastleServices.js`, `src/GameServer/Warehouse/PersonalWarehouse.js`, `src/GameServer/Warehouse/PersonalWarehouseLimits.js`, `src/GameServer/Warehouse/WarehouseItemRules.js`; symbols `SOULSHOT`, `SPIRITSHOT`, `canDeposit`, `clanCapacity`, `fetchConsumable`, `fetchStackable`, `forActor`, `hasBlockedState`, `isPlayer`, `isRestricted`, `isWarehouseNpc`, `playerCapacity`, `playerTransfer`, `purchaseTaxedShop`, `setTax`, `shopTaxes`, `treasury`, `validateLines`
+- Data audit: warehouse-eligibility.json: 9 deposit cases (normal, equipped, pet-locked, regalia, quest, class2 3, Adena, zero amount, beginner shot) cross-checked against real WarehouseItemRules.canDeposit; 7 withdraw cases (stackable partial/full/over, non-stackable, pet-locked, wrong account); 6 blocked-state cases; 8 NPC/title/radius/arena cases.
+- Gap status: `partial` - Normal deposit/withdraw eligibility matches pre-cutover JS for non-pet items; native gaps: can_deposit_item omits the pet-locked check, is_warehouse_npc blocks private store and enchant but not an active trade, and there is no native clan/castle warehouse runtime (issue 339). Native adds the Arena Manager 8225 exclusion and case-insensitive title matching; deposit target SQL requires amount > 0 while JS does not (zero-row edge). Pet-locked/guard work is issue 337.
+- Issue: [#337](https://github.com/TON14/L2Solo/issues/337)
+- Cross domains: D4
+- Plan: Apply the shared pet-locked predicate at deposit/withdraw and block active trade in warehouse state checks (issue 337); add eligibility-table/NPC tests matching warehouse-eligibility.json; track clan/castle warehouse as a separate feature decision (issue 339); cross-link capacity/ExStorage in warehouse.capacity.
+
+##### `trade.item_eligibility` - Trade offer eligibility, restrictions and line/count policy
+
+- Rule mapping: registry rule `trade.item_eligibility`
+- Area: Trade escrow, settlement and conservation
+- In scope: yes
+- Formula: tradable(item) = amount > 0 && !equipped && selfId not in {5789,5790,3870} && selfId not in 6834..6841 && class2 != 3 && kind not in {Other.Quest, Other.PetCollar} && !petLocked && !quest && !reserved; offerAllowed = tradable && amount in 1..owned && (stackable || amount == 1) && !duplicateObjectId && lines < lineLimit; native lineLimit = 64, JS bot-trade lineLimit = 8, MIN_ADENA_RETAIN = 1000, MAX_ITEM_AMOUNT = 10000
+- Model: No dedicated Lean model: trade offer eligibility/policy is a Boolean/integer guard table pinned by trade-settlement.json; settlement conservation itself is modeled in C4Spec/Trade.lean under trade.settlement_conservation.
+- C4 authority: C4 TradeList offer restrictions and duplicate-object semantics + L2Solo bot-trade policy parity > native trade.rs and persistence validation
+- Semantic owner: l2-server trade.rs offer validation + persistence settle_player_trade revalidation; row owner: cov-d2
+- Public citations: `l2solo-js-add-trade-item`, `l2solo-js-bot-trade-service`, `l2solo-js-c4-beginner-shots`, `l2solo-js-castle-services`, `l2solo-js-item`, `l2solo-js-private-store`, `l2solo-js-trade-done`, `l2solo-js-trade-request`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/trade-settlement.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/trade.rs::is_tradeable_item`, `crates/l2-server/src/game_server/trade.rs::is_stackable_item`, `crates/l2-server/src/game_server/trade.rs::on_add_trade_item`, `crates/l2-server/src/persistence.rs::settle_player_trade`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Bot/BotTradeService.js`, `src/GameServer/Item/Item.js`, `src/GameServer/Items/C4BeginnerShots.js`, `src/GameServer/Network/Request/AddTradeItem.js`, `src/GameServer/Network/Request/TradeDone.js`, `src/GameServer/Network/Request/TradeRequest.js`, `src/GameServer/PrivateStore.js`, `src/GameServer/Siege/CastleServices.js`; symbols `SOULSHOT`, `SPIRITSHOT`, `addTradeItem`, `checkRowCount`, `fetchConsumable`, `fetchStackable`, `finishCommit`, `inventoryCapacity`, `isRestricted`, `isRestrictedTemplate`, `prepareCommit`, `publishBuy`, `publishSell`, `purchaseTaxedShop`, `setTax`, `shopTaxes`, `tradeDone`, `tradeRequest`, `transferEntries`, `treasury`, `validateLine`
+- Data audit: trade-settlement.json eligibility vectors: 14 item eligibility cases (normal potion, Adena, weapon, equipped, beginner shots, ambition seal, regalia 6834/6841, non-regalia 6842, quest kind, pet collar, pet-locked, class2 3, zero amount) and 6 offer cases (stackable count/over-owned, non-stackable 1/2, duplicate objectId, line limit 64); reference behavior transcribed from the pre-cutover/native guards.
+- Gap status: `partial` - Native player trade follows C4 duplicate-object rejection and blocks Other.PetCollar/class2 3/ambition seal; it does not check pet-locked or model quest/reserved flags (issue 337). Bot-vs-player policy deltas (D2-12): pre-cutover bot trade enforces retain 1000, item amount cap 10000 and 8 lines; native allows full stacks and 64 lines. Player-to-bot trade scope is issue 291. Item metadata/enchant key handling is covered by settlement vectors.
+- Issue: [#337](https://github.com/TON14/L2Solo/issues/337)
+- Cross domains: D5
+- Plan: Add the shared pet-locked predicate to is_tradeable_item and revalidation (issue 337); record the bot-vs-player retain/cap/line policy decision in the registry and implement either player alignment or an explicit bot-only policy (D2-12); add offer eligibility/duplicate/line-limit tests matching trade-settlement.json; keep player-to-bot trade scope in issue 291.
+
+##### `trade.escrow_lifecycle` - Player trade escrow lifecycle and confirmation state machine
+
+- Rule mapping: registry rule `trade.escrow_lifecycle`
+- Area: Trade escrow, settlement and conservation
+- In scope: yes
+- Formula: states: idle -> requested (request) -> open (accept) -> settled (both confirm); any non-terminal state + decline/expire/cancel/partnerGone/partnerDead/partnerStore/outOfRange -> cancelled; settled and cancelled are terminal; confirm from an already-confirmed side is a no-op; confirm when the other side is already confirmed settles; add is only allowed while open and neither side confirmed
+- Model: C4Spec/Trade.lean exact escrow confirmation model (readyToSettle iff both confirmed; idempotent confirmA/confirmB; cancel resets; settleIfReady gate); trade-settlement.json has 17 transition vectors (request/accept/decline/expire/confirm first/both/idempotent/settled terminal/cancel/partner gone/dead/store/out-of-range/add-while-confirmed/cancelled terminal).
+- C4 authority: C4 trade request/answer/add/confirm opcode semantics and TradeList/TradeDone behavior > pre-cutover JS trade handlers and BotTradeService parity > native trade.rs state machine
+- Semantic owner: l2-server trade.rs pending/active trade state machine + persistence settlement; row owner: cov-d2
+- Public citations: `l2solo-js-add-trade-item`, `l2solo-js-bot-trade-service`, `l2solo-js-trade-done`, `l2solo-js-trade-request`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Trade.lean`; status `proven`; theorems `C4Spec.Proofs.Trade.readyToSettle_iff`, `C4Spec.Proofs.Trade.confirmA_idempotent`, `C4Spec.Proofs.Trade.confirmB_idempotent`, `C4Spec.Proofs.Trade.confirmA_then_B_ready`, `C4Spec.Proofs.Trade.cancelEscrow_not_ready`, `C4Spec.Proofs.Trade.settleIfReady_none_not_ready`, `C4Spec.Proofs.Trade.settleIfReady_some_ready`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/trade-settlement.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/trade.rs::on_trade_request`, `crates/l2-server/src/game_server/trade.rs::on_answer_trade_request`, `crates/l2-server/src/game_server/trade.rs::on_add_trade_item`, `crates/l2-server/src/game_server/trade.rs::on_trade_done`, `crates/l2-server/src/game_server/trade.rs::tick_trades`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Bot/BotTradeService.js`, `src/GameServer/Network/Request/AddTradeItem.js`, `src/GameServer/Network/Request/TradeDone.js`, `src/GameServer/Network/Request/TradeRequest.js`; symbols `addTradeItem`, `finishCommit`, `inventoryCapacity`, `prepareCommit`, `tradeDone`, `tradeRequest`, `transferEntries`, `validateLine`
+- Data audit: trade-settlement.json escrow vectors: 17 state-machine transitions covering request/accept/decline/expire, first/second confirmation, idempotent confirmation, terminal settled/cancelled, cancel while confirmed, partner gone/dead/private-store/out-of-range and add-while-confirmed no-op; reference state machine transcribed from native trade.rs and pre-cutover JS handlers.
+- Gap status: `partial` - Native implements a general player-player trade richer than the pre-cutover JS bot-only trade: request TTL 15s, MAX_TRADE_LINES=64, duplicate objectId rejection, confirmation idempotency, partner/range/death/store cancellation and atomic settlement. Residual policy (D2-12): native allows empty swaps while pre-cutover bot trade rejects empty trades; bot retain/amount/line limits differ (trade.item_eligibility); player-to-bot trade is issue 291; dedicated trade.rs unit/state-machine tests were absent and are now represented by oracle vectors.
+- Issue: none
+- Cross domains: D5
+- Plan: Record the empty-trade policy decision (allow vs reject) and align tests/registry (D2-12); add state-machine tests for timeout/cancel/duplicate/line-limit/partner-state/confirm-idempotency if not already covered; keep packet ordering in golden/live tests; cross-link queue telemetry issue 291.
+
+##### `trade.settlement_conservation` - Player trade settlement conservation and atomicity
+
+- Rule mapping: registry rule `trade.settlement_conservation`
+- Area: Trade escrow, settlement and conservation
+- In scope: yes
+- Formula: sets A,B (item key = selfId:enchant -> count); offers offerA, offerB; require offerA <= A and offerB <= B; A_after = A - offerA + offerB; B_after = B - offerB + offerA; conserved: for all keys A_after + B_after == A + B; A_after <= MAX_STACK and B_after <= MAX_STACK; Adena (selfId 57) is an ordinary offered stack, so adena total is conserved with no fee
+- Model: C4Spec/Trade.lean conservation model over item-count vectors (selfId:enchant), offers held preconditions, simultaneous swap, Adena conservation and MAX_STACK delivery cap; trade-settlement.json has 8 settlement scenarios (single swap, same-item stacks, empty swap, Adena swap, enchant-keyed stacks, missing offer, stack overflow, double swap) with before/after totals and conservation flags.
+- C4 authority: C4 trade settlement conservation and no-fee/no-creation semantics > pre-cutover JS BotTradeService commit parity > native settlement transaction and proven economy split/merge primitives
+- Semantic owner: l2-server persistence settle_player_trade IMMEDIATE transaction + l2-items-core trade capacity projection; row owner: cov-d2
+- Public citations: `l2solo-js-bot-trade-service`, `l2solo-js-economy-native`, `l2solo-js-trade-done`, `l2solo-rust-economy-verified`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Trade.lean`; status `proven`; theorems `C4Spec.Proofs.Trade.settle_total_conserved`, `C4Spec.Proofs.Trade.settle_adena_conserved`, `C4Spec.Proofs.Trade.settle_empty_identity`, `C4Spec.Proofs.Trade.settle_no_item_creation`, `C4Spec.Proofs.Trade.settle_stack_cap`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/trade-settlement.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/trade_capacity.rs::project_trade_receiver_capacity`, `crates/l2-economy-verified/src/lib.rs::split_stack`, `crates/l2-economy-verified/src/lib.rs::merge_stacks`; runtime: `crates/l2-server/src/persistence.rs::settle_player_trade`, `crates/l2-server/src/game_server/trade.rs::on_trade_done`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Bot/BotTradeService.js`, `src/GameServer/EconomyNative.js`, `src/GameServer/Network/Request/TradeDone.js`; symbols `MAX_ADENA`, `MAX_STACK`, `WAREHOUSE_DEPOSIT_FEE_PER_SLOT`, `finishCommit`, `inventoryCapacity`, `mergeStacks`, `prepareCommit`, `splitStack`, `tradeDone`, `transferAdena`, `transferEntries`, `validateLine`, `warehouseDeposit`, `warehouseDepositFee`, `warehouseWithdraw`
+- Data audit: trade-settlement.json settlement vectors: 8 scenarios with per-key before/after maps, conservation=true, adenaConserved=true (except rejected cases), stack-overflow rejection, offer-missing rejection, enchant-keyed stacks, empty-swap identity and double swap; reference model implements the simultaneous swap conservation formula in C4Spec/Trade.lean.
+- Gap status: `partial` - No player-trade conservation bug found: both offers are removed before either delivery in one IMMEDIATE transaction, revalidation runs inside the transaction, stack merges respect MAX_STACK and rollback is tested. Differences from pre-cutover bot trade are policy/representation (empty swap allowed, native inserts delivered non-stackable rows at slot 0, bot retain/reservation policy) and are recorded under trade.escrow_lifecycle/trade.item_eligibility and D2-12; the SQL transaction and SELECT-target selection are runtime-tested, not Aeneas-refined. The AFK bot market (#308) is a different path and out of player-trade scope.
+- Issue: none
+- Plan: Keep the conservation model/vectors; add randomized property/settlement tests against the abstract model if desired; decide empty-trade and metadata-slot policy (D2-12); keep #308 bot-market conservation separate; no runtime fix required for player trade.
+
+##### `craft.craft_level_and_learning` - Craft level resolution, automatic common craft level and recipe learning
+
+- Rule mapping: registry rule `craft.craft_level_and_learning`
+- Area: Crafting and recipes
+- In scope: yes
+- Formula: autoCommonCraftLevel(level) = count(req in [5,20,28,36,43,49,55,62,70] : req <= level); automaticCommonSkills(level) = [{1322,1}] + (auto > 0 ? [{1320,auto}] : []); dwarvenCraftLevel = learnedSkill172 ?? (isCrafter ? 1 : 0); commonCraftLevel = learnedSkill1320 ?? autoCommonCraftLevel(characterLevel); useRecipeItem: learnable = !known && craftLevel >= recipeLevel; consumed = learned = learnable; scrollAfter = scrollCount - (learnable ? 1 : 0)
+- Model: C4Spec/Craft.lean exact integer model of auto common level (bounded 0..9), automatic skills, dwarven/common craft-level fallback and scroll consumption; craft.json pins 22 character-level auto cases (cross-checked against real CommonCraftSkills.levelForCharacter/automaticSkills), 5 craft-level fallback cases and 4 recipe-learning cases.
+- C4 authority: C4 Create Item/Create Common Item skills and recipe learning semantics; public C4 skill pages; pre-cutover JS CommonCraftSkills and Backpack parity
+- Semantic owner: l2-server enter_world automatic skill reconcile + craft.rs learning/recipe book handlers; row owner: cov-d2
+- Public citations: `l2hub-c4-skill-1320-create-common-item`, `l2hub-c4-skill-1322-create-common-item`, `l2hub-c4-skill-172-create-item`, `l2solo-js-backpack`, `l2solo-js-c4-recipe-items`, `l2solo-js-common-craft-skills`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Craft.lean`; status `proven`; theorems `C4Spec.Proofs.Craft.autoCommonCraftLevel_known_values`, `C4Spec.Proofs.Craft.autoCommonCraftLevel_le_nine`, `C4Spec.Proofs.Craft.automaticCommonSkills_known_values`, `C4Spec.Proofs.Craft.dwarvenCraftLevel_known_values`, `C4Spec.Proofs.Craft.commonCraftLevel_known_values`, `C4Spec.Proofs.Craft.canLearnRecipe_known_values`, `C4Spec.Proofs.Craft.useRecipeItem_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/craft.json`
+- Rust implementation: pureCore: `crates/l2-server/src/game_server/enter_world.rs::common_craft_level`; runtime: `crates/l2-server/src/game_server/enter_world.rs::reconcile_automatic_skills`, `crates/l2-server/src/game_server/craft.rs::craft_level_for`, `crates/l2-server/src/game_server/craft.rs::on_use_recipe_item`, `crates/l2-server/src/game_server/craft.rs::on_recipe_book_open`, `crates/l2-server/src/persistence.rs::register_recipe_from_item`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Backpack.js`, `src/GameServer/Crafting/CommonCraftSkills.js`, `src/GameServer/Items/C4RecipeItems.js`; symbols `RECIPE_DATA_PATH`, `REQUIRED_LEVELS`, `applyResurrection`, `automaticSkills`, `canResurrectTarget`, `consumeSoulshot`, `consumeSpiritshot`, `deleteItem`, `fetchAutoShot`, `fetchAutoSpiritshot`, `fetchSelectedResurrectionTarget`, `levelForCharacter`, `loadRecipeItems`, `nativeSource`, `resolve`, `resolveByProductId`, `resolveByRecipeId`, `shotChargeInfo`, `useItem`, `useResurrectionItem`, `useSkillItem`
+- Data audit: craft.json level/learning vectors: auto common level at 0..80 with all threshold boundaries (4/5, 19/20, ..., 69/70), 78 and 80; automatic skills for levels 4/5/28/70; dwarven skill/fallback and common skill/auto cases; learnable/too-low/already-known/scroll-count cases. Cross-checked against real CommonCraftSkills.js.
+- Gap status: `partial` - Threshold table, automatic skills and learning/consumption match pre-cutover JS; no confirmed numeric mismatch. Residual: 101 recipe scrolls and 168 other referenced items are missing from the item catalog, so affected recipes cannot be learned/crafted end-to-end (issue 318); JS fetchDwarvenCraftLevel class fallback vs native class_motion.is_crafter fallback has no confirmed mismatch but lacks a direct vector; runtime recipe-book/level-up reconcile tests should be extended.
+- Issue: [#318](https://github.com/TON14/L2Solo/issues/318)
+- Plan: Resolve missing recipe scrolls/items under issue 318; add a class-fallback vector/test if a differing class appears; add recipe learning/known/low-level/level-up reconcile tests matching craft.json; cross-link the native recipe parser/census under craft.recipe_data.
+
+##### `craft.material_and_limits` - Craft material plan, inventory/stack/weight limits, success roll and consume-on-failure
+
+- Rule mapping: registry rule `craft.material_and_limits`
+- Area: Crafting and recipes
+- In scope: yes
+- Formula: materialPlan(required, bag) = aggregate required by selfId, consume non-equipped matching rows in order, fail if any left > 0; productStackAllowed: 0 < existing + productCount <= MAX_STACK; neededSlots = hasExisting ? 0 : stackable ? 1 : productCount; netAdded = neededSlots - freedSlots; capacityOk = netAdded <= 0 || items + netAdded <= capacity; deltaLoad = productMass*productCount - consumedLoad; weightOk = !(deltaLoad > 0 && load + deltaLoad > maxLoad); success = successRate >= 100 || roll < successRate; mpAfter = max(0, mp - mpCost); materials/MP consumed regardless of success
+- Model: C4Spec/Craft.lean exact integer/rational model of material-plan aggregation, product stack/MAX_STACK bounds, capacity/freed-slot projection, weight-delta admission, success roll and consume-on-failure outcome; craft.json pins material plan (6 cases), craft limits (9), success rates {100,60,70,25} (11) and MP boundaries (4).
+- C4 authority: C4 recipe crafting materials/MP/success/capacity semantics > pre-cutover JS RecipeCrafting/CraftMaterials parity > native craft.rs and persistence craft_items
+- Semantic owner: l2-server craft.rs material/limit planning + persistence craft_items atomic execution; row owner: cov-d2
+- Public citations: `l2solo-js-backpack`, `l2solo-js-c4-recipe-items`, `l2solo-js-craft-materials`, `l2solo-js-inventory-limits`, `l2solo-js-recipe-crafting`, `l2solo-js-weight-penalty`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Craft.lean`; status `proven`; theorems `C4Spec.Proofs.Craft.craftSuccess_known_values`, `C4Spec.Proofs.Craft.craftOutcome_failure_consumes`, `C4Spec.Proofs.Craft.craftOutcome_success_produces`, `C4Spec.Proofs.Craft.productStackAllowed_known_values`, `C4Spec.Proofs.Craft.neededProductSlots_known_values`, `C4Spec.Proofs.Craft.craftCapacityFits_known_values`, `C4Spec.Proofs.Craft.craftLoadFits_consumed_offsets`, `C4Spec.Proofs.Craft.craftLoadFits_under_max`, `C4Spec.Proofs.Craft.craftLoadFits_over_max`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/craft.json`
+- Rust implementation: pureCore: `crates/l2-server/src/game_server/craft.rs::build_material_plan`, `crates/l2-server/src/game_server/craft.rs::check_craft_limits`; runtime: `crates/l2-server/src/game_server/craft.rs::on_recipe_item_make_self`, `crates/l2-server/src/persistence.rs::craft_items`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Backpack.js`, `src/GameServer/Crafting/CraftMaterials.js`, `src/GameServer/Crafting/RecipeCrafting.js`, `src/GameServer/Inventory/InventoryLimits.js`, `src/GameServer/Items/C4RecipeItems.js`, `src/GameServer/Items/C4WeightPenalty.js`; symbols `MAX_CAPACITY`, `RECIPE_DATA_PATH`, `applyCommittedCraft`, `applyResurrection`, `canHumanCraft`, `canResurrectTarget`, `capacity`, `checkCraftLimits`, `consumeSoulshot`, `consumeSpiritshot`, `consumedValid`, `craftSelf`, `deleteItem`, `effect`, `fetchAutoShot`, `fetchAutoSpiritshot`, `fetchSelectedResurrectionTarget`, `forActor`, `loadRecipeItems`, `materialPlan`, `nativeSource`, `penalty`, `resolve`, `resolveByProductId`, `resolveByRecipeId`, `shotChargeInfo`, `sync`, `useItem`, `useResurrectionItem`, `useSkillItem`
+- Data audit: craft.json: 6 material-plan cases (single, duplicate requirement aggregation, two materials, equipped row skipped, insufficient, missing) cross-checked against real CraftMaterials.materialPlan; 9 limit cases (new stack, merge, stack overflow, freed slot offsets, full bag, non-stackable slots, weight delta ok/over/offset); 11 success-roll cases for 100/60/70/25/0; 4 MP cases; recipe success-rate data census in d2-baseline.
+- Gap status: `partial` - Success/MP/consume-on-failure semantics and normal limit arithmetic match pre-cutover JS; no confirmed numeric bug. Residual guard parity (discovery G3): native craft guards check alive/not-busy/known/level only and omit the JS private-store/trade/pet-locked checks; consumedValid pet-locked and material validation are not mirrored; native product-stack matching filters enchant == 0 while JS matches by selfId; native material plan sorts candidates by row id while JS preserves backpack order; missing item references block many recipes (issue 318).
+- Issue: [#337](https://github.com/TON14/L2Solo/issues/337)
+- Plan: Add private-store/trade/pet-locked guard parity and shared material validation (issue 337); decide product-stack enchant key and row-count convention with inventory.slot_accounting; add failure-consumes/rollback and guard tests matching craft.json; resolve missing recipe materials/items under issue 318.
+
+##### `craft.manufacture_station` - Manufacture/recipe shop and public station rules (feature gap)
+
+- Rule mapping: registry rule `craft.manufacture_station`
+- Area: Crafting and recipes
+- In scope: yes
+- Formula: batchAllowed = 1 <= batches <= 64; stationBatchPrice = unitPrice * batches; stationMaterials = materials with rows matching recipeItemId removed; bot order: always succeeds and non-100% recipes require batches == 1; crafter MP cost = 0 for public stations; customer capacity/weight/MP/level/known-recipe/distance guards apply
+- Model: C4Spec/Craft.lean models batch range, station batch price and station scroll stripping; craft.json has 5 batch, 3 station-strip (cross-checked against StationRecipe.forStation) and 5 station-order vectors. Native runtime/feature is absent.
+- C4 authority: C4 recipe-shop availability plus L2Solo pre-cutover JS manufacture-shop/public-station policy; native feature decision required
+- Semantic owner: no native domain: client_requests.rs returns ActionFailed for RecipeShop*; pre-cutover JS Crafting/ManufactureShop.js + StationRecipe.js are the reference; row owner: cov-d2
+- Public citations: `l2solo-js-craft-materials`, `l2solo-js-manufacture-shop`, `l2solo-js-recipe-crafting`, `l2solo-js-station-recipe`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Craft.lean`; status `proven`; theorems `C4Spec.Proofs.Craft.stationBatchAllowed_known_values`, `C4Spec.Proofs.Craft.stationBatchPrice_known_values`, `C4Spec.Proofs.Craft.stripRecipeScroll_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/craft.json`
+- Rust implementation: pureCore: `crates/l2-server/src/game_server/craft.rs::craft_level_for`; runtime: `crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_manage_list`, `crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_make_info`, `crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_make_item`, `crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_manage_prev`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Crafting/CraftMaterials.js`, `src/GameServer/Crafting/ManufactureShop.js`, `src/GameServer/Crafting/RecipeCrafting.js`, `src/GameServer/Crafting/StationRecipe.js`; symbols `applyCommittedCraft`, `canHumanCraft`, `checkCraftLimits`, `consumedValid`, `craft`, `craftSelf`, `forStation`, `makeInfo`, `materialPlan`, `open`, `publish`
+- Data audit: craft.json manufacture_station vectors: batches 0/1/2/64/65 with unit price 1000 and batch price; 3 station material-strip cases (scroll in materials, no scroll, only scroll) cross-checked against real StationRecipe.forStation; 5 order cases for human/bot success rate and batch limits. No native manufacture-shop tests or vectors exist.
+- Gap status: `open` - Feature gap (D2-9, issue 339): native client_requests.rs documents no native manufacture/recipe-shop domain (RecipeShopManageList/MessageSet/ListSet/ManageQuit/MakeInfo/MakeItem/ManagePrev all rejected or no-op), StationRecipe is not ported, and there is no RecipeShop packet surface. The deterministic station rules are modeled and vector-pinned so an implementation starts from a checked contract. Multi-sell/luxury shop and buy stores are other feature gaps in the same issue.
+- Issue: [#339](https://github.com/TON14/L2Solo/issues/339)
+- Plan: Make the scope decision for manufacture/recipe shops and public stations: if in scope, implement management/batch pricing/station strip/guards/settlement and add runtime/golden tests against craft.manufacture_station vectors and StationRecipe; if out of scope, record an explicit out-of-scope/feature-gap decision and cross-link issues 291/289. Do not mix with self-craft fixes.
+
+##### `enchant.valid_target` - Enchant scroll catalog, target/category/grade validity and max level
+
+- Rule mapping: registry rule `enchant.valid_target`
+- Area: Enchant and crystal rules
+- In scope: yes
+- Formula: resolveScroll(selfId) from 30-entry catalog -> {grade, target, scrollType}; category(kind) = weapon if kind contains Weapon; accessory if kind contains Armor and lowercase kind contains jewel; else armor if Armor; else none; validTarget = scrollTargetMatches(category, scroll.target) && itemGrade == scroll.grade && selfId not in fishingRod/heroWeapon && amount == 1; maxEnchantFor(configured) = configured < 1 ? 32767 : min(configured, 32767); levelAllowed = oldLevel < maxEnchant
+- Model: C4Spec/Enchant.lean exact catalog/target/grade/max model (28 audited Enchant theorems in total); enchant-rules.json has 30 catalog vectors, 9 category, 9 grade, 11 target, 5 max, 5 level-allowed vectors; catalog/category/grade vectors cross-checked against real C4EnchantScrolls.js and C4EnchantRules.js.
+- C4 authority: C4 enchant scroll/target/grade/max rules and public scroll catalog > pre-cutover JS C4EnchantScrolls/C4EnchantRules/EnchantLimits parity > native l2-items-core enchant_rules and enchant.rs plan validation
+- Semantic owner: l2-items-core enchant_rules.rs scroll/category/target helpers + l2-server enchant.rs validate_enchant_plan; row owner: cov-d2
+- Public citations: `l2solo-js-c4-enchant-rules`, `l2solo-js-c4-enchant-scrolls`, `l2solo-js-enchant`, `l2solo-js-enchant-limits`, `l2solo-rust-items-core-enchant`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Enchant.lean`; status `proven`; theorems `C4Spec.Proofs.Enchant.enchantScrollCatalog_size`, `C4Spec.Proofs.Enchant.resolveEnchantScroll_known_values`, `C4Spec.Proofs.Enchant.scrollTargetMatches_known_values`, `C4Spec.Proofs.Enchant.validTarget_weapon_requires_weapon_scroll`, `C4Spec.Proofs.Enchant.validTarget_armor_requires_armor_scroll`, `C4Spec.Proofs.Enchant.validTarget_accepts_matching`, `C4Spec.Proofs.Enchant.validTarget_rejects_grade_mismatch`, `C4Spec.Proofs.Enchant.validTarget_rejects_fishing_rod`, `C4Spec.Proofs.Enchant.validTarget_rejects_hero_weapon`, `C4Spec.Proofs.Enchant.validTarget_rejects_stacked_target`, `C4Spec.Proofs.Enchant.maxEnchantFor_known_values`, `C4Spec.Proofs.Enchant.maxEnchantFor_le_hard_limit`, `C4Spec.Proofs.Enchant.enchantLevelAllowed_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/enchant-rules.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/enchant_rules.rs::resolve_enchant_scroll`, `crates/l2-items-core/src/enchant_rules.rs::enchant_category`, `crates/l2-items-core/src/enchant_rules.rs::valid_enchant_target`, `crates/l2-items-core/src/enchant_rules.rs::max_enchant_for`, `crates/l2-c4-rules-core/src/lib.rs::is_magic_weapon`; runtime: `crates/l2-server/src/game_server/enchant.rs::validate_enchant_plan`, `crates/l2-server/src/game_server/enchant.rs::on_enchant_item_with_config`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Enchant.js`, `src/GameServer/EnchantLimits.js`, `src/GameServer/Items/C4EnchantRules.js`, `src/GameServer/Items/C4EnchantScrolls.js`; symbols `CRYSTAL_BONUS`, `CRYSTAL_IDS`, `DEFAULTS`, `ENCHANT_SCROLLS`, `categoryOf`, `chanceFor`, `configFor`, `crystalAmount`, `crystalCount`, `isSafe`, `maxFor`, `resolve`, `runEnchant`, `validTarget`
+- Data audit: enchant-rules.json valid_target vectors: all 30 scroll catalog entries (A/B/C/D/S x weapon/armor x normal/crystal/blessed) cross-checked against real C4EnchantScrolls.resolve; 9 category cases and 9 grade cases cross-checked against C4EnchantRules.categoryOf/gradeOf; 11 target validity cases (match, target/grade mismatch, fishing rod 6529/7560, hero 7816, stacked target); 5 max config and 5 level-allowed cases.
+- Gap status: `partial` - Catalog, category/grade, target validity, fishing-rod/hero exclusions and max-level clamping match JS/C4; no confirmed numeric mismatch. Residual runtime state guards (issue 347): pre-cutover JS Enchant.js refuses while active trade/private store/mounted or casts/hits are present; native checks only alive + active cast/pending hit/skill approach (private store/trade/mounted omitted). Enchant config overrides are issue 321 ([Enchant] INI unparsed). Magic-weapon classification uses the shared is_magic_weapon helper.
+- Issue: [#347](https://github.com/TON14/L2Solo/issues/347)
+- Cross domains: D3
+- Plan: Add trade/private-store/mounted guard parity in enchant.rs (issue 347); parse and thread [Enchant] config (issue 321); add runtime tests for catalog/target/max and magic-weapon classification; keep packet ordering in golden/live tests.
+
+##### `enchant.chance_and_safe` - Enchant success chances, safe-zone thresholds and roll predicate
+
+- Rule mapping: registry rule `enchant.chance_and_safe`
+- Area: Enchant and crystal rules
+- In scope: yes
+- Formula: baseChance(weapon, magic) = magic ? 40 : 66; baseChance(armor) = 52; baseChance(accessory) = 54; chance = safe ? 100 : baseChance; safe = level < safeMax || (category == armor && slot == 15 && level < safeMaxFull); success = (rng * 100) < chance; safeMax default 3, safeMaxFull default 4; maxEnchant default 32767
+- Model: C4Spec/Enchant.lean exact integer chance table and safe-zone predicate (28 audited Enchant theorems in total); enchant-rules.json has 10 chance vectors (fighter/magic, normal/blessed/crystal, safe 100, config overrides weaponChance 100/crystalAccessoryChance 75) and 9 safe vectors (slot 15 armor 3/4, non-full-body, accessory, safeMax/safeMaxFull variants).
+- C4 authority: C4 enchant success-rate table and safe-zone thresholds > pre-cutover JS C4EnchantRules/Enchant.js/config parity > native enchant_rules.rs and default chance constants
+- Semantic owner: l2-items-core enchant_rules.rs chance/safe helpers + l2-server enchant.rs validation/roll; row owner: cov-d2
+- Public citations: `l2solo-js-c4-enchant-rules`, `l2solo-js-default-config`, `l2solo-js-enchant`, `l2solo-js-enchant-limits`, `l2solo-rust-c4-rules-verified`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Enchant.lean`; status `proven`; theorems `C4Spec.Proofs.Enchant.baseChance_known_values`, `C4Spec.Proofs.Enchant.chanceFor_safe_is_100`, `C4Spec.Proofs.Enchant.chanceFor_non_safe_known_values`, `C4Spec.Proofs.Enchant.baseChance_le_hundred`, `C4Spec.Proofs.Enchant.chanceFor_le_hundred`, `C4Spec.Proofs.Enchant.isSafeEnchant_default_below_three`, `C4Spec.Proofs.Enchant.isSafeEnchant_full_body_armor`, `C4Spec.Proofs.Enchant.isSafeEnchant_full_body_disabled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/enchant-rules.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/enchant_rules.rs::enchant_chance`, `crates/l2-items-core/src/enchant_rules.rs::is_safe_enchant`, `crates/l2-c4-rules-verified/src/lib.rs::default_weapon_enchant_chance_pct`; runtime: `crates/l2-server/src/game_server/enchant.rs::validate_enchant_plan`, `crates/l2-server/src/game_server/enchant.rs::on_enchant_item_with_config`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `config/default.ini`, `src/GameServer/Enchant.js`, `src/GameServer/EnchantLimits.js`, `src/GameServer/Items/C4EnchantRules.js`; symbols `CRYSTAL_BONUS`, `CRYSTAL_IDS`, `DEFAULTS`, `categoryOf`, `chanceFor`, `configFor`, `crystalAmount`, `crystalCount`, `isSafe`, `maxFor`, `playerWarehouseSlots`, `runEnchant`, `validTarget`
+- Data audit: enchant-rules.json chance/safe vectors: 10 chance cases (weapon fighter/magic 66/40, armor 52, accessory 54, blessed/crystal defaults, safe 100, config overrides) cross-checked against real C4EnchantRules.chanceFor; 9 safe cases (level 0/2/3, weapon/armor/accessory, slot 15 vs 10, full-body 3/4, safeMax 2/3, safeMaxFull 0/4) from the safe predicate.
+- Gap status: `partial` - Defaults and safe thresholds match JS/C4 (safeMax 3, full-body 4, strict < roll); the RNG roll is runtime tested-only. Native gap (D2-13, issue 321): config/default.ini [Enchant] options (chances, maxWeapon/maxArmor/maxAccessory, safeMax/safeMaxFull) are never parsed by config.rs and on_enchant_item always uses EnchantConfig::default(), while JS configFor merges global options; tests bypass with on_enchant_item_with_config. Guard parity gaps are issue 347.
+- Issue: [#321](https://github.com/TON14/L2Solo/issues/321)
+- Cross domains: D3
+- Plan: Parse [Enchant] INI options into EnchantConfig and pass them at the hot enchant entry, keeping C4 defaults when absent; add config-override vectors/tests and safe/roll boundary tests (issue 321); align state guards with issue 347.
+
+##### `enchant.outcome_and_break` - Enchant outcome transition (safe/success/blessed-fail/break) and runtime transaction
+
+- Rule mapping: registry rule `enchant.outcome_and_break`
+- Area: Enchant and crystal rules
+- In scope: yes
+- Formula: effectiveMax = maxLevel == 0 ? 32767 : maxLevel; invalid = effectiveMax > 32767 || level >= effectiveMax; result = invalid ? reject : (level < safeLevel || success) ? {level+1, broken:false} : blessed ? {0, broken:false} : {0, broken:true}; caller safeLevel = safe ? old+1 : 0
+- Model: l2-economy-verified apply_enchant with EconomyLean.Proofs.apply_enchant_spec (exact transition + bounds); C4Spec/Enchant.lean supplies the catalog/target/chance/safe/crystal context; enchant-rules.json has 9 outcome vectors (safe step, success, break, blessed fail, max boundaries, unlimited 0, >32767 reject, safe override).
+- C4 authority: C4 enchant outcome/break rules and blessed/safe semantics > pre-cutover JS Enchant.js/EconomyNative parity > verified l2-economy-verified apply_enchant
+- Semantic owner: l2-economy-verified apply_enchant + l2-server enchant.rs confirmation/persistence mapping; row owner: cov-d2
+- Public citations: `l2solo-js-c4-enchant-rules`, `l2solo-js-economy-native`, `l2solo-js-enchant`, `l2solo-rust-economy-verified`
+- Lean: module `crates/l2-economy-lean/EconomyLean/Proofs.lean`; status `proven`; theorems `EconomyLean.Proofs.apply_enchant_spec`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/enchant-rules.json`
+- Rust implementation: pureCore: `crates/l2-economy-verified/src/lib.rs::apply_enchant`; runtime: `crates/l2-server/src/game_server/enchant.rs::on_enchant_item_with_config`, `crates/l2-server/src/game_server/enchant.rs::validate_enchant_plan`, `crates/l2-server/src/persistence.rs::enchant_inventory_item`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/EconomyNative.js`, `src/GameServer/Enchant.js`, `src/GameServer/Items/C4EnchantRules.js`; symbols `CRYSTAL_BONUS`, `CRYSTAL_IDS`, `DEFAULTS`, `MAX_ADENA`, `MAX_STACK`, `WAREHOUSE_DEPOSIT_FEE_PER_SLOT`, `categoryOf`, `chanceFor`, `configFor`, `crystalAmount`, `crystalCount`, `isSafe`, `maxFor`, `mergeStacks`, `runEnchant`, `splitStack`, `transferAdena`, `validTarget`, `warehouseDeposit`, `warehouseDepositFee`, `warehouseWithdraw`
+- Data audit: enchant-rules.json outcome vectors: safe step (level 2 safeLevel 3), normal success, normal fail break, blessed fail, level == max reject, level just below max, maxLevel 0 unlimited 32766, maxLevel 40000 reject, safe-level overrides success flag; expected from the proven transition.
+- Gap status: `partial` - The pure transition matches JS/C4 and is proven/wired (apply_enchant); runtime persistence checks target amount 1/enchant/selfId and scroll amount, scroll consumed on break, blessed fail no break. Remaining gaps: runtime state guards (issue 347: trade/private store/mounted/casts/hits) and [Enchant] config overrides (issue 321); runtime RNG roll, SQL transaction and console/packet mapping are tested-only; break crystal yield is covered by enchant.crystal_yield.
+- Issue: [#347](https://github.com/TON14/L2Solo/issues/347)
+- Cross domains: D3
+- Plan: Add guard parity (issue 347) and config wiring (issue 321); add runtime outcome-matrix tests for blessed/break/max-level and target/scroll invalidation; keep golden enchant packet coverage and the proven pure-transition contract.
+
+##### `enchant.crystal_yield` - Break crystal count, grade/level bonus, break penalty and crystal item ids
+
+- Rule mapping: registry rule `enchant.crystal_yield`
+- Area: Enchant and crystal rules
+- In scope: yes
+- Formula: crystalCount(base, grade, isWeapon, level) = 0 if base <= 0; base if unknown grade or level <= 0; weapon: base + weaponBonus*(level > 3 ? 2*level-3 : level); armor: base + armorBonus*(level > 3 ? 3*level-6 : level); breakYield = max(1, crystalCount - floor((base+1)/2)); crystalId(D/C/B/A/S) = 1458/1459/1460/1461/1462
+- Model: C4Spec/Enchant.lean exact integer crystal model (bonus table, base/level/unknown-grade branches, over-enchant steps, penalty floor and max(1) break floor); enchant-rules.json pins 76 grade/weapon/armor/level crystal vectors (base 100 plus base 0/50/100 anchors), 6 crystal-id vectors and 4 break cases; crystal-id/bonus tables match real C4EnchantRules constants.
+- C4 authority: C4 enchant crystal count and break-yield rules > pre-cutover JS C4EnchantRules/Enchant.js parity > native l2-items-core enchant_rules helpers
+- Semantic owner: l2-items-core enchant_rules.rs crystal helpers + l2-server enchant.rs break path and persistence crystal merge; row owner: cov-d2
+- Public citations: `l2solo-data-items-tree`, `l2solo-js-c4-enchant-rules`, `l2solo-js-enchant`, `l2solo-rust-items-core-enchant`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Enchant.lean`; status `proven`; theorems `C4Spec.Proofs.Enchant.crystalIdForGrade_known_values`, `C4Spec.Proofs.Enchant.crystalCount_base_zero`, `C4Spec.Proofs.Enchant.crystalCount_known_values`, `C4Spec.Proofs.Enchant.crystalCount_ge_base`, `C4Spec.Proofs.Enchant.breakCrystalYield_ge_one`, `C4Spec.Proofs.Enchant.breakCrystalYield_le_crystalCount`, `C4Spec.Proofs.Enchant.breakCrystalYield_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/enchant-rules.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/enchant_rules.rs::crystal_count`, `crates/l2-items-core/src/enchant_rules.rs::break_crystal_yield`, `crates/l2-items-core/src/enchant_rules.rs::crystal_id_for_grade`, `crates/l2-items-core/src/enchant_rules.rs::crystal_bonus`; runtime: `crates/l2-server/src/game_server/enchant.rs::on_enchant_item_with_config`, `crates/l2-server/src/persistence.rs::enchant_inventory_item`, `crates/l2-server/src/data_loader.rs::insert_item_row`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Enchant.js`, `src/GameServer/Items/C4EnchantRules.js`; symbols `CRYSTAL_BONUS`, `CRYSTAL_IDS`, `DEFAULTS`, `categoryOf`, `chanceFor`, `configFor`, `crystalAmount`, `crystalCount`, `isSafe`, `maxFor`, `runEnchant`, `validTarget`
+- Data audit: enchant-rules.json crystal vectors: 76 grade (D/C/B/A/S/NONE) x weapon/armor x level (0/1/3/4/5/10) cases at base 100 plus base 0/50/100 anchors, expected count and breakYield; 6 crystal-id vectors; 4 break-penalty cases (100 D weapon +3 = 320, 100 B weapon +4, 50 A armor +4, base 0 -> 1); data/Items base crystal counts are read by the loader.
+- Gap status: `closed` - Formulas match pre-cutover JS/C4 as read: grade mapping, over-enchant steps, base-zero, unknown-grade fallback, break penalty floor((base+1)/2) and max(1) floor; crystal is added stackable with enchant 0 and merged; crystal stack overflow rolls back the whole enchant. No confirmed numeric mismatch; pure helpers in l2-items-core are covered by C4Spec/Enchant and vectors (not Aeneas-refined). Runtime break with known base crystals and crystal stack merge can be tested further.
+- Issue: none
+- Cross domains: D3
+- Plan: Keep the model/vectors; consider moving enchant_rules integer helpers into a verified crate for Aeneas refinement; add a runtime break test with known base crystals/high enchant and crystal stack merge/rollback; pin public C4 crystal references when available.
+
+##### `store.limits_and_restrictions` - Private store limits, title/row guards, listing restrictions and buy-store gap
+
+- Rule mapping: registry rule `store.limits_and_restrictions`
+- Area: Private stores and settlement
+- In scope: yes
+- Formula: sellLimit(race, level) = 3 + (race == 4 ? 1 : 0) + clamp(level, 0, 8); buyLimit(race, level) = 4 + (race == 4 ? 1 : 0) + clamp(level, 0, 8); titleValid = length <= 52; rowCountAllowed = 1 <= count <= limit; restricted(selfId, kind, class2) = selfId in {0,57,3870} || selfId in 6834..6841 || selfId in {5789,5790} || kind in {Other.Quest, Other.PetCollar} || class2 == 3; sell row: !equipped && !petLocked && count in 1..owned && price >= 0 && unique objectId; buy row: !restricted && enchant in i16 && count >= 1 && price >= 1 && unique selfId
+- Model: C4Spec/Store.lean exact limit/restriction predicates (14 audited Store theorems in total); store.json has 112 limit vectors (races 0..5 x levels -1/0/1/4/8/9/8.5/"4"/null x type 1/3, cross-checked against real PrivateStoreLimits.tradeLimit), max-limit, title (0/1/52/53), row-count and 18 sell/buy row cases.
+- C4 authority: C4 private-store limits (Expand Trade 1370), restrictions and title/row rules; public C4 skill page; pre-cutover JS PrivateStoreLimits/PrivateStore parity
+- Semantic owner: l2-server private_store.rs sell-store creation/listing + warehouse_limits.rs limit helpers; row owner: cov-d2
+- Public citations: `l2hub-c4-skill-1370-expand-trade`, `l2solo-js-private-store`, `l2solo-js-private-store-limits`, `l2solo-js-response-index`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Store.lean`; status `proven`; theorems `C4Spec.Proofs.Store.storeSellLimit_known_values`, `C4Spec.Proofs.Store.storeBuyLimit_known_values`, `C4Spec.Proofs.Store.storeSellLimit_le_twelve`, `C4Spec.Proofs.Store.storeBuyLimit_le_thirteen`, `C4Spec.Proofs.Store.storeTitleValid_known_values`, `C4Spec.Proofs.Store.storeRowCountAllowed_known_values`, `C4Spec.Proofs.Store.buyStorePriceValid_known_values`, `C4Spec.Proofs.Store.isRestrictedStoreItem_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/store.json`
+- Rust implementation: pureCore: `crates/l2-server/src/warehouse_limits.rs::private_sell_limit`, `crates/l2-server/src/warehouse_limits.rs::private_buy_limit`; runtime: `crates/l2-server/src/game_server/private_store.rs::sell_limit`, `crates/l2-server/src/game_server/private_store.rs::send_ex_storage_max_count`, `crates/l2-server/src/game_server/private_store.rs::is_restricted_store_item`, `crates/l2-server/src/game_server/private_store.rs::on_private_store_list_sell`, `crates/l2-server/src/game_server/private_store.rs::on_private_store_title`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Network/Response/index.js`, `src/GameServer/PrivateStore.js`, `src/GameServer/PrivateStoreLimits.js`; symbols `EXPAND_TRADE`, `HITFLAG_USESS`, `SOULSHOT_GRADES`, `checkRowCount`, `exStorageMaxCount`, `forActor`, `isRestrictedTemplate`, `publishBuy`, `publishSell`, `skillLevel`, `skillStarted`, `soulshotFlags`, `soulshotGrade`, `tradeLimit`
+- Data audit: store.json limits/restrictions vectors: 112 race/level/type limit vectors cross-checked against real PrivateStoreLimits.tradeLimit (MAX_SELL_LIMIT 12 / MAX_BUY_LIMIT 13), title/row-count/buy-price cases and 18 sell/buy row restriction cases (normal potion, Adena, quest, pet collar, pet-locked, equipped, seal, regalia, over-owned, negative/zero price, duplicate object, buy enchant/price/duplicate).
+- Gap status: `partial` - Limit formulas, title/row guards and restricted-template set match pre-cutover JS for implemented sell stores; native buy-store creation (WTB) and selling into a buy store are absent (feature gap, issue 339, client_requests comments 0x90/0x91/0x96). Pet-locked listing guard is missing natively (issue 337); native sell-listing price has no upper bound except the i32 wire at purchase (JS Number.isSafeInteger); store revision/stock policies are covered by store.settlement_conservation. ExStorageMaxCount fields match JS.
+- Issue: [#339](https://github.com/TON14/L2Solo/issues/339)
+- Plan: Decide the buy-store feature scope (issue 339); add the shared pet-locked guard to listing (issue 337); add limit-boundary, restricted-item, title and self-purchase tests matching store.json; keep ExStorage fields aligned with warehouse.capacity; document the price upper-bound policy.
+
+##### `store.settlement_conservation` - Buy-from-sell-store settlement conservation and atomicity
+
+- Rule mapping: registry rule `store.settlement_conservation`
+- Area: Private stores and settlement
+- In scope: yes
+- Formula: lines 1..12; per line amount in 1..i32max, price in 0..i32max, lineTotal = amount*price <= i32max; grandTotal = sum(lineTotal) <= i32max && buyerAdena >= grandTotal && sellerAdena + grandTotal <= MAX_ADENA && seller owns amount; after: buyerAdena -= grandTotal, sellerAdena += grandTotal; item key totals buyer+seller unchanged; buyer delivered total per key <= MAX_STACK; Adena conserved
+- Model: C4Spec/Store.lean exact buy-settlement invariant model; store.json has 9 settlement scenarios with before/after Adena and item maps, conservation flags and rejection reasons (single/multi-line, zero price, underfunded, seller cap, stock short, duplicate row, enchant-keyed stock, buyer stack overflow).
+- C4 authority: C4 player-store settlement conservation and no-NPC-tax rule > pre-cutover JS PrivateStore/database settlement parity > native persistence buy_items_from_live_private_store transaction
+- Semantic owner: l2-server persistence buy_items_from_live_private_store + private_store.rs buy runtime; row owner: cov-d2
+- Public citations: `l2solo-js-bot-trade-service`, `l2solo-js-castle-finance`, `l2solo-js-economy-native`, `l2solo-js-private-store`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Store.lean`; status `proven`; theorems `C4Spec.Proofs.Store.settleStoreBuy_item_conserved`, `C4Spec.Proofs.Store.settleStoreBuy_adena_conserved`, `C4Spec.Proofs.Store.settleStoreBuy_buyer_debit`, `C4Spec.Proofs.Store.settleStoreBuy_seller_cap`, `C4Spec.Proofs.Store.canSettleStoreBuy_underfunded`, `C4Spec.Proofs.Store.canSettleStoreBuy_zero_price`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/store.json`
+- Rust implementation: pureCore: `crates/l2-economy-verified/src/lib.rs::transfer_adena`, `crates/l2-economy-verified/src/lib.rs::split_stack`, `crates/l2-economy-verified/src/lib.rs::merge_stacks`; runtime: `crates/l2-server/src/persistence.rs::buy_items_from_live_private_store`, `crates/l2-server/src/game_server/private_store.rs::on_private_store_buy`, `crates/l2-server/src/game_server/private_store.rs::on_interact_with_private_store`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Bot/BotTradeService.js`, `src/GameServer/EconomyNative.js`, `src/GameServer/PrivateStore.js`, `src/GameServer/Siege/CastleFinance.js`; symbols `MAX_ADENA`, `MAX_STACK`, `STARTING_TAX`, `WAREHOUSE_DEPOSIT_FEE_PER_SLOT`, `checkRowCount`, `creditTax`, `distributeTax`, `finishCommit`, `inventoryCapacity`, `isRestrictedTemplate`, `mergeStacks`, `prepareCommit`, `publishBuy`, `publishSell`, `splitStack`, `taxQuote`, `territoryTax`, `transferAdena`, `transferEntries`, `validateLine`, `warehouseDeposit`, `warehouseDepositFee`, `warehouseWithdraw`
+- Data audit: store.json settlement vectors: 9 scenarios covering single-line, multi-line, zero-price allowed, buyer underfunded, seller Adena cap, stock short, duplicate row, enchant-keyed stock and buyer stack overflow; expected maps/totals from the C4Spec/Store conservation model and pre-cutover settlement semantics.
+- Gap status: `partial` - Native buy-from-sell-store conservation design is sound by inspection (validation, one IMMEDIATE transaction, debit/credit same total, cap checks, capacity/weight, rollback, tests). Differences: buy stores and selling into buy stores are absent (issue 339); native capacity check counts existing rows - freed slots + added slots > capacity without the trade max(current, limit) allowance, affecting only already-over-capacity buyers (edge); native inserts received non-stackable rows at slot 0; seller stock/revision validation covered by runtime tests; SQL and f64 weight tested-only.
+- Issue: [#339](https://github.com/TON14/L2Solo/issues/339)
+- Plan: Decide buy-store scope and implement settlement/selling into buy stores if in scope (issue 339); decide/enforce the buyer over-capacity allowance and slot policy consistently with trade.capacity_guards; add randomized/additional buy conservation tests and package-sale/price-stock-mismatch cases; keep immediate transaction rollback tests.
+
+##### `item.pet_locked_guards` - Pet-locked item predicate and per-boundary guards
+
+- Rule mapping: registry rule `item.pet_locked_guards`
+- Area: Item data invariants
+- In scope: yes
+- Formula: petLocked(item) = item.petInUse || item.petMeta.dead || item.petMeta.expired; boundaryGuard(boundary, item) = otherwiseEligible(boundary, item) && !petLocked(item) for boundary in {sell, trade, warehouse-deposit, warehouse-withdraw, private-store, drop, craft-material}
+- Model: C4Spec/Items.lean models petLocked(inUse, dead, expired) with iff/false characterizations; item-rules.json pins the pet-state matrix and the per-boundary allowed/refused table, cross-checked against real pre-cutover Item.fetchPetLocked.
+- C4 authority: C4 pet item lock semantics and per-boundary item eligibility > pre-cutover L2Solo JS fetchPetLocked and boundary guards > native pet follow-up scope
+- Semantic owner: l2-items-core paperdoll/shared item predicate + l2-server shop/trade/warehouse/store/craft/drop guards; row owner: cov-d2
+- Public citations: `l2solo-js-backpack`, `l2solo-js-bot-trade-service`, `l2solo-js-item`, `l2solo-js-npc-sell-rules`, `l2solo-js-personal-warehouse`, `l2solo-js-private-store`, `l2solo-js-recipe-crafting`, `l2solo-js-warehouse-item-rules`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Items.lean`; status `proven`; theorems `C4Spec.Proofs.Items.petLocked_iff`, `C4Spec.Proofs.Items.petLocked_false_iff`, `C4Spec.Proofs.Items.rowAmountValid_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/item-rules.json`
+- Rust implementation: pureCore: `crates/l2-items-core/src/paperdoll.rs::is_drop_restricted`; runtime: `crates/l2-server/src/game_server/shop.rs::can_sell_item`, `crates/l2-server/src/game_server/trade.rs::is_tradeable_item`, `crates/l2-server/src/game_server/warehouse.rs::can_deposit_item`, `crates/l2-server/src/game_server/private_store.rs::is_restricted_store_item`, `crates/l2-server/src/game_server/ground_items.rs::on_drop_item`, `crates/l2-server/src/persistence.rs::sell_to_npc`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Backpack.js`, `src/GameServer/Bot/BotTradeService.js`, `src/GameServer/Crafting/RecipeCrafting.js`, `src/GameServer/Item/Item.js`, `src/GameServer/Items/NpcSellRules.js`, `src/GameServer/PrivateStore.js`, `src/GameServer/Warehouse/PersonalWarehouse.js`, `src/GameServer/Warehouse/WarehouseItemRules.js`; symbols `applyCommittedCraft`, `applyResurrection`, `canDeposit`, `canHumanCraft`, `canResurrectTarget`, `canSell`, `checkCraftLimits`, `checkRowCount`, `consumeSoulshot`, `consumeSpiritshot`, `consumedValid`, `craftSelf`, `deleteItem`, `fetchAutoShot`, `fetchAutoSpiritshot`, `fetchConsumable`, `fetchSelectedResurrectionTarget`, `fetchStackable`, `finishCommit`, `hasBlockedState`, `inventoryCapacity`, `isRestrictedTemplate`, `isWarehouseNpc`, `npcBuyPrice`, `playerTransfer`, `prepareCommit`, `publishBuy`, `publishSell`, `rows`, `shotChargeInfo`, `transferEntries`, `useItem`, `useResurrectionItem`, `useSkillItem`, `validateLine`, `validateLines`
+- Data audit: item-rules.json pet-locked vectors: 5 pet-state rows (in use/dead/expired/none) cross-checked against real Item.fetchPetLocked and 14 boundary rows (sell, trade, warehouse deposit/withdraw, private store, drop, craft material; locked vs alive) from the pre-cutover boundary guards.
+- Gap status: `open` - Native gap (D2-6, issue 337): there is no shared pet-locked predicate; sell_to_npc rejects any item carrying pet metadata (stricter than JS for alive unused pets), while can_sell_item, trade, warehouse deposit/withdraw, private-store listing, ground drop and craft material consumption do not check pet-locked state. Native pet state (in use/dead/expired) is not modeled yet; pet reward pipeline is issue 322. The predicate and boundary table are ready as spec/vectors.
+- Issue: [#337](https://github.com/TON14/L2Solo/issues/337)
+- Cross domains: D1
+- Plan: Introduce one shared pet-locked/eligibility predicate and apply it at all seven boundaries; align sell_to_npc with the shared rule (allow alive unused pet items, refuse locked); add pet-state/boundary tests matching item-rules.json; cross-link issue 322 for pet state and issue 337 for the guard work.
 
 
 ### D3 - Combat / stats / skills / effects / enchant
@@ -1704,7 +2201,6 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Data audit: Planned: weapon_sa.json cheapShot(6)/miser(5) cost data, heal skill shot-boost data and cold shot supply plans; the 862-weapon etc.soulshot/etc.spiritshot audit is in oracle-vectors/shots.json.
 - Gap status: `open`
 - Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
-- Cross domains: D2
 - Plan: Implement weapon SA Cheap Shot/Miser cost modifiers as shot.cost_modifiers (B4, issue 331), hot heal x1.3/x1.5 execution in S2 (issue 293 item 1), and pet/NPC/cold-bot shot supply accounting (issue 293 D3b-15); add vectors/tests and register residual rules.
 
 ##### `shot.item_grade_compatibility` - C4 shot grade tables, weapon compatibility and action shot selection
@@ -1725,7 +2221,6 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Data audit: Weapon scan in oracle-vectors/shots.json provenance: 862 weapon rows across data/Items/Weapons files (soulshot counts 1:360, 2:251, 3:217, 6:6, 7:4, 8:13, 9:5, 10:6; spiritshot 1:379, 2:263, 3:220; ranks none 137, d 122, c 304, b 146, a 100, s 53; every weapon has cost >= 1 for both kinds). Representative rows Long Sword 2 (none, 2/2), Bastard Sword 69 (d, 2/2), Dagger 10 (none, 1/1), Squire's Sword 2369 (none, 1/1), Apprentice's Wand 6 (none, 1/1), Heavy Sword 5285 (d, 2/2), Hunting Bow 271 (none, 6/2) and Eminence Bow - Cheap Shot 4824 (c, 10/3).
 - Gap status: `closed` - Registration, compatibility, action selection, weapon per-action cost and player attack grade flags are implemented and tested (auto enable, manual use, melee hit/miss, D-grade flag, incompatible grade). Miser/Cheap Shot cost modifiers are tracked separately as shot.cost_modifiers (B4, open gap under issue 331).
 - Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
-- Cross domains: D2
 
 ##### `shot.loading_consumption` - Hot shot load, first charge, attack/cast reload and discharge state machine
 
@@ -1745,7 +2240,6 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Data audit: State-machine vectors in oracle-vectors/shots.json (load/charge, melee hit/miss discharge, cast clear) include the pre-cutover JS test fixtures (first charge 10 with cost 2 -> 8, low stack 2 with cost 3 unchanged, zero cost no charge, beginner 2 with cost 1 -> 1, spirit 4 with cost 2 -> 2, blessed 3 with cost 1 -> 1); l2-server integration tests cover auto enable, manual UseItem, melee hit/miss/grade flags, Power Strike, Mortal Blow, Wind Strike, resisted Poison and relogin.
 - Gap status: `partial` - Player hot loading/consumption is implemented for auto enable (first charge), manual UseItem, melee reload/discharge, physical and magic skill reload, resisted/missed landing clear, insufficient/zero-cost/wrong-grade no-charge and relogin reset. A charge-spender landing rejected for missing charges ends the cast without clearing a loaded soulshot, matching pre-cutover JS (tested by hot_charge_spender_uses_loaded_soulshot_and_charge_failure_keeps_it). Remaining: Miser/Cheap Shot cost modifiers belong to shot.cost_modifiers (B4 open gap, issue 331); pet/NPC soulshot loading and cold-bot shot supply are outside this hot player slice (issue 293); auto-shot set selection is deterministic ascending id rather than JS Set insertion order.
 - Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
-- Cross domains: D2
 
 ##### `shot.damage_heal_multipliers` - Soulshot/spiritshot combat multipliers, cast time and effect-land shot modifier
 
@@ -1765,7 +2259,6 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Data audit: Multiplier vectors in oracle-vectors/shots.json are cross-checked against real pre-cutover Formulas.js: melee P.Atk x2 (100/0/100 -> 70/140), blow 500/0/70/1000 rng 0 -> 1500/2000 (JS shot-multiplier test), magic mAtk 100 power 10 mDef 50 -> 182/257.3868683519033/364, heal 100 -> 100/130/150 (JS shot-multiplier test), cast hit time 4000@333 -> 3999.9999999999995/2799 and lower-bound/static cases. Effect-land modifier 100/150/150/200 and cooldown floor(scaled*0.70) are reference-formula vectors from HitRules.js and Attack.calculatedSkillCoolTime; runtime integration covers Wind Strike (spiritshot damage + cast time), Power Strike/Mortal Blow/Sonic Blaster loaded-shot damage, a level-1 Poison roll between plain and shot effect-land chances, and the cooldown branch via a direct magic nextActionAttack semantic.
 - Gap status: `partial` - Wired and tested for player melee (including D-grade attack flags), Power Strike, Mortal Blow, Sonic Blaster charge-spender damage, Wind Strike magic damage, spiritshot cast hit time, effect-land 150/200 distinguish (level-1 Poison roll between plain and shot chances) and the spiritshot next-action cooldown 0.70 branch (driven by a direct magic nextActionAttack semantic in skills.rs because no current C4 skill data has a positive magic cooldown; positive rows are physical and magic 279 has 0). Resisted Poison clears the shot; a charge-spender landing failure for missing charges keeps the loaded shot as JS does. Remaining: hot heal execution and its 1.3/1.5 boost land in S2 (issue 293 item 1); pet/NPC shot use is outside this slice; the effect-land modifier is also pinned by reference-formula vectors because the pre-cutover C4RulesNative addon is not loadable in the generator cross-check.
 - Issue: [#331](https://github.com/TON14/L2Solo/issues/331)
-- Cross domains: D2
 
 ##### `D3.regen` - HP/MP/CP regeneration
 
@@ -1805,7 +2298,6 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Data audit: Planned: audit weight/load thresholds and multipliers.
 - Gap status: `planned`
 - Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
-- Cross domains: D2
 - Plan: Model weight/load penalty thresholds and effects; issue 297 records weight edge coverage; add vectors and register rule ids.
 
 ##### `D3.weapons-armor-sa` - Weapons, armor and Special Abilities
@@ -1826,7 +2318,7 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Data audit: Planned: audit C4 weapon/armor/SA tables against public references.
 - Gap status: `planned`
 - Issue: none
-- Cross domains: D2, D8
+- Cross domains: D8
 - Plan: Audit C4 weapon/armor stats and Special Ability data against public C4 item data; add data-invariant and formula vectors; cross-link D2 item data invariants and D8 tables.
 
 ##### `D3.enchant-upgrade` - Enchant and upgrade rules
@@ -1847,7 +2339,6 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Data audit: Planned: audit enchant scroll/item data and success-rate rules.
 - Gap status: `planned` - Pre-cutover [Enchant] config options (weaponChance/mageWeaponChance/armorChance/accessoryChance, blessed/crystal chances, maxWeapon/maxArmor/maxAccessory, safeMax/safeMaxFull) are silently ignored by the native runtime: config.rs never parses the section and on_enchant_item uses EnchantConfig::default (D2-13, issue 321). Enchant rule registration/vectors and the pure enchant rules remain open in this D3 area.
 - Issue: [#321](https://github.com/TON14/L2Solo/issues/321)
-- Cross domains: D2
 - Plan: Model enchant success/failure, safe/max enchant and over-enchant consequences (item destruction, blessed scrolls) from C4 rules and pre-cutover JS; register rule ids and data-audit vectors; parse [Enchant] config into EnchantConfig and pass it at runtime entry (D2-13, issue 321); note any hot-server gaps.
 
 ##### `D3.pvp-damage` - PvP damage rules
@@ -2007,7 +2498,7 @@ Goal scope: Movement/geodata/pathfinding rules; zones; aggro/hatred/targeting; s
 - Data audit: Registered: movement-validate-fall.json (53 vectors) and map-region/geodata inputs; remaining: geodata fixtures/data audit for LOS/barriers and MoveToLocation destination cases.
 - Gap status: `partial`
 - Issue: [#324](https://github.com/TON14/L2Solo/issues/324)
-- Cross domains: D2, D3, D8
+- Cross domains: D3, D8
 - Plan: ValidatePosition immobile/cooldown gates, C4 fall-damage and underground-snap pure rules are registered and pinned by movement-validate-fall.json; remaining work is hot-path geodata/water wiring for fall/snap/barriers (issue 324), MoveToLocation destination Z normalization and heading (D4-G8/G9, issue 296 for LOS/aggro), and pathfinding prototype boundaries. Keep the 512-unit mobile tolerance as a documented native deviation.
 
 ##### `movement.validate_position` - ValidatePosition admission gates: teleport pending, immobile and fall cooldown
@@ -2028,7 +2519,7 @@ Goal scope: Movement/geodata/pathfinding rules; zones; aggro/hatred/targeting; s
 - Data audit: movement-validate-fall.json pins 16 gate vectors (teleport precedence, each immobile source, 16/17 XY, 64/65 Z, hypot 15.62/16.28, weight penalty Lv4, fall cooldown/boundary/flying) and crossCheck replays them through the real ValidatePosition.js consume function with stubbed collaborators.
 - Gap status: `partial` - Immobile/cooldown admission gate and StopMove emission are wired in on_validate_position; not applying ActionFailed to dead/immobile reports matches JS. Remaining gaps: Garden/siege barriers, PlayerTransitionRecovery, teleport-pending transition (native teleports are synchronous), underground snap and fall runtime, and the intentional 512-unit mobile-report clamp (issue 324).
 - Issue: [#324](https://github.com/TON14/L2Solo/issues/324)
-- Cross domains: D2, D3
+- Cross domains: D3
 
 ##### `movement.fall_damage` - C4 fall damage on ValidatePosition: height > 333, HP floor and SystemMessage 296
 
@@ -2361,7 +2852,7 @@ Goal scope: Flags/flagging, karma, PK, duel/arena, party/raid state and invarian
 - Data audit: D1 audited Lisvus Rates.properties KarmaRateDrop/KarmaDropLimit/PlayerRateDrop/PlayerDropLimit and PVP.properties MinimumPKRequiredToDrop=5; the full non-droppable/pet-lock item taxonomy remains a D2 cross-link (D1 R8), and runtime eligibility hardcodes is_shadow/is_hero/is_newbie/pet_locked=false.
 - Gap status: `partial` - Karma-branch PK drop, exemptions and scalar policy are registered under D1 death.karma_item_drop with vectors and runtime tests; runtime item eligibility hardcodes is_shadow/is_hero/is_newbie/pet_locked=false (pre-existing limitation). Open: C4 non-karma NPC-killer drop branch (deferred, issue 295), D2 item taxonomy/non-droppable list, pet-locked detection, and arena/PvP-zone/festival/GM runtime models (issue 295).
 - Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
-- Cross domains: D1, D2
+- Cross domains: D1
 - Plan: Keep the D1 karma branch as the registered baseline; decide the C4 non-karma NPC-killer drop branch (5%/70%/25%/5%, limit 3) with D2 item taxonomy and real shadow/hero/newbie/pet-locked metadata; add arena/PvP-zone/festival/GM runtime models or record them as known divergences; extend non-droppable/pet-lock data audit.
 
 ##### `D5.duel-arena` - Duel and arena rules
@@ -2537,7 +3028,7 @@ Goal scope: Clans/alliances, clan wars, sieges/castles/clan halls, Seven Signs, 
 - Data audit: Planned: audit Seven Signs data and reward rules.
 - Gap status: `planned`
 - Issue: none
-- Cross domains: D2, D7
+- Cross domains: D7
 - Plan: Inventory C4 Seven Signs registration, seal/victory state and reward rules; add data audits and vectors; cross-link D2/D7 rewards.
 
 ##### `D6.olympiad-heroes-noblesse` - Olympiad, heroes and noblesse
@@ -2579,7 +3070,6 @@ Goal scope: Clans/alliances, clan wars, sieges/castles/clan halls, Seven Signs, 
 - Data audit: Planned: audit manor/fishing/rift data and rule tables.
 - Gap status: `planned`
 - Issue: none
-- Cross domains: D2
 - Plan: Inventory rule-level manor, fishing and dimensional rift mechanics; confirm runtime/data availability and mark unimplemented subsystems with honest open-gap status; register rule ids where C4 semantics are defined.
 
 
@@ -2689,7 +3179,7 @@ Goal scope: General quest runtime/state/reward; NPC skills/spawns; data/content 
 - Data audit: Planned: data/content audit inventory with hash-anchored citations.
 - Gap status: `planned`
 - Issue: [#288](https://github.com/TON14/L2Solo/issues/288)
-- Cross domains: D2, D8
+- Cross domains: D8
 - Plan: Establish data/content audit coverage and link representative audits per domain; issue 288 tracks data/content parity and test expansion; cross-link D2/D8 and record audit vectors.
 
 ##### `npc.grand_boss_overlay` - Grand Boss overlay NPC templates replace placeholder rows

@@ -1,0 +1,2221 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "craft.craft_level_and_learning",
+    "craft.material_and_limits",
+    "craft.manufacture_station"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_formula_checked_against_js"
+    ],
+    "citationIds": [
+      "l2hub-c4-skill-1320-create-common-item",
+      "l2hub-c4-skill-1322-create-common-item",
+      "l2hub-c4-skill-172-create-item",
+      "l2solo-js-backpack",
+      "l2solo-js-c4-recipe-items",
+      "l2solo-js-common-craft-skills",
+      "l2solo-js-craft-materials",
+      "l2solo-js-inventory-limits",
+      "l2solo-js-manufacture-shop",
+      "l2solo-js-recipe-crafting",
+      "l2solo-js-station-recipe",
+      "l2solo-js-weight-penalty"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "auto-common-level-0",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 0
+      },
+      "expected": {
+        "craftLevel": 0,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-1",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 1
+      },
+      "expected": {
+        "craftLevel": 0,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-4",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 4
+      },
+      "expected": {
+        "craftLevel": 0,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-5",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 5
+      },
+      "expected": {
+        "craftLevel": 1,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 1
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-19",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 19
+      },
+      "expected": {
+        "craftLevel": 1,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 1
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-20",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 20
+      },
+      "expected": {
+        "craftLevel": 2,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 2
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-27",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 27
+      },
+      "expected": {
+        "craftLevel": 2,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 2
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-28",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 28
+      },
+      "expected": {
+        "craftLevel": 3,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 3
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-35",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 35
+      },
+      "expected": {
+        "craftLevel": 3,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 3
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-36",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 36
+      },
+      "expected": {
+        "craftLevel": 4,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 4
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-42",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 42
+      },
+      "expected": {
+        "craftLevel": 4,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 4
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-43",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 43
+      },
+      "expected": {
+        "craftLevel": 5,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 5
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-48",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 48
+      },
+      "expected": {
+        "craftLevel": 5,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 5
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-49",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 49
+      },
+      "expected": {
+        "craftLevel": 6,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 6
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-54",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 54
+      },
+      "expected": {
+        "craftLevel": 6,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 6
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-55",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 55
+      },
+      "expected": {
+        "craftLevel": 7,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 7
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-61",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 61
+      },
+      "expected": {
+        "craftLevel": 7,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 7
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-62",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 62
+      },
+      "expected": {
+        "craftLevel": 8,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 8
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-69",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 69
+      },
+      "expected": {
+        "craftLevel": 8,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 8
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-70",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 70
+      },
+      "expected": {
+        "craftLevel": 9,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 9
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-78",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 78
+      },
+      "expected": {
+        "craftLevel": 9,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 9
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "auto-common-level-80",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "characterLevel": 80
+      },
+      "expected": {
+        "craftLevel": 9,
+        "automaticSkills": [
+          {
+            "selfId": 1322,
+            "level": 1
+          },
+          {
+            "selfId": 1320,
+            "level": 9
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "craft-level-dwarven-skill",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "dwarven-skill",
+        "dwarven": true,
+        "learnedSkill": 5,
+        "isCrafter": false,
+        "characterLevel": 1
+      },
+      "expected": {
+        "level": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "craft-level-dwarven-crafter-fallback",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "dwarven-crafter-fallback",
+        "dwarven": true,
+        "learnedSkill": null,
+        "isCrafter": true,
+        "characterLevel": 1
+      },
+      "expected": {
+        "level": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "craft-level-dwarven-noncrafter",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "dwarven-noncrafter",
+        "dwarven": true,
+        "learnedSkill": null,
+        "isCrafter": false,
+        "characterLevel": 20
+      },
+      "expected": {
+        "level": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "craft-level-common-skill",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "common-skill",
+        "dwarven": false,
+        "learnedSkill": 4,
+        "isCrafter": false,
+        "characterLevel": 78
+      },
+      "expected": {
+        "level": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "craft-level-common-auto",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "common-auto",
+        "dwarven": false,
+        "learnedSkill": null,
+        "isCrafter": false,
+        "characterLevel": 28
+      },
+      "expected": {
+        "level": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "learn-new-learnable",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "new-learnable",
+        "known": false,
+        "craftLevel": 5,
+        "recipeLevel": 5,
+        "scrollCount": 1
+      },
+      "expected": {
+        "learnable": true,
+        "consumed": true,
+        "learned": true,
+        "scrollAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "learn-new-too-low",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "new-too-low",
+        "known": false,
+        "craftLevel": 4,
+        "recipeLevel": 5,
+        "scrollCount": 1
+      },
+      "expected": {
+        "learnable": false,
+        "consumed": false,
+        "learned": false,
+        "scrollAfter": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "learn-already-known",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "already-known",
+        "known": true,
+        "craftLevel": 9,
+        "recipeLevel": 1,
+        "scrollCount": 2
+      },
+      "expected": {
+        "learnable": false,
+        "consumed": false,
+        "learned": false,
+        "scrollAfter": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "learn-scroll-count-3",
+      "ruleId": "craft.craft_level_and_learning",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "scroll-count-3",
+        "known": false,
+        "craftLevel": 8,
+        "recipeLevel": 6,
+        "scrollCount": 3
+      },
+      "expected": {
+        "learnable": true,
+        "consumed": true,
+        "learned": true,
+        "scrollAfter": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-common-craft-skills",
+          "l2solo-js-c4-recipe-items",
+          "l2hub-c4-skill-172-create-item",
+          "l2hub-c4-skill-1320-create-common-item",
+          "l2hub-c4-skill-1322-create-common-item"
+        ]
+      }
+    },
+    {
+      "id": "material-plan-single-material",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+list_order",
+      "inputs": {
+        "id": "single-material",
+        "required": [
+          {
+            "selfId": 1060,
+            "amount": 5
+          }
+        ],
+        "bag": [
+          {
+            "id": 1,
+            "selfId": 1060,
+            "amount": 10,
+            "equipped": false
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "plan": [
+          {
+            "id": 1,
+            "selfId": 1060,
+            "amount": 5
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "material-plan-aggregate-duplicate-requirements",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+list_order",
+      "inputs": {
+        "id": "aggregate-duplicate-requirements",
+        "required": [
+          {
+            "selfId": 1060,
+            "amount": 3
+          },
+          {
+            "selfId": 1060,
+            "amount": 4
+          }
+        ],
+        "bag": [
+          {
+            "id": 1,
+            "selfId": 1060,
+            "amount": 10,
+            "equipped": false
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "plan": [
+          {
+            "id": 1,
+            "selfId": 1060,
+            "amount": 7
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "material-plan-two-materials",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+list_order",
+      "inputs": {
+        "id": "two-materials",
+        "required": [
+          {
+            "selfId": 1060,
+            "amount": 2
+          },
+          {
+            "selfId": 1463,
+            "amount": 100
+          }
+        ],
+        "bag": [
+          {
+            "id": 1,
+            "selfId": 1060,
+            "amount": 2,
+            "equipped": false
+          },
+          {
+            "id": 2,
+            "selfId": 1463,
+            "amount": 60,
+            "equipped": false
+          },
+          {
+            "id": 3,
+            "selfId": 1463,
+            "amount": 40,
+            "equipped": false
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "plan": [
+          {
+            "id": 1,
+            "selfId": 1060,
+            "amount": 2
+          },
+          {
+            "id": 2,
+            "selfId": 1463,
+            "amount": 60
+          },
+          {
+            "id": 3,
+            "selfId": 1463,
+            "amount": 40
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "material-plan-equipped-row-skipped",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+list_order",
+      "inputs": {
+        "id": "equipped-row-skipped",
+        "required": [
+          {
+            "selfId": 51,
+            "amount": 1
+          }
+        ],
+        "bag": [
+          {
+            "id": 1,
+            "selfId": 51,
+            "amount": 1,
+            "equipped": true
+          },
+          {
+            "id": 2,
+            "selfId": 51,
+            "amount": 1,
+            "equipped": false
+          }
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "plan": [
+          {
+            "id": 2,
+            "selfId": 51,
+            "amount": 1
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "material-plan-insufficient",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+list_order",
+      "inputs": {
+        "id": "insufficient",
+        "required": [
+          {
+            "selfId": 1463,
+            "amount": 100
+          }
+        ],
+        "bag": [
+          {
+            "id": 1,
+            "selfId": 1463,
+            "amount": 99,
+            "equipped": false
+          }
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "plan": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "material-plan-missing-material",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+list_order",
+      "inputs": {
+        "id": "missing-material",
+        "required": [
+          {
+            "selfId": 6692,
+            "amount": 1
+          }
+        ],
+        "bag": []
+      },
+      "expected": {
+        "ok": false,
+        "plan": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "limit-normal-new-stack",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "id": "normal-new-stack",
+        "existing": 0,
+        "productCount": 1,
+        "hasExistingStack": false,
+        "stackable": true,
+        "freedSlots": 0,
+        "items": 10,
+        "capacity": 80,
+        "consumedLoad": 10,
+        "productMass": 5,
+        "load": 100,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "neededSlots": 1,
+        "netAddedSlots": 1,
+        "deltaLoad": -5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "limit-merge-existing-stack",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "id": "merge-existing-stack",
+        "existing": 100,
+        "productCount": 50,
+        "hasExistingStack": true,
+        "stackable": true,
+        "freedSlots": 0,
+        "items": 10,
+        "capacity": 80,
+        "consumedLoad": 10,
+        "productMass": 5,
+        "load": 100,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "neededSlots": 0,
+        "netAddedSlots": 0,
+        "deltaLoad": 240
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "limit-stack-overflow",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "id": "stack-overflow",
+        "existing": 2147483646,
+        "productCount": 2,
+        "hasExistingStack": true,
+        "stackable": true,
+        "freedSlots": 0,
+        "items": 10,
+        "capacity": 80,
+        "consumedLoad": 0,
+        "productMass": 0,
+        "load": 0,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "stack"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "limit-freed-slot-offsets",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "id": "freed-slot-offsets",
+        "existing": 0,
+        "productCount": 1,
+        "hasExistingStack": false,
+        "stackable": true,
+        "freedSlots": 1,
+        "items": 80,
+        "capacity": 80,
+        "consumedLoad": 10,
+        "productMass": 5,
+        "load": 100,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "neededSlots": 1,
+        "netAddedSlots": 0,
+        "deltaLoad": -5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "limit-full-bag-new-product",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "id": "full-bag-new-product",
+        "existing": 0,
+        "productCount": 1,
+        "hasExistingStack": false,
+        "stackable": true,
+        "freedSlots": 0,
+        "items": 80,
+        "capacity": 80,
+        "consumedLoad": 10,
+        "productMass": 5,
+        "load": 100,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "slots"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "limit-nonstackable-product-slots",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "id": "nonstackable-product-slots",
+        "existing": 0,
+        "productCount": 3,
+        "hasExistingStack": false,
+        "stackable": false,
+        "freedSlots": 0,
+        "items": 10,
+        "capacity": 80,
+        "consumedLoad": 0,
+        "productMass": 1,
+        "load": 0,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "neededSlots": 3,
+        "netAddedSlots": 3,
+        "deltaLoad": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "limit-weight-delta-ok",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "id": "weight-delta-ok",
+        "existing": 0,
+        "productCount": 1,
+        "hasExistingStack": false,
+        "stackable": true,
+        "freedSlots": 0,
+        "items": 10,
+        "capacity": 80,
+        "consumedLoad": 10,
+        "productMass": 5,
+        "load": 100,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "neededSlots": 1,
+        "netAddedSlots": 1,
+        "deltaLoad": -5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "limit-weight-delta-over",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "id": "weight-delta-over",
+        "existing": 0,
+        "productCount": 100,
+        "hasExistingStack": false,
+        "stackable": true,
+        "freedSlots": 0,
+        "items": 10,
+        "capacity": 80,
+        "consumedLoad": 0,
+        "productMass": 20,
+        "load": 900,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "weight"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "limit-consumed-load-offsets-weight",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+rational",
+      "inputs": {
+        "id": "consumed-load-offsets-weight",
+        "existing": 0,
+        "productCount": 100,
+        "hasExistingStack": false,
+        "stackable": true,
+        "freedSlots": 0,
+        "items": 10,
+        "capacity": 80,
+        "consumedLoad": 5000,
+        "productMass": 20,
+        "load": 900,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null,
+        "neededSlots": 1,
+        "netAddedSlots": 1,
+        "deltaLoad": -3000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "success-100-0",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "successRate": 100,
+        "rollPercent": 0
+      },
+      "expected": {
+        "success": true,
+        "consumesMaterials": true,
+        "consumesMp": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "success-100-99",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "successRate": 100,
+        "rollPercent": 99
+      },
+      "expected": {
+        "success": true,
+        "consumesMaterials": true,
+        "consumesMp": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "success-60-0",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "successRate": 60,
+        "rollPercent": 0
+      },
+      "expected": {
+        "success": true,
+        "consumesMaterials": true,
+        "consumesMp": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "success-60-59",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "successRate": 60,
+        "rollPercent": 59
+      },
+      "expected": {
+        "success": true,
+        "consumesMaterials": true,
+        "consumesMp": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "success-60-60",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "successRate": 60,
+        "rollPercent": 60
+      },
+      "expected": {
+        "success": false,
+        "consumesMaterials": true,
+        "consumesMp": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "success-60-99",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "successRate": 60,
+        "rollPercent": 99
+      },
+      "expected": {
+        "success": false,
+        "consumesMaterials": true,
+        "consumesMp": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "success-70-69",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "successRate": 70,
+        "rollPercent": 69
+      },
+      "expected": {
+        "success": true,
+        "consumesMaterials": true,
+        "consumesMp": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "success-70-70",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "successRate": 70,
+        "rollPercent": 70
+      },
+      "expected": {
+        "success": false,
+        "consumesMaterials": true,
+        "consumesMp": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "success-25-24",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "successRate": 25,
+        "rollPercent": 24
+      },
+      "expected": {
+        "success": true,
+        "consumesMaterials": true,
+        "consumesMp": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "success-25-25",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "successRate": 25,
+        "rollPercent": 25
+      },
+      "expected": {
+        "success": false,
+        "consumesMaterials": true,
+        "consumesMp": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "success-0-0",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "successRate": 0,
+        "rollPercent": 0
+      },
+      "expected": {
+        "success": false,
+        "consumesMaterials": true,
+        "consumesMp": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "mp-enough-mp",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "enough-mp",
+        "mp": 100,
+        "mpCost": 75
+      },
+      "expected": {
+        "allowed": true,
+        "mpAfter": 25
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "mp-exact-mp",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "exact-mp",
+        "mp": 75,
+        "mpCost": 75
+      },
+      "expected": {
+        "allowed": true,
+        "mpAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "mp-insufficient-mp",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "insufficient-mp",
+        "mp": 74,
+        "mpCost": 75
+      },
+      "expected": {
+        "allowed": false,
+        "mpAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "mp-mp-below-cost-clamped",
+      "ruleId": "craft.material_and_limits",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "mp-below-cost-clamped",
+        "mp": 1,
+        "mpCost": 900
+      },
+      "expected": {
+        "allowed": false,
+        "mpAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials",
+          "l2solo-js-backpack",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-weight-penalty"
+        ]
+      }
+    },
+    {
+      "id": "batch-0",
+      "ruleId": "craft.manufacture_station",
+      "arithmetic": "integer",
+      "inputs": {
+        "unitPrice": 1000,
+        "batches": 0
+      },
+      "expected": {
+        "allowed": false,
+        "price": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-station-recipe",
+          "l2solo-js-manufacture-shop",
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials"
+        ]
+      }
+    },
+    {
+      "id": "batch-1",
+      "ruleId": "craft.manufacture_station",
+      "arithmetic": "integer",
+      "inputs": {
+        "unitPrice": 1000,
+        "batches": 1
+      },
+      "expected": {
+        "allowed": true,
+        "price": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-station-recipe",
+          "l2solo-js-manufacture-shop",
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials"
+        ]
+      }
+    },
+    {
+      "id": "batch-2",
+      "ruleId": "craft.manufacture_station",
+      "arithmetic": "integer",
+      "inputs": {
+        "unitPrice": 1000,
+        "batches": 2
+      },
+      "expected": {
+        "allowed": true,
+        "price": 2000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-station-recipe",
+          "l2solo-js-manufacture-shop",
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials"
+        ]
+      }
+    },
+    {
+      "id": "batch-64",
+      "ruleId": "craft.manufacture_station",
+      "arithmetic": "integer",
+      "inputs": {
+        "unitPrice": 1000,
+        "batches": 64
+      },
+      "expected": {
+        "allowed": true,
+        "price": 64000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-station-recipe",
+          "l2solo-js-manufacture-shop",
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials"
+        ]
+      }
+    },
+    {
+      "id": "batch-65",
+      "ruleId": "craft.manufacture_station",
+      "arithmetic": "integer",
+      "inputs": {
+        "unitPrice": 1000,
+        "batches": 65
+      },
+      "expected": {
+        "allowed": false,
+        "price": 65000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-station-recipe",
+          "l2solo-js-manufacture-shop",
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials"
+        ]
+      }
+    },
+    {
+      "id": "station-strip-scroll-in-materials",
+      "ruleId": "craft.manufacture_station",
+      "arithmetic": "integer+list",
+      "inputs": {
+        "id": "scroll-in-materials",
+        "recipeItemId": 5008,
+        "materials": [
+          {
+            "selfId": 5008,
+            "amount": 1
+          },
+          {
+            "selfId": 1060,
+            "amount": 2
+          }
+        ]
+      },
+      "expected": {
+        "materials": [
+          {
+            "selfId": 1060,
+            "amount": 2
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-station-recipe",
+          "l2solo-js-manufacture-shop",
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials"
+        ]
+      }
+    },
+    {
+      "id": "station-strip-no-scroll-material",
+      "ruleId": "craft.manufacture_station",
+      "arithmetic": "integer+list",
+      "inputs": {
+        "id": "no-scroll-material",
+        "recipeItemId": 5008,
+        "materials": [
+          {
+            "selfId": 1060,
+            "amount": 2
+          }
+        ]
+      },
+      "expected": {
+        "materials": [
+          {
+            "selfId": 1060,
+            "amount": 2
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-station-recipe",
+          "l2solo-js-manufacture-shop",
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials"
+        ]
+      }
+    },
+    {
+      "id": "station-strip-only-scroll",
+      "ruleId": "craft.manufacture_station",
+      "arithmetic": "integer+list",
+      "inputs": {
+        "id": "only-scroll",
+        "recipeItemId": 5008,
+        "materials": [
+          {
+            "selfId": 5008,
+            "amount": 1
+          }
+        ]
+      },
+      "expected": {
+        "materials": []
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-station-recipe",
+          "l2solo-js-manufacture-shop",
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials"
+        ]
+      }
+    },
+    {
+      "id": "station-order-human-60pct-batch-1",
+      "ruleId": "craft.manufacture_station",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "human-60pct-batch-1",
+        "successRate": 60,
+        "batches": 1,
+        "isBot": false,
+        "station": false,
+        "allowed": true
+      },
+      "expected": {
+        "allowed": true,
+        "alwaysSucceeds": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-station-recipe",
+          "l2solo-js-manufacture-shop",
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials"
+        ]
+      }
+    },
+    {
+      "id": "station-order-human-60pct-batch-2",
+      "ruleId": "craft.manufacture_station",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "human-60pct-batch-2",
+        "successRate": 60,
+        "batches": 2,
+        "isBot": false,
+        "station": false,
+        "allowed": true
+      },
+      "expected": {
+        "allowed": true,
+        "alwaysSucceeds": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-station-recipe",
+          "l2solo-js-manufacture-shop",
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials"
+        ]
+      }
+    },
+    {
+      "id": "station-order-bot-60pct-batch-1",
+      "ruleId": "craft.manufacture_station",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "bot-60pct-batch-1",
+        "successRate": 60,
+        "batches": 1,
+        "isBot": true,
+        "station": true,
+        "allowed": true
+      },
+      "expected": {
+        "allowed": true,
+        "alwaysSucceeds": true,
+        "crafterMpCost": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-station-recipe",
+          "l2solo-js-manufacture-shop",
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials"
+        ]
+      }
+    },
+    {
+      "id": "station-order-bot-60pct-batch-2",
+      "ruleId": "craft.manufacture_station",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "bot-60pct-batch-2",
+        "successRate": 60,
+        "batches": 2,
+        "isBot": true,
+        "station": true,
+        "allowed": false
+      },
+      "expected": {
+        "allowed": false,
+        "alwaysSucceeds": true,
+        "crafterMpCost": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-station-recipe",
+          "l2solo-js-manufacture-shop",
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials"
+        ]
+      }
+    },
+    {
+      "id": "station-order-bot-100pct-batch-4",
+      "ruleId": "craft.manufacture_station",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "bot-100pct-batch-4",
+        "successRate": 100,
+        "batches": 4,
+        "isBot": true,
+        "station": true,
+        "allowed": true
+      },
+      "expected": {
+        "allowed": true,
+        "alwaysSucceeds": true,
+        "crafterMpCost": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-station-recipe",
+          "l2solo-js-manufacture-shop",
+          "l2solo-js-recipe-crafting",
+          "l2solo-js-craft-materials"
+        ]
+      }
+    }
+  ]
+}

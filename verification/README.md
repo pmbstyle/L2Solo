@@ -264,7 +264,7 @@ recorded in [`verification/c4/gap-report.md`](c4/gap-report.md) and
 domain area.
 
 ```bash
-# C4 spec build + no-sorry scan + 557-theorem axiom audit (no Aeneas needed)
+# C4 spec build + no-sorry scan + 679-theorem axiom audit (no Aeneas needed)
 bash verification/check-proofs.sh c4-spec
 # Aeneas bridge build + 9-theorem axiom audit
 bash verification/check-proofs.sh c4-refinement
