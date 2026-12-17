@@ -131,4 +131,538 @@ def warCanWage (members : Nat) : Bool := 15 ≤ members
 killer's clan, whether or not the victim's clan declared back. -/
 def outgoingDeclarationQuarters (outgoing : Bool) : Bool := outgoing
 
+/-! ## Clan lifecycle: creation, invitation, exit, dissolve, level-up, title/crest
+
+These exact integer/boolean models transcribe the ordered predicates and state
+transitions of the pinned pre-cutover JS reference (`ClanService.js`,
+`ClanInviteService.js`, `RequestWithdrawPledge.js`, `RequestOustPledgeMember.js`,
+`NpcBypasses/Clan.js`). Host database writes, packet broadcasts and wall-clock
+reads are unmodeled side effects; their ordering is reflected by the predicate
+order below. -/
+
+/-- Member limit with the host `NaN`/absent sentinel: `none -> 40`, matching the
+JS/Rust fall-through while keeping every integer level explicit. -/
+def memberLimitOpt : Option Int → Nat
+  | none => 40
+  | some level => memberLimit level
+
+/-- A clan's member count is below its C4 limit; the leader counts. -/
+def underMemberLimit (level : Int) (members : Nat) : Bool :=
+  decide (members < memberLimit level)
+
+/-- Wall-clock join-cooldown expiry written when a member is removed at `now`. -/
+def joinExpiryAfterRemoval (now : Int) : Int := now + (joinCooldownMs : Int)
+
+/-- A join/create cooldown with expiry `expiry` is active at `now` iff `now < expiry`. -/
+def joinCooldownActive (expiry now : Int) : Bool := decide (now < expiry)
+
+/-- Remaining real-time cooldown in milliseconds (clamped at zero). -/
+def joinCooldownRemaining (expiry now : Int) : Int := max 0 (expiry - now)
+
+/-- Cooldown expiry after a successful join/create. -/
+def joinExpiryAfterSuccess : Int := 0
+
+/-- Ordered clan-creation result codes; the name errors precede every other check,
+matching `ClanService.canCreate`. -/
+inductive CreateCode
+  | ok | nameTooShort | nameTooLong | nameInvalid | levelTooLow | alreadyInClan
+  | createCooldown | joinCooldown | nameExists
+  deriving DecidableEq, Repr
+
+/-- First failing clan-name check (`name_too_short`, `name_too_long`, `name_invalid`). -/
+def nameCheck (units : List Nat) : CreateCode :=
+  if units.length < 2 then .nameTooShort
+  else if 16 < units.length then .nameTooLong
+  else if !nameCharsValid units then .nameInvalid
+  else .ok
+
+/-- Full ordered creation predicate: name, level >= 10, current clan, create/join
+cooldowns, case-insensitive uniqueness. -/
+def createCheck (units : List Nat) (level : Int) (clanId : Int) (createExpiry joinExpiry now : Int)
+    (nameUnique : Bool) : CreateCode :=
+  if nameCheck units ≠ .ok then nameCheck units
+  else if level < 10 then .levelTooLow
+  else if clanId ≠ 0 then .alreadyInClan
+  else if now < createExpiry then .createCooldown
+  else if now < joinExpiry then .joinCooldown
+  else if !nameUnique then .nameExists
+  else .ok
+
+/-- Boolean creation admission corresponding to `createCheck = .ok`. -/
+def createAllowed (units : List Nat) (level : Int) (clanId : Int) (createExpiry joinExpiry now : Int)
+    (nameUnique : Bool) : Bool :=
+  nameValid units && decide (10 ≤ level) && decide (clanId = 0) &&
+  decide (createExpiry ≤ now) && decide (joinExpiry ≤ now) && nameUnique
+
+/-- Initial state of a newly created clan: level 0, leader with all privileges and
+cleared create/join expiries. -/
+structure InitialClanState where
+  level : Nat
+  leaderPrivileges : Nat
+  joinExpiry : Int
+  createExpiry : Int
+  deriving DecidableEq, Repr
+
+def initialClanState : InitialClanState :=
+  { level := 0, leaderPrivileges := cpAll, joinExpiry := 0, createExpiry := 0 }
+
+/-- Ordered privilege-change result codes (`ClanService.setPrivileges`). -/
+inductive PrivilegeCode
+  | ok | notAuthorized | cannotChangeSelf | notMember | invalidPrivileges
+  deriving DecidableEq, Repr
+
+/-- Full privilege-change gate: leader only, not self, same-clan target, non-negative
+integer (`raw = none` represents a non-integer/NaN argument) masked with `CP_ALL`. -/
+def setPrivilegesCheck (isLeader targetSelf targetMember : Bool) (raw : Option Int) : PrivilegeCode :=
+  if !isLeader then .notAuthorized
+  else if targetSelf then .cannotChangeSelf
+  else if !targetMember then .notMember
+  else match raw with
+    | none => .invalidPrivileges
+    | some value => if value < 0 then .invalidPrivileges else .ok
+
+/-- Privilege value stored on success: `raw & CP_ALL` = `raw mod 2048`. -/
+def setPrivilegesValue (isLeader targetSelf targetMember : Bool) (raw : Option Int) : Option Nat :=
+  if setPrivilegesCheck isLeader targetSelf targetMember raw = .ok then
+    match raw with
+    | none => none
+    | some value => some (value.toNat % 2048)
+  else none
+
+/-- `RequestPledgePower` protocol actions 1 (show own), 2 (show target), 3 (set). -/
+inductive PledgePowerAction | showSelf | showTarget | setPrivileges
+  deriving DecidableEq, Repr
+
+def pledgePowerActionOf (action : Nat) : Option PledgePowerAction :=
+  if action = 1 then some .showSelf
+  else if action = 2 then some .showTarget
+  else if action = 3 then some .setPrivileges
+  else none
+
+/-- `RequestPledgePower` gate: action 1 needs a clan; actions 2/3 are leader-only and
+require a same-clan target member. -/
+def pledgePowerAllowed (inClan : Bool) (action : Nat) (isLeader sameClanMember : Bool) : Bool :=
+  if !inClan then false
+  else match pledgePowerActionOf action with
+    | some .showSelf => true
+    | some .showTarget => isLeader && sameClanMember
+    | some .setPrivileges => isLeader && sameClanMember
+    | none => false
+
+/-- Ordered invitation result codes (`ClanService.canInvite`). -/
+inductive InviteCode
+  | ok | noClan | noPrivilege | invalidTarget | clanInviteCooldown
+  | targetHasClan | targetJoinCooldown | clanFull
+  deriving DecidableEq, Repr
+
+/-- Full ordered invitation predicate. C4/Lisvus target penalties (clan invite
+cooldown, target clan, target join cooldown) precede the capacity check. -/
+def inviteCheck (inClan : Bool) (privileges : Nat) (targetExists targetSelf : Bool)
+    (clanInvitePenalty : Int) (targetClanId : Int) (targetJoinExpiry : Int)
+    (memberCount : Nat) (clanLevel : Int) (now : Int) : InviteCode :=
+  if !inClan then .noClan
+  else if !bitSet privileges cpJoinClan then .noPrivilege
+  else if !targetExists || targetSelf then .invalidTarget
+  else if now < clanInvitePenalty then .clanInviteCooldown
+  else if targetClanId ≠ 0 then .targetHasClan
+  else if now < targetJoinExpiry then .targetJoinCooldown
+  else if memberLimit clanLevel ≤ memberCount then .clanFull
+  else .ok
+
+/-- Boolean invitation admission corresponding to `inviteCheck = .ok`. -/
+def inviteAllowed (inClan : Bool) (privileges : Nat) (targetExists targetSelf : Bool)
+    (clanInvitePenalty : Int) (targetClanId : Int) (targetJoinExpiry : Int)
+    (memberCount : Nat) (clanLevel : Int) (now : Int) : Bool :=
+  inClan && bitSet privileges cpJoinClan && targetExists && !targetSelf &&
+  decide (clanInvitePenalty ≤ now) && decide (targetClanId = 0) &&
+  decide (targetJoinExpiry ≤ now) && decide (memberCount < memberLimit clanLevel)
+
+/-- Ordered invite-acceptance result codes (`ClanInviteService.accept` revalidating
+through `canInvite`). -/
+inductive AcceptCode
+  | ok | missingInvite | declined | noClan | noPrivilege | invalidTarget
+  | clanInviteCooldown | targetHasClan | targetJoinCooldown | clanFull
+  deriving DecidableEq, Repr
+
+/-- Acceptance/commit revalidation: pending invite first, then decline, then the
+inviter's clan/privilege, target state and capacity. -/
+def acceptCheck (inviteValid : Bool) (answer : Nat) (inviterInClan : Bool)
+    (inviterPrivileges : Nat) (targetClanless targetSelf : Bool)
+    (clanInvitePenalty : Int) (targetJoinExpiry : Int) (memberCount : Nat)
+    (clanLevel : Int) (now : Int) : AcceptCode :=
+  if !inviteValid then .missingInvite
+  else if answer = 0 then .declined
+  else if !inviterInClan then .noClan
+  else if !bitSet inviterPrivileges cpJoinClan then .noPrivilege
+  else if targetSelf then .invalidTarget
+  else if now < clanInvitePenalty then .clanInviteCooldown
+  else if !targetClanless then .targetHasClan
+  else if now < targetJoinExpiry then .targetJoinCooldown
+  else if memberLimit clanLevel ≤ memberCount then .clanFull
+  else .ok
+
+/-- Boolean acceptance admission corresponding to `acceptCheck = .ok`. -/
+def acceptAllowed (inviteValid : Bool) (answer : Nat) (inviterInClan : Bool)
+    (inviterPrivileges : Nat) (targetClanless targetSelf : Bool)
+    (clanInvitePenalty : Int) (targetJoinExpiry : Int) (memberCount : Nat)
+    (clanLevel : Int) (now : Int) : Bool :=
+  inviteValid && answer ≠ 0 && inviterInClan && bitSet inviterPrivileges cpJoinClan &&
+  !targetSelf && decide (clanInvitePenalty ≤ now) && targetClanless &&
+  decide (targetJoinExpiry ≤ now) && decide (memberCount < memberLimit clanLevel)
+
+/-- Member row fields touched by leave, oust, dissolve and title operations. The
+title is modelled as its UTF-16 code-unit list (`[]` is empty). -/
+structure MemberRecord where
+  clanId : Nat
+  privileges : Nat
+  title : List Nat
+  joinExpiry : Int
+  createExpiry : Int
+  deriving DecidableEq, Repr
+
+/-- Ordered leave/oust result codes. -/
+inductive ExitCode
+  | ok | noClan | notAuthorized | notMember | leaderCannotLeave
+  deriving DecidableEq, Repr
+
+/-- Voluntary leave: any non-leader member may leave; the leader must dissolve. -/
+def leaveCheck (inClan isLeader : Bool) : ExitCode :=
+  if !inClan then .noClan
+  else if isLeader then .leaderCannotLeave
+  else .ok
+
+/-- Oust by name: leader only, target must exist, cannot target self; an offline
+target is not distinguished (offline members may be ousted). -/
+def oustCheck (inClan isLeader targetFound targetSelf : Bool) : ExitCode :=
+  if !inClan || !isLeader then .notAuthorized
+  else if !targetFound then .notMember
+  else if targetSelf then .leaderCannotLeave
+  else .ok
+
+/-- State after removing a member at `now`: clan/privileges/title cleared and the
+24h join cooldown written. -/
+def removedMember (now : Int) (m : MemberRecord) : MemberRecord :=
+  { m with clanId := 0, privileges := 0, title := [], joinExpiry := joinExpiryAfterRemoval now }
+
+/-- Apply a leave/oust decision; rejection leaves the member row unchanged. -/
+def applyExit (code : ExitCode) (now : Int) (m : MemberRecord) : Option MemberRecord :=
+  if code = .ok then some (removedMember now m) else none
+
+/-- Ordered dissolve result codes. -/
+inductive DissolveCode
+  | ok | noClan | notLeader | hallOwnedOrBid
+  deriving DecidableEq, Repr
+
+/-- Only the leader may dissolve, and only while the clan neither owns nor bids on
+a clan hall. -/
+def dissolveCheck (inClan isLeader hallOwnedOrBid : Bool) : DissolveCode :=
+  if !inClan then .noClan
+  else if !isLeader then .notLeader
+  else if hallOwnedOrBid then .hallOwnedOrBid
+  else .ok
+
+/-- Member state after dissolve: clan/privileges/title cleared and both expiries
+reset (no penalty, name reusable). -/
+def dissolvedMember (m : MemberRecord) : MemberRecord :=
+  { m with clanId := 0, privileges := 0, title := [], joinExpiry := 0, createExpiry := 0 }
+
+/-- Minimal world state for dissolve invariants. -/
+structure ClanWorld where
+  clanExists : Bool
+  nameTaken : Bool
+  members : List MemberRecord
+  hallOwnedOrBid : Bool
+  deriving DecidableEq, Repr
+
+/-- Apply dissolve to the world: the clan row is removed, the name becomes reusable,
+all members are cleared and hall state is dropped; rejected dissolves are no-ops. -/
+def dissolveWorld (code : DissolveCode) (w : ClanWorld) : ClanWorld :=
+  if code = .ok then
+    { clanExists := false, nameTaken := false, members := w.members.map dissolvedMember,
+      hallOwnedOrBid := false }
+  else w
+
+/-- Ordered clan level-up result codes (`NpcBypasses/Clan.js` `levelUp` and
+`spendLevelCost`). -/
+inductive LevelUpCode
+  | ok | notLeader | clanDissolving | maxLevel | insufficientSp | insufficientAdena
+  | missingProofItem
+  deriving DecidableEq, Repr
+
+/-- Leader rank/SP/Adena/proof-item state for a level-up attempt. `heldProof` is
+the proof item held for the current step (or `none`). -/
+structure LevelUpState where
+  level : Nat
+  sp : Nat
+  adena : Nat
+  heldProof : Option Nat
+  deriving DecidableEq, Repr
+
+/-- Boolean level-up admission: leader, not dissolving, below the level-5 cap,
+enough SP/Adena and the required proof item present. -/
+def levelUpAllowed (isLeader dissolving : Bool) (st : LevelUpState) : Bool :=
+  isLeader && !dissolving && st.level < 5 &&
+  decide (levelSp st.level ≤ st.sp) && decide (levelAdena st.level ≤ st.adena) &&
+  (match levelProofItem st.level with
+   | none => true
+   | some item => st.heldProof = some item)
+
+/-- Ordered level-up check: leader, dissolving, cap, SP, Adena, proof item. -/
+def levelUpCheck (isLeader dissolving : Bool) (st : LevelUpState) : LevelUpCode :=
+  if !isLeader then .notLeader
+  else if dissolving then .clanDissolving
+  else if 5 ≤ st.level then .maxLevel
+  else if st.sp < levelSp st.level then .insufficientSp
+  else if st.adena < levelAdena st.level then .insufficientAdena
+  else match levelProofItem st.level with
+    | none => .ok
+    | some item => if st.heldProof = some item then .ok else .missingProofItem
+
+/-- Atomic level-up transition: on success SP/Adena are deducted exactly once and
+the proof item is consumed; on failure no partial spend is produced (`none`). -/
+def levelUp (isLeader dissolving : Bool) (st : LevelUpState) : Option LevelUpState :=
+  if levelUpAllowed isLeader dissolving st then
+    some { level := st.level + 1,
+           sp := st.sp - levelSp st.level,
+           adena := st.adena - levelAdena st.level,
+           heldProof := match levelProofItem st.level with
+                        | none => st.heldProof
+                        | some _ => none }
+  else none
+
+/-- Ordered title result codes (`ClanService.setMemberTitle`). -/
+inductive TitleCode
+  | ok | noClan | noPrivilege | levelTooLow | notMember | titleTooLong
+  deriving DecidableEq, Repr
+
+/-- Title gate: `CP_CL_GIVE_TITLE`, clan level >= 3, same-clan target, UTF-16 title
+length <= 32. -/
+def titleCheck (inClan : Bool) (privileges : Nat) (clanLevel : Nat) (targetInClan : Bool)
+    (titleUnits : List Nat) : TitleCode :=
+  if !inClan then .noClan
+  else if !bitSet privileges cpGiveTitle then .noPrivilege
+  else if clanLevel < 3 then .levelTooLow
+  else if !targetInClan then .notMember
+  else if 32 < titleUnits.length then .titleTooLong
+  else .ok
+
+/-- Boolean title admission corresponding to `titleCheck = .ok`. -/
+def titleAllowed (inClan : Bool) (privileges : Nat) (clanLevel : Nat) (targetInClan : Bool)
+    (titleUnits : List Nat) : Bool :=
+  inClan && bitSet privileges cpGiveTitle && decide (3 ≤ clanLevel) && targetInClan &&
+  decide (titleUnits.length ≤ 32)
+
+/-- Ordered crest result codes (`ClanService.setSmallCrest`). `deleted` is the
+empty-payload clear accepted at any clan level. -/
+inductive CrestCode
+  | ok | deleted | noClan | noPrivilege | clanDissolving | crestTooLarge | levelTooLow
+  deriving DecidableEq, Repr
+
+/-- Crest gate: `CP_CL_MANAGE_CREST`, not dissolving; an empty payload clears the
+crest, otherwise the payload is <= 256 bytes and the clan level is >= 3. -/
+def crestCheck (inClan : Bool) (privileges : Nat) (dissolving : Bool) (clanLevel : Nat)
+    (byteLen : Nat) : CrestCode :=
+  if !inClan then .noClan
+  else if !bitSet privileges cpManageCrest then .noPrivilege
+  else if dissolving then .clanDissolving
+  else if byteLen = 0 then .deleted
+  else if 256 < byteLen then .crestTooLarge
+  else if clanLevel < 3 then .levelTooLow
+  else .ok
+
+/-- Boolean non-empty crest admission corresponding to `crestCheck = .ok`. -/
+def crestAllowed (inClan : Bool) (privileges : Nat) (dissolving : Bool) (clanLevel : Nat)
+    (byteLen : Nat) : Bool :=
+  inClan && bitSet privileges cpManageCrest && !dissolving && byteLen ≠ 0 &&
+  decide (byteLen ≤ 256) && decide (3 ≤ clanLevel)
+
+/-- Boolean empty-crest clear admission corresponding to `crestCheck = .deleted`. -/
+def crestClearAllowed (inClan : Bool) (privileges : Nat) (dissolving : Bool) (byteLen : Nat) : Bool :=
+  inClan && bitSet privileges cpManageCrest && !dissolving && byteLen = 0
+
+/-- Stored crest ids live in the high range `0x10000000..=0x7fffffff`. -/
+def crestIdMin : Nat := 0x10000000
+def crestIdMax : Nat := 0x7fffffff
+
+def crestIdInHighRange (id : Nat) : Bool := decide (crestIdMin ≤ id && id ≤ crestIdMax)
+
+/-- Legacy clan-crest BMP payloads are at least 54 bytes and start with `BM`. -/
+def isLegacyBmpPayload (bytes : List Nat) : Bool :=
+  decide (54 ≤ bytes.length) &&
+  (match bytes with
+   | 0x42 :: 0x4d :: _ => true
+   | _ => false)
+
+/-- Client crest delivery: legacy BMP payloads are handed to the native DXT1
+encoder; every other payload (including an empty clear) passes through byte-exact. -/
+def crestClientData (encode : List Nat → List Nat) (bytes : List Nat) : List Nat :=
+  if isLegacyBmpPayload bytes then encode bytes else bytes
+
+/-! ## Clan-war declaration order and directed state model -/
+
+def warMinLevel : Nat := 3
+def warMinMembers : Nat := 15
+def warMaxDeclarations : Nat := 30
+def warClanWarPrivilege : Nat := 1024
+
+/-- Clan facts used by the directed war-declaration kernel. -/
+structure WarClanRef where
+  id : Nat
+  level : Nat
+  members : Nat
+  allyId : Nat
+  dissolving : Bool
+  deriving DecidableEq, Repr
+
+/-- Ordered war-declaration result codes (Rust `war_declaration` kernel order plus
+the requester privilege). -/
+inductive WarCode
+  | ok | clanNotFound | ownClan | sameAlliance | clanDissolving | clanLevel
+  | clanMembers | warLimit
+  deriving DecidableEq, Repr
+
+/-- Per-clan refusal conditions shared by the declarer, the target and `canWage`:
+dissolving, level < 3, and (autonomous only) fewer than 15 members. -/
+def warRefusalCheck (clan : WarClanRef) (requireMembers : Bool) : Option WarCode :=
+  if clan.dissolving then some .clanDissolving
+  else if clan.level < warMinLevel then some .clanLevel
+  else if requireMembers && clan.members < warMinMembers then some .clanMembers
+  else none
+
+/-- Ordered war-declaration kernel matching the pinned Rust kernel: existence,
+self, same non-zero alliance, declarer refusal, target refusal (target member
+minimum skipped for manual declarations and for an autonomous reply), then the
+30-outgoing-declaration limit. -/
+def warDeclarationCheck (clan target : Option WarClanRef) (outgoingCount : Nat)
+    (manual replying : Bool) : WarCode :=
+  match clan, target with
+  | none, _ => .clanNotFound
+  | _, none => .clanNotFound
+  | some c, some t =>
+    if c.id = t.id then .ownClan
+    else if sameAlliance c.allyId t.allyId then .sameAlliance
+    else match warRefusalCheck c (!manual) with
+      | some code => code
+      | none => match warRefusalCheck t (!manual && !replying) with
+        | some code => code
+        | none => if outgoingCount < warMaxDeclarations then .ok else .warLimit
+
+/-- Boolean form of the war-declaration kernel predicate corresponding to
+`warDeclarationCheck = .ok`. -/
+def warDeclarationAllowedState (clan target : Option WarClanRef) (outgoingCount : Nat)
+    (manual replying : Bool) : Bool :=
+  match clan, target with
+  | some c, some t =>
+    c.id ≠ t.id && !sameAlliance c.allyId t.allyId &&
+    (warRefusalCheck c (!manual)).isNone &&
+    (warRefusalCheck t (!manual && !replying)).isNone &&
+    outgoingCount < warMaxDeclarations
+  | _, _ => false
+
+/-- Requester authorization: clan leader or the `CP_CL_CLAN_WAR` privilege. -/
+def warPrivilegeOk (isLeader : Bool) (privileges : Nat) : Bool :=
+  isLeader || bitSet privileges warClanWarPrivilege
+
+/-- Full manual/autonomous declaration permission: privilege plus kernel `ok`. -/
+def warDeclarePermitted (clan target : Option WarClanRef) (outgoingCount : Nat)
+    (isLeader : Bool) (privileges : Nat) (manual replying : Bool) : Bool :=
+  warPrivilegeOk isLeader privileges &&
+  warDeclarationCheck clan target outgoingCount manual replying = .ok
+
+/-- Directed declaration state: per directed pair `(from, to)` an optional active
+revision, plus the append-only declaration history. A `none` entry is neutral; a
+declaration is active while the entry is `some revision`. -/
+structure WarState where
+  decl : Nat → Nat → Option Nat
+  history : List (Nat × Nat)
+
+/-- Declarations are valid ids: positive safe integers; 0 is the empty clan id. -/
+def warValidId (id : Nat) : Bool := 0 < id
+
+/-- Initial war state: no declarations and empty history. -/
+def emptyWarState : WarState := { decl := fun _ _ => none, history := [] }
+
+/-- Latest revision of a directed pair (`0` when neutral). -/
+def pairRevision (store : WarState) (src dst : Nat) : Nat :=
+  (store.decl src dst).getD 0
+
+/-- Whether an active directed declaration `from -> to` exists. -/
+def warDeclActive (store : WarState) (src dst : Nat) : Bool :=
+  (store.decl src dst).isSome
+
+/-- Declare `from -> to`: set the directed entry active with revision one above the
+previous revision for that pair and append the pair to the history. -/
+def warDeclare (store : WarState) (src dst : Nat) : WarState :=
+  { decl := fun x y => if x = src ∧ y = dst then some (pairRevision store src dst + 1) else store.decl x y,
+    history := store.history ++ [(src, dst)] }
+
+/-- Withdraw/stop one directed side, leaving the opposite direction untouched. -/
+def warWithdraw (store : WarState) (src dst : Nat) : WarState :=
+  { store with decl := fun x y => if x = src ∧ y = dst then none else store.decl x y }
+
+/-- Dissolving/removing a clan closes every declaration incident to it. -/
+def warCloseClan (store : WarState) (clanId : Nat) : WarState :=
+  { store with decl := fun x y => if x = clanId ∨ y = clanId then none else store.decl x y }
+
+/-- Viewer-relative relation label from the directed active state (mutual label
+requires both directed sides active). -/
+def warStateRelation (store : WarState) (viewer other : Nat) : String :=
+  warRelationName (warDeclActive store viewer other) (warDeclActive store other viewer)
+
+/-- Viewer-relative relation revision = max of the two directed revisions. -/
+def warStateRevision (store : WarState) (viewer other : Nat) : Nat :=
+  warRevision (pairRevision store viewer other) (pairRevision store other viewer)
+
+/-- D6 quartering contribution: a death is quartered when the killer's clan has an
+outgoing declaration against the victim's clan, or on a Seven Signs festival death;
+mutual war is not required. -/
+def quarteringInput (outgoing festival : Bool) : Bool := outgoing || festival
+
+/-- Authority-blocked clan-war timing policy (R-D6-3). No canonical C4 numbers are
+asserted here: `autoExpiry`, `durationMs` and `redeclareCooldownMs` are caller
+parameters (pre-cutover JS never expires declarations; bot timers are simulation
+policy; public C4-era descriptions of finite phases vary). -/
+structure WarTiming where
+  autoExpiry : Bool
+  durationMs : Nat
+  redeclareCooldownMs : Nat
+  deriving DecidableEq, Repr
+
+/-- A finite war started at `start` has expired at `now` only when automatic expiry
+is enabled and `start + durationMs <= now`; with `autoExpiry = false` declarations
+persist until withdrawn. -/
+def warExpired (timing : WarTiming) (start now : Nat) : Bool :=
+  timing.autoExpiry && start + timing.durationMs ≤ now
+
+/-- Redeclaration after a withdrawal at `withdrawnAt` is allowed once the policy
+cooldown has elapsed (`redeclareCooldownMs = 0` allows immediate redeclaration). -/
+def redeclareAllowed (timing : WarTiming) (withdrawnAt now : Nat) : Bool :=
+  withdrawnAt + timing.redeclareCooldownMs ≤ now
+
+/-! ## Alliance identity and relation predicates -/
+
+/-- Identity fields carried on the clan record (`allyId/allyName/allyCrestId`). -/
+structure ClanIdentity where
+  allyId : Nat
+  allyName : String
+  allyCrestId : Nat
+  deriving DecidableEq, Repr
+
+def identityFields : List String := ["allyId", "allyName", "allyCrestId"]
+
+/-- `normalizeClan` preserves the three ally identity fields. -/
+def normalizeIdentity (c : ClanIdentity) : ClanIdentity :=
+  { allyId := c.allyId, allyName := c.allyName, allyCrestId := c.allyCrestId }
+
+/-- A member clan counts as a castle clan when it owns a castle directly or its
+alliance contains a clan that owns a castle. -/
+def isCastleClan (allianceClans : List Nat) (castleOwnerClanId memberClanId : Nat) : Bool :=
+  memberClanId = castleOwnerClanId ||
+  (allianceClans.contains memberClanId && allianceClans.contains castleOwnerClanId)
+
+/-- Seven Signs castle/ally Dawn restriction: with castle rules enabled and rank >= 2,
+a castle clan must join Dawn; all other clans may choose either side. -/
+def castleClanDawnOnly (castleRules : Bool) (rank : Nat) (castleClan : Bool) (side : Nat) : Bool :=
+  if castleRules && 2 ≤ rank && castleClan then side = 2 else true
+
 end C4Spec.Clan
