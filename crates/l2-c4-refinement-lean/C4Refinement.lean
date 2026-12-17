@@ -2,8 +2,13 @@ import C4Spec
 import ProgressionLean.L2ProgressionVerified
 import C4Lean.L2C4RulesVerified
 import EconomyLean.L2EconomyVerified
+import GeodataLean.L2GeodataVerified
 import C4Refinement.Progression
 import C4Refinement.DeathPenalty
+import C4Refinement.Geodata
+import C4Refinement.WeightPenalty
+import C4Refinement.Economy
+import C4Refinement.Warehouse
 
 /-! # C4 implementation/refinement bridge
 
@@ -13,20 +18,40 @@ models that back the runtime rules:
 * `ProgressionLean.L2ProgressionVerified` (effective level cap, level clamp,
   maximum allowed experience, award accounting, level resolution);
 * `C4Lean.L2C4RulesVerified` (death EXP loss brackets and exact interval
-  rounding);
-* `EconomyLean.L2EconomyVerified` (imported here for the shared kernel/toolchain
-  check; the extracted economy rules are outside this C4 specification batch,
-  and the clean-room `C4Spec/Economy.lean` castle tax/treasury model has no
-  Aeneas refinement theorem yet).
+  rounding, Weight Penalty kernels, NPC liquidation price, servitor penalty,
+  default weapon enchant chance, base-stat clamps and enchant scaling);
+* `EconomyLean.L2EconomyVerified` (wallet transfer, stack split/merge, warehouse
+  fee and deposit/withdraw transitions, enchant outcome, siege teleporter delay);
+* `GeodataLean.L2GeodataVerified` (cell Z/NSWE decode, region/cell indexing,
+  step rule, LOS clearance and vertical A* heuristic);
+* `C4Spec.BridgeKernels` supplies clean-room models for the discrete kernels
+  that did not yet have a C4Spec definition; existing C4Spec definitions
+  (`C4Spec.Inventory`, `C4Spec.WorldRules`, `C4Spec.Progression`,
+  `C4Spec.DeathPenalty`) are reused where they match.
 
-Proven refinement theorems: `effective_level_cap_refines`, `clamp_level_wp`,
-`clamp_level_refines`, `maximum_allowed_experience_refines`,
-`apply_exp_award_refines`, `level_for_experience_refines`,
-`death_exp_loss_bps_refines`, `death_exp_loss_refines`.
+Proven refinement theorems (all audited in `C4Refinement/CheckAxioms.lean`):
+
+* Progression: `effective_level_cap_refines`, `clamp_level_refines`,
+  `maximum_allowed_experience_refines`, `apply_exp_award_refines`,
+  `level_for_experience_refines`;
+* Death penalty: `death_exp_loss_bps_refines`, `death_exp_loss_refines`;
+* Geodata: `block_index_in_region_refines`, `cell_in_block_refines`,
+  `decode_cell_z_refines`, `decode_cell_nswe_refines`,
+  `cell_step_allowed_refines`, `see_over_clear_refines`,
+  `vertical_heuristic_units_refines`, `vertical_heuristic_symmetric_refines`;
+* Weight Penalty: `weight_penalty_grade_refines`,
+  `weight_penalty_run_spd_pct_refines`, `weight_penalty_regen_pct_refines`,
+  `weight_penalty_blocks_combat_refines`, `weight_penalty_blocks_move_refines`;
+* Economy: `transfer_adena_refines`, `split_stack_refines`,
+  `merge_stacks_refines`;
+* Warehouse: `warehouse_deposit_fee_refines`, `warehouse_deposit_refines`,
+  `warehouse_withdraw_refines`.
 
 Remaining bridge scope: the reward/party/quest/resurrect specifications are
 floating-point or runtime-pipeline rules with no Aeneas-extracted Lean model in
 these crates (`f64` `powf`/rounding and WIT base-stat lookup are outside the
 Aeneas subset), so they are characterized by the spec and exercised by oracle
-vectors rather than by an impl-vs-spec Lean theorem. No placeholder proofs and no
-non-standard axioms are used. -/
+vectors rather than by an impl-vs-spec Lean theorem. `death.level_interval_rounding`
+stays partial: `death_exp_loss` is refined, but the interval selection in
+`l2-cold-world-core/src/death.rs` has no Aeneas extraction. No placeholder proofs
+and no non-standard axioms are used. -/

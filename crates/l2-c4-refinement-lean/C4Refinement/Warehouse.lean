@@ -61,9 +61,12 @@ theorem warehouse_deposit_fee_wp (slot_count : Std.U64) :
         intro h; apply hlt; rw [← hi']; exact (UScalar.lt_equiv i slot_count).mp h
       simp only [if_neg hlt, if_neg hlt']
       step as ⟨ i1, hi1 ⟩
-      · rw [hi1, feePerSlot_val]
-      · rw [feePerSlot_val, U64.max_eq]
+      · have hf : C4Spec.BridgeKernels.warehouseDepositFeePerSlot = 30 := rfl
+        rw [U64.max_eq, feePerSlot_val, hf]
+        have ha : C4Spec.Economy.MAX_ADENA / C4Spec.BridgeKernels.warehouseDepositFeePerSlot = 71582788 := by decide
+        have hle : slot_count.val ≤ 71582788 := by omega
         omega
+      · rw [hi1, feePerSlot_val]
 
 theorem warehouse_deposit_fee_refines (slot_count : Std.U64) :
     ∀ r, l2_economy_verified.warehouse_deposit_fee slot_count = ok r →
@@ -178,6 +181,107 @@ theorem warehouse_deposit_refines (st : l2_economy_verified.WarehouseState)
           s.invItem = res.inv_item.val ∧ s.whItem = res.wh_item.val := by
   intro r hr
   have h := warehouse_deposit_wp st item_count fee
+  rw [hr] at h
+  simpa [WP.spec_ok] using h
+
+
+theorem warehouse_withdraw_wp (st : l2_economy_verified.WarehouseState)
+    (item_count : Std.U64) :
+    l2_economy_verified.warehouse_withdraw st item_count ⦃ r =>
+      match r with
+      | none => C4Spec.BridgeKernels.warehouseWithdraw
+          { invAdena := st.inv_adena.val, whAdena := st.wh_adena.val,
+            invItem := st.inv_item.val, whItem := st.wh_item.val }
+          item_count.val = none
+      | some res => ∃ s, C4Spec.BridgeKernels.warehouseWithdraw
+          { invAdena := st.inv_adena.val, whAdena := st.wh_adena.val,
+            invItem := st.inv_item.val, whItem := st.wh_item.val }
+          item_count.val = some s ∧
+          s.invAdena = res.inv_adena.val ∧ s.whAdena = res.wh_adena.val ∧
+          s.invItem = res.inv_item.val ∧ s.whItem = res.wh_item.val ⦄ := by
+  unfold l2_economy_verified.warehouse_withdraw C4Spec.BridgeKernels.warehouseWithdraw
+  by_cases h0 : item_count.val = 0
+  · have h0' : item_count = 0#u64 := UScalar.eq_of_val_eq (by rw [h0]; decide)
+    simp only [if_pos h0', if_pos h0, WP.spec_ok]
+  · have h0' : ¬ item_count = 0#u64 := by
+      intro h; apply h0; have := UScalar.val_eq_of_eq h; rw [this]; decide
+    simp only [if_neg h0', if_neg h0]
+    by_cases h1 : C4Spec.Economy.MAX_ADENA < st.inv_adena.val
+    · have h1' : st.inv_adena > l2_economy_verified.MAX_ADENA := (u64_gt_maxAdena_iff st.inv_adena).mpr h1
+      simp only [if_pos h1, if_pos h1', WP.spec_ok]
+    · have h1' : ¬ st.inv_adena > l2_economy_verified.MAX_ADENA := by
+        intro h; exact h1 ((u64_gt_maxAdena_iff st.inv_adena).mp h)
+      simp only [if_neg h1, if_neg h1']
+      by_cases h2 : C4Spec.Economy.MAX_ADENA < st.wh_adena.val
+      · have h2' : st.wh_adena > l2_economy_verified.MAX_ADENA :=
+          (u64_gt_maxAdena_iff st.wh_adena).mpr h2
+        simp only [if_pos h2, if_pos h2', WP.spec_ok]
+      · have h2' : ¬ st.wh_adena > l2_economy_verified.MAX_ADENA := by
+          intro h; exact h2 ((u64_gt_maxAdena_iff st.wh_adena).mp h)
+        simp only [if_neg h2, if_neg h2']
+        by_cases h3 : C4Spec.BridgeKernels.MAX_STACK < st.inv_item.val
+        · have h3' : st.inv_item > l2_economy_verified.MAX_STACK :=
+            (u64_gt_maxStack_iff st.inv_item).mpr h3
+          simp only [if_pos h3, if_pos h3', WP.spec_ok]
+        · have h3' : ¬ st.inv_item > l2_economy_verified.MAX_STACK := by
+            intro h; exact h3 ((u64_gt_maxStack_iff st.inv_item).mp h)
+          simp only [if_neg h3, if_neg h3']
+          by_cases h4 : C4Spec.BridgeKernels.MAX_STACK < st.wh_item.val
+          · have h4' : st.wh_item > l2_economy_verified.MAX_STACK :=
+              (u64_gt_maxStack_iff st.wh_item).mpr h4
+            simp only [if_pos h4, if_pos h4', WP.spec_ok]
+          · have h4' : ¬ st.wh_item > l2_economy_verified.MAX_STACK := by
+              intro h; exact h4 ((u64_gt_maxStack_iff st.wh_item).mp h)
+            simp only [if_neg h4, if_neg h4']
+            by_cases h5 : st.wh_item.val < item_count.val
+            · have h5' : item_count > st.wh_item := (UScalar.lt_equiv st.wh_item item_count).mpr h5
+              simp only [if_pos h5, if_pos h5', WP.spec_ok]
+            · have h5' : ¬ item_count > st.wh_item := by
+                intro h; exact h5 ((UScalar.lt_equiv st.wh_item item_count).mp h)
+              simp only [if_neg h5, if_neg h5']
+              step as ⟨ i, hi ⟩
+              have hi' : i.val = C4Spec.BridgeKernels.MAX_STACK - st.inv_item.val := by
+                have h : (↑i : Nat) = (↑l2_economy_verified.MAX_STACK : Nat) - (↑st.inv_item : Nat) := hi
+                rw [maxStack_val] at h
+                exact h
+              by_cases h6 : C4Spec.BridgeKernels.MAX_STACK - st.inv_item.val < item_count.val
+              · have h6' : item_count > i := by
+                  rw [gt_iff_lt, UScalar.lt_equiv, hi']; exact h6
+                simp only [if_pos h6, if_pos h6', WP.spec_ok]
+              · have h6' : ¬ item_count > i := by
+                  intro h; apply h6; rw [← hi']; exact (UScalar.lt_equiv i item_count).mp h
+                simp only [if_neg h6, if_neg h6']
+                step as ⟨ i1, hi1 ⟩
+                have h5le : item_count.val ≤ st.wh_item.val := by omega
+                step as ⟨ i2, hi2 ⟩
+                let s : C4Spec.BridgeKernels.WarehouseLedger :=
+                  { invAdena := st.inv_adena.val,
+                    whAdena := st.wh_adena.val,
+                    invItem := st.inv_item.val + item_count.val,
+                    whItem := st.wh_item.val - item_count.val }
+                refine ⟨s, ?_, ?_, ?_, ?_, ?_⟩
+                · rfl
+                · rfl
+                · rfl
+                · exact hi1.symm
+                · exact hi2.symm
+
+theorem warehouse_withdraw_refines (st : l2_economy_verified.WarehouseState)
+    (item_count : Std.U64) :
+    ∀ r, l2_economy_verified.warehouse_withdraw st item_count = ok r →
+      match r with
+      | none => C4Spec.BridgeKernels.warehouseWithdraw
+          { invAdena := st.inv_adena.val, whAdena := st.wh_adena.val,
+            invItem := st.inv_item.val, whItem := st.wh_item.val }
+          item_count.val = none
+      | some res => ∃ s, C4Spec.BridgeKernels.warehouseWithdraw
+          { invAdena := st.inv_adena.val, whAdena := st.wh_adena.val,
+            invItem := st.inv_item.val, whItem := st.wh_item.val }
+          item_count.val = some s ∧
+          s.invAdena = res.inv_adena.val ∧ s.whAdena = res.wh_adena.val ∧
+          s.invItem = res.inv_item.val ∧ s.whItem = res.wh_item.val := by
+  intro r hr
+  have h := warehouse_withdraw_wp st item_count
   rw [hr] at h
   simpa [WP.spec_ok] using h
 

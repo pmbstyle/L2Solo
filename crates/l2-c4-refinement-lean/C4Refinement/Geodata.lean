@@ -126,6 +126,66 @@ theorem see_over_clear_refines (cur ref : Std.I32) :
       have hp : cur.val - ref.val ≤ 64 := by simpa using s
       simp [C4Spec.WorldRules.seeOverClear, hp]
 
+theorem decode_cell_nswe_wp (raw : Std.U16) :
+    l2_geodata_verified.decode_cell_nswe raw ⦃ r =>
+      r.val = C4Spec.WorldRules.decodeCellNswe raw.val ⦄ := by
+  unfold l2_geodata_verified.decode_cell_nswe C4Spec.WorldRules.decodeCellNswe
+  step*
+
+theorem decode_cell_nswe_refines (raw : Std.U16) :
+    ∀ r, l2_geodata_verified.decode_cell_nswe raw = ok r →
+      r.val = C4Spec.WorldRules.decodeCellNswe raw.val := by
+  intro r hr
+  have h := decode_cell_nswe_wp raw
+  rw [hr] at h
+  simpa [WP.spec_ok] using h
+
+theorem decode_cell_z_wp (raw : Std.U16) :
+    l2_geodata_verified.decode_cell_z raw ⦃ r =>
+      r.val = C4Spec.WorldRules.decodeCellZ raw.val ⦄ := by
+  unfold l2_geodata_verified.decode_cell_z C4Spec.WorldRules.decodeCellZ C4Spec.WorldRules.signExtend12
+  step as ⟨ i, hi0 ⟩
+  step as ⟨ i1, hi1 ⟩
+  step as ⟨ hi, hhi ⟩
+  have hraw_lt : raw.val < 65536 := by
+    have h := UScalar.hBounds raw
+    simpa using h
+  have hraw_mod : raw.val % 65536 = raw.val := Nat.mod_eq_of_lt hraw_lt
+  have hi_val : i.val = raw.val := by
+    rw [hi0, UScalar.cast_val_eq]
+    rw [show (2 : Nat) ^ UScalarTy.U32.numBits = 4294967296 by decide]
+    exact Nat.mod_eq_of_lt (by omega)
+  have hhi_val : hi.val = raw.val / 16 * 8 := by
+    rw [hhi, hi1, hi_val]
+  have hmax : IScalar.max IScalarTy.I32 = 2147483647 := IScalar.max_I32_eq
+  have hbound : hi.val ≤ IScalar.max IScalarTy.I32 := by rw [hmax]; omega
+  have hcast : (UScalar.hcast IScalarTy.I32 hi).val = (hi.val : Int) := by
+    have h := UScalar.hcast_inBounds_spec IScalarTy.I32 hi (by omega)
+    simpa [lift] using h
+  split
+  · rename_i hge
+    have hge' : 16384 ≤ hi.val := by simpa [UScalar.le_equiv] using hge
+    have h2048 : 2048 ≤ raw.val % 65536 / 16 := by rw [hraw_mod]; omega
+    simp only [if_pos h2048]
+    step*
+  · rename_i hge
+    have hlt : hi.val < 16384 := by
+      have h' : ¬ (16384 ≤ hi.val) := by simpa [UScalar.le_equiv] using hge
+      omega
+    have hnot : ¬ 2048 ≤ raw.val % 65536 / 16 := by rw [hraw_mod]; omega
+    simp only [if_neg hnot]
+    simp only [WP.spec_ok]
+    rw [hcast, hraw_mod]
+    omega
+
+theorem decode_cell_z_refines (raw : Std.U16) :
+    ∀ r, l2_geodata_verified.decode_cell_z raw = ok r →
+      r.val = C4Spec.WorldRules.decodeCellZ raw.val := by
+  intro r hr
+  have h := decode_cell_z_wp raw
+  rw [hr] at h
+  simpa [WP.spec_ok] using h
+
 theorem cell_step_allowed_refines (from_nswe exit_bit to_nswe : Std.U8)
     (from_z to_z : Std.I32)
     (hexit : exit_bit.val = 1 ∨ exit_bit.val = 2 ∨ exit_bit.val = 4 ∨ exit_bit.val = 8) :

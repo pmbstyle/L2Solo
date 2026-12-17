@@ -144,4 +144,77 @@ theorem split_stack_refines (cur take : Std.U64) :
   rw [hr] at h
   simpa [WP.spec_ok] using h
 
+
+theorem merge_stacks_wp (dst src max_stack : Std.U64) :
+    l2_economy_verified.merge_stacks dst src max_stack ⦃ r =>
+      match r with
+      | none => C4Spec.BridgeKernels.mergeStacks dst.val src.val max_stack.val = none
+      | some res => ∃ f s, C4Spec.BridgeKernels.mergeStacks dst.val src.val max_stack.val = some (f, s) ∧
+          res.first.val = f ∧ res.second.val = s ⦄ := by
+  unfold l2_economy_verified.merge_stacks C4Spec.BridgeKernels.mergeStacks
+  by_cases h0 : max_stack.val = 0
+  · have h0' : max_stack = 0#u64 := UScalar.eq_of_val_eq (by rw [h0]; decide)
+    simp only [if_pos h0', if_pos h0, WP.spec_ok]
+  · have h0' : ¬ max_stack = 0#u64 := by
+      intro h; apply h0; have := UScalar.val_eq_of_eq h; rw [this]; decide
+    simp only [if_neg h0', if_neg h0]
+    by_cases h1 : C4Spec.BridgeKernels.MAX_STACK < max_stack.val
+    · have h1' : max_stack > l2_economy_verified.MAX_STACK := (u64_gt_maxStack_iff max_stack).mpr h1
+      simp only [if_pos h1, if_pos h1', WP.spec_ok]
+    · have h1' : ¬ max_stack > l2_economy_verified.MAX_STACK := by
+        intro h; exact h1 ((u64_gt_maxStack_iff max_stack).mp h)
+      simp only [if_neg h1, if_neg h1']
+      by_cases h2 : max_stack.val < dst.val
+      · have h2' : dst > max_stack := (UScalar.lt_equiv max_stack dst).mpr h2
+        simp only [if_pos h2, if_pos h2', WP.spec_ok]
+      · have h2' : ¬ dst > max_stack := by
+          intro h; exact h2 ((UScalar.lt_equiv max_stack dst).mp h)
+        simp only [if_neg h2, if_neg h2']
+        by_cases h3 : C4Spec.BridgeKernels.MAX_STACK < src.val
+        · have h3' : src > l2_economy_verified.MAX_STACK := (u64_gt_maxStack_iff src).mpr h3
+          simp only [if_pos h3, if_pos h3', WP.spec_ok]
+        · have h3' : ¬ src > l2_economy_verified.MAX_STACK := by
+            intro h; exact h3 ((u64_gt_maxStack_iff src).mp h)
+          simp only [if_neg h3, if_neg h3']
+          step as ⟨ room, hroom ⟩
+          have hroom' : room.val = max_stack.val - dst.val := hroom
+          by_cases hle : src.val ≤ room.val
+          · have hle' : src ≤ room := (UScalar.le_equiv src room).mpr hle
+            rw [if_pos hle']
+            step as ⟨ i, hi ⟩
+            step as ⟨ i1, hi1 ⟩
+            have hmin : min src.val (max_stack.val - dst.val) = src.val := by
+              rw [← hroom']
+              exact Nat.min_eq_left hle
+            refine ⟨dst.val + min src.val (max_stack.val - dst.val),
+              src.val - min src.val (max_stack.val - dst.val), ?_, ?_, ?_⟩
+            · rfl
+            · rw [hmin]; exact hi
+            · rw [hmin]; exact hi1
+          · have hle' : ¬ src ≤ room := by
+              intro h; exact hle ((UScalar.le_equiv src room).mp h)
+            rw [if_neg hle']
+            step as ⟨ i, hi ⟩
+            step as ⟨ i1, hi1 ⟩
+            have hlt : room.val < src.val := Nat.lt_of_not_le hle
+            have hmin : min src.val (max_stack.val - dst.val) = room.val := by
+              rw [← hroom']
+              exact Nat.min_eq_right (Nat.le_of_lt hlt)
+            refine ⟨dst.val + min src.val (max_stack.val - dst.val),
+              src.val - min src.val (max_stack.val - dst.val), ?_, ?_, ?_⟩
+            · rfl
+            · rw [hmin]; exact hi
+            · rw [hmin]; exact hi1
+
+theorem merge_stacks_refines (dst src max_stack : Std.U64) :
+    ∀ r, l2_economy_verified.merge_stacks dst src max_stack = ok r →
+      match r with
+      | none => C4Spec.BridgeKernels.mergeStacks dst.val src.val max_stack.val = none
+      | some res => ∃ f s, C4Spec.BridgeKernels.mergeStacks dst.val src.val max_stack.val = some (f, s) ∧
+          res.first.val = f ∧ res.second.val = s := by
+  intro r hr
+  have h := merge_stacks_wp dst src max_stack
+  rw [hr] at h
+  simpa [WP.spec_ok] using h
+
 end C4Refinement.Economy
