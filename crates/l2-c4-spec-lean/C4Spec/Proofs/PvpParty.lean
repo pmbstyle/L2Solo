@@ -1047,7 +1047,7 @@ theorem getD_mod_mem (e : List Nat) (i f : Nat) (h : e ≠ []) :
   have hpos : 0 < e.length := by cases e <;> simp_all
   have hlt : i % e.length < e.length := Nat.mod_lt _ hpos
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
-  simpa using List.getElem_mem hlt
+  simp
 
 theorem lootRecipient_random_mem (e : List Nat) (h : e ≠ []) (c r f : Nat) :
     lootRecipient .randomSpoil false e c r f ∈ e := by

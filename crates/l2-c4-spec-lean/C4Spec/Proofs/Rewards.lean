@@ -283,22 +283,72 @@ theorem overhitRatio_zero_of_zero_damage {m : Rat} (hm : 0 < m) :
   rw [if_pos hle]
   exact h0
 
+theorem truncFloor_cast_eq {x : Rat} (hx : 0 ≤ x) :
+    ((truncFloor x : Nat) : Rat) = ((Rat.floor x : Int) : Rat) := by
+  unfold truncFloor
+  have hnn : 0 ≤ Rat.floor x := (Rat.le_floor_iff).mpr (by simpa using hx)
+  have h1 : ((Int.toNat (Rat.floor x) : Int) : Rat) = ((Rat.floor x : Int) : Rat) := by
+    rw [Int.toNat_of_nonneg hnn]
+  have h2 : ((Int.toNat (Rat.floor x) : Nat) : Rat) =
+      ((Int.toNat (Rat.floor x) : Int) : Rat) := Rat.intCast_natCast _
+  rw [h2, h1]
+
+theorem truncFloor_le_of_nonneg {x : Rat} (hx : 0 ≤ x) :
+    ((truncFloor x : Nat) : Rat) ≤ x := by
+  rw [truncFloor_cast_eq hx]
+  exact Rat.floor_le x
+
+theorem truncFloor_add_one_gt (x : Rat) : x < ((truncFloor x : Nat) : Rat) + 1 := by
+  by_cases hx : 0 ≤ x
+  · rw [truncFloor_cast_eq hx]
+    have h := Rat.lt_floor_add_one x
+    have hcast : ((Rat.floor x + 1 : Int) : Rat) = ((Rat.floor x : Int) : Rat) + 1 := by
+      push_cast; rfl
+    rw [hcast] at h
+    exact h
+  · have hnn : 0 ≤ ((truncFloor x : Nat) : Rat) := Rat.natCast_nonneg
+    have hx' : x ≤ 0 := by grind
+    grind
+
+theorem truncFloor_of_bounds {x : Rat} {n : Nat} (h1 : (n : Rat) ≤ x)
+    (h2 : x < (n : Rat) + 1) : truncFloor x = n := by
+  unfold truncFloor
+  have hl : (n : Int) ≤ x.floor := (Rat.le_floor_iff).mpr h1
+  have hu : x.floor < (n : Int) + 1 := by
+    rw [Rat.floor_lt_iff]
+    push_cast
+    exact h2
+  have heq : x.floor = (n : Int) := by omega
+  rw [heq]
+  rfl
+
 theorem overhitBonus_spec {base d m : Rat} (hb : 0 ≤ base) (hd : 0 ≤ d)
     (hm : 0 < m) :
-    base * overhitRatio d m - 1 / 2 < overhitBonus base d m ∧
-      overhitBonus base d m ≤ base * overhitRatio d m + 1 / 2 ∧
+    overhitBonus base d m ≤ base * overhitRatio d m ∧
+      base * overhitRatio d m < overhitBonus base d m + 1 ∧
       0 ≤ overhitBonus base d m := by
   have hr : 0 ≤ overhitRatio d m := overhitRatio_nonneg hd hm
   have hx : 0 ≤ base * overhitRatio d m := Rat.mul_nonneg hb hr
-  have hs := roundHalfUp_spec (base * overhitRatio d m)
-  have hnn := roundHalfUp_nonneg hx
-  have hs1 := hs.1
-  have hs2 := hs.2
+  have hle := truncFloor_le_of_nonneg hx
+  have hgt := truncFloor_add_one_gt (base * overhitRatio d m)
   unfold overhitBonus
-  refine ⟨?_, ?_, ?_⟩
-  · grind
-  · grind
-  · exact Rat.intCast_nonneg.mpr hnn
+  refine ⟨hle, hgt, Rat.natCast_nonneg⟩
+
+theorem overhitHalfTie_truncates :
+    overhitBonus 29 25 200 = 3 ∧ adjustedExp 29 25 200 = 32 := by
+  have hratio : overhitRatio 25 200 = 1 / 8 := by
+    unfold overhitRatio
+    have h : (25 : Rat) / 200 ≤ 1 / 4 := by grind
+    rw [if_pos h]
+    grind
+  have hx : (29 : Rat) * overhitRatio 25 200 = 29 / 8 := by rw [hratio]; grind
+  have htrunc : truncFloor ((29 : Rat) * overhitRatio 25 200) = 3 := by
+    apply truncFloor_of_bounds
+    · rw [hx]; grind
+    · rw [hx]; grind
+  constructor
+  · unfold overhitBonus; rw [htrunc]; grind
+  · unfold adjustedExp overhitBonus; rw [htrunc]; grind
 
 theorem overhitBonus_nonneg {base d m : Rat} (hb : 0 ≤ base) (hd : 0 ≤ d)
     (hm : 0 < m) : 0 ≤ overhitBonus base d m :=
@@ -312,14 +362,15 @@ theorem adjustedExp_ge_base {base d m : Rat} (hb : 0 ≤ base) (hd : 0 ≤ d)
 
 theorem adjustedExp_bounds {base d m : Rat} (hb : 0 ≤ base) (hd : 0 ≤ d)
     (hm : 0 < m) :
-    base + base * overhitRatio d m - 1 / 2 < adjustedExp base d m ∧
-      adjustedExp base d m ≤ base + base * overhitRatio d m + 1 / 2 ∧
-      adjustedExp base d m ≤ base + base * (1 / 4) + 1 / 2 := by
+    base ≤ adjustedExp base d m ∧
+      adjustedExp base d m ≤ base + base * overhitRatio d m ∧
+      adjustedExp base d m < base + base * (1 / 4) + 1 := by
   have h1 := (overhitBonus_spec hb hd hm).1
   have h2 := (overhitBonus_spec hb hd hm).2.1
   have hr := overhitRatio_le_quarter d m
   have hmul : base * overhitRatio d m ≤ base * (1 / 4) :=
     Rat.mul_le_mul_of_nonneg_left hr hb
+  have hb0 : 0 ≤ overhitBonus base d m := (overhitBonus_spec hb hd hm).2.2
   unfold adjustedExp
   refine ⟨?_, ?_, ?_⟩
   · grind

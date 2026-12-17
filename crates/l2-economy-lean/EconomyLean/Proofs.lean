@@ -28,7 +28,7 @@ theorem transfer_adena_spec (from_adena to_adena amount : Std.U64) :
         res.from_adena.val ≤ MAX_ADENA.val ∧
         res.to_adena.val ≤ MAX_ADENA.val ⦄ := by
   unfold transfer_adena
-  split_ifs <;> step* <;> scalar_tac
+  split_ifs <;> step*; scalar_tac
 
 /--
 Theorem 2 (`split_stack_spec`): never underflows; when it returns `some res`:
@@ -46,7 +46,7 @@ theorem split_stack_spec (current take : Std.U64) :
         res.first.val ≤ MAX_STACK.val ∧
         res.second.val ≤ MAX_STACK.val ⦄ := by
   unfold split_stack
-  split_ifs <;> step* <;> scalar_tac
+  split_ifs <;> step*; scalar_tac
 
 /--
 Theorem 3 (`merge_stacks_spec`): never overflows; when it returns `some res`:
@@ -79,7 +79,7 @@ theorem warehouse_deposit_fee_spec (slot_count : Std.U64) :
       | none => True
       | some fee => fee.val = slot_count.val * 30 ∧ fee.val ≤ MAX_ADENA.val ⦄ := by
   unfold warehouse_deposit_fee WAREHOUSE_DEPOSIT_FEE_PER_SLOT MAX_ADENA
-  step* <;> scalar_tac
+  step*
 
 /--
 Theorem 5 (`warehouse_deposit_spec`): never overflows/underflows; when it returns
@@ -101,7 +101,7 @@ theorem warehouse_deposit_spec (st : WarehouseState) (item_count fee : Std.U64) 
         res.inv_item.val ≤ MAX_STACK.val ∧
         res.wh_item.val ≤ MAX_STACK.val ⦄ := by
   unfold warehouse_deposit
-  split_ifs <;> step* <;> scalar_tac
+  split_ifs <;> step*; scalar_tac
 
 /--
 Theorem 6 (`warehouse_withdraw_spec`): never overflows/underflows; when it returns
@@ -122,7 +122,7 @@ theorem warehouse_withdraw_spec (st : WarehouseState) (item_count : Std.U64) :
         res.inv_item.val ≤ MAX_STACK.val ∧
         res.wh_item.val ≤ MAX_STACK.val ⦄ := by
   unfold warehouse_withdraw
-  split_ifs <;> step* <;> scalar_tac
+  split_ifs <;> step*; scalar_tac
 
 /--
 Theorem 7 (`apply_enchant_spec`): never overflows the `u16` enchant level; when it
@@ -144,7 +144,7 @@ theorem apply_enchant_spec (level safe_level max_level : Std.U16)
         (blessed = true → res.broken = false) ∧
         (res.broken = true → res.level.val = 0) ⦄ := by
   unfold apply_enchant
-  split_ifs <;> step* <;> scalar_tac
+  split_ifs <;> step*
 
 /--
 Two-step warehouse round trip (deposit then withdraw) never panics and conserves

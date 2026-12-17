@@ -11,12 +11,27 @@ open C4Spec.ExpMul
 open C4Spec.Rewards
 open C4Spec.Proofs.Rewards
 
-theorem killSp_independent_of_expMul (shareSp : Nat) (spRate : Rat) (m₁ m₂ : Rat) :
-    (killPipeline 0 shareSp 1 spRate m₁).2 = (killPipeline 0 shareSp 1 spRate m₂).2 := rfl
+theorem killSp_expertise_penalty_100 :
+    killSp 100 1 (22 / 100) = 22 := by
+  unfold killSp
+  have h : ((100 : Nat) : Rat) * 1 * (22 / 100) = ((22 : Nat) : Rat) := by grind
+  rw [h]
+  exact roundHalfUpClamped_natCast 22
 
-theorem questSp_independent_of_expMul (stepSp : Nat) (questSpRate : Rat) (m₁ m₂ : Rat) :
-    (questPipeline 0 stepSp 1 questSpRate m₁).2 =
-      (questPipeline 0 stepSp 1 questSpRate m₂).2 := rfl
+theorem questSp_expertise_penalty_100 :
+    questSp 100 1 (22 / 100) = 22 := by
+  unfold questSp
+  have h : ((100 : Nat) : Rat) * 1 * (22 / 100) = ((22 : Nat) : Rat) := by grind
+  rw [h]
+  exact roundHalfUpClamped_natCast 22
+
+theorem killPipeline_sp_applies_expMul :
+    (killPipeline 100 100 1 1 (22 / 100)).2 = 22 :=
+  killSp_expertise_penalty_100
+
+theorem questPipeline_sp_applies_expMul :
+    (questPipeline 100 100 1 1 (22 / 100)).2 = 22 :=
+  questSp_expertise_penalty_100
 
 theorem killExp_zero_share (expRate expMul : Rat) : killExp 0 expRate expMul = 0 := by
   unfold killExp
@@ -24,9 +39,9 @@ theorem killExp_zero_share (expRate expMul : Rat) : killExp 0 expRate expMul = 0
   rw [h0]
   exact roundHalfUpClamped_zero
 
-theorem killSp_zero_share (spRate : Rat) : killSp 0 spRate = 0 := by
+theorem killSp_zero_share (spRate expMul : Rat) : killSp 0 spRate expMul = 0 := by
   unfold killSp
-  have h0 : ((0 : Nat) : Rat) * spRate = 0 := by grind
+  have h0 : ((0 : Nat) : Rat) * spRate * expMul = 0 := by grind
   rw [h0]
   exact roundHalfUpClamped_zero
 
@@ -37,6 +52,13 @@ theorem questExp_zero_step (questExpRate expMul : Rat) :
   rw [h0]
   exact roundHalfUpClamped_zero
 
+theorem questSp_zero_step (questSpRate expMul : Rat) :
+    questSp 0 questSpRate expMul = 0 := by
+  unfold questSp
+  have h0 : (((0 : Nat) : Rat) * questSpRate) * expMul = 0 := by grind
+  rw [h0]
+  exact roundHalfUpClamped_zero
+
 theorem killExp_zero_mul (shareExp : Nat) (expRate : Rat) :
     killExp shareExp expRate 0 = 0 := by
   unfold killExp
@@ -44,23 +66,24 @@ theorem killExp_zero_mul (shareExp : Nat) (expRate : Rat) :
   rw [h0]
   exact roundHalfUpClamped_zero
 
-theorem killSp_zero_rate (shareSp : Nat) : killSp shareSp 0 = 0 := by
+theorem killSp_zero_mul (shareSp : Nat) (spRate : Rat) :
+    killSp shareSp spRate 0 = 0 := by
   unfold killSp
-  have h0 : (shareSp : Rat) * 0 = 0 := by grind
+  have h0 : (shareSp : Rat) * spRate * 0 = 0 := by grind
+  rw [h0]
+  exact roundHalfUpClamped_zero
+
+theorem killSp_zero_rate (shareSp : Nat) (expMul : Rat) : killSp shareSp 0 expMul = 0 := by
+  unfold killSp
+  have h0 : (shareSp : Rat) * 0 * expMul = 0 := by grind
   rw [h0]
   exact roundHalfUpClamped_zero
 
 theorem killExp_one_mul (shareExp : Nat) (expRate : Rat) :
-    killExp shareExp expRate 1 = killSp shareExp expRate := by
-  unfold killExp killSp
-  have h : (shareExp : Rat) * expRate * 1 = (shareExp : Rat) * expRate := by grind
-  rw [h]
+    killExp shareExp expRate 1 = killSp shareExp expRate 1 := rfl
 
 theorem questExp_one_mul (stepExp : Nat) (questExpRate : Rat) :
-    questExp stepExp questExpRate 1 = questSp stepExp questExpRate := by
-  unfold questExp questSp
-  have h : ((stepExp : Rat) * questExpRate) * 1 = (stepExp : Rat) * questExpRate := by grind
-  rw [h]
+    questExp stepExp questExpRate 1 = questSp stepExp questExpRate 1 := rfl
 
 theorem killExp_mono_mul {m₁ m₂ : Rat} (h : m₁ ≤ m₂) (shareExp : Nat) {expRate : Rat}
     (hr : 0 ≤ expRate) : killExp shareExp expRate m₁ ≤ killExp shareExp expRate m₂ := by
@@ -68,8 +91,17 @@ theorem killExp_mono_mul {m₁ m₂ : Rat} (h : m₁ ≤ m₂) (shareExp : Nat) 
   apply roundHalfUpClamped_monotone
   exact Rat.mul_le_mul_of_nonneg_left h (Rat.mul_nonneg Rat.natCast_nonneg hr)
 
-theorem killSp_independent_value (shareSp : Nat) (spRate : Rat) :
-    killSp shareSp spRate = roundHalfUpClamped ((shareSp : Rat) * spRate) := rfl
+theorem killSp_mono_mul {m₁ m₂ : Rat} (h : m₁ ≤ m₂) (shareSp : Nat) {spRate : Rat}
+    (hr : 0 ≤ spRate) : killSp shareSp spRate m₁ ≤ killSp shareSp spRate m₂ := by
+  unfold killSp
+  apply roundHalfUpClamped_monotone
+  exact Rat.mul_le_mul_of_nonneg_left h (Rat.mul_nonneg Rat.natCast_nonneg hr)
+
+theorem killSp_one_mul (shareSp : Nat) (spRate : Rat) :
+    killSp shareSp spRate 1 = roundHalfUpClamped ((shareSp : Rat) * spRate) := by
+  unfold killSp
+  have h : (shareSp : Rat) * spRate * 1 = (shareSp : Rat) * spRate := by grind
+  rw [h]
 
 theorem killExp_expertise_penalty (shareExp : Nat) (expRate : Rat) :
     killExp shareExp expRate (22 / 100) =

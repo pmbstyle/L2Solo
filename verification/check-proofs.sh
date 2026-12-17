@@ -2,6 +2,11 @@
 # Build the Lean 4 projects for the Aeneas-verified cores, check that no proof uses
 # sorry/admit, and audit #print axioms for every public theorem.
 #
+# The build step also enforces a zero-warning gate on source-located Lean linter
+# warnings (`warning: <path>.lean:<line>:<col>:`); non-source Lake notices such as
+# "ignoring missing manifest" are not counted. This keeps proof files warning-free
+# without adding global linter suppressions.
+#
 #   verification/check-proofs.sh [<key>|all|all-promoted|c4-spec|c4-refinement|c4]   (default: progression)
 #
 #   <key>        = progression | c4-rules | economy | combat | stat | geodata | planner | wish
@@ -179,7 +184,21 @@ for key in $TARGETS; do
   echo "OK: no sorry/admit tokens"
 
   echo "== [$key] lake build (Lean 4.36.0) =="
-  "$LAKE_BIN" -d "$LEAN_DIR" "${LAKE_CONFIG_ARGS[@]}" build
+  BUILD_LOG="$(mktemp "${TMPDIR:-/tmp}/l2-$key-build.XXXXXX")"
+  "$LAKE_BIN" -d "$LEAN_DIR" "${LAKE_CONFIG_ARGS[@]}" build 2>&1 | tee "$BUILD_LOG"
+
+  # Fail on source-located Lean linter warnings (proof-code warnings). Non-source
+  # Lake notices such as "ignoring missing manifest" are intentionally excluded.
+  WARN_PATTERN='^warning: [^[:space:]]+\.lean:[0-9]+:[0-9]+:'
+  WARN_COUNT="$(grep -cE "$WARN_PATTERN" "$BUILD_LOG" || true)"
+  if [ "${WARN_COUNT:-0}" -gt 0 ]; then
+    echo "error: $WARN_COUNT Lean linter warning(s) in $key build (warning gate requires 0):" >&2
+    grep -E "$WARN_PATTERN" "$BUILD_LOG" >&2
+    rm -f "$BUILD_LOG"
+    exit 1
+  fi
+  echo "OK: 0 Lean linter warnings"
+  rm -f "$BUILD_LOG"
 
   echo "== [$key] #print axioms audit =="
   LOG="$(mktemp "${TMPDIR:-/tmp}/l2-$key-axioms.XXXXXX")"

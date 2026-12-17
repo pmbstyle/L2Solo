@@ -833,51 +833,51 @@ theorem convertFactor_known_max : convertFactor (999 / 1000) 1 3 = 3 := by
     apply floorClamped_eq_of_bounds (n := 2) <;> grind
   rw [hfl]
 
-theorem convertAllStep_missingFrom (held : Nat → Nat) (cond src dst amount min max : Nat)
+theorem convertAllStep_missingFrom (held : Nat → Nat) (cond src dst min max : Nat)
     (roll : Rat) (hz : held src = 0) :
-    (convertAllStep held cond src dst amount min max roll).ok = false ∧
-      (convertAllStep held cond src dst amount min max roll).code = some "missing_from" ∧
-      (convertAllStep held cond src dst amount min max roll).held = held ∧
-      (convertAllStep held cond src dst amount min max roll).consumed = 0 ∧
-      (convertAllStep held cond src dst amount min max roll).cond = cond := by
+    (convertAllStep held cond src dst min max roll).ok = false ∧
+      (convertAllStep held cond src dst min max roll).code = some "missing_from" ∧
+      (convertAllStep held cond src dst min max roll).held = held ∧
+      (convertAllStep held cond src dst min max roll).consumed = 0 ∧
+      (convertAllStep held cond src dst min max roll).cond = cond := by
   unfold convertAllStep
   simp [hz]
 
-theorem convertAllStep_ok (held : Nat → Nat) (cond src dst amount min max : Nat)
+theorem convertAllStep_ok (held : Nat → Nat) (cond src dst min max : Nat)
     (roll : Rat) (hz : held src ≠ 0) :
-    (convertAllStep held cond src dst amount min max roll).ok = true ∧
-      (convertAllStep held cond src dst amount min max roll).code = none ∧
-      (convertAllStep held cond src dst amount min max roll).held =
-        addItem (setItem held src 0) dst (amount * convertFactor roll min max) ∧
-      (convertAllStep held cond src dst amount min max roll).factor =
+    (convertAllStep held cond src dst min max roll).ok = true ∧
+      (convertAllStep held cond src dst min max roll).code = none ∧
+      (convertAllStep held cond src dst min max roll).held =
+        addItem (setItem held src 0) dst (held src * convertFactor roll min max) ∧
+      (convertAllStep held cond src dst min max roll).factor =
         convertFactor roll min max ∧
-      (convertAllStep held cond src dst amount min max roll).consumed = held src ∧
-      (convertAllStep held cond src dst amount min max roll).cond = cond := by
+      (convertAllStep held cond src dst min max roll).consumed = held src ∧
+      (convertAllStep held cond src dst min max roll).cond = cond := by
   unfold convertAllStep
   have hz' : ¬ held src = 0 := hz
   simp [hz']
 
-theorem convertAllStep_ok_iff (held : Nat → Nat) (cond src dst amount min max : Nat)
+theorem convertAllStep_ok_iff (held : Nat → Nat) (cond src dst min max : Nat)
     (roll : Rat) :
-    (convertAllStep held cond src dst amount min max roll).ok = true ↔ held src ≠ 0 := by
+    (convertAllStep held cond src dst min max roll).ok = true ↔ held src ≠ 0 := by
   unfold convertAllStep
   by_cases h : held src = 0
   · simp [h]
   · simp [h]
 
-theorem convertAllStep_consumes_all (held : Nat → Nat) (cond src dst amount min max : Nat)
+theorem convertAllStep_consumes_all (held : Nat → Nat) (cond src dst min max : Nat)
     (roll : Rat) (hz : held src ≠ 0) (hne : dst ≠ src) :
-    getItem (convertAllStep held cond src dst amount min max roll).held src = 0 := by
-  rcases (convertAllStep_ok held cond src dst amount min max roll hz) with ⟨_, _, hheld, _⟩
+    getItem (convertAllStep held cond src dst min max roll).held src = 0 := by
+  rcases (convertAllStep_ok held cond src dst min max roll hz) with ⟨_, _, hheld, _⟩
   rw [hheld]
   have hne' : src ≠ dst := fun h => hne h.symm
   simp [getItem, addItem, setItem, hne']
 
-theorem convertAllStep_credit (held : Nat → Nat) (cond src dst amount min max : Nat)
+theorem convertAllStep_credit (held : Nat → Nat) (cond src dst min max : Nat)
     (roll : Rat) (hz : held src ≠ 0) (hne : dst ≠ src) :
-    getItem (convertAllStep held cond src dst amount min max roll).held dst =
-      held dst + amount * convertFactor roll min max := by
-  rcases (convertAllStep_ok held cond src dst amount min max roll hz) with ⟨_, _, hheld, _⟩
+    getItem (convertAllStep held cond src dst min max roll).held dst =
+      held dst + held src * convertFactor roll min max := by
+  rcases (convertAllStep_ok held cond src dst min max roll hz) with ⟨_, _, hheld, _⟩
   rw [hheld]
   have hne' : dst ≠ src := hne
   simp [getItem, addItem, setItem, hne']

@@ -21,8 +21,10 @@ the pure `l2-quest-core` engines and the pre-cutover L2Solo JS `QuestService`/
   each weight until negative, last choice as fallback; `if_owned` branch and
   per-item Adena; Adena floor via `C4Spec.Quest.questAdenaReward`;
 * abort/cleanup retains receipt (`reward:*`), `completions` and `cashouts`
-  variables while unequipped held quest items are taken; repeatable finish
-  returns to `created`, non-repeatable to `completed`;
+  variables while unequipped held quest items are taken; repeatable
+  delivery/choice/COMPLETE finish returns to `created`, non-repeatable to
+  `completed`, while the cashout/quitPays finish emits `created`; cashout
+  increments `cashouts` on every paid sale and has no configured nextCond;
 * quest-spawn ownership: a dynamic spawn is visible only to the owning actor's
   quest (`ownerId`/`questId` match).
 
@@ -98,9 +100,23 @@ def abortKeepsVar : VarKind → Bool
   | .cashouts => true
   | .other => false
 
-/-- Finish status: repeatable quests return to `created`; otherwise completed. -/
+/-- Finish status for the delivery/choice/COMPLETE paths: repeatable quests
+return to `created`; otherwise completed. The cashout/quitPays path uses
+`cashoutFinishStatus` (always `created`). -/
 def finishStatus (repeatable : Bool) : QStatus :=
   if repeatable then .created else .completed
+
+/-- Cashout/quitPays finish status (pre-cutover DeclarativeQuest cashout:
+`status: finish ? 'created' : 'started'`); doesn't depend on repeatability. -/
+def cashoutFinishStatus : QStatus := .created
+
+/-- Cashout sale counter: increments on every paid sale, not only on finish
+(pre-cutover `cashouts: state.getInt('cashouts') + (paid ? 1 : 0)`). -/
+def cashoutCounter (prior : Nat) (paid : Bool) : Nat := prior + (if paid then 1 else 0)
+
+/-- Cashout condition: the cashout path has no nextCond; non-finish keeps the
+current cond (an ordered hand-in extra may override it) and finish resets to 0. -/
+def cashoutCond (cond : Nat) (finish : Bool) : Nat := if finish then 0 else cond
 
 /-- Once-reward receipt gate: a reward is granted only when its receipt is absent. -/
 def rewardGranted (receiptPresent : Bool) : Bool := !receiptPresent

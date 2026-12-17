@@ -70,10 +70,9 @@ theorem impairmentsOf_order_independent (xs ys : List Effect) :
   rw [impairmentsOf_append, impairmentsOf_append, mergeImpairments_comm]
 
 theorem canAttack_iff (fakeDeath : Bool) (i : Impairments) :
-    canAttack fakeDeath i = true ↔
-      fakeDeath = false ∧ i.disabled = false ∧ i.physicalMuted = false := by
+    canAttack fakeDeath i = true ↔ fakeDeath = false ∧ i.disabled = false := by
   unfold canAttack
-  cases fakeDeath <;> cases i.disabled <;> cases i.physicalMuted <;> simp
+  cases fakeDeath <;> cases i.disabled <;> simp
 
 theorem canMove_iff (fakeDeath : Bool) (es : List Effect) (i : Impairments) :
     canMove fakeDeath es i = true ↔
@@ -81,11 +80,13 @@ theorem canMove_iff (fakeDeath : Bool) (es : List Effect) (i : Impairments) :
   unfold canMove
   cases fakeDeath <;> cases h : activeImmobile es <;> cases i.disabled <;> cases i.rooted <;> simp
 
-theorem canCast_iff (fakeDeath : Bool) (i : Impairments) :
-    canCast fakeDeath i = true ↔
-      fakeDeath = false ∧ i.disabled = false ∧ i.silenced = false ∧ i.magicMuted = false := by
+theorem canCast_iff (fakeDeath magicSkill : Bool) (i : Impairments) :
+    canCast fakeDeath magicSkill i = true ↔
+      fakeDeath = false ∧ i.disabled = false ∧ i.silenced = false ∧
+        (if magicSkill then i.magicMuted = false else i.physicalMuted = false) := by
   unfold canCast
-  cases fakeDeath <;> cases i.disabled <;> cases i.silenced <;> cases i.magicMuted <;> simp
+  cases magicSkill <;> cases fakeDeath <;> cases i.disabled <;> cases i.silenced <;>
+    cases i.magicMuted <;> cases i.physicalMuted <;> simp
 
 theorem canBasic_iff (fakeDeath : Bool) (i : Impairments) :
     canBasic fakeDeath i = true ↔ fakeDeath = false ∧ i.disabled = false := by
@@ -95,18 +96,21 @@ theorem canBasic_iff (fakeDeath : Bool) (i : Impairments) :
 theorem disabled_blocks_all (fakeDeath : Bool) (es : List Effect) (i : Impairments)
     (h : i.disabled = true) :
     canAttack fakeDeath i = false ∧ canMove fakeDeath es i = false ∧
-      canCast fakeDeath i = false ∧ canBasic fakeDeath i = false := by
+      canCast fakeDeath false i = false ∧ canCast fakeDeath true i = false ∧
+      canBasic fakeDeath i = false := by
   simp [canAttack, canMove, canCast, canBasic, h]
 
 theorem fakeDeath_blocks_all (es : List Effect) (i : Impairments) :
     canAttack true i = false ∧ canMove true es i = false ∧
-      canCast true i = false ∧ canBasic true i = false := by
+      canCast true false i = false ∧ canCast true true i = false ∧
+      canBasic true i = false := by
   simp [canAttack, canMove, canCast, canBasic]
 
 theorem rooted_blocks_move_only (fakeDeath : Bool) (es : List Effect) (i : Impairments) :
     canAttack fakeDeath { i with rooted := true } = canAttack fakeDeath i ∧
       canBasic fakeDeath { i with rooted := true } = canBasic fakeDeath i ∧
-      canCast fakeDeath { i with rooted := true } = canCast fakeDeath i ∧
+      canCast fakeDeath false { i with rooted := true } = canCast fakeDeath false i ∧
+      canCast fakeDeath true { i with rooted := true } = canCast fakeDeath true i ∧
       canMove fakeDeath es { i with rooted := true } = false := by
   simp [canAttack, canBasic, canCast, canMove]
 
@@ -114,29 +118,32 @@ theorem silence_blocks_cast_only (fakeDeath : Bool) (es : List Effect) (i : Impa
     canAttack fakeDeath { i with silenced := true } = canAttack fakeDeath i ∧
       canMove fakeDeath es { i with silenced := true } = canMove fakeDeath es i ∧
       canBasic fakeDeath { i with silenced := true } = canBasic fakeDeath i ∧
-      canCast fakeDeath { i with silenced := true } = false := by
+      canCast fakeDeath false { i with silenced := true } = false ∧
+      canCast fakeDeath true { i with silenced := true } = false := by
   simp [canAttack, canMove, canBasic, canCast]
 
-theorem physicalMute_blocks_attack_only (fakeDeath : Bool) (es : List Effect) (i : Impairments) :
-    canAttack fakeDeath { i with physicalMuted := true } = false ∧
-      canCast fakeDeath { i with physicalMuted := true } = canCast fakeDeath i ∧
+theorem physicalMute_blocks_physical_cast_only (fakeDeath : Bool) (es : List Effect) (i : Impairments) :
+    canAttack fakeDeath { i with physicalMuted := true } = canAttack fakeDeath i ∧
+      canCast fakeDeath true { i with physicalMuted := true } = canCast fakeDeath true i ∧
+      canCast fakeDeath false { i with physicalMuted := true } = false ∧
       canMove fakeDeath es { i with physicalMuted := true } = canMove fakeDeath es i ∧
       canBasic fakeDeath { i with physicalMuted := true } = canBasic fakeDeath i := by
   simp [canAttack, canMove, canBasic, canCast]
 
-theorem magicMute_blocks_cast_only (fakeDeath : Bool) (es : List Effect) (i : Impairments) :
+theorem magicMute_blocks_magic_cast_only (fakeDeath : Bool) (es : List Effect) (i : Impairments) :
     canAttack fakeDeath { i with magicMuted := true } = canAttack fakeDeath i ∧
+      canCast fakeDeath false { i with magicMuted := true } = canCast fakeDeath false i ∧
+      canCast fakeDeath true { i with magicMuted := true } = false ∧
       canMove fakeDeath es { i with magicMuted := true } = canMove fakeDeath es i ∧
-      canBasic fakeDeath { i with magicMuted := true } = canBasic fakeDeath i ∧
-      canCast fakeDeath { i with magicMuted := true } = false := by
+      canBasic fakeDeath { i with magicMuted := true } = canBasic fakeDeath i := by
   simp [canAttack, canMove, canBasic, canCast]
 
-theorem slowed_does_not_gate (fakeDeath : Bool) (es : List Effect) (i : Impairments) :
-    canAttack fakeDeath { i with slowed := true } = canAttack fakeDeath i ∧
-      canMove fakeDeath es { i with slowed := true } = canMove fakeDeath es i ∧
-      canCast fakeDeath { i with slowed := true } = canCast fakeDeath i ∧
-      canBasic fakeDeath { i with slowed := true } = canBasic fakeDeath i := by
-  simp [canAttack, canMove, canCast, canBasic]
+theorem slow_debuff_has_no_impairment_flags :
+    impairmentOf ({ key := "slow" } : Effect) = defaultImpairments ∧
+      gatesOf false [{ key := "slow" }] =
+        { canAttack := true, canMove := true, canCastPhysical := true,
+          canCastMagic := true, canBasic := true } := by
+  decide
 
 theorem activeImmobile_blocks_move_only (fakeDeath : Bool) (es : List Effect) (i : Impairments)
     (e : Effect) (he : e ∈ es) (himm : boolStat e "immobile" = true) :
@@ -234,10 +241,10 @@ theorem impairment_control_known :
 theorem impairment_mute_immobile_known :
     (impairmentsOf (activeDebuffs [boolEffect "physicalMute" "physicalMute" true])).physicalMuted = true ∧
       gatesOf false [boolEffect "physicalMute" "physicalMute" true] =
-        { canAttack := false, canMove := true, canCastPhysical := true,
+        { canAttack := true, canMove := true, canCastPhysical := false,
           canCastMagic := true, canBasic := true } ∧
       gatesOf false [boolEffect "magicMute" "magicMute" true] =
-        { canAttack := true, canMove := true, canCastPhysical := false,
+        { canAttack := true, canMove := true, canCastPhysical := true,
           canCastMagic := false, canBasic := true } ∧
       gatesOf false [mkEffect "confusion"] =
         { canAttack := true, canMove := true, canCastPhysical := true,
@@ -250,10 +257,13 @@ theorem impairment_mute_immobile_known :
           canCastMagic := false, canBasic := false } := by
   decide
 
-theorem impairment_slowed_flag_known :
-    (impairmentsOf (activeDebuffs [mkEffect "slow"])).slowed = true ∧
+theorem impairment_flags_known :
+    (impairmentsOf (activeDebuffs [boolEffect "physicalMute" "physicalMute" true])).physicalMuted = true ∧
+      (impairmentsOf (activeDebuffs [boolEffect "magicMute" "magicMute" true])).magicMuted = true ∧
       (impairmentsOf (activeDebuffs [mkEffect "stun"])).disabled = true ∧
-      (impairmentsOf (activeDebuffs [mkEffect "fear"])).afraid = true := by
+      (impairmentsOf (activeDebuffs [mkEffect "fear"])).afraid = true ∧
+      (impairmentsOf (activeDebuffs [mkEffect "root"])).rooted = true ∧
+      (impairmentsOf (activeDebuffs [mkEffect "silence"])).silenced = true := by
   decide
 
 theorem impairment_stunned_stat_ignored :
@@ -357,14 +367,14 @@ theorem stack_no_family_debuff_equal_blocks :
     stackOutcome [sfo "k" none none true 2] (sfo "k" none none true 2) =
       { blocked := true, removedKeys := [], keptKeys := ["k"] } := by decide
 
-theorem stack_no_family_level_zero_fallback :
+theorem stack_no_family_level_zero_equal_blocks :
     stackOutcome [sfo "k" none none true 0] (sfo "k" none none true 0) =
-      { blocked := false, removedKeys := ["k"], keptKeys := [] } := by decide
+      { blocked := true, removedKeys := [], keptKeys := ["k"] } := by decide
 
 theorem stack_no_family_multiple_same_key :
     stackOutcome [sfo "k" none none true 1, sfo "k" none none true 3]
       (sfo "k" none none true 3) =
-      { blocked := true, removedKeys := [], keptKeys := ["k", "k"] } := by decide
+      { blocked := false, removedKeys := ["k"], keptKeys := ["k"] } := by decide
 
 theorem stack_family_level_fallback :
     stackOutcome [sfo "a" (some "atk") none false 5] (sfo "b" (some "atk") none false 3) =
@@ -390,8 +400,7 @@ theorem stack_applied_removes_only_existing (existing : List StackEffect) (next 
     (stackOutcome existing next).removedKeys =
         ((displacedBy existing next).getD []).map (fun e => e.key) ∧
       (stackOutcome existing next).keptKeys =
-        (existing.filter (fun e => !(((displacedBy existing next).getD []).any
-          (fun d => d.key == e.key)))).map (fun e => e.key) := by
+        (removeEach ((displacedBy existing next).getD []) existing).map (fun e => e.key) := by
   unfold stackOutcome at h ⊢
   cases hd : displacedBy existing next with
   | none => simp [hd] at h
@@ -537,11 +546,13 @@ theorem displacedBy_no_family_removed_same_key (existing : List StackEffect) (ne
       · split at h
         · simp at h
         · simp only [Option.some.injEq] at h
-          have hrem : removed = first :: rest := h.symm
+          have hrem : removed = [first] := h.symm
           rw [hrem] at hd
-          have hd' : d ∈ existing.filter (fun e => decide (e.key = next.key)) := by
-            rw [hs]; exact hd
-          have := (List.mem_filter.mp hd').2
+          simp only [List.mem_singleton] at hd
+          rw [hd]
+          have hfirst : first ∈ existing.filter (fun e => decide (e.key = next.key)) := by
+            rw [hs]; exact List.mem_cons_self
+          have := (List.mem_filter.mp hfirst).2
           simpa using this
 
 theorem displacedBy_no_family_other_key_empty (existing : List StackEffect) (next : StackEffect)
@@ -558,12 +569,12 @@ theorem displacedBy_no_family_debuff_higher_blocks (existing : List StackEffect)
     (first : StackEffect) (rest : List StackEffect) (hnext : next.family = none)
     (hsame : existing.filter (fun e => decide (e.key = next.key)) = first :: rest)
     (hdeb : next.debuff = true)
-    (hle : incomingLevel next.level ≤ maxLevelOf (first :: rest) first.level) :
+    (hle : first.level ≥ next.level) :
     displacedBy existing next = none := by
   simp only [displacedBy, hnext]
   unfold displacedByNoFamily
   rw [hsame]
-  have hc : (next.debuff && decide (incomingLevel next.level ≤ maxLevelOf (first :: rest) first.level)) = true := by
+  have hc : (next.debuff && decide (first.level ≥ next.level)) = true := by
     simp [hdeb, hle]
   simp [hc]
 
@@ -571,29 +582,29 @@ theorem displacedBy_no_family_buff_higher_blocks (existing : List StackEffect) (
     (first : StackEffect) (rest : List StackEffect) (hnext : next.family = none)
     (hsame : existing.filter (fun e => decide (e.key = next.key)) = first :: rest)
     (hdeb : next.debuff = false)
-    (hlt : incomingLevel next.level < maxLevelOf (first :: rest) first.level) :
+    (hgt : first.level > next.level) :
     displacedBy existing next = none := by
   simp only [displacedBy, hnext]
   unfold displacedByNoFamily
   rw [hsame]
-  have h1 : ¬ (next.debuff && decide (incomingLevel next.level ≤ maxLevelOf (first :: rest) first.level)) = true := by
+  have h1 : ¬ (next.debuff && decide (first.level ≥ next.level)) = true := by
     simp [hdeb]
-  have h2 : (!next.debuff && decide (incomingLevel next.level < maxLevelOf (first :: rest) first.level)) = true := by
-    simp [hdeb, hlt]
+  have h2 : (!next.debuff && decide (first.level > next.level)) = true := by
+    simp [hdeb, hgt]
   simp [h1, h2]
 
 theorem displacedBy_no_family_debuff_lower_replaces (existing : List StackEffect) (next : StackEffect)
     (first : StackEffect) (rest : List StackEffect) (hnext : next.family = none)
     (hsame : existing.filter (fun e => decide (e.key = next.key)) = first :: rest)
     (hdeb : next.debuff = true)
-    (hlt : maxLevelOf (first :: rest) first.level < incomingLevel next.level) :
-    displacedBy existing next = some (first :: rest) := by
+    (hlt : first.level < next.level) :
+    displacedBy existing next = some [first] := by
   simp only [displacedBy, hnext]
   unfold displacedByNoFamily
   rw [hsame]
-  have h1 : ¬ (next.debuff && decide (incomingLevel next.level ≤ maxLevelOf (first :: rest) first.level)) = true := by
+  have h1 : ¬ (next.debuff && decide (first.level ≥ next.level)) = true := by
     simp [hdeb]; omega
-  have h2 : ¬ (!next.debuff && decide (incomingLevel next.level < maxLevelOf (first :: rest) first.level)) = true := by
+  have h2 : ¬ (!next.debuff && decide (first.level > next.level)) = true := by
     simp [hdeb]
   simp [h1, h2]
 
@@ -601,14 +612,14 @@ theorem displacedBy_no_family_buff_equal_replaces (existing : List StackEffect) 
     (first : StackEffect) (rest : List StackEffect) (hnext : next.family = none)
     (hsame : existing.filter (fun e => decide (e.key = next.key)) = first :: rest)
     (hdeb : next.debuff = false)
-    (hle : maxLevelOf (first :: rest) first.level ≤ incomingLevel next.level) :
-    displacedBy existing next = some (first :: rest) := by
+    (hle : first.level ≤ next.level) :
+    displacedBy existing next = some [first] := by
   simp only [displacedBy, hnext]
   unfold displacedByNoFamily
   rw [hsame]
-  have h1 : ¬ (next.debuff && decide (incomingLevel next.level ≤ maxLevelOf (first :: rest) first.level)) = true := by
+  have h1 : ¬ (next.debuff && decide (first.level ≥ next.level)) = true := by
     simp [hdeb]
-  have h2 : ¬ (!next.debuff && decide (incomingLevel next.level < maxLevelOf (first :: rest) first.level)) = true := by
+  have h2 : ¬ (!next.debuff && decide (first.level > next.level)) = true := by
     simp [hdeb]; omega
   simp [h1, h2]
 

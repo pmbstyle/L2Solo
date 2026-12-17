@@ -70,7 +70,7 @@ theorem maximum_allowed_experience_spec (cap_level : Std.U32) (thresholds : Slic
   step as ⟨ idx, hidx ⟩
   by_cases hlt : idx.val < thresholds.length
   · have hcond : idx < thresholds.len := by simp [Slice.len, hlt]
-    rw [if_pos hcond]
+    rw [ite_eq_left hcond]
     step as ⟨ upper, hupper ⟩
     have hidxval : idx.val = cap_level.val := by rw [hidx]; simp
     have hcl : cap_level.val < thresholds.length := by rw [← hidxval]; exact hlt
@@ -79,13 +79,13 @@ theorem maximum_allowed_experience_spec (cap_level : Std.U32) (thresholds : Slic
     have hgeti : (thresholds.val[cap_level.val]!) = thresholds.val[idx.val]'hlt := by
       rw [← hidxval]; exact hget
     by_cases hzero : upper = 0#u64
-    · rw [if_pos hzero]
+    · rw [ite_eq_left hzero]
       step*
-    · rw [if_neg hzero]
+    · rw [ite_eq_right hzero]
       step as ⟨ allowed, hallowed ⟩
       step*
   · have hcond : ¬ (idx < thresholds.len) := by simp [Slice.len, hlt]
-    rw [if_neg hcond]
+    rw [ite_eq_right hcond]
     step*
 
 /-- Theorem 4 (`clamp_total_experience`):
@@ -98,7 +98,7 @@ theorem clamp_total_experience_spec (total_exp max_allowed_exp : Std.U64) :
       r.val = Nat.min total_exp.val max_allowed_exp.val ∧
       (r.val = total_exp.val ∨ r.val = max_allowed_exp.val) ⦄ := by
   unfold clamp_total_experience
-  split_ifs <;> step* <;> scalar_tac
+  split_ifs <;> step*
 
 /-- Theorem 5 (`apply_exp_award`):
 `ProgressionCap.applyAward` accounting is exact and overflow-free:
@@ -130,60 +130,55 @@ theorem apply_exp_award_spec (current_exp requested_exp max_allowed_exp : Std.U6
   · have hcur : current_exp.val ≤ U64.rMax := by simpa [UScalar.rMax] using UScalar.hrBounds current_exp
     have hmaxle : max_allowed_exp.val ≤ U64.rMax := by simpa [UScalar.rMax] using UScalar.hrBounds max_allowed_exp
     by_cases hbig : requested_exp > i
-    · rw [if_pos hbig]
+    · rw [ite_eq_left hbig]
       simp only [bind_ok]
       step as ⟨ total_exp, htotal ⟩
       have hbig' : current_exp.val + requested_exp.val > U64.rMax := by
         have : requested_exp.val > i.val := hbig
         omega
       by_cases htc : total_exp > current_exp
-      · rw [if_pos htc]
+      · rw [ite_eq_left htc]
         step as ⟨ accepted, haccepted ⟩
         by_cases hreq : requested_exp > accepted
-        · rw [if_pos hreq]
+        · rw [ite_eq_left hreq]
           step as ⟨ discarded, hdisc ⟩
           step*
           all_goals grind
-        · rw [if_neg hreq]
+        · rw [ite_eq_right hreq]
           step*
-          all_goals grind
-      · rw [if_neg htc]
+      · rw [ite_eq_right htc]
         simp only [bind_ok]
         by_cases hreq : requested_exp > 0#u64
-        · rw [if_pos hreq]
+        · rw [ite_eq_left hreq]
           step as ⟨ discarded, hdisc ⟩
           step*
-          all_goals grind
-        · rw [if_neg hreq]
+        · rw [ite_eq_right hreq]
           step*
-          all_goals grind
-    · rw [if_neg hbig]
+    · rw [ite_eq_right hbig]
       have hbig' : requested_exp.val ≤ i.val := by simpa using le_of_not_gt hbig
       have hadd : current_exp.val + requested_exp.val ≤ U64.rMax := by omega
       step as ⟨ sum, hsum ⟩
       · simpa [U64.max_eq, U64.rMax] using hadd
       · step as ⟨ total_exp, htotal ⟩
         by_cases htc : total_exp > current_exp
-        · rw [if_pos htc]
+        · rw [ite_eq_left htc]
           step as ⟨ accepted, haccepted ⟩
           by_cases hreq : requested_exp > accepted
-          · rw [if_pos hreq]
+          · rw [ite_eq_left hreq]
             step as ⟨ discarded, hdisc ⟩
             step*
             all_goals grind
-          · rw [if_neg hreq]
+          · rw [ite_eq_right hreq]
             step*
             all_goals grind
-        · rw [if_neg htc]
+        · rw [ite_eq_right htc]
           simp only [bind_ok]
           by_cases hreq : requested_exp > 0#u64
-          · rw [if_pos hreq]
+          · rw [ite_eq_left hreq]
             step as ⟨ discarded, hdisc ⟩
             step*
-            all_goals grind
-          · rw [if_neg hreq]
+          · rw [ite_eq_right hreq]
             step*
-            all_goals grind
 
 def thr (thresholds : Slice Std.U64) (i : Nat) : Nat :=
   if h : i < thresholds.length then (thresholds.val[i]'h).val else 0
@@ -228,13 +223,13 @@ theorem level_for_experience_loop_spec (thresholds : Slice Std.U64) (value : Std
     dsimp only
     by_cases hlt : i.val < cap.val
     · have hlt' : i < cap := by simpa using hlt
-      rw [if_pos hlt']
+      rw [ite_eq_left hlt']
       by_cases hlen : i.val < thresholds.length
       · have hcond : i < thresholds.len := by simpa [Slice.len] using hlen
-        rw [if_pos hcond]
+        rw [ite_eq_left hcond]
         step as ⟨ th, hth ⟩
         by_cases hval : value ≥ th
-        · rw [if_pos (by simp [hval])]
+        · rw [ite_eq_left (by simp [hval])]
           have hile32 : i.val < 2^32 := by
             have h1 : i.val < cap.val := hlt
             have h2 : cap.val ≤ U32.rMax := hcap32
@@ -254,7 +249,7 @@ theorem level_for_experience_loop_spec (thresholds : Slice Std.U64) (value : Std
             have hge : value.val ≥ thr thresholds (result1.val - 1) := by
               have hsub : result1.val - 1 = i.val := by omega
               rw [hsub]
-              simp only [thr, dif_pos hlen]
+              simp only [thr, dite_eq_left hlen]
               simpa [hth] using hval
             simp only [LevelLoopInv]
             refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_⟩
@@ -266,11 +261,11 @@ theorem level_for_experience_loop_spec (thresholds : Slice Std.U64) (value : Std
             · intro l hl1 hl2 _
               omega
             · omega
-        · rw [if_neg (by simp [hval])]
-          simp only [if_false, bind_ok]
+        · rw [ite_eq_right (by simp [hval])]
+          simp only [ite_false, bind_ok]
           step as ⟨ i2, hi2 ⟩
           have hltthr : value.val < thr thresholds i.val := by
-            simp only [thr, dif_pos hlen]
+            simp only [thr, dite_eq_left hlen]
             simpa [hth] using hval
           step*
           simp only [LevelLoopInv]
@@ -299,9 +294,9 @@ theorem level_for_experience_loop_spec (thresholds : Slice Std.U64) (value : Std
               omega
           · omega
       · have hcond : ¬ (i < thresholds.len) := by simpa [Slice.len] using hlen
-        rw [if_neg hcond]
+        rw [ite_eq_right hcond]
         simp only [bind_ok]
-        rw [if_pos trivial]
+        rw [ite_eq_left trivial]
         have hile32 : i.val < 2^32 := by
           have h1 : i.val < cap.val := hlt
           have h2 : cap.val ≤ U32.rMax := hcap32
@@ -333,7 +328,7 @@ theorem level_for_experience_loop_spec (thresholds : Slice Std.U64) (value : Std
             omega
           · omega
     · have hlt' : ¬ (i < cap) := by simpa using hlt
-      rw [if_neg hlt']
+      rw [ite_eq_right hlt']
       have hieq : i.val = cap.val := by omega
       step*
       simp only [LevelLoopPost]
@@ -400,7 +395,7 @@ theorem level_for_experience_spec (total_exp : Std.U64) (fallback cap_level : St
     have hlen0 : 0 < thresholds.length := by omega
     have hzero0 : thr thresholds 0 = 0 := by
       have hget := thresholds_getElem!_eq thresholds 0 hlen0
-      simp only [thr, dif_pos hlen0]
+      simp only [thr, dite_eq_left hlen0]
       rw [← hget]
       exact hzero
     have hge : value.val ≥ thr thresholds (res.val - 1) := by

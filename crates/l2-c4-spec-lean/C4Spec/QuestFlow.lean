@@ -386,17 +386,20 @@ structure ConvertResult where
   cond : Nat
 
 /-- `convert_all`: reject when the source item is absent; otherwise consume the
-whole source stack and grant `amount * factor` of the destination item. -/
-def convertAllStep (held : Nat → Nat) (cond : Nat) (src dst amount min max : Nat)
+whole held source stack and grant `held_src * factor` of the destination item
+(reference/declarative ConvertAllDef has fields from/to/min/max only; there is
+no configured amount). -/
+def convertAllStep (held : Nat → Nat) (cond : Nat) (src dst min max : Nat)
     (roll : Rat) : ConvertResult :=
   if held src = 0 then
     { ok := false, code := some "missing_from", held := held, factor := 0,
       consumed := 0, cond := cond }
   else
+    let consumed := held src
     let factor := convertFactor roll min max
     { ok := true, code := none,
-      held := addItem (setItem held src 0) dst (amount * factor),
-      factor := factor, consumed := held src, cond := cond }
+      held := addItem (setItem held src 0) dst (consumed * factor),
+      factor := factor, consumed := consumed, cond := cond }
 
 /-! ## quest.definition_integrity -/
 

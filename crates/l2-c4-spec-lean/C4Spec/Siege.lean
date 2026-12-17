@@ -287,11 +287,13 @@ def doorRowValid (d : DoorRow) : Bool := decide (0 < d.hp)
 def towerRowValid (t : TowerRow) : Bool := decide (0 < t.id) && decide (0 < t.hp)
 def guardRowValid (g : GuardRow) : Bool := decide (0 < g.id) && decide (0 < g.npcId)
 
-/-- Data-integrity predicate for the siege structure catalog: 81 doors, 36 life towers,
-38 NPC templates, 7 guard skills; every row has a positive id and (for towers/doors)
-positive HP. Individual rows stay data-audited rather than formalized. -/
+/-- Data-integrity predicate for the siege structure catalog: 80 doors, 35 life towers,
+37 NPC templates, 4 distinct guard skill ids (GUARD_SKILLS has 82 rows over 37
+guard NPCs; skill ids 4026, 4027, 4045, 4290); every row has a positive id and
+(for towers/doors) positive HP. Individual rows stay data-audited rather than
+formalized. -/
 def structureDataValid (s : SiegeStructureData) : Bool :=
-  s.doors.length = 81 && s.towers.length = 36 && s.npcTemplates = 38 && s.guardSkills = 7 &&
+  s.doors.length = 80 && s.towers.length = 35 && s.npcTemplates = 37 && s.guardSkills = 4 &&
   s.doors.all doorRowValid && s.towers.all towerRowValid && s.guards.all guardRowValid
 
 /-- Attackers damage a door only when it is attackable; HP persists clamped at zero. -/
@@ -556,6 +558,62 @@ def hallSettleWinner (st : HallState) (winner : Option HallBid) (now : Nat) : Ha
 /-- Repossession clears the owner, advances the round, clears functions and closes doors. -/
 def hallRepossessState (st : HallState) : HallState :=
   { st with owner := 0, round := st.round + 1, functions := [], doorsOpen := false }
+
+/-! ## Clan-hall canonical reference auction/rent edge rules (DEC-20/D-04)
+
+The canonical four-build cross-check rules below are added alongside the L2Solo simulation-policy
+state machine above. Canonical: seller-chosen auction duration in days (auto-sale
+uses 7 days at 10% tax); per-hall deposit from the clan warehouse at listing,
+returned on a successful sale and forfeited on cancellation or no successful
+bids; rent cost failures keep the next-cost deadline/fail count while fail < 8
+and clear them into the auto-sale state at fail >= 8; no-bid settlement is no
+sale with no round bump; unowned halls auto-sell when state 1 or when the state-4
+auto-sell timer has elapsed. The L2Solo 1-day round, round bump, weekly
+repossess and two-week service reserve remain simulation-policy helpers. -/
+
+/-- One auction day in seconds (canonical seller-chosen `nDay`). -/
+def hallAuctionDaySec : Nat := 86400
+/-- Canonical auto-sale duration in days (`RequestAgitAutoSell` nDay=7). -/
+def hallAutoSellDay : Nat := 7
+/-- Canonical sale tax percent (`agit_auction.auction_tax` = 10). -/
+def hallSaleTaxPct : Nat := 10
+/-- Canonical manual bid-cancel tax percent (server passes nTax=10; auto-cancel 0). -/
+def hallBidCancelTaxPct : Nat := 10
+/-- Canonical 7-day sale-cancel lockout (`InCancelPenalty` = 604800 s). -/
+def hallCancelLockoutSec : Nat := 604800
+/-- Canonical rent cost-failure limit: `SetNextCost` keeps the deadline/fail
+count while fail < 8 and clears them + enters auto-sale state at fail >= 8. -/
+def hallRentFailLimit : Nat := 8
+
+/-- Canonical auction end preview: `now + nDay * 86400` seconds (seller chooses
+`nDay` days). -/
+def hallAuctionEnd (now nDay : Nat) : Nat := now + nDay * hallAuctionDaySec
+
+/-- Canonical next-cost schedule state: true while `cost_fail < 8`. -/
+def hallNextCostActive (costFail : Nat) : Bool := costFail < hallRentFailLimit
+
+/-- Canonical auction deposit outcome: the per-hall deposit is returned on a
+successful sale and forfeited on cancellation or when there are no successful
+bids. -/
+inductive HallDepositOutcome | returned | forfeited deriving DecidableEq, Repr
+
+def hallDepositOutcome (sold cancelled : Bool) : HallDepositOutcome :=
+  if sold && !cancelled then .returned else .forfeited
+
+/-- Canonical no-bid settlement (reference `lin_SetAgitAuction`): no sale, owner and
+round unchanged; the auction id is cleared and next_cost/cost_fail reset.
+L2Solo's round-bump/no-bid re-auction is simulation policy (`hallSettleWinner`). -/
+def hallSettleWinnerPts (st : HallState) (winner : Option HallBid) (now : Nat) : HallState :=
+  match winner with
+  | some bid =>
+    { owner := bid.clanId, round := st.round, rentDueAt := now,
+      serviceDueAt := now + hallRentDays, functions := [], doorsOpen := false }
+  | none => st
+
+/-- Canonical unowned-hall auto-sale trigger: state 1, or state 4 with the
+auto-sell flag set and its timer elapsed (`info+0x8cc == 1 && info+0x8d0 <= now`). -/
+def hallAutoSellTriggered (owner state : Nat) (autoSellFlag : Bool) (autoSellAt now : Nat) : Bool :=
+  owner = 0 && (state = 1 || (autoSellFlag && state = 4 && autoSellAt ≤ now))
 
 /-! ## Clan-hall function tables, gating and reserve -/
 
