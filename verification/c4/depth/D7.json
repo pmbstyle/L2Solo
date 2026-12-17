@@ -8,259 +8,272 @@
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Grand-boss overlay replaces base rows, effectiveMaxHp formula and kill EXP/SP coefficients; Lean overlay/data integrity predicates + dataEvidence; issue 328.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (14 audited theorems): 12-row overlay partition (3 bosses + 9 minions), undead subset, replacement semantics (overlay rows win, shadowed base rows removed, count preserved when all overlay ids replace base ids), level^2*coefficient fullExp anchors; per-row stats pinned by data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/328)."
     },
     "quest.registry_activation": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Quest registry sets, disabled reasons and handler counts; Lean registry schema invariants (registered/disabled partition) + dataEvidence; issue 327.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (9 audited theorems): registry activation/handlesNpc equivalence (only active+registered entries bind NPCs; disabled entries never handle), native declarative-only registration theorem and census arithmetic 180-16=164, 164-41=123; exact registry entries pinned by data audit/vector",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/327)."
     },
     "quest.family_runtime_adapters": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Adapter contract per quest family: typed context build and atomic outcome action ordering; model the contract/ordering invariants; runtime adapter gaps open (issue 327).",
-      "limit": "Host adapter runtime is open (issue 327); only the adapter contract and atomic outcome action ordering are modelled."
+      "justification": "Component/invariant model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (10 audited theorems): adapter totality contract (all required context fields supplied, all host actions explicitly mapped, no silent drop) proven necessary/sufficient, with the six non-declarative families audited incomplete; host execution order/atomicity unmodelled",
+      "limit": "Ceiling B: the adapter contract (required context fields, mapped host actions, no silent drop) is fully specified and the six non-declarative families are audited incomplete; the host adapter implementation, ordered atomic action execution and commit/rollback ordering are absent natively and remain tracked in issue 327."
     },
     "quest.talk_selection": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (24 audited theorems, all listed in CheckAxioms.lean): full clean-room spec of talk candidate filtering, started > non-completed > first ordering, alternatives-page condition, read-only hasTalk and selected-id mapping",
+      "currentLevel": "A"
     },
     "quest.bypass_event_gating": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (20 audited theorems, all listed in CheckAxioms.lean): full boolean gate spec (NPC bound, event permitted, talk candidate, personalNpcs, quest-spawn ownership, start identity/prerequisite), every condition proven necessary, and the documented native show_quest divergence modelled explicitly",
+      "currentLevel": "A"
     },
     "quest.hook_dispatch": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d7",
-      "justification": "Hook dispatch eligibility predicates (started quest, actor/party range 2500/z<=400, rewarded-set opt-in, bot exclusion); full predicate spec; issue 327."
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (31 audited theorems, all listed in CheckAxioms.lean): full dispatch-gate spec for kill/partyKill/attack/skillSee/summonDeath (started gate, actor/spawn ownership, bot exclusion, 2500/400 party boundaries, pre-death attack resolution, landed alive Spoil, owner active quest), strict dispatch order, and rewarded-set",
+      "currentLevel": "A"
     },
     "quest.client_journal_condition": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (12 audited theorems, all listed in CheckAxioms.lean): full journal entry visibility/condition spec: started + registered + clientJournal != false, clientCondition override vs cond variable fallback, forest hidden and unregistered-row cases",
+      "currentLevel": "A"
     },
     "quest.abort_cleanup": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (24 audited theorems, all listed in CheckAxioms.lean): full abort transition spec: missing/not-started/CAS-failure identity, success takes all unequipped items, retains equipped items, keeps only non-empty reward:* receipt variables plus counters for custom onAbort, fallback clears receipts/counters, resets status",
+      "currentLevel": "A"
     },
     "quest.first_profession_transfer": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d7",
-      "justification": "First-profession AwardFirstProfession only on verified final hand-in; eligibility (target map + level>=20) and persistence ordering; full transition spec; issue 327."
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (10 audited theorems, all listed in CheckAxioms.lean): full first-profession transfer eligibility (level >= 20, valid target map) and atomic outcome spec: success commits class change + quest completion + refresh together, persistence failure restores the old class and commits nothing, ineligible requests do nothi",
+      "currentLevel": "A"
     },
     "quest.quest_spawn_ownership": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (14 audited theorems, all listed in CheckAxioms.lean): full quest-spawn ownership lifetime: owner actor + quest id visibility, static-respawn exclusion, despawn timer boundary (60000/59999), non-persistence and session-local radar arming",
+      "currentLevel": "A"
     },
     "quest.declarative_requirements": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (18 audited theorems, all listed in CheckAxioms.lean): full requirements spec: level/race/class identity, any-of prerequisite item gate, start gate status=created and talk visibility (started/completed/identity, prerequisite-independent) plus boundary vectors",
+      "currentLevel": "A"
     },
     "quest.declarative_drop_rules": {
       "formalizability": "rng-roll",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Declarative drop RNG/caps/outcomes/side/transforms; target C math-model of deterministic caps and roll outcomes with vectors pinning RNG; 10 existing component theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean.",
-      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
+      "justification": "Exact-rational math model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (16 audited theorems) for the drop roll, cap clamp, outcome selection and amount/roll monotonicity; f64 RNG stream and composition stay vector-pinned.",
+      "limit": "Ceiling C (rng-roll): the exact-rational roll rule (strict rng < chance), cap clamp, outcome probability-mass selection and amount/roll monotonicity are proven; the f64 RNG stream, side-drop/transform/cascade composition and stage selection stay vector-pinned."
     },
     "quest.declarative_deliver_gather": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d7",
-      "justification": "Deliver/gather state machine (takes/consume_all/rewards/beginner once flags/receipt var/cond advance); full transition + idempotence invariants."
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (36 audited theorems, all listed in CheckAxioms.lean): full deliver/gather/once-reward/reissue spec: sequential affordable take, give grants, non-finish and finish results (givesOnFinish + rewards + once-reward receipt first/already, repeatable/non-repeatable status, cond reset, completions bump), gather already-h",
+      "currentLevel": "A"
     },
     "quest.declarative_exchange_convert": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d7",
-      "justification": "Exchange/convert state machine (takes check, consume_all, factor range roll, cond advance); full transition spec with abstract bounded roll; RNG stream out of scope."
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (14 audited theorems, all listed in CheckAxioms.lean): full exchange and convert_all transition spec: take check then consumeAll/takes/gives, failure leaves inventory unchanged, bounded factor roll min + floor(roll*(max-min+1)), whole-source consumption and destination credit, cond advance",
+      "currentLevel": "A"
     },
     "quest.declarative_cashout_bonus": {
       "formalizability": "state-pipeline",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
+      "justification": "Component/invariant model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (27 audited theorems): unit-price sum, threshold bonus, item-bonus condition, owned bonus, hand-in extra and Adena floor components with known values; the ordered bonus/onlyIfMissing/quitPays/paid/cashouts composition is vector-pinned (see limit)",
+      "limit": "Ceiling B: unit-price sum, threshold bonus, item-bonus condition, owned bonus, hand-in extra and Adena floor components are proven with known values; the ordered pipeline (per-item price iteration and takes map, bonus/onlyIfMissing ordering, owned/hand-in extras, paid flag, quitPays cleanup, cashouts counter and finish status) is pinned by quest-declarative.json vectors and not formalized as one composed function."
     },
     "quest.declarative_reward_choice": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean (22 audited theorems, all listed in CheckAxioms.lean): full weighted reward-choice spec: one roll rng*totalWeight, subtract-until-negative selection with last fallback, if_owned branch, per-item owned*unit Adena sum, authored EXP/SP non-zero precedence, and Adena rate floor",
+      "currentLevel": "A"
     },
     "quest.authored_reward_data": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Per-quest authored integer reward data (EXP/SP/items, first-profession batch); Lean reward record schema + dataEvidence; issue 218.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (15 audited theorems): authored reward record schema with reference-divergence consistency (recorded iff Mobius/Lisvus differ), 12 representative rows, first-profession 17/16/Q402-zero counts and non-rate-scaled item/EXP/SP fields; full per-quest rows pinned by vector/data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/218)."
     },
     "quest.definition_integrity": {
       "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d7",
-      "justification": "Declarative definition validator predicates (stages/choices/events/indices/drops/objectives); full validator spec + known-invalid cases; vectors."
+      "justification": "Full clean-room model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (19 audited theorems, all listed in CheckAxioms.lean): full structural validator predicate: non-empty name/stages, per-kind stage requirements (choice events/choices/1-based next index within stage count, kill/collect drops+objectives, collect prices+npc, gather sources+objectives, deliver takes+objectives) and dr",
+      "currentLevel": "A"
     },
     "quest.forest_watch_chain": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Five-chapter chain state machine (level/chapter gating, kills variable, advance/abandon); model chain invariants; full runtime chain open (issue 327).",
-      "limit": "Full runtime chain and content data are open (issue 327); only chain gating/state invariants are modelled."
+      "justification": "Component/invariant model in crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean (15 audited theorems): chapter gate spec (level 65, chapter 0 free, chapter > 0 needs previous completion), clientJournal false, kills-array decode (corrupt -> empty, negative clamped) and abandon reset; native runtime chain and tests absent",
+      "limit": "Ceiling B: chapter gate, clientJournal flag, kill-array decode and abandon reset are proven; the full five-chapter runtime machine (kill tracker progression, advance pages, per-chapter rewards, abandon item cleanup) is unregistered natively with zero unit tests and remains vector-pinned (D7-G1/G14, issue 327)."
     },
     "quest.recipe_field_contract": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Q1007-Q1013 recipe-field contracts (start NPC, level, hunts, deduped recipe pools, prior contract); Lean contract schema/integrity predicates + dataEvidence; issue 327.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (14 audited theorems): contract/source id closure (7 contract sources subset of 11 source quests), reference census partition 61+62=123 with missing refs recorded, start gate level + required prior contract, capacity message map; item rows pinned by data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/327)."
     },
     "quest.third_profession_routes": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "31 third-class routes (parent->third bijection, assignment stages); Lean route table integrity predicate + bijection theorems + dataEvidence; issue 327.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (20 audited theorems): 31-route table with 31 distinct parents/classes and proven two-way round-trip bijection, Q1001/min-level 76 constants, exact finish readiness (target match and cond/kills equality, not >=) and its nonstandard-stage case; data audit pins the table membership",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/327)."
     },
     "npc.template_precedence": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "NPC template first-match-wins load precedence over source order; Lean precedence/integrity predicates + dataEvidence; issue 351.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (12 audited theorems): first-match-wins source precedence soundness/minimality/uniqueness, missing-service-NPC census and 3750+32+3=3785 precedence census identity; per-source row order pinned by data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/351)."
     },
     "npc.raid_entity_balance": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Raid boss/minion 0.75 stat scaling rule and untouched fields; Lean data-invariant predicate + dataEvidence; issue 335.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (10 audited theorems): max(1, round(value*0.75)) exact-rational model with known 10001 field values, monotonicity, min-1 floor, raid-only field policy, non-raid negative controls and 179+407=586 affected-template census; f64 rounding of revHp pinned by vector",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/335)."
     },
     "npc.strong_type_max_hp_mul": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Strong Type maxHpMul product from NPC skill bindings (skill 4303=2 ... 4311=0.5) resolved from data; Lean binding/product predicate + dataEvidence.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (13 audited theorems): seven-skill 4303..4311 multiplier table (4302 excluded), Strong Type lookup reusing the proven Npc max-HP model with sample values 794/798/919/920/921/5189 and 5198 control; 588 binding rows pinned by data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (D7)."
     },
     "npc.skill_binding_integrity": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "NPC skill bindings resolve to templates/skills with dedupe/override precedence; Lean binding integrity predicate + dataEvidence; issue 351.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (17 audited theorems): order-preserving dedup semantics with nodup/length/partition and duplicate-does-not-multiply-effect proofs, 9314+467=9781 binding census, 465+48=513 skill-id closure and 2 pet-only NPC ids; concrete duplicate rows pinned by data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/351)."
     },
     "npc.skill_catalogue_composition": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "NPC skill catalogue composition order across sources; Lean source-composition predicate + dataEvidence; issue 351.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (6 audited theorems): first-match catalogue union membership spec, Strong Type subset and special-row census (7 rows, 465 templates, 513 ids); full 74-file source composition pinned by data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/351)."
     },
     "npc.ai_type_assignment": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "ai.json mapping of 5863 NPC ids to AI types; Lean mapping schema/integrity predicate + dataEvidence; issue 351.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (8 audited theorems): five-type AI catalogue, explicit-over-derived precedence and census arithmetic (5863 = 4169+1337+253+103+1; 3421 covered + 321 uncovered = 3742); per-NPC assignments pinned by data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/351)."
     },
     "npc.quest_npc_availability": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Active quest NPC references resolve to loaded templates and static spawns (dynamic quest spawns exempt); Lean reference-closure predicate + dataEvidence; issue 327.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (7 audited theorems): live quest-NPC template/spawn closure equivalence, disabled 16 = 12 still-missing + 1 partly stale + 3 stale partition with coverage proof, quest-exclusive 7989; concrete NPC presence pinned by data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/327)."
     },
     "npc.spawn_catalogue_integrity": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Static spawn catalogue integrity (3337 areas/10320 definitions/22348 instances, template refs, day/night/period counts); Lean schema/integrity predicates + dataEvidence; issue 215.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (6 audited theorems): template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10320 definitions / 22348 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/215)."
     },
     "npc.quest_content_bindings": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Quest content files reference loaded templates/skills/items; Lean reference-closure predicates + dataEvidence; issue 318.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (5 audited theorems): quest-content binding census (28 templates, 27 spawns, 8 quest NPCs/20 skills/8 rewards, 14 quiz questions/3 tutorials), 39/39 reward-item closure and 61+62=123 recipe-ref gap, 7989 template/no-static-spawn; rows pinned by data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/318)."
     },
     "npc.dynamic_service_npcs": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Dynamic service NPC templates/spawns appended by DataCache (late-town gatekeepers, ziggurats, Mammon, crystallization, giants); Lean record/id-disjointness predicates + dataEvidence; issue 351.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (6 audited theorems): service-overlay id set 8126/90001/90002 with 4+28=32 synthetic gatekeeper split and native 3782 + 3 missing = 3785 pre-cutover total; presence flags pinned by data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/351)."
     },
     "content.cross_reference_integrity": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Cross-content reference closure (quest NPCs/items/NPC skills/spawns); Lean reference-closure predicates + dataEvidence; issue 288.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/Content.lean (5 audited theorems): cross-reference audit closure (all four closed reference sets resolved=total via closure theorem) plus known gaps (61/123 recipe refs, 48 template-less skill ids, 2 pet-only NPCs, 4 disabled mismatches); row data pinned by data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/288)."
     },
     "content.hash_manifest": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Content data provenance/SHA-256 anchors in citations/registry; Lean manifest record predicate + dataEvidence (hash anchors); gap closed.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/Content.lean (12 audited theorems): 13-entry manifest schema: every digest is 64 hex chars and paths are distinct, 40-hex snapshot commit anchor, membership yields per-entry digest well-formedness; the SHA-256 values themselves are pinned by the vector/data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (D7)."
     },
     "content.audit_coverage": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "D7 coverage metrics (audited vs structural-only vs unchecked) and divergence accounting; Lean coverage-record invariant predicate + dataEvidence; issue 288.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/Content.lean (8 audited theorems): coverage-record schema with covered+unchecked=total partition, 12/586/3 affected-id counts, 4-entry unchecked ledger, and an honest completeness predicate proving the current 123-unchecked audit is not complete; metric values pinned by data audit",
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/288)."
     }
   }
 }

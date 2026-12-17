@@ -13498,7 +13498,38 @@
       ],
       "arithmetic": "Data/table overlay replacement plus f64 combat and EXP/SP values; no Lean model (data-verified).",
       "classification": "data-verified",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "definitions": [
+          "C4Spec.DataSchema.grandBossOverlayIds",
+          "C4Spec.DataSchema.grandBossBossIds",
+          "C4Spec.DataSchema.grandBossMinionIds",
+          "C4Spec.DataSchema.grandBossUndeadIds",
+          "C4Spec.DataSchema.isOverlayUndead",
+          "C4Spec.DataSchema.overlayIdIn",
+          "C4Spec.DataSchema.replaceRows",
+          "C4Spec.DataSchema.fullExp"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.grandBossOverlay_boss_minion_partition",
+          "C4Spec.Proofs.DataSchema.grandBossOverlay_length",
+          "C4Spec.Proofs.DataSchema.grandBossOverlay_nodup",
+          "C4Spec.Proofs.DataSchema.grandBossOverlay_boss_count",
+          "C4Spec.Proofs.DataSchema.grandBossOverlay_minion_count",
+          "C4Spec.Proofs.DataSchema.grandBossOverlay_undead_filter",
+          "C4Spec.Proofs.DataSchema.replaceRows_contains_overlay",
+          "C4Spec.Proofs.DataSchema.replaceRows_kept_base",
+          "C4Spec.Proofs.DataSchema.replaceRows_removes_shadowed_base",
+          "C4Spec.Proofs.DataSchema.replaceRows_length",
+          "C4Spec.Proofs.DataSchema.replaceRows_length_preserved",
+          "C4Spec.Proofs.DataSchema.fullExp_12001",
+          "C4Spec.Proofs.DataSchema.fullExp_12052",
+          "C4Spec.Proofs.DataSchema.fullExp_minion_zero"
+        ],
+        "status": "data-invariant",
+        "notes": "12-row overlay partition (3 bosses + 9 minions), undead subset, replacement semantics (overlay rows win, shadowed base rows removed, count preserved when all overlay ids replace base ids), level^2*coefficient fullExp anchors; per-row stats pinned by data audit (C4Spec/DataSchema.lean, 14 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_bug",
@@ -13581,7 +13612,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader NpcTemplate loading and hot combat/EXP/SP coefficient consumers",
       "c4Authority": "C4/Lisvus pinned public data (data/RaidBoss/c4_grand_bosses.json revision fdc7e33a with sourceHashes, cross-checked against public Lisvus npc.sql/npcskills.sql) > pre-cutover L2Solo DataCache/GrandBossRules reference ordering; RaidBossBalance 0.75 is an L2Solo balance policy tracked by issue 335 and is not applied.",
-      "model": "No Lean model: overlay data replacement and data audit pinned by oracle vectors and Rust loader/combat tests; runtime f64 combat and EXP/SP effects are tested-only.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (14 audited theorems): 12-row overlay partition (3 bosses + 9 minions), undead subset, replacement semantics (overlay rows win, shadowed base rows removed, count preserved when all overlay ids replace base ids), level^2*coefficient fullExp anchors; per-row stats pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -13624,14 +13655,14 @@
           "gapFactor"
         ]
       },
-      "dataAudit": "Read-only audit in oracle-vectors/npc-template-content.json (19 vectors: 12 per-row overlay vs placeholder comparisons, data anchor, public Lisvus cross-check, load-order replacement, Strong Type non-application, pre-cutover RaidBossBalance residual, reward basis and residual overlay section census (wired traits.race/undead and passive skillRows versus active-skill/AI/encounter residuals)) with public reference extract verification/c4/data-audit/grand-boss-lisvus-reference.json. Data file SHA-256 5cb195450d2c71f633804549444dec805f6596364950a687760eef095e9bf2 pinned to commit 669313fbd and public Lisvus revision fdc7e33a with 7 sourceHashes (npc.sql fa33458e..., npcskills.sql 5d42d74a...). All 12 rows match public Lisvus npc.sql on name/level/kind/AI/base stats/hp/mp/hpreg/patk/pdef/matk/mdef/atkspd/matkspd/attack range/rhand/lhand/armor/walk/run/faction/helpRadius/collision/sp; fullExp equals level^2 * overlay exp coefficient (2,179,535 for 12001; 2,041,407 for 12052/12169; 0 for the 9 minions); isUndead matches traits.race for 12054/12055; revHp equals Lisvus hpreg for all 12 and MEN=80 revMp values are the pre-existing #204 scaling; 39 overlay skillRows equal 36 Lisvus npcskills.sql rows plus 3 scripted heals (4020/4024/4516); 0 Strong Type bindings for the 12 ids in overlay or data/Npcs/Skills plus c4-quest-npcs.json; all 12 ids exist in the 3,750 base data ids and are replaced (not duplicated).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "dataAudit": "Read-only audit in oracle-vectors/npc-template-content.json (19 vectors: 12 per-row overlay vs placeholder comparisons, data anchor, public Lisvus cross-check, load-order replacement, Strong Type non-application, pre-cutover RaidBossBalance residual, reward basis and residual overlay section census (wired traits.race/undead and passive skillRows versus active-skill/AI/encounter residuals)) with public reference extract verification/c4/data-audit/grand-boss-lisvus-reference.json. Data file SHA-256 5cb195450d2c71f633804549444dec805f6596364950a687760eef095e9bf292 pinned to commit 669313fbd and public Lisvus revision fdc7e33a with 7 sourceHashes (npc.sql fa33458e..., npcskills.sql 5d42d74a...). All 12 rows match public Lisvus npc.sql on name/level/kind/AI/base stats/hp/mp/hpreg/patk/pdef/matk/mdef/atkspd/matkspd/attack range/rhand/lhand/armor/walk/run/faction/helpRadius/collision/sp; fullExp equals level^2 * overlay exp coefficient (2,179,535 for 12001; 2,041,407 for 12052/12169; 0 for the 9 minions); isUndead matches traits.race for 12054/12055; revHp equals Lisvus hpreg for all 12 and MEN=80 revMp values are the pre-existing #204 scaling; 39 overlay skillRows equal 36 Lisvus npcskills.sql rows plus 3 scripted heals (4020/4024/4516); 0 Strong Type bindings for the 12 ids in overlay or data/Npcs/Skills plus c4-quest-npcs.json; all 12 ids exist in the 3,750 base data ids and are replaced (not duplicated).",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Overlay templates replace the 12 placeholder rows and drive hot combat stats, max HP, hostile/raidBoss flags, clan metadata and kill EXP/SP coefficients without Strong Type double-scaling or the unported RaidBossBalance 0.75 scale. Overlay `traits.race`/`NpcTraits.isUndead` and passive `skillRows` are wired by the stacked D3a target/PvP slice: 12054 Death Knight and 12055 Death Wraith are undead (365 loaded undead templates total), and overlay/passive skillRows supply 12001 Queen Ant bowWpnVuln 0.2 + fireVuln 1.5, 12169 Orfen bowWpnVuln 0.2 + fireVuln 2.0 and 12054/12055 holyVuln 1.2 (960 passive-modified templates). Remaining overlay surfaces are active skill execution/catalogue composition for the 39 skillRows and 11 skillTemplates (D7-G12, issues 191/192/293), template grandBoss/raidCurse/ai flags and AI assignment (D7-G13), grandBossOwnerId/minions/ambientSpawns/respawnHours/locations encounter runtime (D4), and the RaidBossBalance 0.75 policy decision (issue 335).",
+      "gapNotes": "Overlay templates replace the 12 placeholder rows and drive hot combat stats, max HP, hostile/raidBoss flags, clan metadata and kill EXP/SP coefficients without Strong Type double-scaling or the unported RaidBossBalance 0.75 scale. Overlay `traits.race`/`NpcTraits.isUndead` and passive `skillRows` are wired by the stacked D3a target/PvP slice: 12054 Death Knight and 12055 Death Wraith are undead (365 loaded undead templates total), and overlay/passive skillRows supply 12001 Queen Ant bowWpnVuln 0.2 + fireVuln 1.5, 12169 Orfen bowWpnVuln 0.2 + fireVuln 2.0 and 12054/12055 holyVuln 1.2 (960 passive-modified templates). Remaining overlay surfaces are active skill execution/catalogue composition for the 39 skillRows and 11 skillTemplates (D7-G12, issues 191/192/293), template grandBoss/raidCurse/ai flags and AI assignment (D7-G13), grandBossOwnerId/minions/ambientSpawns/respawnHours/locations encounter runtime (D4), and the RaidBossBalance 0.75 policy decision (issue 335). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (14 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "m5-boss",
       "issue": "https://github.com/TON14/L2Solo/issues/328",
       "plan": "Remaining follow-ups: (1) resolve RaidBossBalance 0.75 policy under issue 335 and apply after the overlay if ported; (2) load overlay active skillRows/skillTemplates with the NPC active-skill catalogue/execution once it exists (passive skillRows already feed the D3a target/PvP and Strong Type loaders; issues 191/192/293); (3) model template grandBoss/raidCurse/ai fields/AI assignment and D4 grandBossOwnerId/minion/spawn/respawn/location runtime; (4) optional Mobius C4 per-row cross-check (Mobius C4 uses different NPC ids for these bosses, so Lisvus npc.sql is the primary public reference here).",
@@ -26605,12 +26636,30 @@
       "arithmetic": "mixed",
       "classification": "open-gap",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/QuestFlow.lean",
+        "definitions": [
+          "C4Spec.QuestFlow.Family",
+          "C4Spec.QuestFlow.QuestEntry",
+          "C4Spec.QuestFlow.activeEntries",
+          "C4Spec.QuestFlow.handlesNpc",
+          "C4Spec.QuestFlow.isDeclarativeFamily",
+          "C4Spec.QuestFlow.nativeRegistry",
+          "C4Spec.QuestFlow.censusConsistent"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.QuestFlow.handlesNpc_iff",
+          "C4Spec.Proofs.QuestFlow.handlesNpc_requires_registered",
+          "C4Spec.Proofs.QuestFlow.disabled_entry_not_handling",
+          "C4Spec.Proofs.QuestFlow.mem_activeEntries_iff",
+          "C4Spec.Proofs.QuestFlow.native_handlesNpc_iff",
+          "C4Spec.Proofs.QuestFlow.native_handlesNpc_nonDeclarative_hidden",
+          "C4Spec.Proofs.QuestFlow.censusConsistent_iff",
+          "C4Spec.Proofs.QuestFlow.registry_counts_audit",
+          "C4Spec.Proofs.QuestFlow.registry_census_consistent"
+        ],
+        "status": "data-invariant",
+        "notes": "registry activation/handlesNpc equivalence (only active+registered entries bind NPCs; disabled entries never handle), native declarative-only registration theorem and census arithmetic 180-16=164, 164-41=123; exact registry entries pinned by data audit/vector (C4Spec/QuestFlow.lean, 9 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -26638,7 +26687,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec QuestFlow clean-room level D (data-invariant) model (9 audited theorems): registry activation/handlesNpc equivalence (only active+registered entries bind NPCs; disabled entries never handle), native declarative-only registration theorem and census arithmetic 180-16=164, 164-41=123; exact registry entries pinned by data audit/vector. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -26659,13 +26708,13 @@
         ]
       },
       "dataAudit": "Registry audit in oracle-vectors/quest-runtime-state.json: 180 defined / 16 disabled / 164 active / 41 registered / 123 unregistered; stale disabled reasons Q35/Q38/Q39 and partly Q32 (issue 327).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Native registers only beginner and low-level declarative handlers; scripted/mid/second-prof/forest/recipe/third/clan families are unreachable live and handled NPC links are hidden (issue 327; second-prof/clan tracked in issue 292).",
+      "gapNotes": "Native registers only beginner and low-level declarative handlers; scripted/mid/second-prof/forest/recipe/third/clan families are unreachable live and handled NPC links are hidden (issue 327; second-prof/clan tracked in issue 292). Lean depth: data-invariant schema/integrity predicates in C4Spec/QuestFlow.lean (9 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Add a registration manifest/audit test comparing active/disabled sets; register families incrementally with host adapters; update stale disabled reasons; re-enable Q35/Q38/Q39 after C4 confirmation (issue 327).",
@@ -26847,12 +26896,30 @@
       "arithmetic": "mixed",
       "classification": "open-gap",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/QuestFlow.lean",
+        "definitions": [
+          "C4Spec.QuestFlow.AdapterSpec",
+          "C4Spec.QuestFlow.contextComplete",
+          "C4Spec.QuestFlow.actionComplete",
+          "C4Spec.QuestFlow.adapterTotal",
+          "C4Spec.QuestFlow.hostActions",
+          "C4Spec.QuestFlow.nonDeclarativeAdapters"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.QuestFlow.contextComplete_iff",
+          "C4Spec.Proofs.QuestFlow.actionComplete_iff",
+          "C4Spec.Proofs.QuestFlow.adapterTotal_iff",
+          "C4Spec.Proofs.QuestFlow.adapterTotal_false_of_missing_field",
+          "C4Spec.Proofs.QuestFlow.adapterTotal_false_of_unmapped_action",
+          "C4Spec.Proofs.QuestFlow.nonDeclarativeAdapters_count",
+          "C4Spec.Proofs.QuestFlow.nonDeclarativeAdapters_incomplete",
+          "C4Spec.Proofs.QuestFlow.nonDeclarativeAdapters_no_host",
+          "C4Spec.Proofs.QuestFlow.nonDeclarativeAdapters_required_fields",
+          "C4Spec.Proofs.QuestFlow.nonDeclarativeAdapters_spec"
+        ],
+        "status": "proven-component",
+        "notes": "adapter totality contract (all required context fields supplied, all host actions explicitly mapped, no silent drop) proven necessary/sufficient, with the six non-declarative families audited incomplete; host execution order/atomicity unmodelled (C4Spec/QuestFlow.lean, 10 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -26880,7 +26947,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec QuestFlow clean-room level B (proven-component) model (10 audited theorems): adapter totality contract (all required context fields supplied, all host actions explicitly mapped, no silent drop) proven necessary/sufficient, with the six non-declarative families audited incomplete; host execution order/atomicity unmodelled. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -26903,13 +26970,13 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "No native host adapter for any non-declarative family; pure-core tests cover logic in isolation; unsupported actions are not silently represented in the host (issue 327/292).",
+      "gapNotes": "No native host adapter for any non-declarative family; pure-core tests cover logic in isolation; unsupported actions are not silently represented in the host (issue 327/292). Lean depth: component/invariant model proven in C4Spec/QuestFlow.lean (10 theorems); explicit limit recorded in depth/D7.json and dataAudit.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Design one QuestAction/effect executor reused by families, implement context builders in dependency order and add per-family golden/live tests; make unsupported actions explicit (issue 327).",
@@ -27057,21 +27124,46 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/QuestRuntime.lean",
         "definitions": [
-          "C4Spec.QuestRuntime"
+          "C4Spec.QuestRuntime.TalkCand",
+          "C4Spec.QuestRuntime.talkEligible",
+          "C4Spec.QuestRuntime.talkCandidates",
+          "C4Spec.QuestRuntime.pickStarted",
+          "C4Spec.QuestRuntime.pickNonCompleted",
+          "C4Spec.QuestRuntime.pickFirst",
+          "C4Spec.QuestRuntime.selectTalk",
+          "C4Spec.QuestRuntime.nonCompletedCount",
+          "C4Spec.QuestRuntime.alternativesShown",
+          "C4Spec.QuestRuntime.talkResult",
+          "C4Spec.QuestRuntime.hasTalk"
         ],
         "theorems": [
-          "C4Spec.Proofs.QuestRuntime.talkCandidate_started",
-          "C4Spec.Proofs.QuestRuntime.talkCandidate_completed",
-          "C4Spec.Proofs.QuestRuntime.talkCandidate_created_start",
-          "C4Spec.Proofs.QuestRuntime.talkCandidate_created_nonstart",
-          "C4Spec.Proofs.QuestRuntime.showQuestAllowed_started",
-          "C4Spec.Proofs.QuestRuntime.showQuestAllowed_created_start",
-          "C4Spec.Proofs.QuestRuntime.showQuestAllowed_created_nonstart",
-          "C4Spec.Proofs.QuestRuntime.showQuestAllowed_unbound",
-          "C4Spec.Proofs.QuestRuntime.showQuestAllowed_iff"
+          "C4Spec.Proofs.QuestRuntime.talkEligible_iff",
+          "C4Spec.Proofs.QuestRuntime.talkCandidates_mem_iff",
+          "C4Spec.Proofs.QuestRuntime.talkCandidates_excludes_unbound",
+          "C4Spec.Proofs.QuestRuntime.pickStarted_mem",
+          "C4Spec.Proofs.QuestRuntime.pickStarted_started",
+          "C4Spec.Proofs.QuestRuntime.pickStarted_none_iff",
+          "C4Spec.Proofs.QuestRuntime.pickNonCompleted_mem",
+          "C4Spec.Proofs.QuestRuntime.pickNonCompleted_completed",
+          "C4Spec.Proofs.QuestRuntime.pickNonCompleted_none_iff",
+          "C4Spec.Proofs.QuestRuntime.pickFirst_none_iff",
+          "C4Spec.Proofs.QuestRuntime.pickFirst_mem",
+          "C4Spec.Proofs.QuestRuntime.selectTalk_none_iff",
+          "C4Spec.Proofs.QuestRuntime.selectTalk_some_mem",
+          "C4Spec.Proofs.QuestRuntime.selectTalk_started_preferred",
+          "C4Spec.Proofs.QuestRuntime.selectTalk_nonCompleted_preferred",
+          "C4Spec.Proofs.QuestRuntime.alternativesShown_iff",
+          "C4Spec.Proofs.QuestRuntime.alternativesShown_started",
+          "C4Spec.Proofs.QuestRuntime.hasTalk_iff",
+          "C4Spec.Proofs.QuestRuntime.talkResult_stateAdvanced",
+          "C4Spec.Proofs.QuestRuntime.talkResult_selected_iff",
+          "C4Spec.Proofs.QuestRuntime.talk_select_started_first",
+          "C4Spec.Proofs.QuestRuntime.talk_select_two_not_started",
+          "C4Spec.Proofs.QuestRuntime.talk_none",
+          "C4Spec.Proofs.QuestRuntime.talk_hasTalk_readonly"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "full clean-room spec of talk candidate filtering, started > non-completed > first ordering, alternatives-page condition, read-only hasTalk and selected-id mapping (C4Spec/QuestRuntime.lean, 24 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -27094,7 +27186,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 9 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (24 audited theorems): full clean-room spec of talk candidate filtering, started > non-completed > first ordering, alternatives-page condition, read-only hasTalk and selected-id mapping. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -27118,12 +27210,12 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Declarative selection matches; native can_talk ignores npc_id for non-declarative families (D7-G7) and personalNpcs/questSpawn gating is absent (issue 327).",
+      "gapNotes": "Declarative selection matches; native can_talk ignores npc_id for non-declarative families (D7-G7) and personalNpcs/questSpawn gating is absent (issue 327). Lean depth: full rule-level model proven in C4Spec/QuestRuntime.lean (24 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Add vectors/table tests for 0/1/multiple candidates and started/completed/created; add NPC-specific canTalk hook when non-declarative families land.",
@@ -27262,21 +27354,37 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/QuestRuntime.lean",
         "definitions": [
-          "C4Spec.QuestRuntime"
+          "C4Spec.QuestRuntime.BypassContext",
+          "C4Spec.QuestRuntime.bypassEventAllowed",
+          "C4Spec.QuestRuntime.nativeBypassAllowed",
+          "C4Spec.QuestRuntime.bypassStartAllowed",
+          "C4Spec.QuestRuntime.showQuestAllowed",
+          "C4Spec.QuestRuntime.talkCandidate"
         ],
         "theorems": [
-          "C4Spec.Proofs.QuestRuntime.talkCandidate_started",
-          "C4Spec.Proofs.QuestRuntime.talkCandidate_completed",
-          "C4Spec.Proofs.QuestRuntime.talkCandidate_created_start",
-          "C4Spec.Proofs.QuestRuntime.talkCandidate_created_nonstart",
+          "C4Spec.Proofs.QuestRuntime.showQuestAllowed_iff",
           "C4Spec.Proofs.QuestRuntime.showQuestAllowed_started",
           "C4Spec.Proofs.QuestRuntime.showQuestAllowed_created_start",
           "C4Spec.Proofs.QuestRuntime.showQuestAllowed_created_nonstart",
           "C4Spec.Proofs.QuestRuntime.showQuestAllowed_unbound",
-          "C4Spec.Proofs.QuestRuntime.showQuestAllowed_iff"
+          "C4Spec.Proofs.QuestRuntime.bypassEventAllowed_iff",
+          "C4Spec.Proofs.QuestRuntime.nativeBypassAllowed_iff",
+          "C4Spec.Proofs.QuestRuntime.bypassEventAllowed_false_of_npc",
+          "C4Spec.Proofs.QuestRuntime.bypassEventAllowed_false_of_event",
+          "C4Spec.Proofs.QuestRuntime.bypassEventAllowed_false_of_talk",
+          "C4Spec.Proofs.QuestRuntime.bypassEventAllowed_false_of_personal",
+          "C4Spec.Proofs.QuestRuntime.bypassEventAllowed_false_of_spawn",
+          "C4Spec.Proofs.QuestRuntime.bypass_valid_start",
+          "C4Spec.Proofs.QuestRuntime.bypass_forged_show_quest_nonstart",
+          "C4Spec.Proofs.QuestRuntime.bypass_npc_not_bound",
+          "C4Spec.Proofs.QuestRuntime.bypass_event_not_permitted",
+          "C4Spec.Proofs.QuestRuntime.bypass_personal_npc_disallowed",
+          "C4Spec.Proofs.QuestRuntime.bypass_spawn_not_owned",
+          "C4Spec.Proofs.QuestRuntime.bypassStartAllowed_iff",
+          "C4Spec.Proofs.QuestRuntime.bypass_start_requires_gate"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "full boolean gate spec (NPC bound, event permitted, talk candidate, personalNpcs, quest-spawn ownership, start identity/prerequisite), every condition proven necessary, and the documented native show_quest divergence modelled explicitly (C4Spec/QuestRuntime.lean, 20 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -27299,7 +27407,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 9 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (20 audited theorems): full boolean gate spec (NPC bound, event permitted, talk candidate, personalNpcs, quest-spawn ownership, start identity/prerequisite), every condition proven necessary, and the documented native show_quest divergence modelled explicitly. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -27322,12 +27430,12 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Confirmed static divergence: native accepts show_quest for Q325 at non-start NPC 7434 where pre-cutover talkQuests rejects it (D7-G7); personalNpcs and quest-spawn ownership checks are absent (issue 327).",
+      "gapNotes": "Confirmed static divergence: native accepts show_quest for Q325 at non-start NPC 7434 where pre-cutover talkQuests rejects it (D7-G7); personalNpcs and quest-spawn ownership checks are absent (issue 327). Lean depth: full rule-level model proven in C4Spec/QuestRuntime.lean (20 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Gate show_quest by talkQuests/start-NPC ownership; add personalNpcs/questSpawn checks and negative tests (issue 327).",
@@ -27419,12 +27527,55 @@
       "arithmetic": "mixed",
       "classification": "open-gap",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/QuestFlow.lean",
+        "definitions": [
+          "C4Spec.QuestFlow.HookKind",
+          "C4Spec.QuestFlow.dispatchOrder",
+          "C4Spec.QuestFlow.hookOrder",
+          "C4Spec.QuestFlow.HookFacts",
+          "C4Spec.QuestFlow.killOk",
+          "C4Spec.QuestFlow.attackOk",
+          "C4Spec.QuestFlow.skillSeeOk",
+          "C4Spec.QuestFlow.summonDeathOk",
+          "C4Spec.QuestFlow.hookEligible",
+          "C4Spec.QuestFlow.killFacts"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.QuestFlow.killOk_iff",
+          "C4Spec.Proofs.QuestFlow.attackOk_iff",
+          "C4Spec.Proofs.QuestFlow.skillSeeOk_iff",
+          "C4Spec.Proofs.QuestFlow.summonDeathOk_iff",
+          "C4Spec.Proofs.QuestFlow.hookEligible_kill_iff",
+          "C4Spec.Proofs.QuestFlow.hookEligible_partyKill_iff",
+          "C4Spec.Proofs.QuestFlow.hookEligible_attack_iff",
+          "C4Spec.Proofs.QuestFlow.hookEligible_skillSee_iff",
+          "C4Spec.Proofs.QuestFlow.hookEligible_summonDeath_iff",
+          "C4Spec.Proofs.QuestFlow.hookEligible_requires_started",
+          "C4Spec.Proofs.QuestFlow.hookOrder_strict",
+          "C4Spec.Proofs.QuestFlow.hookOrder_injective",
+          "C4Spec.Proofs.QuestFlow.dispatchOrder_audit",
+          "C4Spec.Proofs.QuestFlow.hookKill_partyTooFar",
+          "C4Spec.Proofs.QuestFlow.hookKill_partyAtRange",
+          "C4Spec.Proofs.QuestFlow.hookKill_partyZOut",
+          "C4Spec.Proofs.QuestFlow.hookKill_partyAtZBoundary",
+          "C4Spec.Proofs.QuestFlow.hookKill_botExcluded",
+          "C4Spec.Proofs.QuestFlow.hookKill_unstarted",
+          "C4Spec.Proofs.QuestFlow.hookKill_ownerOnly",
+          "C4Spec.Proofs.QuestFlow.hookKill_solo_range_independent",
+          "C4Spec.Proofs.QuestFlow.hookKill_notOwner",
+          "C4Spec.Proofs.QuestFlow.hookKill_spawnOwnerMismatch",
+          "C4Spec.Proofs.QuestFlow.hookAttack_requires_predeath_resolution",
+          "C4Spec.Proofs.QuestFlow.hookAttack_before_death_ok",
+          "C4Spec.Proofs.QuestFlow.hookSkillSee_spoil_ok",
+          "C4Spec.Proofs.QuestFlow.hookSkillSee_dead_target",
+          "C4Spec.Proofs.QuestFlow.hookSkillSee_unstarted",
+          "C4Spec.Proofs.QuestFlow.hookSummonDeath_ok",
+          "C4Spec.Proofs.QuestFlow.hookSummonDeath_no_quest",
+          "C4Spec.Proofs.QuestFlow.hook_partyKillCredit_recipient_iff"
+        ],
+        "status": "proven",
+        "notes": "full dispatch-gate spec for kill/partyKill/attack/skillSee/summonDeath (started gate, actor/spawn ownership, bot exclusion, 2500/400 party boundaries, pre-death attack resolution, landed alive Spoil, owner active quest), strict dispatch order, and rewarded-set partyKillCredit opt-in (C4Spec/QuestFlow.lean, 31 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -27438,7 +27589,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec QuestFlow clean-room level A (proven-full) model (31 audited theorems): full dispatch-gate spec for kill/partyKill/attack/skillSee/summonDeath (started gate, actor/spawn ownership, bot exclusion, 2500/400 party boundaries, pre-death attack resolution, landed alive Spoil, owner active quest), strict dispatch order, and rewarded-set partyKillCredit opt-in. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -27463,13 +27614,13 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hook infrastructure has production callers but only the cfg(test) hook exposes attack/skill/summon paths; no live non-declarative family uses them, and rewarded-set/partyKillCredit/bot-exclusion/quest-spawn ownership are incomplete (issue 327/292; D1 E4 #298).",
+      "gapNotes": "Hook infrastructure has production callers but only the cfg(test) hook exposes attack/skill/summon paths; no live non-declarative family uses them, and rewarded-set/partyKillCredit/bot-exclusion/quest-spawn ownership are incomplete (issue 327/292; D1 E4 #298). Lean depth: full rule-level model proven in C4Spec/QuestFlow.lean (31 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Coordinate with D1 quest.kill_credit; implement the rewarded/partyKillCredit filter and quest-spawn ownership; add live tests for Q216/Q230/Q421 once registered.",
@@ -27548,15 +27699,27 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/QuestRuntime.lean",
         "definitions": [
-          "C4Spec.QuestRuntime"
+          "C4Spec.QuestRuntime.JournalQuest",
+          "C4Spec.QuestRuntime.journalVisible",
+          "C4Spec.QuestRuntime.journalCondition",
+          "C4Spec.QuestRuntime.journalEntry"
         ],
         "theorems": [
           "C4Spec.Proofs.QuestRuntime.journalEntry_visible",
           "C4Spec.Proofs.QuestRuntime.journalEntry_hidden",
-          "C4Spec.Proofs.QuestRuntime.journalEntry_unregistered"
+          "C4Spec.Proofs.QuestRuntime.journalEntry_unregistered",
+          "C4Spec.Proofs.QuestRuntime.journalVisible_iff",
+          "C4Spec.Proofs.QuestRuntime.journalVisible_implies_journalEntry",
+          "C4Spec.Proofs.QuestRuntime.journalCondition_override",
+          "C4Spec.Proofs.QuestRuntime.journalCondition_default",
+          "C4Spec.Proofs.QuestRuntime.journal_visible",
+          "C4Spec.Proofs.QuestRuntime.journal_forest_hidden",
+          "C4Spec.Proofs.QuestRuntime.journal_secondProf_condition",
+          "C4Spec.Proofs.QuestRuntime.journal_unregistered_row_dropped",
+          "C4Spec.Proofs.QuestRuntime.journal_not_started"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "full journal entry visibility/condition spec: started + registered + clientJournal != false, clientCondition override vs cond variable fallback, forest hidden and unregistered-row cases (C4Spec/QuestRuntime.lean, 12 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -27570,7 +27733,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 3 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (12 audited theorems): full journal entry visibility/condition spec: started + registered + clientJournal != false, clientCondition override vs cond variable fallback, forest hidden and unregistered-row cases. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -27592,12 +27755,12 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Native active_quest_entries uses only the cond variable and has no per-family client_condition/client_journal overrides; non-declarative families cannot represent their journal rules (D7-G8, issue 327).",
+      "gapNotes": "Native active_quest_entries uses only the cond variable and has no per-family client_condition/client_journal overrides; non-declarative families cannot represent their journal rules (D7-G8, issue 327). Lean depth: full rule-level model proven in C4Spec/QuestRuntime.lean (12 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Add client_condition/client_journal overrides to QuestHandler and per-family tests (Q420/Q421, forest) plus an unregistered-row behavior test.",
@@ -27683,9 +27846,32 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/QuestRuntime.lean",
         "definitions": [
-          "C4Spec.QuestRuntime"
+          "C4Spec.QuestRuntime.isRewardKey",
+          "C4Spec.QuestRuntime.isKeptVar",
+          "C4Spec.QuestRuntime.AbortState",
+          "C4Spec.QuestRuntime.AbortResult",
+          "C4Spec.QuestRuntime.abortStep",
+          "C4Spec.QuestRuntime.abortKeepsVar",
+          "C4Spec.QuestRuntime.finishStatus",
+          "C4Spec.QuestRuntime.rewardGranted"
         ],
         "theorems": [
+          "C4Spec.Proofs.QuestRuntime.isKeptVar_known",
+          "C4Spec.Proofs.QuestRuntime.abortStep_missing",
+          "C4Spec.Proofs.QuestRuntime.abortStep_notStarted",
+          "C4Spec.Proofs.QuestRuntime.abortStep_casFailed",
+          "C4Spec.Proofs.QuestRuntime.abortStep_success_spec",
+          "C4Spec.Proofs.QuestRuntime.abortStep_equipped_retained",
+          "C4Spec.Proofs.QuestRuntime.abortStep_keeps_receipt",
+          "C4Spec.Proofs.QuestRuntime.abortStep_drops_nonReceipt",
+          "C4Spec.Proofs.QuestRuntime.abortStep_drops_emptyReceipt",
+          "C4Spec.Proofs.QuestRuntime.abortStep_keeps_counters",
+          "C4Spec.Proofs.QuestRuntime.abortStep_fallback_clears",
+          "C4Spec.Proofs.QuestRuntime.abortStep_ok_iff",
+          "C4Spec.Proofs.QuestRuntime.abort_nonstarted_unchanged",
+          "C4Spec.Proofs.QuestRuntime.abort_cas_fail_unchanged",
+          "C4Spec.Proofs.QuestRuntime.abort_keeps_only_nonempty_receipts",
+          "C4Spec.Proofs.QuestRuntime.abort_fallback_nonzero_counters_cleared",
           "C4Spec.Proofs.QuestRuntime.abortKeeps_receipt",
           "C4Spec.Proofs.QuestRuntime.abortKeeps_completions",
           "C4Spec.Proofs.QuestRuntime.abortKeeps_cashouts",
@@ -27695,8 +27881,8 @@
           "C4Spec.Proofs.QuestRuntime.rewardGranted_absent",
           "C4Spec.Proofs.QuestRuntime.rewardGranted_present"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "full abort transition spec: missing/not-started/CAS-failure identity, success takes all unequipped items, retains equipped items, keeps only non-empty reward:* receipt variables plus counters for custom onAbort, fallback clears receipts/counters, resets status to created and QuestList send flag (C4Spec/QuestRuntime.lean, 24 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -27711,7 +27897,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 8 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (24 audited theorems): full abort transition spec: missing/not-started/CAS-failure identity, success takes all unequipped items, retains equipped items, keeps only non-empty reward:* receipt variables plus counters for custom onAbort, fallback clears receipts/counters, resets status to created and QuestList send flag. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::on_abort"
@@ -27734,12 +27920,12 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Declarative abort/reclaim matches; no test for kept receipt/counter variables or equipped-item exclusion beyond Q258, and non-declarative family abort paths are unregistered (issue 327/292). Vectors now encode QuestList only after a successful abort; CAS failure sends ActionFailed only.",
+      "gapNotes": "Declarative abort/reclaim matches; no test for kept receipt/counter variables or equipped-item exclusion beyond Q258, and non-declarative family abort paths are unregistered (issue 327/292). Vectors now encode QuestList only after a successful abort; CAS failure sends ActionFailed only. Lean depth: full rule-level model proven in C4Spec/QuestRuntime.lean (24 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Add abort vectors for receipt/counter retention and equipped-item exclusion; coordinate D1 quest.state_machine; add family abort tests (Q325/Q226/Q414/Q501/Q503).",
@@ -27810,12 +27996,28 @@
       "arithmetic": "mixed",
       "classification": "open-gap",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/QuestFlow.lean",
+        "definitions": [
+          "C4Spec.QuestFlow.TransferInput",
+          "C4Spec.QuestFlow.TransferResult",
+          "C4Spec.QuestFlow.firstProfessionEligible",
+          "C4Spec.QuestFlow.firstProfessionTransfer"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.QuestFlow.firstProfessionEligible_iff",
+          "C4Spec.Proofs.QuestFlow.firstProfessionTransfer_transferred_iff",
+          "C4Spec.Proofs.QuestFlow.firstProfessionTransfer_failure_class",
+          "C4Spec.Proofs.QuestFlow.firstProfessionTransfer_failure_not_committed",
+          "C4Spec.Proofs.QuestFlow.firstProfessionTransfer_spec",
+          "C4Spec.Proofs.QuestFlow.firstProfessionTransfer_ok",
+          "C4Spec.Proofs.QuestFlow.firstProfessionTransfer_level19",
+          "C4Spec.Proofs.QuestFlow.firstProfessionTransfer_wrongPath",
+          "C4Spec.Proofs.QuestFlow.firstProfessionTransfer_persistenceFails",
+          "C4Spec.Proofs.QuestFlow.firstProfessionTransfer_level_boundary"
+        ],
+        "status": "proven",
+        "notes": "full first-profession transfer eligibility (level >= 20, valid target map) and atomic outcome spec: success commits class change + quest completion + refresh together, persistence failure restores the old class and commits nothing, ineligible requests do nothing (C4Spec/QuestFlow.lean, 10 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -27827,7 +28029,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec QuestFlow clean-room level A (proven-full) model (10 audited theorems): full first-profession transfer eligibility (level >= 20, valid target map) and atomic outcome spec: success commits class change + quest completion + refresh together, persistence failure restores the old class and commits nothing, ineligible requests do nothing. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -27846,13 +28048,13 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Native admin change-class covers level/eligibility/refresh, but there is no quest transfer action and no scripted family runtime; quest completion ordering is unimplemented (D7-G1, issue 327).",
+      "gapNotes": "Native admin change-class covers level/eligibility/refresh, but there is no quest transfer action and no scripted family runtime; quest completion ordering is unimplemented (D7-G1, issue 327). Lean depth: full rule-level model proven in C4Spec/QuestFlow.lean (10 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Expose a first-profession-only transfer entry point reusable from quests; test level<20, wrong-class, persistence rollback and quest completion ordering; keep admin bypass parity.",
@@ -27937,16 +28139,31 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/QuestRuntime.lean",
         "definitions": [
-          "C4Spec.QuestRuntime"
+          "C4Spec.QuestRuntime.QuestSpawn",
+          "C4Spec.QuestRuntime.spawnDespawned",
+          "C4Spec.QuestRuntime.spawnVisible",
+          "C4Spec.QuestRuntime.makeQuestSpawn",
+          "C4Spec.QuestRuntime.radarEntry",
+          "C4Spec.QuestRuntime.questSpawnOwnedBy"
         ],
         "theorems": [
+          "C4Spec.Proofs.QuestRuntime.questSpawnOwnedBy_iff",
           "C4Spec.Proofs.QuestRuntime.questSpawnOwnedBy_match",
           "C4Spec.Proofs.QuestRuntime.questSpawnOwnedBy_other_actor",
           "C4Spec.Proofs.QuestRuntime.questSpawnOwnedBy_other_quest",
-          "C4Spec.Proofs.QuestRuntime.questSpawnOwnedBy_iff"
+          "C4Spec.Proofs.QuestRuntime.spawnDespawned_iff",
+          "C4Spec.Proofs.QuestRuntime.spawnVisible_iff",
+          "C4Spec.Proofs.QuestRuntime.spawn_static_hidden",
+          "C4Spec.Proofs.QuestRuntime.spawn_despawned_hidden",
+          "C4Spec.Proofs.QuestRuntime.spawn_despawn_at_delay",
+          "C4Spec.Proofs.QuestRuntime.spawn_owner_only",
+          "C4Spec.Proofs.QuestRuntime.spawn_other_actor_hidden",
+          "C4Spec.Proofs.QuestRuntime.spawn_other_quest_hidden",
+          "C4Spec.Proofs.QuestRuntime.spawn_not_persisted",
+          "C4Spec.Proofs.QuestRuntime.radar_session_local"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "full quest-spawn ownership lifetime: owner actor + quest id visibility, static-respawn exclusion, despawn timer boundary (60000/59999), non-persistence and session-local radar arming (C4Spec/QuestRuntime.lean, 14 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -27961,7 +28178,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 4 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (14 audited theorems): full quest-spawn ownership lifetime: owner actor + quest id visibility, static-respawn exclusion, despawn timer boundary (60000/59999), non-persistence and session-local radar arming. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -27986,12 +28203,12 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "No dynamic quest-spawn or radar API in native npc_world/quests; many quest metadata entries require it (Q226/Q230/Q275/Q340/Q414/Q416/Q417/Q420/Q421); 7989 (Q340 chest) has a template but no static spawn (D7-G6, issue 327).",
+      "gapNotes": "No dynamic quest-spawn or radar API in native npc_world/quests; many quest metadata entries require it (Q226/Q230/Q275/Q340/Q414/Q416/Q417/Q420/Q421); 7989 (Q340 chest) has a template but no static spawn (D7-G6, issue 327). Lean depth: full rule-level model proven in C4Spec/QuestRuntime.lean (14 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Add dynamic quest-spawn/despawn and session radar state; add ownership filters to talk/kill/attack/event paths; port Q340/Q226 first as vertical tests; cross-link D4 spawn.managed_spawns.",
@@ -28091,7 +28308,13 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/QuestRuntime.lean",
         "definitions": [
-          "C4Spec.QuestRuntime"
+          "C4Spec.QuestRuntime.canStart",
+          "C4Spec.QuestRuntime.raceAllowed",
+          "C4Spec.QuestRuntime.classAllowed",
+          "C4Spec.QuestRuntime.identityOk",
+          "C4Spec.QuestRuntime.prerequisiteOk",
+          "C4Spec.QuestRuntime.questStartAllowed",
+          "C4Spec.QuestRuntime.canTalkAt"
         ],
         "theorems": [
           "C4Spec.Proofs.QuestRuntime.canStart_created",
@@ -28099,10 +28322,22 @@
           "C4Spec.Proofs.QuestRuntime.canStart_completed",
           "C4Spec.Proofs.QuestRuntime.canStart_prereq_missing",
           "C4Spec.Proofs.QuestRuntime.canStart_identity_missing",
-          "C4Spec.Proofs.QuestRuntime.canStart_iff"
+          "C4Spec.Proofs.QuestRuntime.canStart_iff",
+          "C4Spec.Proofs.QuestRuntime.raceAllowed_iff",
+          "C4Spec.Proofs.QuestRuntime.classAllowed_iff",
+          "C4Spec.Proofs.QuestRuntime.identityOk_iff",
+          "C4Spec.Proofs.QuestRuntime.prerequisiteOk_iff",
+          "C4Spec.Proofs.QuestRuntime.questStartAllowed_iff",
+          "C4Spec.Proofs.QuestRuntime.canTalkAt_iff",
+          "C4Spec.Proofs.QuestRuntime.requirements_vectors",
+          "C4Spec.Proofs.QuestRuntime.requirements_gate_vectors",
+          "C4Spec.Proofs.QuestRuntime.requirements_prereq_independent_of_talk",
+          "C4Spec.Proofs.QuestRuntime.canTalkAt_started_completed",
+          "C4Spec.Proofs.QuestRuntime.prerequisiteOk_singleton",
+          "C4Spec.Proofs.QuestRuntime.prerequisiteOk_empty"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "full requirements spec: level/race/class identity, any-of prerequisite item gate, start gate status=created and talk visibility (started/completed/identity, prerequisite-independent) plus boundary vectors (C4Spec/QuestRuntime.lean, 18 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -28118,7 +28353,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 6 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (18 audited theorems): full requirements spec: level/race/class identity, any-of prerequisite item gate, start gate status=created and talk visibility (started/completed/identity, prerequisite-independent) plus boundary vectors. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::can_talk",
@@ -28142,12 +28377,12 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "All 41 live declarative quests use the shared engine; boundary vectors added (including any-of two-item required_any cases). Event gating divergence is tracked under quest.bypass_event_gating.",
+      "gapNotes": "All 41 live declarative quests use the shared engine; boundary vectors added (including any-of two-item required_any cases). Event gating divergence is tracked under quest.bypass_event_gating. Lean depth: full rule-level model proven in C4Spec/QuestRuntime.lean (18 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Keep boundary vectors with the declarative engine and add cases when new families are ported; no runtime fix needed for the requirement paths.",
@@ -28247,22 +28482,31 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/QuestRuntime.lean",
         "definitions": [
-          "C4Spec.QuestRuntime"
+          "C4Spec.QuestRuntime.dropRollHits",
+          "C4Spec.QuestRuntime.dropAmountClamp",
+          "C4Spec.QuestRuntime.outcomeSelect",
+          "C4Spec.QuestRuntime.rewardChoiceRoll"
         ],
         "theorems": [
           "C4Spec.Proofs.QuestRuntime.dropRollHits_iff",
+          "C4Spec.Proofs.QuestRuntime.dropRollHits_irrefl",
+          "C4Spec.Proofs.QuestRuntime.dropRollHits_mono_chance",
+          "C4Spec.Proofs.QuestRuntime.dropRollHits_miss_of_ge",
           "C4Spec.Proofs.QuestRuntime.dropAmountClamp_full",
           "C4Spec.Proofs.QuestRuntime.dropAmountClamp_partial",
           "C4Spec.Proofs.QuestRuntime.dropAmountClamp_capped",
           "C4Spec.Proofs.QuestRuntime.dropAmountClamp_le_amount",
           "C4Spec.Proofs.QuestRuntime.dropAmountClamp_le_remaining",
           "C4Spec.Proofs.QuestRuntime.dropAmountClamp_never_exceeds_cap",
+          "C4Spec.Proofs.QuestRuntime.dropAmountClamp_zero_amount",
+          "C4Spec.Proofs.QuestRuntime.dropAmountClamp_mono_amount",
           "C4Spec.Proofs.QuestRuntime.outcomeSelect_singleton",
           "C4Spec.Proofs.QuestRuntime.outcomeSelect_two_first",
-          "C4Spec.Proofs.QuestRuntime.outcomeSelect_two_second"
+          "C4Spec.Proofs.QuestRuntime.outcomeSelect_two_second",
+          "C4Spec.Proofs.QuestRuntime.outcomeSelect_some_lt_length"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes."
+        "status": "math-model",
+        "notes": "exact-rational model of the drop roll (strict rng < chance, equal roll misses), clamped amount min(amount, cap - held) with cap/remaining invariance, sequential probability-mass outcome selection with no-drop and length bound (C4Spec/QuestRuntime.lean, 16 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -28278,7 +28522,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec.QuestRuntime model: outcomeSelect consumes probability masses sequentially and returns Option Nat (none = no drop; no fallback), with audited theorems outcomeSelect_singleton, outcomeSelect_two_first and outcomeSelect_two_second (including the no-drop branch); drop-roll/cap/outcome vectors pin exact boundaries and no-drop cases; f64 RNG stream and runtime stage selection remain tested-only.",
+      "model": "C4Spec QuestRuntime clean-room level C (math-model) model (16 audited theorems): exact-rational model of the drop roll (strict rng < chance, equal roll misses), clamped amount min(amount, cap - held) with cap/remaining invariance, sequential probability-mass outcome selection with no-drop and length bound. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::on_kill"
@@ -28301,12 +28545,12 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Declarative drop paths are live for 41 quests; vectors pin deterministic RNG sequences, no-drop boundaries, mass-based outcomes/amounts and caps. Inventory capacity/slot checks are not part of the drop roll (D1 item rules own takes/capacity).",
+      "gapNotes": "Declarative drop paths are live for 41 quests; vectors pin deterministic RNG sequences, no-drop boundaries, mass-based outcomes/amounts and caps. Inventory capacity/slot checks are not part of the drop roll (D1 item rules own takes/capacity). Lean depth: exact-rational model in C4Spec/QuestRuntime.lean (16 theorems); f64 RNG stream and non-modelled drop composition remain vector-pinned (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Keep deterministic RNG vectors and extend them when new drop branches/content are added; audit representative drop tables against public references.",
@@ -28414,12 +28658,61 @@
       "arithmetic": "mixed",
       "classification": "tested-only",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/QuestFlow.lean",
+        "definitions": [
+          "C4Spec.QuestFlow.getItem",
+          "C4Spec.QuestFlow.setItem",
+          "C4Spec.QuestFlow.addItem",
+          "C4Spec.QuestFlow.takeAll",
+          "C4Spec.QuestFlow.giveAll",
+          "C4Spec.QuestFlow.deliverNonFinish",
+          "C4Spec.QuestFlow.FinishResult",
+          "C4Spec.QuestFlow.deliverFinish",
+          "C4Spec.QuestFlow.gatherStep",
+          "C4Spec.QuestFlow.reissueStep",
+          "C4Spec.QuestFlow.nextCond"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.QuestFlow.getItem_setItem_same",
+          "C4Spec.Proofs.QuestFlow.getItem_setItem_other",
+          "C4Spec.Proofs.QuestFlow.getItem_addItem_same",
+          "C4Spec.Proofs.QuestFlow.getItem_addItem_other",
+          "C4Spec.Proofs.QuestFlow.takeAll_nil",
+          "C4Spec.Proofs.QuestFlow.takeAll_cons_ok",
+          "C4Spec.Proofs.QuestFlow.takeAll_cons_fail",
+          "C4Spec.Proofs.QuestFlow.takeAll_single_ok",
+          "C4Spec.Proofs.QuestFlow.takeAll_single_fail",
+          "C4Spec.Proofs.QuestFlow.takeAll_some_no_increase",
+          "C4Spec.Proofs.QuestFlow.takeAll_some_same_off",
+          "C4Spec.Proofs.QuestFlow.giveAll_nil",
+          "C4Spec.Proofs.QuestFlow.giveAll_cons",
+          "C4Spec.Proofs.QuestFlow.getItem_giveAll_ge",
+          "C4Spec.Proofs.QuestFlow.getItem_giveAll_single",
+          "C4Spec.Proofs.QuestFlow.giveAll_same_off",
+          "C4Spec.Proofs.QuestFlow.deliverNonFinish_ok",
+          "C4Spec.Proofs.QuestFlow.deliverNonFinish_none",
+          "C4Spec.Proofs.QuestFlow.deliverNonFinish_ok_iff",
+          "C4Spec.Proofs.QuestFlow.deliverFinish_none_spec",
+          "C4Spec.Proofs.QuestFlow.deliverFinish_some_first_spec",
+          "C4Spec.Proofs.QuestFlow.deliverFinish_some_already_spec",
+          "C4Spec.Proofs.QuestFlow.deliverFinish_rewards_mono",
+          "C4Spec.Proofs.QuestFlow.deliverFinish_status_repeatable",
+          "C4Spec.Proofs.QuestFlow.deliverFinish_status_nonrepeatable",
+          "C4Spec.Proofs.QuestFlow.deliverFinish_completions",
+          "C4Spec.Proofs.QuestFlow.gatherStep_alreadyHeld",
+          "C4Spec.Proofs.QuestFlow.gatherStep_missingTake",
+          "C4Spec.Proofs.QuestFlow.gatherStep_ok",
+          "C4Spec.Proofs.QuestFlow.gatherStep_ok_iff",
+          "C4Spec.Proofs.QuestFlow.reissueStep_notNeeded",
+          "C4Spec.Proofs.QuestFlow.reissueStep_needed",
+          "C4Spec.Proofs.QuestFlow.reissueStep_recovery_ge",
+          "C4Spec.Proofs.QuestFlow.nextCond_some",
+          "C4Spec.Proofs.QuestFlow.nextCond_none",
+          "C4Spec.Proofs.QuestFlow.deliverNextCond_advance"
+        ],
+        "status": "proven",
+        "notes": "full deliver/gather/once-reward/reissue spec: sequential affordable take, give grants, non-finish and finish results (givesOnFinish + rewards + once-reward receipt first/already, repeatable/non-repeatable status, cond reset, completions bump), gather already-held/missing-take/ok branches and reissue recovery (C4Spec/QuestFlow.lean, 36 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -28434,7 +28727,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec QuestFlow clean-room level A (proven-full) model (36 audited theorems): full deliver/gather/once-reward/reissue spec: sequential affordable take, give grants, non-finish and finish results (givesOnFinish + rewards + once-reward receipt first/already, repeatable/non-repeatable status, cond reset, completions bump), gather already-held/missing-take/ok branches and reissue recovery. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::on_talk",
@@ -28460,13 +28753,13 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Live for declarative quests; native apply_quest_step takes only unequipped items and has no capacity check (D1 item rules own those edges); no confirmed declarative logic bug in the discovery pass.",
+      "gapNotes": "Live for declarative quests; native apply_quest_step takes only unequipped items and has no capacity check (D1 item rules own those edges); no confirmed declarative logic bug in the discovery pass. Lean depth: full rule-level model proven in C4Spec/QuestFlow.lean (36 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Keep deliver/gather/once/recovery vectors; coordinate capacity/trial-weapon with D1 quest.item_rewards; add repeatable completion + receipt retention tests.",
@@ -28578,12 +28871,35 @@
       "arithmetic": "mixed",
       "classification": "tested-only",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/QuestFlow.lean",
+        "definitions": [
+          "C4Spec.QuestFlow.subItem",
+          "C4Spec.QuestFlow.applyTakesUnchecked",
+          "C4Spec.QuestFlow.ExchangeResult",
+          "C4Spec.QuestFlow.exchangeStep",
+          "C4Spec.QuestFlow.convertFactor",
+          "C4Spec.QuestFlow.ConvertResult",
+          "C4Spec.QuestFlow.convertAllStep"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.QuestFlow.exchangeStep_ok",
+          "C4Spec.Proofs.QuestFlow.exchangeStep_missingTake",
+          "C4Spec.Proofs.QuestFlow.exchangeStep_ok_iff",
+          "C4Spec.Proofs.QuestFlow.exchangeStep_failure_unchanged",
+          "C4Spec.Proofs.QuestFlow.convertFactor_at_least_min",
+          "C4Spec.Proofs.QuestFlow.convertFactor_roll_zero",
+          "C4Spec.Proofs.QuestFlow.convertFactor_known_min",
+          "C4Spec.Proofs.QuestFlow.convertFactor_known_max",
+          "C4Spec.Proofs.QuestFlow.floorClamped_eq_of_bounds",
+          "C4Spec.Proofs.QuestFlow.convertAllStep_missingFrom",
+          "C4Spec.Proofs.QuestFlow.convertAllStep_ok",
+          "C4Spec.Proofs.QuestFlow.convertAllStep_ok_iff",
+          "C4Spec.Proofs.QuestFlow.convertAllStep_consumes_all",
+          "C4Spec.Proofs.QuestFlow.convertAllStep_credit"
+        ],
+        "status": "proven",
+        "notes": "full exchange and convert_all transition spec: take check then consumeAll/takes/gives, failure leaves inventory unchanged, bounded factor roll min + floor(roll*(max-min+1)), whole-source consumption and destination credit, cond advance (C4Spec/QuestFlow.lean, 14 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -28598,7 +28914,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec QuestFlow clean-room level A (proven-full) model (14 audited theorems): full exchange and convert_all transition spec: take check then consumeAll/takes/gives, failure leaves inventory unchanged, bounded factor roll min + floor(roll*(max-min+1)), whole-source consumption and destination credit, cond advance. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::on_event",
@@ -28619,13 +28935,13 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Live for declarative quests; Adena rate and takes/capacity edges belong to D1; no confirmed logic mismatch in the discovery pass.",
+      "gapNotes": "Live for declarative quests; Adena rate and takes/capacity edges belong to D1; no confirmed logic mismatch in the discovery pass. Lean depth: full rule-level model proven in C4Spec/QuestFlow.lean (14 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Keep exchange/convert_all factor/consume-all/next-cond vectors; data-audit representative exchange quests.",
@@ -28739,27 +29055,45 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/QuestRuntime.lean",
         "definitions": [
-          "C4Spec.QuestRuntime"
+          "C4Spec.QuestRuntime.cashoutAdena",
+          "C4Spec.QuestRuntime.bonusThresholdMet",
+          "C4Spec.QuestRuntime.cashoutWithBonus",
+          "C4Spec.QuestRuntime.itemBonusApplies",
+          "C4Spec.QuestRuntime.ownedBonus",
+          "C4Spec.QuestRuntime.handInExtraCount",
+          "C4Spec.QuestRuntime.rewardAdena"
         ],
         "theorems": [
+          "C4Spec.Proofs.QuestRuntime.cashoutAdena_eq",
+          "C4Spec.Proofs.QuestRuntime.cashoutAdena_ge_sum",
+          "C4Spec.Proofs.QuestRuntime.cashoutAdena_no_bonus",
+          "C4Spec.Proofs.QuestRuntime.cashoutAdena_with_bonus",
+          "C4Spec.Proofs.QuestRuntime.bonusThresholdMet_iff",
+          "C4Spec.Proofs.QuestRuntime.cashoutWithBonus_eq",
+          "C4Spec.Proofs.QuestRuntime.cashoutWithBonus_ge_units",
+          "C4Spec.Proofs.QuestRuntime.cashout_bonus_known",
+          "C4Spec.Proofs.QuestRuntime.itemBonusApplies_iff",
+          "C4Spec.Proofs.QuestRuntime.itemBonus_known",
+          "C4Spec.Proofs.QuestRuntime.ownedBonus_eq",
+          "C4Spec.Proofs.QuestRuntime.ownedBonus_zero",
+          "C4Spec.Proofs.QuestRuntime.ownedBonus_pos",
+          "C4Spec.Proofs.QuestRuntime.ownedBonus_known",
+          "C4Spec.Proofs.QuestRuntime.handInExtraCount_zero",
+          "C4Spec.Proofs.QuestRuntime.handInExtraCount_known",
+          "C4Spec.Proofs.QuestRuntime.rewardAdena_eq",
+          "C4Spec.Proofs.QuestRuntime.rewardAdena_zero_rate",
+          "C4Spec.Proofs.QuestRuntime.rewardAdena_one_rate",
+          "C4Spec.Proofs.QuestRuntime.rewardAdena_integer_rate",
           "C4Spec.Proofs.QuestRuntime.rewardChoiceRoll_eq",
           "C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_singleton",
           "C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_two_first",
           "C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_two_second",
           "C4Spec.Proofs.QuestRuntime.ifOwnedBranch_zero",
           "C4Spec.Proofs.QuestRuntime.ifOwnedBranch_one",
-          "C4Spec.Proofs.QuestRuntime.ifOwnedBranch_positive",
-          "C4Spec.Proofs.QuestRuntime.cashoutAdena_eq",
-          "C4Spec.Proofs.QuestRuntime.cashoutAdena_ge_sum",
-          "C4Spec.Proofs.QuestRuntime.cashoutAdena_no_bonus",
-          "C4Spec.Proofs.QuestRuntime.cashoutAdena_with_bonus",
-          "C4Spec.Proofs.QuestRuntime.rewardAdena_eq",
-          "C4Spec.Proofs.QuestRuntime.rewardAdena_zero_rate",
-          "C4Spec.Proofs.QuestRuntime.rewardAdena_one_rate",
-          "C4Spec.Proofs.QuestRuntime.rewardAdena_integer_rate"
+          "C4Spec.Proofs.QuestRuntime.ifOwnedBranch_positive"
         ],
         "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "notes": "unit-price sum, threshold bonus, item-bonus condition, owned bonus, hand-in extra and Adena floor components with known values; the ordered bonus/onlyIfMissing/quitPays/paid/cashouts composition is vector-pinned (see limit) (C4Spec/QuestRuntime.lean, 27 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -28775,7 +29109,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 15 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "C4Spec QuestRuntime clean-room level B (proven-component) model (27 audited theorems): unit-price sum, threshold bonus, item-bonus condition, owned bonus, hand-in extra and Adena floor components with known values; the ordered bonus/onlyIfMissing/quitPays/paid/cashouts composition is vector-pinned (see limit). Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::on_talk",
@@ -28808,7 +29142,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Live for declarative quests; Adena rate comes from D1 quest.adena_scaling; vectors add bonus/owned/hand-in/quit-pays and fractional rate ties.",
+      "gapNotes": "Live for declarative quests; Adena rate comes from D1 quest.adena_scaling; vectors add bonus/owned/hand-in/quit-pays and fractional rate ties. Lean depth: component/invariant model proven in C4Spec/QuestRuntime.lean (27 theorems); explicit limit recorded in depth/D7.json and dataAudit.",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Keep cashout vectors including fractional Adena rate ties and i64 saturation; audit representative Adena/price tables against public references.",
@@ -28921,27 +29255,41 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/QuestRuntime.lean",
         "definitions": [
-          "C4Spec.QuestRuntime"
+          "C4Spec.QuestRuntime.rewardChoiceRoll",
+          "C4Spec.QuestRuntime.rewardChoiceSelect",
+          "C4Spec.QuestRuntime.ifOwnedBranch",
+          "C4Spec.QuestRuntime.authoredExp",
+          "C4Spec.QuestRuntime.authoredSp",
+          "C4Spec.QuestRuntime.ownedCountOf",
+          "C4Spec.QuestRuntime.perItemAdena",
+          "C4Spec.QuestRuntime.rewardAdena"
         ],
         "theorems": [
           "C4Spec.Proofs.QuestRuntime.rewardChoiceRoll_eq",
+          "C4Spec.Proofs.QuestRuntime.rewardChoiceRoll_nonneg",
           "C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_singleton",
           "C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_two_first",
           "C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_two_second",
           "C4Spec.Proofs.QuestRuntime.ifOwnedBranch_zero",
           "C4Spec.Proofs.QuestRuntime.ifOwnedBranch_one",
           "C4Spec.Proofs.QuestRuntime.ifOwnedBranch_positive",
-          "C4Spec.Proofs.QuestRuntime.cashoutAdena_eq",
-          "C4Spec.Proofs.QuestRuntime.cashoutAdena_ge_sum",
-          "C4Spec.Proofs.QuestRuntime.cashoutAdena_no_bonus",
-          "C4Spec.Proofs.QuestRuntime.cashoutAdena_with_bonus",
+          "C4Spec.Proofs.QuestRuntime.ifOwnedBranch_iff",
+          "C4Spec.Proofs.QuestRuntime.authoredExp_iff",
+          "C4Spec.Proofs.QuestRuntime.authoredSp_iff",
+          "C4Spec.Proofs.QuestRuntime.authored_precedence_known",
+          "C4Spec.Proofs.QuestRuntime.ownedCountOf_singleton",
+          "C4Spec.Proofs.QuestRuntime.ownedCountOf_known",
+          "C4Spec.Proofs.QuestRuntime.perItemAdena_nil",
+          "C4Spec.Proofs.QuestRuntime.perItemAdena_cons",
+          "C4Spec.Proofs.QuestRuntime.perItemAdena_known",
           "C4Spec.Proofs.QuestRuntime.rewardAdena_eq",
           "C4Spec.Proofs.QuestRuntime.rewardAdena_zero_rate",
           "C4Spec.Proofs.QuestRuntime.rewardAdena_one_rate",
-          "C4Spec.Proofs.QuestRuntime.rewardAdena_integer_rate"
+          "C4Spec.Proofs.QuestRuntime.rewardAdena_integer_rate",
+          "C4Spec.Proofs.QuestRuntime.cashoutAdena_eq"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "full weighted reward-choice spec: one roll rng*totalWeight, subtract-until-negative selection with last fallback, if_owned branch, per-item owned*unit Adena sum, authored EXP/SP non-zero precedence, and Adena rate floor (C4Spec/QuestRuntime.lean, 22 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -28957,7 +29305,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 15 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (22 audited theorems): full weighted reward-choice spec: one roll rng*totalWeight, subtract-until-negative selection with last fallback, if_owned branch, per-item owned*unit Adena sum, authored EXP/SP non-zero precedence, and Adena rate floor. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::on_event",
@@ -28982,12 +29330,12 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Live for declarative quests; D1 owns rate scaling and caps; vectors pin roll boundaries, fallback, if_owned, per-item Adena, authored EXP/SP precedence and fractional rate floor.",
+      "gapNotes": "Live for declarative quests; D1 owns rate scaling and caps; vectors pin roll boundaries, fallback, if_owned, per-item Adena, authored EXP/SP precedence and fractional rate floor. Lean depth: full rule-level model proven in C4Spec/QuestRuntime.lean (22 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Keep choice vectors; audit authored reward rows across families (quest.authored_reward_data) and record reference divergences (issue 335).",
@@ -29136,12 +29484,40 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "definitions": [
+          "C4Spec.DataSchema.AuthoredReward",
+          "C4Spec.DataSchema.ReferenceReward",
+          "C4Spec.DataSchema.AuthoredRow",
+          "C4Spec.DataSchema.diverges",
+          "C4Spec.DataSchema.authoredAuditRows",
+          "C4Spec.DataSchema.firstProfessionQuestIds",
+          "C4Spec.DataSchema.scaleAdenaOnly",
+          "C4Spec.DataSchema.authoredQ003",
+          "C4Spec.DataSchema.authoredQ215",
+          "C4Spec.DataSchema.authoredQ216",
+          "C4Spec.DataSchema.authoredQ402"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.diverges_iff",
+          "C4Spec.Proofs.DataSchema.divergence_Q003",
+          "C4Spec.Proofs.DataSchema.divergence_Q215",
+          "C4Spec.Proofs.DataSchema.divergence_Q216",
+          "C4Spec.Proofs.DataSchema.divergence_Q402",
+          "C4Spec.Proofs.DataSchema.no_divergence_Q303",
+          "C4Spec.Proofs.DataSchema.no_divergence_Q401",
+          "C4Spec.Proofs.DataSchema.authoredAudit_rows_valid",
+          "C4Spec.Proofs.DataSchema.authoredAudit_count",
+          "C4Spec.Proofs.DataSchema.authoredAudit_divergence_rows",
+          "C4Spec.Proofs.DataSchema.firstProfessionFamily_count",
+          "C4Spec.Proofs.DataSchema.q402_zero_reward",
+          "C4Spec.Proofs.DataSchema.items_not_rate_scaled",
+          "C4Spec.Proofs.DataSchema.exp_not_rate_scaled",
+          "C4Spec.Proofs.DataSchema.sp_not_rate_scaled"
+        ],
+        "status": "data-invariant",
+        "notes": "authored reward record schema with reference-divergence consistency (recorded iff Mobius/Lisvus differ), 12 representative rows, first-profession 17/16/Q402-zero counts and non-rate-scaled item/EXP/SP fields; full per-quest rows pinned by vector/data audit (C4Spec/DataSchema.lean, 15 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [
         {
@@ -29179,7 +29555,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (15 audited theorems): authored reward record schema with reference-divergence consistency (recorded iff Mobius/Lisvus differ), 12 representative rows, first-profession 17/16/Q402-zero counts and non-rate-scaled item/EXP/SP fields; full per-quest rows pinned by vector/data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -29200,13 +29576,13 @@
         ]
       },
       "dataAudit": "Representative authored rows in oracle-vectors/quest-content.json: Q003/Q011/Q215/Q216/Q303/Q213/Q1002/Q1003/Q401/Q402/first-profession family; 6 existing reward regression tests and 22 reward-scaling vectors cover rate composition. Full per-quest reward audit across all 164 active quests remains unchecked (issue 218/335).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Reference divergences R-D7-1..4 (Q003/Q215/Q216/Q402) recorded; tests currently label Mobius/Lisvus choices as C4 without a tie-break decision; full authored reward audit for all families is unchecked (issues 218/335).",
+      "gapNotes": "Reference divergences R-D7-1..4 (Q003/Q215/Q216/Q402) recorded; tests currently label Mobius/Lisvus choices as C4 without a tie-break decision; full authored reward audit for all families is unchecked (issues 218/335). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (15 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/218",
       "plan": "Generate a reference-sourced authored-reward audit snapshot for all active families, resolve reference tie-breaks (issue 335), add representative rows for each family and record unchecked items in the gap report.",
@@ -29300,12 +29676,40 @@
       "arithmetic": "mixed",
       "classification": "tested-only",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/QuestFlow.lean",
+        "definitions": [
+          "C4Spec.QuestFlow.StageKind",
+          "C4Spec.QuestFlow.DropSpec",
+          "C4Spec.QuestFlow.StageSpec",
+          "C4Spec.QuestFlow.DefSpec",
+          "C4Spec.QuestFlow.dropValid",
+          "C4Spec.QuestFlow.stageValid",
+          "C4Spec.QuestFlow.definitionValid"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.QuestFlow.dropValid_half",
+          "C4Spec.Proofs.QuestFlow.dropValid_zero",
+          "C4Spec.Proofs.QuestFlow.dropValid_overOne",
+          "C4Spec.Proofs.QuestFlow.stageValid_iff",
+          "C4Spec.Proofs.QuestFlow.definitionValid_iff",
+          "C4Spec.Proofs.QuestFlow.definitionValid_valid",
+          "C4Spec.Proofs.QuestFlow.definitionValid_empty_name",
+          "C4Spec.Proofs.QuestFlow.definitionValid_empty_stages",
+          "C4Spec.Proofs.QuestFlow.definitionValid_choice_no_choices",
+          "C4Spec.Proofs.QuestFlow.definitionValid_choice_next_out_of_range",
+          "C4Spec.Proofs.QuestFlow.definitionValid_kill_no_drops",
+          "C4Spec.Proofs.QuestFlow.definitionValid_kill_zero_objective",
+          "C4Spec.Proofs.QuestFlow.definitionValid_collect_no_npc",
+          "C4Spec.Proofs.QuestFlow.definitionValid_gather_no_sources",
+          "C4Spec.Proofs.QuestFlow.definitionValid_deliver_no_takes",
+          "C4Spec.Proofs.QuestFlow.definitionValid_chance_zero",
+          "C4Spec.Proofs.QuestFlow.definitionValid_chance_over_one",
+          "C4Spec.Proofs.QuestFlow.definitionValid_invalid_cases",
+          "C4Spec.Proofs.QuestFlow.stageValid_choice_next_bounds"
+        ],
+        "status": "proven",
+        "notes": "full structural validator predicate: non-empty name/stages, per-kind stage requirements (choice events/choices/1-based next index within stage count, kill/collect drops+objectives, collect prices+npc, gather sources+objectives, deliver takes+objectives) and drop chance in (0,1]; all 12 oracle-vector cases proven (C4Spec/QuestFlow.lean, 19 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -29319,7 +29723,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec QuestFlow clean-room level A (proven-full) model (19 audited theorems): full structural validator predicate: non-empty name/stages, per-kind stage requirements (choice events/choices/1-based next index within stage count, kill/collect drops+objectives, collect prices+npc, gather sources+objectives, deliver takes+objectives) and drop chance in (0,1]; all 12 oracle-vector cases proven. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::validate",
@@ -29342,13 +29746,13 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Declarative validator and JSON round-trip are tested; scripted/mid/second/forest/third/recipe content rely on structural meta checks only; validation alone is not content closure (missing items in recipe catalog are tracked under content.cross_reference_integrity).",
+      "gapNotes": "Declarative validator and JSON round-trip are tested; scripted/mid/second/forest/third/recipe content rely on structural meta checks only; validation alone is not content closure (missing items in recipe catalog are tracked under content.cross_reference_integrity). Lean depth: full rule-level model proven in C4Spec/QuestFlow.lean (19 theorems audited in CheckAxioms); runtime wiring/f64/data paths remain as described in this gap note and are pinned by oracle vectors.",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Add a single validate_all_definitions audit covering every family metadata/ranges and referenced IDs; keep it in l2-quest-core or a data audit.",
@@ -29418,12 +29822,36 @@
       "arithmetic": "mixed",
       "classification": "open-gap",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/QuestFlow.lean",
+        "definitions": [
+          "C4Spec.QuestFlow.forestWatchQuests",
+          "C4Spec.QuestFlow.forestWatchMinLevel",
+          "C4Spec.QuestFlow.forestAllowed",
+          "C4Spec.QuestFlow.forestClientJournal",
+          "C4Spec.QuestFlow.decodeKills",
+          "C4Spec.QuestFlow.ForestProgress",
+          "C4Spec.QuestFlow.forestAbandon"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.QuestFlow.forestWatchQuests_audit",
+          "C4Spec.Proofs.QuestFlow.forestAllowed_ch0_iff",
+          "C4Spec.Proofs.QuestFlow.forestAllowed_ch_iff",
+          "C4Spec.Proofs.QuestFlow.forestAllowed_ch0_l65",
+          "C4Spec.Proofs.QuestFlow.forestAllowed_ch0_l64",
+          "C4Spec.Proofs.QuestFlow.forestAllowed_ch1_prev",
+          "C4Spec.Proofs.QuestFlow.forestAllowed_ch1_missing",
+          "C4Spec.Proofs.QuestFlow.forestAllowed_ch4_prev",
+          "C4Spec.Proofs.QuestFlow.forestClientJournal_false",
+          "C4Spec.Proofs.QuestFlow.decodeKills_none",
+          "C4Spec.Proofs.QuestFlow.decodeKills_normal",
+          "C4Spec.Proofs.QuestFlow.decodeKills_negative",
+          "C4Spec.Proofs.QuestFlow.decodeKills_length",
+          "C4Spec.Proofs.QuestFlow.decodeKills_sound",
+          "C4Spec.Proofs.QuestFlow.forestAbandon_resets"
+        ],
+        "status": "proven-component",
+        "notes": "chapter gate spec (level 65, chapter 0 free, chapter > 0 needs previous completion), clientJournal false, kills-array decode (corrupt -> empty, negative clamped) and abandon reset; native runtime chain and tests absent (C4Spec/QuestFlow.lean, 15 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -29436,7 +29864,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec QuestFlow clean-room level B (proven-component) model (15 audited theorems): chapter gate spec (level 65, chapter 0 free, chapter > 0 needs previous completion), clientJournal false, kills-array decode (corrupt -> empty, negative clamped) and abandon reset; native runtime chain and tests absent. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -29455,13 +29883,13 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestFlow.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Pure forest_watch.rs has 0 unit tests and the family is not registered in native runtime; only Q1002/Q1003 reward rows are covered by scaling vectors (D7-G1/G14, issue 327).",
+      "gapNotes": "Pure forest_watch.rs has 0 unit tests and the family is not registered in native runtime; only Q1002/Q1003 reward rows are covered by scaling vectors (D7-G1/G14, issue 327). Lean depth: component/invariant model proven in C4Spec/QuestFlow.lean (15 theorems); explicit limit recorded in depth/D7.json and dataAudit.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Add unit tests for chain gating, kill tracker, corrupt kills JSON, abandon and rewards; register 1002-1006 with a forest adapter; data-audit chapter content against public references (issue 327).",
@@ -29551,12 +29979,35 @@
       "arithmetic": "mixed",
       "classification": "open-gap",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "definitions": [
+          "C4Spec.DataSchema.RefCensus",
+          "C4Spec.DataSchema.recipeSourceQuestIds",
+          "C4Spec.DataSchema.recipeContractIds",
+          "C4Spec.DataSchema.recipeContractSourceQuests",
+          "C4Spec.DataSchema.recipeRefCensus",
+          "C4Spec.DataSchema.recipeCanStart",
+          "C4Spec.DataSchema.capacityMessage"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.recipeSourceQuests_count",
+          "C4Spec.Proofs.DataSchema.recipeSourceQuests_nodup",
+          "C4Spec.Proofs.DataSchema.recipeContractIds_count",
+          "C4Spec.Proofs.DataSchema.recipeContractSources_count",
+          "C4Spec.Proofs.DataSchema.recipeContractSources_subset_check",
+          "C4Spec.Proofs.DataSchema.recipeContractSources_subset",
+          "C4Spec.Proofs.DataSchema.recipeRefCensus_consistent",
+          "C4Spec.Proofs.DataSchema.recipeRefCensus_gap",
+          "C4Spec.Proofs.DataSchema.recipeRefCensus_not_closed",
+          "C4Spec.Proofs.DataSchema.recipeCanStart_iff",
+          "C4Spec.Proofs.DataSchema.recipeCanStart_eligible",
+          "C4Spec.Proofs.DataSchema.recipeCanStart_needsPrior",
+          "C4Spec.Proofs.DataSchema.recipeCanStart_levelTooLow",
+          "C4Spec.Proofs.DataSchema.capacity_messages_known"
+        ],
+        "status": "data-invariant",
+        "notes": "contract/source id closure (7 contract sources subset of 11 source quests), reference census partition 61+62=123 with missing refs recorded, start gate level + required prior contract, capacity message map; item rows pinned by data audit (C4Spec/DataSchema.lean, 14 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -29570,7 +30021,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (14 audited theorems): contract/source id closure (7 contract sources subset of 11 source quests), reference census partition 61+62=123 with missing refs recorded, start gate level + required prior contract, capacity message map; item rows pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/recipe_contract.rs::can_start",
@@ -29593,13 +30044,13 @@
         ]
       },
       "dataAudit": "Recipe-source audit in oracle-vectors/quest-content.json: 11 source quests, 7 contracts (Q1007-Q1013), 123 distinct referenced item ids, 62 missing from the item catalog; all 7 contract source quests are affected (D7-G11, issue 318).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "L2Solo extension on C4 recipe data; pure recipe_contract.rs has no registry consumer and no catalog-to-contract builder; 62/123 recipe-source item refs are missing and Q1007-Q1013 are unregistered (issues 318/327).",
+      "gapNotes": "L2Solo extension on C4 recipe data; pure recipe_contract.rs has no registry consumer and no catalog-to-contract builder; 62/123 recipe-source item refs are missing and Q1007-Q1013 are unregistered (issues 318/327). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (14 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Decide custom-quest scope; add catalog loader/pool builder and missing item/recipe closure; register Q1007-Q1013 after scripted/mid adapter; add pool/claim/abandon/capacity and Q1012->Q1013 chain tests (issue 327).",
@@ -29679,12 +30130,40 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "definitions": [
+          "C4Spec.DataSchema.thirdProfessionRoutes",
+          "C4Spec.DataSchema.lookupParent",
+          "C4Spec.DataSchema.lookupClass",
+          "C4Spec.DataSchema.routesRoundTrip",
+          "C4Spec.DataSchema.thirdProfessionReady",
+          "C4Spec.DataSchema.thirdProfessionLevelGate"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.thirdProfession_constants",
+          "C4Spec.Proofs.DataSchema.lookupParent_sound",
+          "C4Spec.Proofs.DataSchema.lookupClass_sound",
+          "C4Spec.Proofs.DataSchema.routesRoundTrip_true",
+          "C4Spec.Proofs.DataSchema.thirdProfessionRoutes_bijective",
+          "C4Spec.Proofs.DataSchema.route_lookup_parent",
+          "C4Spec.Proofs.DataSchema.route_lookup_class",
+          "C4Spec.Proofs.DataSchema.route_parent2",
+          "C4Spec.Proofs.DataSchema.thirdProfessionReady_iff",
+          "C4Spec.Proofs.DataSchema.thirdProfessionReady_ready",
+          "C4Spec.Proofs.DataSchema.thirdProfessionReady_wrongTarget",
+          "C4Spec.Proofs.DataSchema.thirdProfessionReady_countShort",
+          "C4Spec.Proofs.DataSchema.thirdProfessionReady_countOver",
+          "C4Spec.Proofs.DataSchema.thirdProfessionReady_condShort",
+          "C4Spec.Proofs.DataSchema.thirdProfessionReady_condOver",
+          "C4Spec.Proofs.DataSchema.thirdProfessionReady_nonstandard",
+          "C4Spec.Proofs.DataSchema.thirdProfessionReady_requires_exact_count",
+          "C4Spec.Proofs.DataSchema.thirdProfessionLevelGate_iff",
+          "C4Spec.Proofs.DataSchema.thirdProfessionLevelGate_76",
+          "C4Spec.Proofs.DataSchema.thirdProfessionLevelGate_75"
+        ],
+        "status": "data-invariant",
+        "notes": "31-route table with 31 distinct parents/classes and proven two-way round-trip bijection, Q1001/min-level 76 constants, exact finish readiness (target match and cond/kills equality, not >=) and its nonstandard-stage case; data audit pins the table membership (C4Spec/DataSchema.lean, 20 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -29696,7 +30175,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core quest definitions/engines and l2-server quest reward paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: route table and finish-readiness states are pinned by oracle-vectors/quest-content.json (31 routes; ready/wrong-target/count-short/count-over/cond-short/cond-over/nonstandard cases) and data audits.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (20 audited theorems): 31-route table with 31 distinct parents/classes and proven two-way round-trip bijection, Q1001/min-level 76 constants, exact finish readiness (target match and cond/kills equality, not >=) and its nonstandard-stage case; data audit pins the table membership. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/third_profession.rs::for_parent_class",
@@ -29720,13 +30199,13 @@
         ]
       },
       "dataAudit": "Route audit in oracle-vectors/quest-content.json: 31 assignments and 31 routes, bijective mapping, min level 76, quest id 1001; admin class transfer already uses routes (D7 discovery).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Routes/tables are data-verified and used by admin transfer, class-template expansion and bots, but Q1001 is unregistered and no public C4 route data audit has been completed (issue 327). Finish vectors use exact cond == final_stage and kills == final-stage count (not >=).",
+      "gapNotes": "Routes/tables are data-verified and used by admin transfer, class-template expansion and bots, but Q1001 is unregistered and no public C4 route data audit has been completed (issue 327). Finish vectors use exact cond == final_stage and kills == final-stage count (not >=). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (20 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Audit the 31 route rows against public C4 class-tree data; register Q1001 with a third-prof adapter; keep admin level-only bypass behavior recorded; add finish/ready vectors.",
@@ -29856,12 +30335,30 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "definitions": [
+          "C4Spec.DataSchema.firstSource",
+          "C4Spec.DataSchema.serviceOverlayIds",
+          "C4Spec.DataSchema.missingFromPresence",
+          "C4Spec.DataSchema.precedenceCensusConsistent"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.firstSource_nil",
+          "C4Spec.Proofs.DataSchema.firstSource_head",
+          "C4Spec.Proofs.DataSchema.firstSource_tail",
+          "C4Spec.Proofs.DataSchema.firstSource_lt",
+          "C4Spec.Proofs.DataSchema.firstSource_sound",
+          "C4Spec.Proofs.DataSchema.firstSource_no_earlier",
+          "C4Spec.Proofs.DataSchema.firstSource_unique",
+          "C4Spec.Proofs.DataSchema.missingFromPresence_eq_nil_iff",
+          "C4Spec.Proofs.DataSchema.missingFromPresence_length_all_absent",
+          "C4Spec.Proofs.DataSchema.serviceOverlay_missing_census",
+          "C4Spec.Proofs.DataSchema.precedenceCensusConsistent_iff",
+          "C4Spec.Proofs.DataSchema.precedence_census_audit"
+        ],
+        "status": "data-invariant",
+        "notes": "first-match-wins source precedence soundness/minimality/uniqueness, missing-service-NPC census and 3750+32+3=3785 precedence census identity; per-source row order pinned by data audit (C4Spec/DataSchema.lean, 12 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -29881,7 +30378,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (12 audited theorems): first-match-wins source precedence soundness/minimality/uniqueness, missing-service-NPC census and 3750+32+3=3785 precedence census identity; per-source row order pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -29902,13 +30399,13 @@
         ]
       },
       "dataAudit": "Precedence/template audit in oracle-vectors/npc-content-audit.json: 3,750 unique data ids, 32 synthetic templates, 3,782 native vs 3,785 pre-cutover, 0 winner differences, missing 8126/90001/90002; excluded non-runtime source files c4_*shops and c4_goddard_rune_source match pre-cutover.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Data-file precedence matches; Grand Boss overlay is wired separately (npc.grand_boss_overlay), while raid balance, AI types and the three service NPC overlays are missing (issues 328/335/351).",
+      "gapNotes": "Data-file precedence matches; Grand Boss overlay is wired separately (npc.grand_boss_overlay), while raid balance, AI types and the three service NPC overlays are missing (issues 328/335/351). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (12 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/351",
       "plan": "Add a precedence closure test/audit (unique ids, overlap winners, excluded files); load dynamic service NPCs; apply Grand Boss overlay before any balance policy; record exclusions explicitly (issue 351).",
@@ -29983,12 +30480,27 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "definitions": [
+          "C4Spec.DataSchema.raidEntityScale",
+          "C4Spec.DataSchema.weakenedValue",
+          "C4Spec.DataSchema.raidBalanceField"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.roundHalfUpClamped_eq_of_bounds",
+          "C4Spec.Proofs.DataSchema.weakenedValue_eq",
+          "C4Spec.Proofs.DataSchema.weakenedValue_ge_one",
+          "C4Spec.Proofs.DataSchema.weakenedValue_mono",
+          "C4Spec.Proofs.DataSchema.weakenedValue_known",
+          "C4Spec.Proofs.DataSchema.raidBalanceField_raid",
+          "C4Spec.Proofs.DataSchema.raidBalanceField_nonRaid",
+          "C4Spec.Proofs.DataSchema.raidBalance_affected_audit",
+          "C4Spec.Proofs.DataSchema.raidBalance_negative_control_maxHp",
+          "C4Spec.Proofs.DataSchema.raidBalance_negative_control_nonRaid"
+        ],
+        "status": "data-invariant",
+        "notes": "max(1, round(value*0.75)) exact-rational model with known 10001 field values, monotonicity, min-1 floor, raid-only field policy, non-raid negative controls and 179+407=586 affected-template census; f64 rounding of revHp pinned by vector (C4Spec/DataSchema.lean, 10 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -30001,7 +30513,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (10 audited theorems): max(1, round(value*0.75)) exact-rational model with known 10001 field values, monotonicity, min-1 floor, raid-only field policy, non-raid negative controls and 179+407=586 affected-template census; f64 rounding of revHp pinned by vector. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -30021,13 +30533,13 @@
         ]
       },
       "dataAudit": "Affected-id audit in oracle-vectors/npc-content-audit.json: 179 raidBoss rows + 408 distinct minion ids (keyed by minionId in data/Npcs/Minions/c4_raid_bosses.json 284 rows, c4_group_leaders.json 118 rows and 9 grand-boss minions); 407 resolve to loaded NPC templates and one orphan is excluded; 179 + 407 = 586 affected templates. Raw/weakened values for 10001 and negative controls; policy decision pending in issue 335.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "No RaidBossBalance path exists natively; live raid encounters are ~33% stronger than pre-cutover JS; policy decision (port 0.75 or record divergence) is open (issue 335); apply after Grand Boss overlay if ported. Minion rows were originally keyed by selfId/npcId (0 ids); corrected to minionId, with 407 resolving to loaded templates and one orphan excluded (586 affected).",
+      "gapNotes": "No RaidBossBalance path exists natively; live raid encounters are ~33% stronger than pre-cutover JS; policy decision (port 0.75 or record divergence) is open (issue 335); apply after Grand Boss overlay if ported. Minion rows were originally keyed by selfId/npcId (0 ids); corrected to minionId, with 407 resolving to loaded templates and one orphan excluded (586 affected). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (10 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/335",
       "plan": "Decide port-vs-divergence (issue 335); if porting, add a pure helper + tests applied after Grand Boss overlay; keep the affected-id audit and negative controls.",
@@ -30141,12 +30653,31 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "definitions": [
+          "C4Spec.DataSchema.strongTypeSkillIds",
+          "C4Spec.DataSchema.strongTypeMultiplier",
+          "C4Spec.DataSchema.strongTypeMaxHpFor",
+          "C4Spec.DataSchema.petOnlyNpcIds"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.strongTypeSkillIds_length",
+          "C4Spec.Proofs.DataSchema.strongTypeSkillIds_nodup",
+          "C4Spec.Proofs.DataSchema.strongTypeMultiplier_4302_none",
+          "C4Spec.Proofs.DataSchema.strongTypeMultiplier_known",
+          "C4Spec.Proofs.DataSchema.strongTypeMaxHpFor_of_mul",
+          "C4Spec.Proofs.DataSchema.strongTypeMaxHpFor_794",
+          "C4Spec.Proofs.DataSchema.strongTypeMaxHpFor_798",
+          "C4Spec.Proofs.DataSchema.strongTypeMaxHpFor_919",
+          "C4Spec.Proofs.DataSchema.strongTypeMaxHpFor_920",
+          "C4Spec.Proofs.DataSchema.strongTypeMaxHpFor_921",
+          "C4Spec.Proofs.DataSchema.strongTypeMaxHpFor_5189",
+          "C4Spec.Proofs.DataSchema.strongType_control_5198",
+          "C4Spec.Proofs.DataSchema.strongTypeMaxHpFor_unknown_none"
+        ],
+        "status": "data-invariant",
+        "notes": "seven-skill 4303..4311 multiplier table (4302 excluded), Strong Type lookup reusing the proven Npc max-HP model with sample values 794/798/919/920/921/5189 and 5198 control; 588 binding rows pinned by data audit (C4Spec/DataSchema.lean, 13 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -30164,7 +30695,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (13 audited theorems): seven-skill 4303..4311 multiplier table (4302 excluded), Strong Type lookup reusing the proven Npc max-HP model with sample values 794/798/919/920/921/5189 and 5198 control; 588 binding rows pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -30185,13 +30716,13 @@
         ]
       },
       "dataAudit": "Strong Type audit in oracle-vectors/npc-content-audit.json + npc-strong-type-hp.json: 588 unique NPCs/bindings, 7 skills (4303/4304/4305/4306/4307/4310/4311), 0 NPCs with multiple Strong Type bindings, 4302 produces no scale, samples 794/798/919/920/921/5189/5198; quest-NPC rows included. Runtime reward scaling fixed in PR #434 and combat max HP fixed in #316 (D3 npc.strong_type_max_hp).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Data extraction is complete and verified; reward scaling (D1 exp.strong_type_reward) and hot combat max HP (D3 npc.strong_type_max_hp, issue 316 closed) are wired in stacked slices. No remaining data gap for the Strong Type subset.",
+      "gapNotes": "Data extraction is complete and verified; reward scaling (D1 exp.strong_type_reward) and hot combat max HP (D3 npc.strong_type_max_hp, issue 316 closed) are wired in stacked slices. No remaining data gap for the Strong Type subset. Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (13 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Keep data vectors; no runtime work remains for the Strong Type subset; cross-link D1/D3 rules and re-audit if NPC skill data changes.",
@@ -30274,12 +30805,35 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "definitions": [
+          "C4Spec.DataSchema.addUnique",
+          "C4Spec.DataSchema.dedupList",
+          "C4Spec.DataSchema.duplicateCount",
+          "C4Spec.DataSchema.petOnlyNpcIds"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.mem_addUnique",
+          "C4Spec.Proofs.DataSchema.mem_dedupList",
+          "C4Spec.Proofs.DataSchema.nodup_addUnique",
+          "C4Spec.Proofs.DataSchema.nodup_dedupList",
+          "C4Spec.Proofs.DataSchema.addUnique_idem",
+          "C4Spec.Proofs.DataSchema.dedupList_dup",
+          "C4Spec.Proofs.DataSchema.length_dedupList_le",
+          "C4Spec.Proofs.DataSchema.duplicate_partition",
+          "C4Spec.Proofs.DataSchema.dedup_effect",
+          "C4Spec.Proofs.DataSchema.binding_census_consistent",
+          "C4Spec.Proofs.DataSchema.binding_duplicate_count",
+          "C4Spec.Proofs.DataSchema.binding_duplicate_partition",
+          "C4Spec.Proofs.DataSchema.binding_dedup_nodup",
+          "C4Spec.Proofs.DataSchema.binding_duplicate_single_effect",
+          "C4Spec.Proofs.DataSchema.binding_templateLess_skill_count",
+          "C4Spec.Proofs.DataSchema.petOnlyNpcIds_count",
+          "C4Spec.Proofs.DataSchema.petOnlyNpcIds_nodup"
+        ],
+        "status": "data-invariant",
+        "notes": "order-preserving dedup semantics with nodup/length/partition and duplicate-does-not-multiply-effect proofs, 9314+467=9781 binding census, 465+48=513 skill-id closure and 2 pet-only NPC ids; concrete duplicate rows pinned by data audit (C4Spec/DataSchema.lean, 17 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -30293,7 +30847,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (17 audited theorems): order-preserving dedup semantics with nodup/length/partition and duplicate-does-not-multiply-effect proofs, 9314+467=9781 binding census, 465+48=513 skill-id closure and 2 pet-only NPC ids; concrete duplicate rows pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -30313,13 +30867,13 @@
         ]
       },
       "dataAudit": "Binding audit in oracle-vectors/npc-content-audit.json: 74 files, 9,781 rows, 9,314 distinct triples, 467 duplicate triples, 2,367 NPCs, 513 skill ids, 48 NPC-template-less skill ids, 2 pet-only NPC ids (12526/12527).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Native loads only the Strong Type subset; a full NPC skill catalogue with legacy/phantom filtering and special pet/summon/grand-boss rows is absent; duplicate handling would diverge if a loader is added without the filters (D7-G12, issues 191/192/351).",
+      "gapNotes": "Native loads only the Strong Type subset; a full NPC skill catalogue with legacy/phantom filtering and special pet/summon/grand-boss rows is absent; duplicate handling would diverge if a loader is added without the filters (D7-G12, issues 191/192/351). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (17 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/351",
       "plan": "Add a read-only audit for counts/duplicates/missing refs; implement the NPC skill catalogue loader only with skill execution (D3b) and include pre-cutover filtering/ordering and special pet/summon/grand-boss rows (issue 351).",
@@ -30429,12 +30983,22 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "definitions": [
+          "C4Spec.DataSchema.mergeCatalogue",
+          "C4Spec.DataSchema.specialPetSkillRows"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.mem_mergeCatalogue_iff",
+          "C4Spec.Proofs.DataSchema.mergeCatalogue_contains_left",
+          "C4Spec.Proofs.DataSchema.mergeCatalogue_contains_right",
+          "C4Spec.Proofs.DataSchema.strongType_subset_catalogue_of_covers",
+          "C4Spec.Proofs.DataSchema.catalogue_composition_audit",
+          "C4Spec.Proofs.DataSchema.catalogue_strong_subset"
+        ],
+        "status": "data-invariant",
+        "notes": "first-match catalogue union membership spec, Strong Type subset and special-row census (7 rows, 465 templates, 513 ids); full 74-file source composition pinned by data audit (C4Spec/DataSchema.lean, 6 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -30450,7 +31014,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (6 audited theorems): first-match catalogue union membership spec, Strong Type subset and special-row census (7 rows, 465 templates, 513 ids); full 74-file source composition pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -30473,13 +31037,13 @@
         ]
       },
       "dataAudit": "Composition audit in oracle-vectors/npc-content-audit.json: pre-cutover selected catalogue has 465 distinct skill templates and 513 skill ids; 48 bound skill ids resolve only in player skill catalogs; native loads only the Strong Type subset (7 skills/588 rows).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "NPC active skill execution and the full merged catalogue are absent natively (D3b-12/D4-G4; issues 191/192/351); threat membership/combat filters are unported.",
+      "gapNotes": "NPC active skill execution and the full merged catalogue are absent natively (D3b-12/D4-G4; issues 191/192/351); threat membership/combat filters are unported. Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (6 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/351",
       "plan": "Keep as data-verified until skill execution lands; add an NPC skill catalogue audit (rows/templates/sources) and threat-membership expected vectors; cross-link D3b skill.npc_skill_execution and D4 npc.ai.combat_skill_choice (issue 351).",
@@ -30570,12 +31134,25 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "definitions": [
+          "C4Spec.DataSchema.AiType",
+          "C4Spec.DataSchema.resolveAiType",
+          "C4Spec.DataSchema.aiTypeCatalogue"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.resolveAiType_explicit",
+          "C4Spec.Proofs.DataSchema.resolveAiType_derived",
+          "C4Spec.Proofs.DataSchema.aiCensus_total_audit",
+          "C4Spec.Proofs.DataSchema.aiCensus_coverage_audit",
+          "C4Spec.Proofs.DataSchema.aiCensus_uncovered_audit",
+          "C4Spec.Proofs.DataSchema.aiTypeCatalogue_count",
+          "C4Spec.Proofs.DataSchema.aiTypeCatalogue_nodup",
+          "C4Spec.Proofs.DataSchema.ai_explicit_vs_derived"
+        ],
+        "status": "data-invariant",
+        "notes": "five-type AI catalogue, explicit-over-derived precedence and census arithmetic (5863 = 4169+1337+253+103+1; 3421 covered + 321 uncovered = 3742); per-NPC assignments pinned by data audit (C4Spec/DataSchema.lean, 8 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -30588,7 +31165,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (8 audited theorems): five-type AI catalogue, explicit-over-derived precedence and census arithmetic (5863 = 4169+1337+253+103+1; 3421 covered + 321 uncovered = 3742); per-NPC assignments pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -30606,13 +31183,13 @@
         ]
       },
       "dataAudit": "AI census in oracle-vectors/npc-content-audit.json: 5,863 entries (FIGHTER 4,169; BALANCED 1,337; ARCHER 253; MAGE 103; CORPSE 1); 0 loaded data rows carry template.ai; ai.json covers 3,421 of 3,742 unique rows (321 uncovered).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Native ignores ai.json; no AI-type vector before this pass; latent while hot NPCs do not choose skills (D4-G4/D3b-12; issue 351).",
+      "gapNotes": "Native ignores ai.json; no AI-type vector before this pass; latent while hot NPCs do not choose skills (D4-G4/D3b-12; issue 351). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (8 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/351",
       "plan": "Decide explicit-vs-derived AI; if explicit, add ai to NpcTemplate and load ai.json with an overlay test; if derived, record the policy and provenance; do not claim both as C4 authority (issue 351).",
@@ -30697,12 +31274,26 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "definitions": [
+          "C4Spec.DataSchema.disabledQuestIds",
+          "C4Spec.DataSchema.staleDisabledQuests",
+          "C4Spec.DataSchema.partlyStaleQuests",
+          "C4Spec.DataSchema.stillMissingQuests",
+          "C4Spec.DataSchema.questExclusiveNpcIds"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.disabledQuestIds_length",
+          "C4Spec.Proofs.DataSchema.disabledQuest_partition",
+          "C4Spec.Proofs.DataSchema.disabledQuestIds_covered",
+          "C4Spec.Proofs.DataSchema.disabled_quests_covered",
+          "C4Spec.Proofs.DataSchema.liveQuestNpc_closure_iff",
+          "C4Spec.Proofs.DataSchema.liveQuestNpc_closed_of_zero_missing",
+          "C4Spec.Proofs.DataSchema.chest7989_quest_exclusive"
+        ],
+        "status": "data-invariant",
+        "notes": "live quest-NPC template/spawn closure equivalence, disabled 16 = 12 still-missing + 1 partly stale + 3 stale partition with coverage proof, quest-exclusive 7989; concrete NPC presence pinned by data audit (C4Spec/DataSchema.lean, 7 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -30716,7 +31307,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (7 audited theorems): live quest-NPC template/spawn closure equivalence, disabled 16 = 12 still-missing + 1 partly stale + 3 stale partition with coverage proof, quest-exclusive 7989; concrete NPC presence pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -30736,13 +31327,13 @@
         ]
       },
       "dataAudit": "Availability audit in oracle-vectors/npc-content-audit.json: 153 live-quest NPC refs with 0 missing templates/spawns; 16 disabled reasons, stale Q35/Q38/Q39, partly stale Q32, 13 still missing required NPCs; 7989 quest-exclusive; 8706 absent from templates (issue 327).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Disabled metadata is stale for Q35/Q38/Q39 and partly Q32; quest-exclusive 7989 has no static spawn (dynamic spawn path absent, issue 327); no reachability closure test in CI (issue 215/288).",
+      "gapNotes": "Disabled metadata is stale for Q35/Q38/Q39 and partly Q32; quest-exclusive 7989 has no static spawn (dynamic spawn path absent, issue 327); no reachability closure test in CI (issue 215/288). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (7 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Add a generated closure audit (quest metadata -> templates/spawns) and a test; refresh disabled reasons and re-enable Q35/Q38/Q39 with the scripted adapter; ensure Q1012/Q1013 Mara 90002 is added (issue 351/327).",
@@ -30823,12 +31414,26 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "definitions": [
+          "C4Spec.DataSchema.SpawnDef",
+          "C4Spec.DataSchema.SpawnArea",
+          "C4Spec.DataSchema.SpawnFile",
+          "C4Spec.DataSchema.catalogueDefs",
+          "C4Spec.DataSchema.missingTemplateDefs",
+          "C4Spec.DataSchema.spawnCensus"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.spawnCatalogue_closure_iff",
+          "C4Spec.Proofs.DataSchema.spawnCatalogue_closed_of_missing_zero",
+          "C4Spec.Proofs.DataSchema.spawnCensus_audit",
+          "C4Spec.Proofs.DataSchema.spawn_files_and_synthetic_audit",
+          "C4Spec.Proofs.DataSchema.catalogueDefs_nil",
+          "C4Spec.Proofs.DataSchema.catalogueDefs_cons"
+        ],
+        "status": "data-invariant",
+        "notes": "template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10320 definitions / 22348 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit (C4Spec/DataSchema.lean, 6 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -30841,7 +31446,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (6 audited theorems): template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10320 definitions / 22348 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -30862,13 +31467,13 @@
         ]
       },
       "dataAudit": "Spawn census in oracle-vectors/npc-content-audit.json: 10 files, 3,337 areas, 10,320 definitions, 22,348 instances, 0 missing templates; synthetic 32; quest content 27; reference period/no-respawn counts recorded from the D7 audit (issue 215).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Referential closure is clean on the content side; D4 owns spawn/respawn/period runtime and territory Z (D4-G5/G10); spawn count/ordinal data gaps remain in issue 215.",
+      "gapNotes": "Referential closure is clean on the content side; D4 owns spawn/respawn/period runtime and territory Z (D4-G5/G10); spawn count/ordinal data gaps remain in issue 215. Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (6 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/215",
       "plan": "Add a spawn integrity audit/vector (done); coordinate D4 period/ordinal work and issue 215; preserve spawn ordinals when fixing counts.",
@@ -30966,12 +31571,24 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "definitions": [
+          "C4Spec.DataSchema.questContentNpcCount",
+          "C4Spec.DataSchema.questContentSpawnCount",
+          "C4Spec.DataSchema.questNpcRewardItemCensus",
+          "C4Spec.DataSchema.chest7989TemplatePresent",
+          "C4Spec.DataSchema.chest7989StaticSpawn"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.questContent_census_audit",
+          "C4Spec.Proofs.DataSchema.questNpcRewardItems_audit",
+          "C4Spec.Proofs.DataSchema.questNpcRewardItems_closed",
+          "C4Spec.Proofs.DataSchema.chest7989_binding_audit",
+          "C4Spec.Proofs.DataSchema.recipeSourceRefs_gap"
+        ],
+        "status": "data-invariant",
+        "notes": "quest-content binding census (28 templates, 27 spawns, 8 quest NPCs/20 skills/8 rewards, 14 quiz questions/3 tutorials), 39/39 reward-item closure and 61+62=123 recipe-ref gap, 7989 template/no-static-spawn; rows pinned by data audit (C4Spec/DataSchema.lean, 5 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -30987,7 +31604,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (5 audited theorems): quest-content binding census (28 templates, 27 spawns, 8 quest NPCs/20 skills/8 rewards, 14 quiz questions/3 tutorials), 39/39 reward-item closure and 61+62=123 recipe-ref gap, 7989 template/no-static-spawn; rows pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -31007,13 +31624,13 @@
         ]
       },
       "dataAudit": "Quest-content audit in oracle-vectors/npc-content-audit.json: 28 templates, 27 spawns, 7989 no static spawn, 8 quest NPCs / 20 skills / 8 rewards, 14 quiz questions / 3 tutorials, 11 recipe source quests / 123 refs / 62 missing (upstream issue 318).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Wolf-quiz and recipe-catalog loaders are absent; 7989 dynamic spawn is absent; 62/123 recipe-source item refs are missing; Q635/other mid quests are unregistered (issues 318/327).",
+      "gapNotes": "Wolf-quiz and recipe-catalog loaders are absent; 7989 dynamic spawn is absent; 62/123 recipe-source item refs are missing; Q635/other mid quests are unregistered (issues 318/327). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (5 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/318",
       "plan": "Add content-binding audit tests; load wolf quiz + recipe catalog in the relevant adapters; add 7989 dynamic-spawn test; resolve missing item/recipe refs with D2 (issues 318/327).",
@@ -31111,12 +31728,24 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DataSchema.lean",
+        "definitions": [
+          "C4Spec.DataSchema.serviceOverlayIds",
+          "C4Spec.DataSchema.lateTownGatekeeperIds",
+          "C4Spec.DataSchema.zigguratGatekeeperCount",
+          "C4Spec.DataSchema.syntheticGatekeeperCount"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DataSchema.serviceNpcIds_count",
+          "C4Spec.Proofs.DataSchema.serviceNpcIds_nodup",
+          "C4Spec.Proofs.DataSchema.serviceNpcIds_membership",
+          "C4Spec.Proofs.DataSchema.serviceNpc_gap_total",
+          "C4Spec.Proofs.DataSchema.lateTown_ziggurat_audit",
+          "C4Spec.Proofs.DataSchema.serviceNpc_missing_census"
+        ],
+        "status": "data-invariant",
+        "notes": "service-overlay id set 8126/90001/90002 with 4+28=32 synthetic gatekeeper split and native 3782 + 3 missing = 3785 pre-cutover total; presence flags pinned by data audit (C4Spec/DataSchema.lean, 6 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -31131,7 +31760,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (6 audited theorems): service-overlay id set 8126/90001/90002 with 4+28=32 synthetic gatekeeper split and native 3782 + 3 missing = 3785 pre-cutover total; presence flags pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -31155,13 +31784,13 @@
         ]
       },
       "dataAudit": "Service overlay audit in oracle-vectors/npc-content-audit.json: 8126/90001/90002 absent from data/Npcs (3,782 native vs 3,785 pre-cutover); late-town 4 and ziggurat 28 synthetic present; 8688/8690 (Olympiad) present; 8126/90001/90002 flagged for issue 351.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "8126/90001/90002 are not present in all data files or native code; native Seven Signs loader deliberately excludes Mammon/marketeers; custom 90001/90002 are L2Solo extensions that need an explicit scope decision (issue 351).",
+      "gapNotes": "8126/90001/90002 are not present in all data files or native code; native Seven Signs loader deliberately excludes Mammon/marketeers; custom 90001/90002 are L2Solo extensions that need an explicit scope decision (issue 351). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (6 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/351",
       "plan": "Add 8126/90001/90002 templates+spawns (or explicitly descope the custom 90001/90002 and record Mammon as D6 event); add tests; decide whether Mammon 8126 is static or event-gated (issue 351).",
@@ -31252,12 +31881,21 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Content.lean",
+        "definitions": [
+          "C4Spec.Content.CrossReferenceAudit",
+          "C4Spec.Content.crossReferenceAudit"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Content.crossReference_closure_audit",
+          "C4Spec.Proofs.Content.crossReference_resolved_eq_total",
+          "C4Spec.Proofs.Content.crossReference_gaps",
+          "C4Spec.Proofs.Content.crossReference_recipe_partition",
+          "C4Spec.Proofs.Content.crossReference_not_fully_closed"
+        ],
+        "status": "data-invariant",
+        "notes": "cross-reference audit closure (all four closed reference sets resolved=total via closure theorem) plus known gaps (61/123 recipe refs, 48 template-less skill ids, 2 pet-only NPCs, 4 disabled mismatches); row data pinned by data audit (C4Spec/Content.lean, 5 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -31272,7 +31910,7 @@
       "inScope": true,
       "semanticOwner": "verification/c4 data-audit and content audit artifacts",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec Content clean-room level D (data-invariant) model (5 audited theorems): cross-reference audit closure (all four closed reference sets resolved=total via closure theorem) plus known gaps (61/123 recipe refs, 48 template-less skill ids, 2 pet-only NPCs, 4 disabled mismatches); row data pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -31294,13 +31932,13 @@
         ]
       },
       "dataAudit": "Cross-reference audit in oracle-vectors/content-audit.json: live quest NPC refs 153/153; spawn defs 10,320/10,320; Strong Type 588/588; quest-NPC reward refs 39/39; recipe source refs 62/123 missing (ids listed); 48 NPC-template-less skill ids; 2 pet-only NPC ids; disabled reason mismatches 32/35/38/39.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Content.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "No global closure test in CI; 62/123 recipe-source item refs missing (issue 318) and disabled-reason mismatches (issue 327) are the actionable failures; D2 owns the item/recipe catalog and D4 owns spawn/runtime (issue 288).",
+      "gapNotes": "No global closure test in CI; 62/123 recipe-source item refs missing (issue 318) and disabled-reason mismatches (issue 327) are the actionable failures; D2 owns the item/recipe catalog and D4 owns spawn/runtime (issue 288). Lean depth: data-invariant schema/integrity predicates in C4Spec/Content.lean (5 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/288",
       "plan": "Promote the generated audit to a reproducible read-only script/vector (done) and group remaining failures by owner (D2/D4/D7); add a CI-facing audit test without modifying data; open/keep issues only after repro (issues 288/318/327).",
@@ -31433,12 +32071,32 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Content.lean",
+        "definitions": [
+          "C4Spec.Content.isHexChar",
+          "C4Spec.Content.isSha256Hex",
+          "C4Spec.Content.isCommit40",
+          "C4Spec.Content.contentManifest",
+          "C4Spec.Content.snapshotCommit",
+          "C4Spec.Content.hashManifestWellFormed"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Content.isSha256Hex_length",
+          "C4Spec.Proofs.Content.isSha256Hex_chars",
+          "C4Spec.Proofs.Content.isCommit40_length",
+          "C4Spec.Proofs.Content.isHexChar_bounds",
+          "C4Spec.Proofs.Content.hashManifest_wellFormed",
+          "C4Spec.Proofs.Content.hashManifest_length",
+          "C4Spec.Proofs.Content.hashManifest_paths_nodup",
+          "C4Spec.Proofs.Content.hashManifest_entries_sha256",
+          "C4Spec.Proofs.Content.hashManifest_entry_sha256",
+          "C4Spec.Proofs.Content.hashManifest_entry_length",
+          "C4Spec.Proofs.Content.snapshotCommit_anchor",
+          "C4Spec.Proofs.Content.snapshotCommit_length"
+        ],
+        "status": "data-invariant",
+        "notes": "13-entry manifest schema: every digest is 64 hex chars and paths are distinct, 40-hex snapshot commit anchor, membership yields per-entry digest well-formedness; the SHA-256 values themselves are pinned by the vector/data audit (C4Spec/Content.lean, 12 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -31460,7 +32118,7 @@
       "inScope": true,
       "semanticOwner": "verification/c4 data-audit and content audit artifacts",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec Content clean-room level D (data-invariant) model (12 audited theorems): 13-entry manifest schema: every digest is 64 hex chars and paths are distinct, 40-hex snapshot commit anchor, membership yields per-entry digest well-formedness; the SHA-256 values themselves are pinned by the vector/data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -31477,13 +32135,13 @@
         ]
       },
       "dataAudit": "Hash manifest in oracle-vectors/content-audit.json covers 13 key content files with current SHA-256 values and the data snapshot commit 669313fbd; citations.json records the same SHA-256 anchors (including the Grand Boss sourceHashes for Lisvus fdc7e33a).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Content.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Provenance metadata is now consistent for the D6/D7-audited files; D2/D4/D8 still own adjacent data manifests and the public C4 per-quest script hash anchors (not re-fetched during the coverage pass due to GitLab rate limiting).",
+      "gapNotes": "Provenance metadata is now consistent for the D6/D7-audited files; D2/D4/D8 still own adjacent data manifests and the public C4 per-quest script hash anchors (not re-fetched during the coverage pass due to GitLab rate limiting). Lean depth: data-invariant schema/integrity predicates in C4Spec/Content.lean (12 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": null,
       "plan": "Extend the manifest when new data files become authoritative; keep citations.json contentSha256 values in sync with data changes; record public script URLs with hashes when network access allows.",
@@ -31559,12 +32217,26 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Content.lean",
+        "definitions": [
+          "C4Spec.Content.CoverageMetrics",
+          "C4Spec.Content.coverageMetrics",
+          "C4Spec.Content.auditComplete",
+          "C4Spec.Content.CoverageMetrics.Balanced"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Content.coverage_metrics_balanced",
+          "C4Spec.Proofs.Content.coverage_counts_audit",
+          "C4Spec.Proofs.Content.coverage_affected_ids",
+          "C4Spec.Proofs.Content.coverage_unchecked_ledger",
+          "C4Spec.Proofs.Content.auditComplete_iff",
+          "C4Spec.Proofs.Content.coverage_currently_incomplete",
+          "C4Spec.Proofs.Content.auditComplete_false_of_unchecked",
+          "C4Spec.Proofs.Content.coverage_not_complete_unchecked"
+        ],
+        "status": "data-invariant",
+        "notes": "coverage-record schema with covered+unchecked=total partition, 12/586/3 affected-id counts, 4-entry unchecked ledger, and an honest completeness predicate proving the current 123-unchecked audit is not complete; metric values pinned by data audit (C4Spec/Content.lean, 8 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -31578,7 +32250,7 @@
       "inScope": true,
       "semanticOwner": "verification/c4 data-audit and content audit artifacts",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "C4Spec Content clean-room level D (data-invariant) model (8 audited theorems): coverage-record schema with covered+unchecked=total partition, 12/586/3 affected-id counts, 4-entry unchecked ledger, and an honest completeness predicate proving the current 123-unchecked audit is not complete; metric values pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -31595,13 +32267,13 @@
         ]
       },
       "dataAudit": "Coverage metrics in oracle-vectors/content-audit.json: 41/164 live quests covered, 123 unchecked; 588 Strong Type; 4,614 spawned/template rows; 10,320 spawn defs; 9,781 skill bindings; 7 reward rows; 11 recipe quests; 16 disabled reasons; unchecked ledger lists full per-quest rewards, full 3,750 NPC audit, full item/recipe audit (D2) and per-quest public script comparison.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Content.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Unchecked ledger remains: full per-quest reward values for all 164 active quests, full 3,750 NPC row audit, full item/recipe catalog audit (D2), public C4 per-quest script comparison for every quest; issue 288 tracks Phase 2 regression matrix expansion.",
+      "gapNotes": "Unchecked ledger remains: full per-quest reward values for all 164 active quests, full 3,750 NPC row audit, full item/recipe catalog audit (D2), public C4 per-quest script comparison for every quest; issue 288 tracks Phase 2 regression matrix expansion. Lean depth: data-invariant schema/integrity predicates in C4Spec/Content.lean (8 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/288",
       "plan": "Maintain the unchecked ledger in gap-report.md; expand representative/all-family reward and content audits; record unresolved reference ties (issue 335) and re-run the audit after each content wave (issue 288).",
