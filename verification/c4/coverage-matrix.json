@@ -4686,7 +4686,7 @@
       "title": "L2J geodata block/cell codec and nearest-layer selection",
       "inScope": true,
       "formula": "flat: z=int16le(block+1), nswe=15; complex cell c=cellX*8+cellY: v=u16le(block+1+2c), z=sign_extend_12(v>>4)*8, nswe=v&0xF; multilayer: per-cell layer count then 16-bit layers; nearest layer = argmin |layer.z - z| (first on tie); missing/unknown: {z=inputZ, nswe=15}; virtual obstacle: {z=inputZ, nswe=0}",
-      "model": "Integer codec model in the promoted l2-geodata-lean pair (decodeCellZ/decodeCellNswe) plus clean-room WorldRules decodeCellZ/decodeCellNswe, bridged exactly by C4Refinement.Geodata.decode_cell_z_refines/decode_cell_nswe_refines for all u16 cell words (signed 12-bit Z * 8 including the hi >= 16384 -> -32768 branch; NSWE low nibble). Full dispatch, nearest-layer selection, region loading and fallbacks are vector/data tested only. Oracle vectors use synthetic flat/complex/multilayer blocks, edge Z values, tie and missing/unknown/virtual-obstacle fallbacks plus the committed geodata release manifest audit (141 regions + excluded 15_21, 714,003,094 bytes).",
+      "model": "Geodata cell codec: flat/word/block/region-block dispatch, nearest-layer selection (minimum squared distance, earliest tie), empty/fallback and unknown-block handling proved by general specs and known-value theorems over exact integer arithmetic. Promoted l2-geodata-lean decode primitives (decodeCellZ/decodeCellNswe) are bridged exactly by C4Refinement.Geodata.decode_cell_z_refines/decode_cell_nswe_refines for all u16 cell words (signed 12-bit Z * 8 incl. hi >= 16384 -> -32768; NSWE low nibble); oracle vectors cover flat/complex/multilayer blocks, edge Z, tie and missing/unknown/virtual-obstacle fallbacks plus the geodata release manifest audit (141 regions + excluded 15_21).",
       "c4Authority": "C4/Lisvus L2J geodata block formats (FlatBlock/ComplexBlock/MultilayerBlock) > pre-cutover L2Solo GeodataEngine decodeCell/nearestLayer/getCellData > C4 public emulators",
       "semanticOwner": "l2-geodata-core decode / l2-server geodata loader",
       "publicCitations": [
@@ -4698,19 +4698,42 @@
         "l2solo-rust-server-geodata",
         "lisvus-attackable-ai"
       ],
-      "leanSpecModule": "crates/l2-geodata-lean/GeodataLean/Proofs.lean",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Geodata.lean",
       "leanTheorems": [
-        "GeodataLean.Proofs.decode_cell_z_spec",
-        "GeodataLean.Proofs.decode_cell_nswe_spec"
+        "C4Spec.Proofs.Geodata.decodeFlat_known",
+        "C4Spec.Proofs.Geodata.decodeFlat_known_z",
+        "C4Spec.Proofs.Geodata.decodeWord_z_bounds",
+        "C4Spec.Proofs.Geodata.decodeWord_nswe",
+        "C4Spec.Proofs.Geodata.decodeWord_known",
+        "C4Spec.Proofs.Geodata.decodeBlock_flat_known",
+        "C4Spec.Proofs.Geodata.decodeBlock_complex_known",
+        "C4Spec.Proofs.Geodata.decodeBlock_multilayer_tie_first",
+        "C4Spec.Proofs.Geodata.decodeBlock_multilayer_nearest_high",
+        "C4Spec.Proofs.Geodata.decodeBlock_complex_empty_fallback",
+        "C4Spec.Proofs.Geodata.decodeBlock_multilayer_empty_fallback",
+        "C4Spec.Proofs.Geodata.decodeRegionBlock_unknown",
+        "C4Spec.Proofs.Geodata.decodeRegionBlock_flat",
+        "C4Spec.Proofs.Geodata.decodeRegionBlock_complex",
+        "C4Spec.Proofs.Geodata.decodeRegionBlock_multilayer",
+        "C4Spec.Proofs.Geodata.nearestFrom_none_iff",
+        "C4Spec.Proofs.Geodata.nearestFrom_spec",
+        "C4Spec.Proofs.Geodata.nearestFrom_first_on_tie",
+        "C4Spec.Proofs.Geodata.nearestFrom_tie_first",
+        "C4Spec.Proofs.Geodata.nearestZ_mem",
+        "C4Spec.Proofs.Geodata.nearestZ_minimal",
+        "C4Spec.Proofs.Geodata.nearestZ_none_iff",
+        "C4Spec.Proofs.Geodata.nearestZ_known",
+        "C4Spec.Proofs.Geodata.missingCell_known",
+        "C4Spec.Proofs.Geodata.blockedCell_known"
       ],
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
       "refinementTheorems": [
         "C4Refinement.Geodata.decode_cell_z_refines",
         "C4Refinement.Geodata.decode_cell_nswe_refines"
       ],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "proven",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/geodata-codec-step.json"
       ],
@@ -4748,13 +4771,14 @@
       },
       "dataAudit": "geodata-codec-step.json vectors cover complex raw values 0xFFF8/0x8000/0x7FF0/0x0000/0x000F/0x1235, flat int16, multilayer nearest/tie/above/below, missing region, unknown block and blocked-cell nswe-0 fallback (developer virtual obstacles are an out-of-scope boundary), plus the public geodata release manifest audit (141 regions + excluded 15_21, 714,003,094 bytes, sha256 in scripts/geodata-release.json). Geodata .l2j files are gitignored/external; no per-region block-type census was run in this worktree.",
       "gapStatus": "partial",
-      "gapNotes": "Codec matches the pinned JS bit-shift for all 65,536 16-bit complex values in the existing l2-geodata-verified test. Refinement: both extracted decode primitives are bridged to C4Spec.WorldRules for all u16 inputs. Full type dispatch/nearest-layer/fallback are tested-only; unknown block index handling differs on malformed data. Recorded no-issue decision (D4-C11): no standalone issue; no runtime change needed.",
+      "gapNotes": "Codec matches the pinned JS bit-shift for all 65,536 16-bit complex values in the existing l2-geodata-verified test. Full flat/word/block/region-block dispatch, nearest-layer selection (min squared distance, earliest tie), empty/fallback and unknown-block handling are proved for the modelled codec (decodeFlat/decodeWord/decodeBlock/decodeRegionBlock, nearestFrom/nearestZ; general specs + known values). Runtime malformed-geodata handling and the native decode path remain tested-only/vector-pinned; unknown block index handling differs on malformed data. Recorded no-issue decision (D4-C11): no standalone issue; no runtime change needed. Refinement: both extracted decode primitives are bridged to C4Spec.WorldRules for all u16 inputs (C4Refinement.Geodata.decode_cell_z_refines/decode_cell_nswe_refines).",
       "owner": "m5-coverage",
       "issue": null,
       "crossDomains": [
         "D8"
       ],
-      "plan": "Recorded no-issue decision (D4-C11): unknown block-type handling on malformed data is a low-severity accepted divergence with no standalone issue; no runtime change needed unless malformed geodata appears; keep the 65,536-complex-value test and codec/step/fallback vectors."
+      "plan": "Recorded no-issue decision (D4-C11): unknown block-type handling on malformed data is a low-severity accepted divergence with no standalone issue; no runtime change needed unless malformed geodata appears; keep the 65,536-complex-value test and codec/step/fallback vectors.",
+      "provenScope": "full"
     },
     {
       "rowId": "geodata.cell_step_rule",
@@ -4764,7 +4788,7 @@
       "title": "Geodata cell step rule (NSWE exit, destination floor, 64 climb cap)",
       "inScope": true,
       "formula": "allowed = has_exit_bit(fromNswe, exitBit) && toNswe != 0 && (toZ - fromZ) <= 64; exit bits E=1 W=2 S=4 N=8; MAX_LAYER_STEP=64",
-      "model": "Integer rule proven in l2-geodata-lean (cell_step_allowed_spec exact iff; cell_step_closed_or_steep_rejected) and clean-room WorldRules, bridged by C4Refinement.Geodata.cell_step_allowed_refines to C4Spec.WorldRules.cellStepAllowed for the four C4 exit bits (E=1, W=2, S=4, N=8) and all i32 elevations; f64 fallback and A*/walk chain remain tested-only. Vectors exercise the truth table (open/closed exit, closed destination, climb 64/65, free fall, all four directions).",
+      "model": "Cell step rule proved as full iff (cellStepAllowed_iff: NSWE exit bit agreement plus Z climb/free-fall window), with boundary, free-fall and monotonicity theorems; D4 cell_step uses the geodata model in C4Spec/Geodata.lean. Promoted l2-geodata-lean cell_step_allowed_spec/cell_step_closed_or_steep_rejected are bridged by C4Refinement.Geodata.cell_step_allowed_refines to C4Spec.WorldRules.cellStepAllowed for the four C4 exit bits (E=1, W=2, S=4, N=8) and all i32 elevations; f64 fallback and A*/walk chain remain tested-only.",
       "c4Authority": "C4/Lisvus geodata traversal step rule > pre-cutover GeodataEngine walk/path (delegated to native bridge; not an independent JS oracle)",
       "semanticOwner": "l2-geodata-core walk/path traversal",
       "publicCitations": [
@@ -4774,18 +4798,21 @@
         "l2solo-rust-geodata-verified",
         "l2solo-rust-geodata-lean"
       ],
-      "leanSpecModule": "crates/l2-geodata-lean/GeodataLean/Proofs.lean",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Geodata.lean",
       "leanTheorems": [
-        "GeodataLean.Proofs.cell_step_allowed_spec",
-        "GeodataLean.Proofs.cell_step_closed_or_steep_rejected"
+        "C4Spec.Proofs.Geodata.cellStepAllowed_iff",
+        "C4Spec.Proofs.Geodata.cellStepAllowed_climb_boundary",
+        "C4Spec.Proofs.Geodata.cellStepAllowed_free_fall",
+        "C4Spec.Proofs.Geodata.cellStepAllowed_mono_toZ",
+        "C4Spec.Proofs.Geodata.maxLayerStep_eq"
       ],
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
       "refinementTheorems": [
         "C4Refinement.Geodata.cell_step_allowed_refines"
       ],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "proven",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/geodata-codec-step.json"
       ],
@@ -4831,7 +4858,8 @@
       "issue": null,
       "crossDomains": [
         "D8"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "geodata.region_cell_index",
@@ -4841,7 +4869,7 @@
       "title": "Geodata region, block and cell index mapping",
       "inScope": true,
       "formula": "regionX=(x>>15)+20; regionY=(y>>15)+18; localX=x-((regionX-20)<<15); localY=y-((regionY-18)<<15); block=((localX>>7)&255)*256+((localY>>7)&255); cellInBlock=((localX>>4)&7)*8+((localY>>4)&7)",
-      "model": "Integer shift/index arithmetic, proven for the block/cell bounds in l2-geodata-lean and clean-room WorldRules, and bridged exactly by C4Refinement.Geodata.block_index_in_region_refines/cell_in_block_refines for all u32 local coordinates (x % 32768 / 128 % 256 and x % 32768 / 16 % 8 identities). Region-offset shifts are trivial and tested-only. Vectors cover region edges, negative coordinates, sample world coordinates and block/cell indices.",
+      "model": "Region/block/cell coordinate arithmetic: local coordinates, region reconstruction, block/cell decomposition and bounds proved generally (localX_eq, regionXY_reconstruct, blockIndex_lt, cellInBlock_lt, regionCellIndex_lt) with known values. Promoted l2-geodata-lean block_index_in_region_spec/cell_in_block_spec are bridged exactly by C4Refinement.Geodata.block_index_in_region_refines/cell_in_block_refines for all u32 local coordinates; region-offset shifts remain tested-only.",
       "c4Authority": "C4/Lisvus geodata region layout (256x256 blocks, 8x8 cells, 32,768-unit regions) > pre-cutover GeodataEngine region/local helpers",
       "semanticOwner": "l2-geodata-core region/block addressing and l2-server geodata loader",
       "publicCitations": [
@@ -4851,19 +4879,32 @@
         "l2solo-rust-geodata-lean",
         "l2solo-rust-server-geodata"
       ],
-      "leanSpecModule": "crates/l2-geodata-lean/GeodataLean/Proofs.lean",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Geodata.lean",
       "leanTheorems": [
-        "GeodataLean.Proofs.block_index_in_region_spec",
-        "GeodataLean.Proofs.cell_in_block_spec"
+        "C4Spec.Proofs.Geodata.localX_eq",
+        "C4Spec.Proofs.Geodata.localY_eq",
+        "C4Spec.Proofs.Geodata.localXFromRegion_eq",
+        "C4Spec.Proofs.Geodata.localYFromRegion_eq",
+        "C4Spec.Proofs.Geodata.regionXY_reconstruct",
+        "C4Spec.Proofs.Geodata.regionCellIndex_known",
+        "C4Spec.Proofs.Geodata.regionX_known",
+        "C4Spec.Proofs.Geodata.regionY_known",
+        "C4Spec.Proofs.Geodata.localX_known",
+        "C4Spec.Proofs.Geodata.localY_known",
+        "C4Spec.Proofs.Geodata.blockIndex_known",
+        "C4Spec.Proofs.Geodata.cellInBlock_known",
+        "C4Spec.Proofs.Geodata.blockIndex_lt",
+        "C4Spec.Proofs.Geodata.cellInBlock_lt",
+        "C4Spec.Proofs.Geodata.regionCellIndex_lt"
       ],
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
       "refinementTheorems": [
         "C4Refinement.Geodata.block_index_in_region_refines",
         "C4Refinement.Geodata.cell_in_block_refines"
       ],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "proven",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/geodata-codec-step.json"
       ],
@@ -4904,7 +4945,8 @@
       "issue": null,
       "crossDomains": [
         "D8"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "geodata.los",
@@ -4914,7 +4956,7 @@
       "title": "Geodata line-of-sight clearance and blocking branches",
       "inScope": true,
       "formula": "see_over_clear(curZ,refZ) = curZ-refZ <= 64; same cell: !hasData || z==tz; dx*dx+dy*dy < 4096 (2-D distance < 64, strict): |z-tz|<=64; else major-axis walk with near-point reference Z and per-cell clearance; closed cell/barrier -> false; missing data -> clear",
-      "model": "Clearance predicate proven in both l2-geodata-lean (see_over_clear_spec) and clean-room WorldRules; full sampling algorithm and f64 fallback are tested-only by branch vectors. The near-distance shortcut is a strict squared-distance test dx^2+dy^2 < 4096 (2-D distance < 64), not 4096 units; 63-distance clear/steep vectors pin the predicate, and the 64/65 flat vectors pin the branch threshold structurally (flat cells are clear even after falling through to the walk, so they do not discriminate a non-flat walk result). No independent JS oracle exists for LOS because pre-cutover GeodataEngineNative delegates to native. Runtime has no hot caller: aggro/social/guard/town-guard treat LOS as clear. Issue 296 tracks wiring.",
+      "model": "LOS decision: near-2D shortcut (<64 squared 2-D), vertical see-over clearance <=64, barrier/walk fallbacks and missing-data same-cell rule proved by general iffs/boundaries; exact f64 segment geometry and per-step sampling are oracle-vector pinned.",
       "c4Authority": "C4/Lisvus geodata line-of-sight (SEE_OVER_HEIGHT=64, major-axis sampling) > pre-cutover JS callers (NpcAggro/SocialAggro/TownGuard/Npc)",
       "semanticOwner": "l2-geodata-core has_line_of_sight + hot aggro/targeting call sites",
       "publicCitations": [
@@ -4928,15 +4970,21 @@
         "l2solo-rust-geodata-lean",
         "l2solo-rust-server-combat"
       ],
-      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Geodata.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.WorldRules.seeOverClear_iff",
-        "C4Spec.Proofs.WorldRules.seeOverClear_64",
-        "C4Spec.Proofs.WorldRules.seeOverClear_65"
+        "C4Spec.Proofs.Geodata.seeOverClear_iff",
+        "C4Spec.Proofs.Geodata.losSeeOver_iff",
+        "C4Spec.Proofs.Geodata.losNear2d_boundary",
+        "C4Spec.Proofs.Geodata.losDecision_barriers_false",
+        "C4Spec.Proofs.Geodata.losDecision_same_cell_iff",
+        "C4Spec.Proofs.Geodata.losDecision_near2d_clear",
+        "C4Spec.Proofs.Geodata.losDecision_near2d_steep_false",
+        "C4Spec.Proofs.Geodata.losDecision_walk_fallback",
+        "C4Spec.Proofs.Geodata.losDecision_missing_data_same_cell"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -5011,7 +5059,7 @@
       "title": "A* vertical heuristic (implementation invariant)",
       "inScope": true,
       "formula": "h(cz,endZ) = ceil(|endZ - cz| / 64) * 16; multiple of 16; h(z,z)=0; symmetric",
-      "model": "Clean-room integer model in C4Spec/WorldRules and promoted vertical_heuristic proofs in l2-geodata-lean, bridged by C4Refinement.Geodata.vertical_heuristic_units_refines (exact ceil(|endZ-cz|/64)*16 for all i32 elevations) and vertical_heuristic_symmetric_refines; pathfinding behaviour is an implementation choice and is not claimed as C4 authority (implementation-invariant scope, recorded closed within the C4 model). Vectors pin heuristic values/symmetry; A* route-around tests live in l2-geodata-core.",
+      "model": "Vertical A* heuristic closed form ceil(|endZ-cz|/64)*16 proved for all integer inputs (astarHeuristic_closed_form), plus multiple-of-16, symmetry, zero iff and absolute-value monotonicity. Exact integer arithmetic only (no float), so target A. Promoted l2-geodata-lean vertical_heuristic_units_spec/vertical_heuristic_symmetric are bridged by C4Refinement.Geodata.vertical_heuristic_units_refines (exact ceil(|endZ-cz|/64)*16 for all i32 elevations) and vertical_heuristic_symmetric_refines; pathfinding route choice remains tested-only.",
       "c4Authority": "No C4 authority: L2Solo pathfinding implementation invariant; C4 movement constraints are geodata.cell_step_rule and geodata.los",
       "semanticOwner": "l2-geodata-core A* search (implementation)",
       "publicCitations": [
@@ -5021,19 +5069,23 @@
         "l2solo-rust-geodata-lean",
         "l2solo-rust-server-geodata"
       ],
-      "leanSpecModule": "crates/l2-geodata-lean/GeodataLean/Proofs.lean",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Geodata.lean",
       "leanTheorems": [
-        "GeodataLean.Proofs.vertical_heuristic_units_spec",
-        "GeodataLean.Proofs.vertical_heuristic_symmetric"
+        "C4Spec.Proofs.Geodata.astarHeuristic_closed_form",
+        "C4Spec.Proofs.Geodata.astarHeuristic_known",
+        "C4Spec.Proofs.Geodata.astarHeuristic_multiple_of_16",
+        "C4Spec.Proofs.Geodata.astarHeuristic_symmetric",
+        "C4Spec.Proofs.Geodata.astarHeuristic_zero_iff",
+        "C4Spec.Proofs.Geodata.astarHeuristic_mono_abs"
       ],
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
       "refinementTheorems": [
         "C4Refinement.Geodata.vertical_heuristic_units_refines",
         "C4Refinement.Geodata.vertical_heuristic_symmetric_refines"
       ],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "proven",
-      "classification": "modeled-invariant",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/geodata-codec-step.json"
       ],
@@ -5065,7 +5117,7 @@
       },
       "dataAudit": "geodata-codec-step.json heuristic vectors (8 pairs incl. symmetry, negative, 64/65 boundaries); l2-geodata-core chunked-vs-one-shot and missing-region tests cover the search.",
       "gapStatus": "closed",
-      "gapNotes": "Implementation invariant, not a C4 rule; the A* vertical heuristic is ceil(|endZ - cz| / 64) * 16 and is used only for priority ordering. Refinement: vertical_heuristic_units_refines/vertical_heuristic_symmetric_refines prove the extracted heuristic equals C4Spec.WorldRules.verticalHeuristic and is symmetric for all i32 elevations; pathfinding route choice remains tested-only. Server thins siege-attacker paths to at most 32 waypoints. Closed within the C4 scope as an implementation-invariant model; hot geodata LOS/path callers and barrier wiring remain tracked by issues 296/357 (relatedIssues).",
+      "gapNotes": "Implementation invariant, not a C4 rule; the A* vertical heuristic is ceil(|endZ - cz| / 64) * 16 and is used only for priority ordering. The exact closed form is proved for all integer inputs (astarHeuristic_closed_form) with multiple-of-16/symmetry/zero-iff/monotonicity; A* callers and geodata LOS/path wiring remain tracked by issues 296/357 (relatedIssues). Closed within the C4 scope as an implementation-invariant model. Refinement: vertical_heuristic_units_refines/vertical_heuristic_symmetric_refines prove the extracted heuristic equals C4Spec.WorldRules.verticalHeuristic and is symmetric for all i32 elevations; pathfinding route choice remains tested-only; server thins siege-attacker paths to at most 32 waypoints.",
       "owner": "m5-coverage",
       "issue": null,
       "crossDomains": [
@@ -5074,7 +5126,8 @@
       "relatedIssues": [
         296,
         357
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "geodata.barrier_garden_of_eva",
@@ -5084,7 +5137,7 @@
       "title": "Garden of Eva door barriers (24 doors; inactive/closed/open)",
       "inScope": true,
       "formula": "state in {0,1,2}; if state!=1 -> unblocked; for each door overlapping segment AABB: a=maxY-minY, b=minX-maxX, ratio=-(a*(x-minX)+b*(y-minY))/(a*(tx-x)+b*(ty-y)); if 0<ratio<=1 and intersection point inside box -> blocked (first hit)",
-      "model": "Pure geometry transcribed from GardenOfEvaBarriers.js and tested by vectors against the 24-door data (state matrix, crossing/miss/above/endpoint, zero-width water wall). l2-geodata-core implements set_garden_of_eva_doors/garden_blocks but has no garden-specific unit test. Hot server always passes garden_closed=false and never loads door state (#357).",
+      "model": "Garden of Eva door barriers: segment AABB overlap iff, per-door plane hit decide wrapper, closed-state-only blocking iff (state=1 and some door hit), inactive/open false and closed-hit true proved generally; door data and f64 segment/plane arithmetic are vector-pinned.",
       "c4Authority": "C4/Lisvus Garden of Eva doors (doors.xml) > pre-cutover GardenOfEvaBarriers.js",
       "semanticOwner": "l2-geodata-core barrier predicates + server geodata/runtime door state",
       "publicCitations": [
@@ -5093,11 +5146,18 @@
         "l2solo-rust-geodata-core",
         "l2solo-rust-server-geodata"
       ],
-      "leanSpecModule": null,
-      "leanTheorems": [],
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Geodata.lean",
+      "leanTheorems": [
+        "C4Spec.Proofs.Geodata.overlaps_iff",
+        "C4Spec.Proofs.Geodata.gardenDoorHit_iff",
+        "C4Spec.Proofs.Geodata.gardenBlocks_iff",
+        "C4Spec.Proofs.Geodata.gardenBlocks_inactive",
+        "C4Spec.Proofs.Geodata.gardenBlocks_open",
+        "C4Spec.Proofs.Geodata.gardenBlocks_closed_hit"
+      ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "not-modeled",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -5141,7 +5201,7 @@
       "title": "Castle siege door barrier planes and closed-mask blocking",
       "inScope": true,
       "formula": "footprintFor(bounds, footprint, group, position): choose longest of edge(0,1)/edge(1,2), normal = (-ty,tx), along=min/max(points·t) with padding 0 for wall else 1, plane=(min+max)/2 across; closed-mask door blocks when AABB overlap, delta!=0, 0<=ratio<=1, height in [minZ,maxZ], along in [min,max]; allowDoorTarget skips door-position endpoints",
-      "model": "Pure geometry/predicate transcribed from Siege/Barriers.js and tested by vectors with synthetic wall/outer gates (closed/open mask, door-target bypass, bounds/height misses) plus the 7-castle catalogue audit. l2-geodata-core has set_siege_castles and an A* barrier test; hot server passes empty siege masks and has no door runtime state (#357/#334).",
+      "model": "Castle siege door barriers: overlap iff, per-door closed plane hit (closed bit, door-target bypass, delta/ratio/height/along conditions), open false, slot blocking iff and wide/tall footprint normal/along specs proved generally; door/slot data and f64 plane arithmetic are vector-pinned.",
       "c4Authority": "C4/Lisvus castle door/siege geometry > pre-cutover Siege/Barriers.js + generated typed C4 castle catalog",
       "semanticOwner": "l2-siege-core castle catalog + l2-geodata-core siege barrier predicates + siege runtime door state",
       "publicCitations": [
@@ -5153,11 +5213,20 @@
         "l2solo-rust-server-geodata",
         "lisvus-castle"
       ],
-      "leanSpecModule": null,
-      "leanTheorems": [],
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Geodata.lean",
+      "leanTheorems": [
+        "C4Spec.Proofs.Geodata.overlaps_iff",
+        "C4Spec.Proofs.Geodata.siegeDoorBlocks_iff",
+        "C4Spec.Proofs.Geodata.siegeDoorBlocks_open_false",
+        "C4Spec.Proofs.Geodata.siegeBlocks_iff",
+        "C4Spec.Proofs.Geodata.siegeFootprintAxis_wide_normal",
+        "C4Spec.Proofs.Geodata.siegeFootprintAxis_tall_normal",
+        "C4Spec.Proofs.Geodata.siegeFootprintAxis_wide_along",
+        "C4Spec.Proofs.Geodata.siegeFootprintAxis_tall_along"
+      ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "not-modeled",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -5211,7 +5280,7 @@
       "title": "MoveToLocation destination Z normalization and geodata end-cell snap",
       "inScope": true,
       "formula": "to.z = trunc(dstZ + size); if flying|water|boat -> unchanged; if hypot(to-from) > 9900 -> unchanged; if !hasGeo(from)||!hasGeo(to) -> unchanged; if |startCell.z-from.z|>64 || |endCell.z-to.z|>64 -> unchanged; if endCell.z==to.z -> unchanged; if canWalkStraight(from,to,endCell.z) -> locZ=endCell.z; else unchanged",
-      "model": "Pure f64/geodata destination helper transcribed from MoveToLocation.js + PlayerMoveDestination.js and tested by vectors (flight/water/boat, 9900/9901, missing geodata, 64/65 height corrections, equal/different end Z, straight-walk true/false, size truncation). Native hot movement currently stores the raw client dstZ; no helper exists. Issue 357 tracks the gap.",
+      "model": "Client move destination: rational truncation, destination Z dstZ+size, snap-allowed predicate (not flying/water/boat, 9900^2 distance, geo presence, 64 height windows, end!=dstZ, walkable) proved by general true/false condition theorems, z/flag projection specs and known vectors.",
       "c4Authority": "C4/Lisvus MoveBackwardToLocation collisionHeight correction > pre-cutover MoveToLocation.js + PlayerMoveDestination.js",
       "semanticOwner": "l2-server hot movement MoveToLocation handler + future l2-world-data destination helper",
       "publicCitations": [
@@ -5222,11 +5291,31 @@
         "lisvus-request-move-backward",
         "l2solo-rust-server-movement"
       ],
-      "leanSpecModule": null,
-      "leanTheorems": [],
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Movement.lean",
+      "leanTheorems": [
+        "C4Spec.Proofs.Movement.truncRat_int",
+        "C4Spec.Proofs.Movement.truncRat_known",
+        "C4Spec.Proofs.Movement.destinationZ_eq",
+        "C4Spec.Proofs.Movement.destinationZ_eq_truncRat",
+        "C4Spec.Proofs.Movement.destinationSnapAllowed_true_of",
+        "C4Spec.Proofs.Movement.destinationSnapAllowed_false_of_flying",
+        "C4Spec.Proofs.Movement.destinationSnapAllowed_false_of_water",
+        "C4Spec.Proofs.Movement.destinationSnapAllowed_false_of_inWater",
+        "C4Spec.Proofs.Movement.destinationSnapAllowed_false_of_boat",
+        "C4Spec.Proofs.Movement.destinationSnapAllowed_false_of_far",
+        "C4Spec.Proofs.Movement.destinationSnapAllowed_false_of_missing_geo_from",
+        "C4Spec.Proofs.Movement.destinationSnapAllowed_false_of_missing_geo_to",
+        "C4Spec.Proofs.Movement.destinationSnapAllowed_false_of_start_height",
+        "C4Spec.Proofs.Movement.destinationSnapAllowed_false_of_end_height",
+        "C4Spec.Proofs.Movement.destinationSnapAllowed_false_of_equal_end",
+        "C4Spec.Proofs.Movement.destinationSnapAllowed_false_of_not_straight",
+        "C4Spec.Proofs.Movement.playerMoveDestination_z",
+        "C4Spec.Proofs.Movement.playerMoveDestination_snap_flag",
+        "C4Spec.Proofs.Movement.playerMoveDestination_known"
+      ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "not-modeled",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "classification": "open-gap",
       "oracleVectors": [
@@ -5290,7 +5379,7 @@
       "title": "StopMove client notification semantics and native 512 tolerance",
       "inScope": true,
       "formula": "JS: stopMove relay only (no position update); native: if distSq(reported,current) <= 512^2 -> update/persist reported coords, else echo current; 3-D squared distance",
-      "model": "Event/protocol rule with vectors pinning the 512 tolerance boundaries and recording the JS relay-only vs native server-authoritative difference as a documented deviation. No C4 numeric formula is claimed beyond the packet semantics.",
+      "model": "StopMove: native acceptance dx^2+dy^2+dz^2 <= 512^2 proved by full iff and known inside/outside/boundary cases; JS relay-only position-update flag modelled; packet relay and drift correction are the boundary.",
       "c4Authority": "C4 client StopMove notification semantics > pre-cutover StopMove.js; the 512 tolerance is an L2Solo anti-cheat/simplification deviation",
       "semanticOwner": "l2-server hot movement StopMove handler",
       "publicCitations": [
@@ -5300,11 +5389,15 @@
         "l2solo-rust-server-movement",
         "l2solo-rust-server-mod"
       ],
-      "leanSpecModule": null,
-      "leanTheorems": [],
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Movement.lean",
+      "leanTheorems": [
+        "C4Spec.Proofs.Movement.stopMoveNativeAccepts_iff",
+        "C4Spec.Proofs.Movement.stopMoveNativeAccepts_known",
+        "C4Spec.Proofs.Movement.stopMoveJs_relay_only"
+      ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "not-modeled",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -5360,7 +5453,7 @@
       "title": "C4 16-bit movement heading convention and fallback",
       "inScope": true,
       "formula": "heading = Math.round(atan2(dy,dx) * 32768 / PI) & 0xFFFF; dx=dy=0 -> fallback",
-      "model": "C4 client 16-bit heading convention transcribed for vectors (east/north/west/south, diagonals, zero fallback, wrap, large/negative deltas). Native formula matches; rounding tie differences between JS Math.round and Rust f64::round are a tested-only edge. Not a C4 numeric gameplay rule beyond protocol convention.",
+      "model": "Heading: JS round-half-up vs Rust round-half-away-from-zero divergence on half ties (jsRound/rustRound), 16-bit wrap range, headingFromQ conversion and zero-delta fallback proved by general integer/known/boundary theorems; f64 atan2 direction source is vector-pinned.",
       "c4Authority": "C4 client 16-bit heading convention (protocol), pre-cutover client-supplied player head > native compute_l2_heading",
       "semanticOwner": "l2-server hot movement/NPC heading helper",
       "publicCitations": [
@@ -5368,11 +5461,22 @@
         "l2solo-rust-server-mod",
         "l2solo-rust-server-combat"
       ],
-      "leanSpecModule": null,
-      "leanTheorems": [],
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Movement.lean",
+      "leanTheorems": [
+        "C4Spec.Proofs.Movement.jsRound_int",
+        "C4Spec.Proofs.Movement.jsRound_known",
+        "C4Spec.Proofs.Movement.rustRound_known",
+        "C4Spec.Proofs.Movement.wrap16_range",
+        "C4Spec.Proofs.Movement.headingFromQ_int",
+        "C4Spec.Proofs.Movement.headingFromQ_known",
+        "C4Spec.Proofs.Movement.heading_tie_diff",
+        "C4Spec.Proofs.Movement.movementHeading_zero_fallback",
+        "C4Spec.Proofs.Movement.movementHeading_nonzero",
+        "C4Spec.Proofs.Movement.movementHeading_known"
+      ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "not-modeled",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -5413,7 +5517,7 @@
       "title": "ValidatePosition admission gates: teleport pending, immobile and fall cooldown",
       "inScope": true,
       "formula": "if teleportPending -> ignore; if dead||fakeDeath||!canMove||seated||privateStore||weightPenaltyLv4 -> ignore, StopMove iff hypot(dx,dy)>16 or |dz|>64; if fallingUntil>now && !flying -> ignore; else accept (native then clamps dist_sq <= 512^2)",
-      "model": "Pure admission decision enum over explicit gates (teleport pending, dead, Fake Death, effects can-move, seated, private store, weight-penalty immobile, fall cooldown, flying) with JS hypot/tolerance; C4Spec/Movement proves the immobile tolerance boundary cases; f64/runtime state tested-only.",
+      "model": "ValidatePosition admission: teleport-pending ignore, immobile gate with StopMove tolerance, fall-cooldown bypass, and accepted/ignored/ignoredStopMove classification proved by general iff (accepted_iff, immobile_iff) plus teleport and known-case theorems; general rational deltas, no point-check-only evidence.",
       "c4Authority": "C4/Lisvus ValidatePosition and pre-cutover L2Solo JS ValidatePosition/EffectRestrictions/C4WeightPenalty > C4 public reference emulators",
       "semanticOwner": "l2-world-data movement gates + l2-server ValidatePosition handler",
       "publicCitations": [
@@ -5426,11 +5530,15 @@
       "leanTheorems": [
         "C4Spec.Proofs.Movement.immobileXyTolerance_eq",
         "C4Spec.Proofs.Movement.immobileZTolerance_eq",
-        "C4Spec.Proofs.Movement.immobileStopNeeded_boundaries"
+        "C4Spec.Proofs.Movement.immobileStopNeeded_boundaries",
+        "C4Spec.Proofs.Movement.validatePositionAdmission_teleport",
+        "C4Spec.Proofs.Movement.validatePositionAdmission_accepted_iff",
+        "C4Spec.Proofs.Movement.validatePositionAdmission_immobile_iff",
+        "C4Spec.Proofs.Movement.validatePositionAdmission_immobile_known"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -5478,7 +5586,7 @@
       "title": "C4 fall damage on ValidatePosition: height > 333, HP floor and SystemMessage 296",
       "inScope": true,
       "formula": "height = previousZ - nextZ; fall iff height > 333 && hasGeodata; base = height*maxHp/1000; damage = floor(max(0, base + fallAdd) * fallMul); hpAfter = (damage>0 && hp>1) ? max(1, hp - min(damage, hp-1)) : hp; MSG 296 iff damage>0; fallingUntil = now + 10000",
-      "model": "Pure fall-damage rule over explicit Z/HP/stat/geodata/cooldown inputs; C4Spec/Movement proves the exact-rational formula, HP floor and 333/334 threshold; runtime f64 and SystemMessage 296/effect stats are tested-only and not yet wired into the hot handler.",
+      "model": "Fall damage: 334 height threshold, integer/rational damage multiplier percent, HP-after clamp >=1 and known values proved by the existing fallApplies/fallDamage/fallHpAfter theorems (kept in evidence).",
       "c4Authority": "C4/Lisvus fall handling (ValidatePosition / L2PcInstance.isFalling) and pre-cutover L2Solo JS ValidatePosition.isFalling with EffectStats fallAdd/fallMul > C4 public reference emulators",
       "semanticOwner": "l2-world-data fall-damage pure rule (runtime wiring pending hot geodata)",
       "publicCitations": [
@@ -5506,7 +5614,7 @@
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -5551,7 +5659,7 @@
       "title": "ValidatePosition underground snap to the geodata floor",
       "inScope": true,
       "formula": "canCheck = !flying && !stateWater && !boat && vehicleId<=0 && hasGeo(target) && !inWaterZone(target); snapZ = floorZ iff canCheck && targetZ < previousZ && floorZ-targetZ > 100 && floorZ-previousZ <= 100; blocked if !movementAdmitted(corrected) else snapped",
-      "model": "Pure threshold decision over canCheck/previousZ/targetZ/floorZ/movementAdmitted with a NotApplicable/NoSnap/Blocked/Snapped outcome; C4Spec/Movement proves the tolerance constant and known snap cases; runtime geodata/water state is tested-only and unwired.",
+      "model": "Underground snap: requires Z check enabled, targetZ<previousZ, 100<floorZ-targetZ and floorZ-previousZ<=100; full iff plus existing known-value/boundary theorems, replacing constant-only evidence.",
       "c4Authority": "C4/Lisvus ValidatePosition underground handling and pre-cutover L2Solo JS ValidatePosition snapUnderground/canCheckUnderground > C4 public reference emulators",
       "semanticOwner": "l2-world-data underground-snap pure rule (runtime wiring pending hot geodata/water model)",
       "publicCitations": [
@@ -5561,11 +5669,12 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Movement.lean",
       "leanTheorems": [
         "C4Spec.Proofs.Movement.fallThroughTolerance_eq",
-        "C4Spec.Proofs.Movement.undergroundSnapZ_known_values"
+        "C4Spec.Proofs.Movement.undergroundSnapZ_known_values",
+        "C4Spec.Proofs.Movement.undergroundSnapZ_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -5658,7 +5767,7 @@
       "title": "C4 town and peace-zone polygon containment",
       "inScope": true,
       "formula": "contains(zone,x,y,z): finite x/y; bbox prefilter; if underground && !zKnown -> false; if zKnown && (z<minZ||z>maxZ) -> false; if !zKnown && !underground -> Z gate passes (no range check); odd ray crossings of outline -> inside; isInPeaceZone = (town zone with peace) || any non-town peace zone; isInTownZone = any town outline (Floran included)",
-      "model": "Pure l2-world-data ZoneIndex containment (tested) with clean-room Z/underground component proofs in C4Spec/WorldRules (zoneContainsZ: underground requires known Z; known Z range check; non-underground missing Z skips range). Vectors audit all 16 towns and 61 peace zones with interior samples, Z mismatch, underground known/unknown Z, non-underground missing-Z skip cases and Floran non-peace. Data cites Lisvus commit 9b63d685 while other zone data uses fdc7e33a (R2 mismatch noted).",
+      "model": "Town/peace containment: Z gate with underground/unknown-Z semantics, polygon bbox + odd-even containment, and existential peace/town zone membership proved by general iffs; final zone table/polygon data and runtime ZoneIndex wiring are the boundary.",
       "c4Authority": "C4/Lisvus townZones.xml (data revision 9b63d685) > pre-cutover Global.js townZoneAt/peaceZoneAt/isInPeaceZone",
       "semanticOwner": "l2-world-data ZoneIndex + l2-server peace-zone/PvP callers",
       "publicCitations": [
@@ -5670,13 +5779,16 @@
         "l2solo-rust-world-data-rules",
         "lisvus-peace-zone"
       ],
-      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Geodata.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.WorldRules.zoneContainsZ_underground_unknown_z",
-        "C4Spec.Proofs.WorldRules.zoneContainsZ_outside_z",
-        "C4Spec.Proofs.WorldRules.zoneContainsZ_inside",
-        "C4Spec.Proofs.WorldRules.zoneContainsZ_non_underground_unknown_z",
-        "C4Spec.Proofs.WorldRules.zoneContainsZ_underground_known_z_inside"
+        "C4Spec.Proofs.Geodata.zonePolyContains_iff",
+        "C4Spec.Proofs.Geodata.zoneContains_iff",
+        "C4Spec.Proofs.Geodata.inPeaceZone_iff",
+        "C4Spec.Proofs.Geodata.inTownZone_iff",
+        "C4Spec.Proofs.Geodata.inPeaceZone_nil",
+        "C4Spec.Proofs.Geodata.inTownZone_nil",
+        "C4Spec.Proofs.Geodata.box2Contains_iff",
+        "C4Spec.Proofs.Geodata.polygonContains_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -5733,7 +5845,7 @@
       "title": "Peace-zone attack refusal and exact C4 say text",
       "inScope": true,
       "formula": "refuse = inPeaceZone(attacker) || inPeaceZone(target); packet = Say2(kind=0, text='You cannot attack players in a peace zone.')",
-      "model": "Boolean predicate + exact string modeled in C4Spec/WorldRules (peaceAttackRefused_iff, peaceRefusalText_eq) and pinned by vectors over Giran town/Floran/non-town peace-zone/outside samples. Native pvp.rs refusal path is tested for bot melee and enemy skills.",
+      "model": "Peace-zone attack refusal: predicate iff (attacker or target in peace zone), exact C4 say text, and refusal-packet construction (none/some/known) proved generally; Say2 packet emission remains runtime/vector-pinned.",
       "c4Authority": "C4/Lisvus peace-zone attack refusal > pre-cutover AttackExec.handleUser / SkillExec.handleUser",
       "semanticOwner": "l2-server AttackExec/SkillExec-equivalent refusal gates (pvp.rs/combat.rs/skills.rs)",
       "publicCitations": [
@@ -5746,13 +5858,16 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheorems": [
         "C4Spec.Proofs.WorldRules.peaceAttackRefused_iff",
-        "C4Spec.Proofs.WorldRules.peaceRefusalText_eq"
+        "C4Spec.Proofs.WorldRules.peaceRefusalText_eq",
+        "C4Spec.Proofs.WorldRules.peaceRefusalPacket_none_iff",
+        "C4Spec.Proofs.WorldRules.peaceRefusalPacket_some",
+        "C4Spec.Proofs.WorldRules.peaceRefusalPacket_known"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/zones-water.json"
       ],
@@ -5784,7 +5899,8 @@
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "crossDomains": [
         "D5"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "zone.siege_battlefield",
@@ -5794,7 +5910,7 @@
       "title": "Castle siege battlefield/grounds/HQ containment and participant sides",
       "inScope": true,
       "formula": "contains_area(p,area): bounds inclusive; if points empty -> true; else odd ray-cast; side(owner,clan,originalOwner,isAttackerReg,isDefenderReg,isFormerOwner,battleActive): clan==0 -> none; clan==owner -> defender; attacker-reg or former -> attacker; defender-reg -> (!battleActive || originalOwner==owner) ? defender : attacker; else none; active participant = activeSiege && side!=null && inside battlefield && !(side==attacker && attackerOwnsOtherCastle)",
-      "model": "Bounds/polygon predicate + side matrix + participant rule from l2-siege-core/l2-spatial-core and l2-server siege helpers. C4Spec/WorldRules models the side mapping (including the defender-registration original-owner condition) and AABB/battlefield containment components; polygon ray cast is vector tested. Vectors include Dion battlefield samples, 8 side cases and 6 participant cases + 7-castle audit.",
+      "model": "Siege battlefield in C4Spec/Geodata.lean: exact-rational inclusive AABB and odd-even polygon containment (box3Contains_iff, siegeAreaContains_iff) and the full siege-side matrix (clan 0 none; owner defender; attacker registration/former owner attacker; defender registration idle/own-original-owner defender vs active-battle-other-owner attacker; non-participant none) plus siegeParticipant iff. Native rules::contains_area evaluates polygon containment in f64 with f64 actor coordinates, so edge/near-boundary parity is not claimed (target C; limit).",
       "c4Authority": "C4/Lisvus castle/siege zones (typed C4 castle catalog from public Lisvus datapack fdc7e33a) > pre-cutover Siege/Rules.js/CastleSiege.js",
       "semanticOwner": "l2-siege-core rules/catalog + l2-spatial-core ZoneArea + l2-server siege.rs",
       "publicCitations": [
@@ -5806,18 +5922,24 @@
         "l2solo-rust-geodata-core",
         "l2solo-js-siege-runtime"
       ],
-      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Geodata.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.WorldRules.siegeSide_owner_defender",
-        "C4Spec.Proofs.WorldRules.siegeSide_attacker_reg",
-        "C4Spec.Proofs.WorldRules.siegeSide_nonparticipant_none",
-        "C4Spec.Proofs.WorldRules.siegeSide_defender_registration_idle",
-        "C4Spec.Proofs.WorldRules.siegeSide_defender_registration_original_owner",
-        "C4Spec.Proofs.WorldRules.siegeSide_defender_registration_other_owner"
+        "C4Spec.Proofs.Geodata.siegeSide_piecewise",
+        "C4Spec.Proofs.Geodata.siegeSide_zero",
+        "C4Spec.Proofs.Geodata.siegeSide_owner_defender",
+        "C4Spec.Proofs.Geodata.siegeSide_attacker_reg",
+        "C4Spec.Proofs.Geodata.siegeSide_former_owner_attacker",
+        "C4Spec.Proofs.Geodata.siegeSide_defender_reg_idle",
+        "C4Spec.Proofs.Geodata.siegeSide_defender_reg_battle_other",
+        "C4Spec.Proofs.Geodata.siegeSide_nonparticipant_none",
+        "C4Spec.Proofs.Geodata.siegeParticipant_none",
+        "C4Spec.Proofs.Geodata.siegeParticipant_iff",
+        "C4Spec.Proofs.Geodata.box3Contains_iff",
+        "C4Spec.Proofs.Geodata.siegeAreaContains_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -5862,7 +5984,7 @@
       },
       "dataAudit": "zones-water.json: Dion battlefield bounds/polygon containment cases (center, outside X/Z, polygon edge, near-corner), 8 side cases (owner, attacker registration, former owner, defender idle, defender battle with original owner equal, defender battle with another owner, no registration, zero clan), 6 active-participant cases and 7-castle audit; existing l2-spatial-core zone_area_polygon_containment and l2-siege-core side tests.",
       "gapStatus": "partial",
-      "gapNotes": "Partial: containment/side helpers exist and feed siege relation/participant helpers, but player clan wars, siege registration/capture and ownership are unwired (#334); death-context siege flags are unwired (#295); no dedicated l2-server active_siege_participant test or live multi-client siege D4 CI. D6 owns siege runtime.",
+      "gapNotes": "Partial: containment/side helpers exist and feed siege relation/participant helpers, but player clan wars, siege registration/capture and ownership are unwired (#334); death-context siege flags are unwired (#295); no dedicated l2-server active_siege_participant test or live multi-client siege D4 CI. D6 owns siege runtime. Polygon containment is exact-rational in Lean while native rules::contains_area uses f64, so exact edge parity is vector/runtime-pinned (no f64-exactness claim).",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "crossDomains": [
@@ -5878,7 +6000,7 @@
       "title": "C4 water zones, breath duration and drowning damage",
       "inScope": true,
       "formula": "region = floor(coord/32768); inWaterZone: global z bounds, z in [zone.minZ,maxZ], x>=minX,y>=minY, and (Cuboid: x<=maxX&&y<=maxY | NPoly: x<maxX&&y<maxY); duration=max(0,floor(60000*breathMul+breathAdd)); tick=1000ms; damage=max(1,maxHp/100); console=floor(damage)",
-      "model": "Water containment and drowning reference transcribed from UnderwaterCheck.js. Containment vectors use real data and are replayed against real UnderwaterCheck.inWaterZone; drowning timing/damage vectors are reference formulas. C4Spec/WorldRules proves the NPoly/Cuboid upper-edge and Z-bound components. Native runtime has no water zones, stateWater, breath bar or drowning tick.",
+      "model": "Water/underwater: global-Z and per-zone water containment membership iff, global-Z rejection, non-negative breath duration, damage and console lower bounds >=1 and 1000 ms tick proved generally; water zone tables, breath multipliers and underwater timers are the boundary.",
       "c4Authority": "C4/Lisvus waterZones.xml (data at fdc7e33a) > pre-cutover UnderwaterCheck.js",
       "semanticOwner": "future l2-world-data water-zone model + l2-server underwater state/tick + D3 breath/receivedHit",
       "publicCitations": [
@@ -5889,11 +6011,15 @@
         "l2solo-rust-world-data-rules",
         "l2solo-rust-server-movement"
       ],
-      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Geodata.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.WorldRules.waterContains_npoly_upper_edge_excluded",
-        "C4Spec.Proofs.WorldRules.waterContains_cuboid_upper_edge_included",
-        "C4Spec.Proofs.WorldRules.waterContains_z_bounds"
+        "C4Spec.Proofs.Geodata.inWaterZone_iff",
+        "C4Spec.Proofs.Geodata.inWaterZone_nil",
+        "C4Spec.Proofs.Geodata.inWaterZone_global_z_false",
+        "C4Spec.Proofs.Geodata.breathDurationMs_nonneg",
+        "C4Spec.Proofs.Geodata.drownDamage_ge_one",
+        "C4Spec.Proofs.Geodata.drownConsole_ge_one",
+        "C4Spec.Proofs.Geodata.drownTickMs_eq"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -5947,7 +6073,7 @@
       "title": "Giran Arena cuboid zone (L2Solo extension; C4/Lisvus arenaZones 11010)",
       "inScope": true,
       "formula": "isInside(x,y,z): finite x/y/z && 72496<=x<=73472 && 142272<=y<=143248 && -3800<=z<=-3600; restart=(73890,142656,-3778); npc=(73579,142709,-3768)",
-      "model": "Integer bounds/containment model in C4Spec/WorldRules (giranArena_*), replayed against real GiranArena.isInside. Data audit pins NPC 8225 and spawn coords. No native arena loader/runtime; no C4 formal duel authority.",
+      "model": "Giran Arena cuboid: exact bounds (72496..73472, 142272..143248, -3800..-3600), corner/outside cases and restart/NPC coordinates proved in C4Spec/WorldRules.lean; the general AABB predicate iff (aabbContains_iff) and arena bound iff (aabbContains_giranArena_iff) are owned by arena.giran_zone (cross-referenced). Runtime arena zone registration/duel interaction is covered by arena.* rules.",
       "c4Authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
       "semanticOwner": "l2-world-data arena zone data (future) + D5 arena extension",
       "publicCitations": [
@@ -5995,7 +6121,7 @@
       },
       "dataAudit": "zones-water.json: 9 bounds/corner/outside/restart/manager cases replayed against GiranArena.isInside, arena-bounds audit (bounds/restart/NPC/manager 8225/giran_arena_manager spawn), and 7-castle/Lisvus arenaZones ids 11010-11013 audit.",
       "gapStatus": "open",
-      "gapNotes": "Open gap (#332): no native arena zone/restart data or loader; ZoneIndex holds town/peace zones only; Arena Manager 8225 spawns as an inert citizen. Data/geometry is complete and replicated; product decision needed on porting Giran Arena or keeping it an extension.",
+      "gapNotes": "Open gap (#332): no native arena zone/restart data or loader; ZoneIndex holds town/peace zones only; Arena Manager 8225 spawns as an inert citizen. Data/geometry is complete and replicated; product decision needed on porting Giran Arena or keeping it an extension. Shared predicate: aabbContains_iff is claimed by arena.giran_zone; this rule claims the arena bounds/known values and aabbContains_giranArena_iff. Shared predicate: general aabbContains_iff/aabbContains_giranArena_iff are claimed by arena.giran_zone; this rule claims the arena bounds/known values.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "crossDomains": [
@@ -6059,7 +6185,7 @@
       "title": "1 Hz auto-aggro detection: range, Z, silent, raid, siege guard, festival and grace",
       "inScope": true,
       "formula": "eligible = hostile && !townGuard && !dead && !inCombat && aggroEligibleAt<=now; range = siegeGuard ? effectiveAtkRange (3-D) : aggroRange (2-D, |dz|<=400); festival member-only, range=1200 if now>=swarmAt; silent skip unless raidBoss || (siegeGuard && horizontalSq<=250^2); geodata LOS when loaded",
-      "model": "Clean-room range/Z/silent/raid/festival/grace/guard predicates in C4Spec/WorldRules, replay-verified against NpcAggro.canEngage over stubbed LOS/AttackRange, and full-case vectors. Runtime sweep is in l2-hot-world-core/l2-server; hot bots/summons are skipped, LOS is hard-coded clear, FLAG_SIEGE_GUARD is never set and festival-run state is absent.",
+      "model": "Full aggro engagement predicate proved by general iff theorems: aggroEngages_iff decomposes hostility, town-guard exclusion, alive/combat/grace, range pass and LOS; aggroEngagesAt_iff folds the spawn-grace time gate; rangeAllowsNormal_iff/rangeAllowsSiegeGuard_iff/silentAllows_iff give the 2-D |dz|<=400 and 3-D siege-guard branches and the silent/raid-boss/250-unit rule. Festival member-only 1200 range is owned by aggro.festival_swarm and the 10 s spawn-grace predicate/claims are owned by aggro.spawn_grace (both cross-referenced). Numeric distance and candidate-order vectors remain replay-pinned.",
       "c4Authority": "C4/Lisvus L2AttackableAI aggro (10 s grace, 1 Hz think, silent/raid/siege rules, npc.sql aggro) > pre-cutover NpcAggro/NpcAggroRange/TownGuard",
       "semanticOwner": "l2-hot-world-core sweep_aggro + l2-server tick_npc_aggro",
       "publicCitations": [
@@ -6082,14 +6208,17 @@
         "C4Spec.Proofs.WorldRules.aggroRangePass_silent_guard_inside_250_seen",
         "C4Spec.Proofs.WorldRules.aggroRangePass_raid_boss_sees_silent",
         "C4Spec.Proofs.WorldRules.aggroEngages_requires_los",
-        "C4Spec.Proofs.WorldRules.aggroRangePass_festival_nonmember_false",
-        "C4Spec.Proofs.WorldRules.aggroRangePass_festival_swarm_1200"
+        "C4Spec.Proofs.WorldRules.aggroEngages_iff",
+        "C4Spec.Proofs.WorldRules.aggroEngagesAt_iff",
+        "C4Spec.Proofs.WorldRules.rangeAllowsNormal_iff",
+        "C4Spec.Proofs.WorldRules.rangeAllowsSiegeGuard_iff",
+        "C4Spec.Proofs.WorldRules.silentAllows_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/aggro-detection.json"
       ],
@@ -6129,13 +6258,14 @@
       },
       "dataAudit": "aggro-detection.json: 22 detection cases (range -1/exact/+1, Z +/-400/401, silent normal/raid/siege guard inside/outside 250, siege guard 3-D, town guard, dead/combat/grace/no-LOS, festival member/nonmember/swarm 1200/1201), replayed against NpcAggro.canEngage; aggro-range table audit (1,140 entries, fallback 500, 400 Z, 1200 scan, 250 silent guard, 1000 guard, 10 s grace).",
       "gapStatus": "partial",
-      "gapNotes": "Confirmed gaps (#296): hot sweep resolves only session players (hot bots and player-owned summons skipped); geodata LOS hard-coded clear; FLAG_SIEGE_GUARD never set by runtime so the 3-D siege-guard branch and canGuardAttack are dead; festival membership/swarm range absent. Other constants (scan 1200, Z 400, 250 silent, 1000 guard, 500 fallback, 10 s grace) match reference.",
+      "gapNotes": "Confirmed gaps (#296): hot sweep resolves only session players (hot bots and player-owned summons skipped); geodata LOS hard-coded clear; FLAG_SIEGE_GUARD never set by runtime so the 3-D siege-guard branch and canGuardAttack are dead; festival membership/swarm range absent. Other constants (scan 1200, Z 400, 250 silent, 1000 guard, 500 fallback, 10 s grace) match reference. Festival member/range claims live in aggro.festival_swarm; this rule claims the core engagement/range/silent/grace predicate evidence. The 10 s spawn-grace predicate and its boot/9999/10000 claims are owned by aggro.spawn_grace; this rule claims the core engagement/range/silent evidence plus the grace-time fold aggroEngagesAt_iff.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "crossDomains": [
         "D3",
         "D5"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "aggro.spawn_grace",
@@ -6145,7 +6275,7 @@
       "title": "10-second spawn aggro grace for attackable NPCs",
       "inScope": true,
       "formula": "eligible(now) = spawnAt + 10000 <= now; respawn re-arms spawnAt = respawnTime; boot uses spawnAt = 0",
-      "model": "Integer time predicate proven in C4Spec/WorldRules (spawnGrace_9999/10000) and pinned by grace vectors; runtime sets eligible_at = aggro_spawn_at_ms + 10000 and sweep_aggro rejects before it.",
+      "model": "10 s spawn-grace rule proved by general iff (spawnGraceEligible_iff: eligible iff spawnAt+10000 <= now), boot/respawn boundary lemmas and exact 9999/10000 checks; the 1 Hz arming sweep is runtime-owned and vector-pinned.",
       "c4Authority": "C4/Lisvus L2AttackableAI spawn aggro grace (10 s) > pre-cutover NpcAggro.armSpawnGrace",
       "semanticOwner": "l2-hot-world-core sweep_aggro + l2-server npc_world spawn/respawn timestamps",
       "publicCitations": [
@@ -6157,13 +6287,15 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheorems": [
         "C4Spec.Proofs.WorldRules.spawnGrace_9999",
-        "C4Spec.Proofs.WorldRules.spawnGrace_10000"
+        "C4Spec.Proofs.WorldRules.spawnGrace_10000",
+        "C4Spec.Proofs.WorldRules.spawnGraceEligible_iff",
+        "C4Spec.Proofs.WorldRules.spawnGraceEligible_boot"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/aggro-detection.json"
       ],
@@ -6195,12 +6327,13 @@
       },
       "dataAudit": "aggro-detection.json: grace at now=9999/10000 and respawn at 14999/15000; existing aosoa and combat grace tests (mob 102) cover the same boundary.",
       "gapStatus": "closed",
-      "gapNotes": "No known gap for initial/respawn grace; both boot (spawn_at=0) and respawn semantics match the 10 s reference. Cross-links aggro.detection.",
+      "gapNotes": "No known gap for initial/respawn grace; both boot (spawn_at=0) and respawn semantics match the 10 s reference. Cross-links aggro.detection. The grace-time fold into the engagement predicate (aggroEngagesAt_iff) is claimed by aggro.detection.",
       "owner": "m5-coverage",
       "issue": null,
       "crossDomains": [
         "D3"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "aggro.social_assist",
@@ -6210,7 +6343,7 @@
       "title": "Social aggro: same-clan helpers within help radius and Z tolerance",
       "inScope": true,
       "formula": "canAssist(helper, attacked, attacker, clan, radius, script): helper!=attacked && helper.attackable && !dead && (script || !helper.inCombat) && helper.clan==clan && (script || attackerId==0 || helper.destId!=attackerId) && distance2d(helper,attacked)<=radius && |helper.z-attacked.z|<=600 && LOS",
-      "model": "Predicate transcribed from SocialAggro.canAssist and replay-verified against the real module with stubbed LOS; 14 vectors cover clan/radius/Z/combat/script/attacker-dest/identity/dead/LOS. Runtime implementation matches most conditions but lacks LOS and helper-target exclusion and resolves only player attackers.",
+      "model": "Social-assist predicate proved by complete decomposition: nine blocking conditions give false, and socialAssist_true_of gives the sufficient true condition (different id, attackable, alive, out of combat, other clan, not targeting attacker, within radius/Z/LOS); known cases and the clan-notify gate iff are included.",
       "c4Authority": "C4/Lisvus social aggro (clan/helpRadius) > pre-cutover SocialAggro.js",
       "semanticOwner": "l2-server notify_social_aggro + l2-hot-world-core sweep_aggro",
       "publicCitations": [
@@ -6220,13 +6353,27 @@
         "lisvus-monster-instance",
         "l2solo-rust-server-combat"
       ],
-      "leanSpecModule": null,
-      "leanTheorems": [],
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Aggro.lean",
+      "leanTheorems": [
+        "C4Spec.Proofs.Aggro.socialAssist_false_of_same_id",
+        "C4Spec.Proofs.Aggro.socialAssist_false_of_not_attackable",
+        "C4Spec.Proofs.Aggro.socialAssist_false_of_dead",
+        "C4Spec.Proofs.Aggro.socialAssist_false_of_in_combat",
+        "C4Spec.Proofs.Aggro.socialAssist_false_of_clan",
+        "C4Spec.Proofs.Aggro.socialAssist_false_of_targeting_attacker",
+        "C4Spec.Proofs.Aggro.socialAssist_false_of_radius",
+        "C4Spec.Proofs.Aggro.socialAssist_false_of_z",
+        "C4Spec.Proofs.Aggro.socialAssist_false_of_no_los",
+        "C4Spec.Proofs.Aggro.socialAssist_true_of",
+        "C4Spec.Proofs.Aggro.socialAssist_known",
+        "C4Spec.Proofs.Aggro.notifyClanGate_iff",
+        "C4Spec.Proofs.Aggro.notifyClanGate_known"
+      ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "not-modeled",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/aggro-hate.json"
       ],
@@ -6266,7 +6413,8 @@
       "crossDomains": [
         "D3",
         "D6"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "aggro.town_guard",
@@ -6276,7 +6424,7 @@
       "title": "Town-guard classification and 1000-unit red-name engagement",
       "inScope": true,
       "formula": "isTownGuard = kind=='Guard' || name=='Guard' || /^(Gludio|Dion|Giran|Oren|Aden|Goddard|Rune|Innadril|Heine)\b.*\b(Guard|Knight|Wizard|Cleric)\b/i, but false when siegeType=='guard'; canEngage = isTownGuard && karma>0 && !dead && !inCombat && distSq<=1000^2 && LOS (2-D distance, no Z gate)",
-      "model": "Clean-room guard classification/engagement predicates in C4Spec/WorldRules and vectors replay-verified against real TownGuard.isTownGuard/canEngage; data audit not yet exhaustive. Native loop mirrors range/karma/dead/combat but omits LOS and siege-type exclusion; only session players are red-name candidates.",
+      "model": "Town-guard classification modelled structurally: (city, role) abstraction of the guard-name regex with bare-Guard and city-prefixed Guard/Knight/Wizard/Cleric forms, plus NPC kind Guard and the siege-guard override; general iffs guardNameNested_iff/isTownGuardModel_iff and full engagement predicate iffs townGuardEngages_iff/townGuardCanEngage_iff (town guard, not siege guard, positive karma, alive, idle, LOS, dist^2<=1000^2), with known classification/engagement cases. Guard rows in npcs.json are not exhaustively classified (limit).",
       "c4Authority": "C4/Lisvus town guards / L2GuardInstance karma engagement > pre-cutover TownGuard.js",
       "semanticOwner": "l2-server tick_npc_aggro guard loop + npc_world is_town_guard",
       "publicCitations": [
@@ -6292,13 +6440,19 @@
         "C4Spec.Proofs.WorldRules.townGuard_range_boundary",
         "C4Spec.Proofs.WorldRules.townGuard_requires_karma",
         "C4Spec.Proofs.WorldRules.townGuard_requires_los",
-        "C4Spec.Proofs.WorldRules.townGuard_excludes_siege_guard"
+        "C4Spec.Proofs.WorldRules.townGuard_excludes_siege_guard",
+        "C4Spec.Proofs.WorldRules.guardNameNested_iff",
+        "C4Spec.Proofs.WorldRules.isTownGuardModel_iff",
+        "C4Spec.Proofs.WorldRules.townGuardEngages_iff",
+        "C4Spec.Proofs.WorldRules.townGuardCanEngage_iff",
+        "C4Spec.Proofs.WorldRules.isTownGuardModel_known",
+        "C4Spec.Proofs.WorldRules.townGuardCanEngage_known"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/aggro-detection.json"
       ],
@@ -6333,13 +6487,14 @@
       },
       "dataAudit": "aggro-detection.json + karma-pk.json: 10 classification cases (kind, exact/name regex, town names, Guardian negative, siegeType guard) and 11 engagement cases (karma 0/1/240, distance 999/1000/1001, no Z gate, dead/combat/no-LOS, siege guard); replayed against TownGuard.isTownGuard/canEngage. Guard rows in npcs.json are not exhaustively classified yet.",
       "gapStatus": "partial",
-      "gapNotes": "Partial (#296): no geodata LOS; no siegeType guard exclusion (NpcTemplate has no siege type yet); red-name sweep only sees player sessions (karma bots not guard targets); classification heuristic vs loaded NPC rows not data-audited. No Z gate matches reference.",
+      "gapNotes": "Partial (#296): no geodata LOS; no siegeType guard exclusion (NpcTemplate has no siege type yet); red-name sweep only sees player sessions (karma bots not guard targets); classification heuristic vs loaded NPC rows not exhaustively data-audited (structured (city, role) abstraction + 6 known classification cases + engagement vectors). No Z gate matches reference.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "crossDomains": [
         "D5",
         "D6"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "aggro.hate_table",
@@ -6349,7 +6504,7 @@
       "title": "NPC hate table semantics: damage hate, engage point, most-hated, retarget/reduce/remove",
       "inScope": true,
       "formula": "fromDamage = max(0, Number(damage)||0); add = hate + aggro + (aggro===0 ? 1 : 0); mostHated = max hate>0 with earliest tie; addDamageHate/ reduceAggro/ removeAggroTarget/ enterCombatState(skipAggro)/ fetchCombatTarget",
-      "model": "NpcHate functions are pure JS and replayed directly against all vectors; transition vectors pin retarget/engage/reduce/remove/empty outcomes. Clean-room threshold/selection proofs are not added for the table itself. Cold fight_loop tracks only pet/owner two-side hate; hot combat has no hate table at all.",
+      "model": "NpcHate table model (hate-only): damage-to-hate conversion, add/reduce/remove/enter-combat hate transitions, hateOf filtering/map specs, mostHated selection proved by complete spec (none iff, positive, membership, maximality, earliest-tie head/lower rules) and fetchCombatTarget/purge specs. Abstractions: the JS entry damage accumulator and the JS isConfusionTarget debuff/attackable preconditions are not modeled (confusion is an explicit input); see gapNotes.",
       "c4Authority": "C4/Lisvus L2Attackable hate/aggro table and L2AttackableAI target switching > pre-cutover NpcHate.js + Npc.js",
       "semanticOwner": "future l2-hot-world-core/world-rules hate table + l2-server NpcCombatState",
       "publicCitations": [
@@ -6362,13 +6517,53 @@
         "l2solo-rust-server-combat",
         "l2solo-rust-hot-world"
       ],
-      "leanSpecModule": null,
-      "leanTheorems": [],
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Aggro.lean",
+      "leanTheorems": [
+        "C4Spec.Proofs.Aggro.fromDamage_nonneg",
+        "C4Spec.Proofs.Aggro.fromDamage_none",
+        "C4Spec.Proofs.Aggro.fromDamage_of_nonneg",
+        "C4Spec.Proofs.Aggro.fromDamage_of_nonpos",
+        "C4Spec.Proofs.Aggro.aggroValue_none",
+        "C4Spec.Proofs.Aggro.addHate_zero",
+        "C4Spec.Proofs.Aggro.addHate_of_ne_zero",
+        "C4Spec.Proofs.Aggro.addHate_gt_of_nonneg",
+        "C4Spec.Proofs.Aggro.mostHated_positive",
+        "C4Spec.Proofs.Aggro.mostHated_mem",
+        "C4Spec.Proofs.Aggro.mostHated_none_iff",
+        "C4Spec.Proofs.Aggro.mostHated_le_of_mem",
+        "C4Spec.Proofs.Aggro.mostHated_none_of_all_nonpos",
+        "C4Spec.Proofs.Aggro.mostHated_some_of_pos",
+        "C4Spec.Proofs.Aggro.mostHated_tie_head",
+        "C4Spec.Proofs.Aggro.mostHated_lower_head",
+        "C4Spec.Proofs.Aggro.mostHated_tie_earliest",
+        "C4Spec.Proofs.Aggro.mostHated_known",
+        "C4Spec.Proofs.Aggro.hateOf_nil",
+        "C4Spec.Proofs.Aggro.hateOf_cons_self",
+        "C4Spec.Proofs.Aggro.hateOf_upsert_self",
+        "C4Spec.Proofs.Aggro.hateOf_upsert_other",
+        "C4Spec.Proofs.Aggro.hateOf_mapHate",
+        "C4Spec.Proofs.Aggro.hateOf_filter_ne",
+        "C4Spec.Proofs.Aggro.hateOf_filter_self",
+        "C4Spec.Proofs.Aggro.addDamageHate_hateOf_self",
+        "C4Spec.Proofs.Aggro.addDamageHate_hateOf_other",
+        "C4Spec.Proofs.Aggro.subClamp_self",
+        "C4Spec.Proofs.Aggro.subClamp_zero",
+        "C4Spec.Proofs.Aggro.reduceAmount_none",
+        "C4Spec.Proofs.Aggro.reduceAmount_nonneg",
+        "C4Spec.Proofs.Aggro.reduceAggro_hateOf_self",
+        "C4Spec.Proofs.Aggro.reduceAggro_hateOf_other",
+        "C4Spec.Proofs.Aggro.reduceAggro_all_hateOf",
+        "C4Spec.Proofs.Aggro.removeAggroTarget_hateOf_self",
+        "C4Spec.Proofs.Aggro.removeAggroTarget_hateOf_other",
+        "C4Spec.Proofs.Aggro.enterCombatHate_hateOf_self",
+        "C4Spec.Proofs.Aggro.enterCombatHate_hateOf_other",
+        "C4Spec.Proofs.Aggro.enterCombatHate_skip"
+      ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "not-modeled",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "open-gap",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/aggro-hate.json"
       ],
@@ -6401,13 +6596,14 @@
       },
       "dataAudit": "aggro-hate.json: 5 fromDamage, 4 add, 5 mostHated and 8 transition vectors (switch higher/tie, engage +1/skipAggro, reduce single/all, remove retarget/end) replayed against NpcHate.fromDamage/add/mostHated.",
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (#352): hot NpcCombatState stores only target_id; no damage/hate accumulation, retarget by hate, reduce/remove or getHating; first target sticks until invalid/1500/timeout. Cold fight_loop has two-side pet/owner hate only. P0 because C4 combat and aggro skills depend on it.",
+      "gapNotes": "Confirmed gap (#352): hot NpcCombatState stores only target_id; no damage/hate accumulation, retarget by hate, reduce/remove or getHating; first target sticks until invalid/1500/timeout. Cold fight_loop has two-side pet/owner hate only. P0 because C4 combat and aggro skills depend on it. Model scope: hate-only entries (JS entry.damage accumulator omitted) and fetchCombatTarget's confusion input is an explicit caller-supplied active target (JS isConfusionTarget also requires the confusion debuff and both actors attackable); hate transitions and mostHated selection are fully specified.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "crossDomains": [
         "D3"
       ],
-      "plan": "Add a pure hate-table helper (+ vectors) and extend NpcCombatState to target->hate with add/retarget/reduce/remove/getHating; wire aggro skills and expose helpers to D3b (#352/#296)."
+      "plan": "Add a pure hate-table helper (+ vectors) and extend NpcCombatState to target->hate with add/retarget/reduce/remove/getHating; wire aggro skills and expose helpers to D3b (#352/#296).",
+      "provenScope": "full"
     },
     {
       "rowId": "aggro.target_validity",
@@ -6417,7 +6613,7 @@
       "title": "NPC aggro/combat target validity matrix",
       "inScope": true,
       "formula": "valid = !self && alive && !fakeDead && online && !stale && !nonGuardSiegeType && !passiveGrandBoss(12002) && (confusionNpc || siegeGuardAllowed || playable/bot/summon); canEngage follows attackable/townGuard/summon and excludes siege types other than guard",
-      "model": "Boolean validity matrix transcribed from Npc.js target rules and pinned by 15 vectors. Native implements only the char_to_conn/alive/fake-dead subset; hot-bot/summon/confusion/siege-guard/passive-boss branches are open (#352/#296).",
+      "model": "Target validity matrix proved as a full general iff (0<id, (not siegeGuard or canGuardAttack), not self, not passive Grand Boss, not non-guard siege type, alive state, and confusionNpc or playable/bot/summon or siege-guard flag target) plus every blocking-condition lemma, true-of-playable/confusion/guard/flag sufficiency, known cases, targetCanEngage/canEngageCombat full iffs and purge/fetch target specs.",
       "c4Authority": "C4/Lisvus L2AttackableAI / L2Attackable target validity and passive grand-boss rules > pre-cutover Npc.js isValidAggroTarget/canEngageCombat/fetchCombatTarget",
       "semanticOwner": "l2-server hot NPC combat target validation",
       "publicCitations": [
@@ -6428,13 +6624,39 @@
         "l2solo-rust-server-combat",
         "l2solo-rust-server-npc-world"
       ],
-      "leanSpecModule": null,
-      "leanTheorems": [],
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Aggro.lean",
+      "leanTheorems": [
+        "C4Spec.Proofs.Aggro.targetValid_false_of_zero_id",
+        "C4Spec.Proofs.Aggro.targetValid_false_of_self",
+        "C4Spec.Proofs.Aggro.targetValid_false_of_passive",
+        "C4Spec.Proofs.Aggro.targetValid_false_of_nonGuardSiege",
+        "C4Spec.Proofs.Aggro.targetValid_false_of_dead",
+        "C4Spec.Proofs.Aggro.targetValid_false_of_fakeDead",
+        "C4Spec.Proofs.Aggro.targetValid_false_of_offline",
+        "C4Spec.Proofs.Aggro.targetValid_false_of_stale",
+        "C4Spec.Proofs.Aggro.targetValid_false_of_npc",
+        "C4Spec.Proofs.Aggro.targetValid_false_of_siegeGuard_denied",
+        "C4Spec.Proofs.Aggro.targetValid_true_of_playable",
+        "C4Spec.Proofs.Aggro.targetValid_iff",
+        "C4Spec.Proofs.Aggro.targetValid_true_of_confusion",
+        "C4Spec.Proofs.Aggro.targetValid_true_of_flag",
+        "C4Spec.Proofs.Aggro.targetValid_true_of_playable_guard",
+        "C4Spec.Proofs.Aggro.targetValid_known",
+        "C4Spec.Proofs.Aggro.targetCanEngage_iff",
+        "C4Spec.Proofs.Aggro.targetCanEngage_confusion_false",
+        "C4Spec.Proofs.Aggro.targetCanEngage_known",
+        "C4Spec.Proofs.Aggro.canEngageCombat_iff",
+        "C4Spec.Proofs.Aggro.purgeInvalid_mem",
+        "C4Spec.Proofs.Aggro.purgeInvalid_mostHated_valid",
+        "C4Spec.Proofs.Aggro.fetchCombatTarget_mostHated",
+        "C4Spec.Proofs.Aggro.fetchCombatTarget_current_valid",
+        "C4Spec.Proofs.Aggro.fetchCombatTarget_current_invalid"
+      ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "not-modeled",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/aggro-hate.json"
       ],
@@ -6466,14 +6688,15 @@
       },
       "dataAudit": "aggro-hate.json: 15 validity vectors (player/hot bot/summon/NPC/confusion NPC/flag; dead/fake-dead/offline/stale; self; passive 12002; non-guard siege type; siege guard allowed/denied/flag).",
       "gapStatus": "partial",
-      "gapNotes": "Partial (#352/#296): hot NPCs cannot target player-owned summons or hot bots (target must be a char_to_conn player); no passive grand boss 12002 exclusion; no confusion-target path; non-guard siege-type exclusion absent; no canGuardAttack or siege flag targeting.",
+      "gapNotes": "Partial (#352/#296): hot NPCs cannot target player-owned summons or hot bots (target must be a char_to_conn player); no passive grand boss 12002 exclusion; no confusion-target path; non-guard siege-type exclusion absent; no canGuardAttack or siege flag targeting. General targetValid_iff covers the positive flag/confusion and playable-under-allowed-siege-guard cases (plus full targetCanEngage/canEngageCombat iffs).",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "crossDomains": [
         "D3",
         "D5",
         "D6"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "aggro.festival_swarm",
@@ -6483,7 +6706,7 @@
       "title": "Seven Signs festival swarm membership and 1200-unit range",
       "inScope": true,
       "formula": "if festivalRun: member(actor) required; range = 1200 when now>=swarmAt else normal; then normal range/Z/silent/LOS rules",
-      "model": "Clean-room festival member/range component in C4Spec/WorldRules (aggroRangePass_festival_nonmember_false, ...swarm_1200) and vectors replay-verified through NpcAggro.canEngage with a festivalRun stub. Native runtime state is absent; D6 owns the Seven Signs festival run/schedule.",
+      "model": "Seven Signs festival rule: non-members never engage (aggroRangePass_member_gate), members get the 1200 aggro range when festivalActive && festivalSwarm (effectiveAggroRange_eq/_festival/_member), with component range/silent/LOS lemmas owned by aggro.detection (cross-referenced). Runtime festival run state and swarmAt wiring are the recorded boundary.",
       "c4Authority": "C4 Seven Signs festival rules > pre-cutover NpcAggro.engages festivalRun + Events/SevenSigns/Festival.js; C4 schedule/run state is D6",
       "semanticOwner": "l2-server aggro + D6 Seven Signs festival run state",
       "publicCitations": [
@@ -6495,7 +6718,11 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheorems": [
         "C4Spec.Proofs.WorldRules.aggroRangePass_festival_nonmember_false",
-        "C4Spec.Proofs.WorldRules.aggroRangePass_festival_swarm_1200"
+        "C4Spec.Proofs.WorldRules.aggroRangePass_festival_swarm_1200",
+        "C4Spec.Proofs.WorldRules.effectiveAggroRange_eq",
+        "C4Spec.Proofs.WorldRules.effectiveAggroRange_festival",
+        "C4Spec.Proofs.WorldRules.effectiveAggroRange_member",
+        "C4Spec.Proofs.WorldRules.aggroRangePass_member_gate"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -6541,7 +6768,7 @@
       },
       "dataAudit": "aggro-detection.json: 4 festival vectors (member before swarm, nonmember after swarm, member at 1200/1201) replayed through NpcAggro.canEngage; no native festival-run runtime data.",
       "gapStatus": "open",
-      "gapNotes": "Open (#333): no native festivalRun state or membership/swarm logic; Seven Signs runtime lacks festival contribution/flag/access, and D1 death festival context is unwired. Rule model is complete for the aggro consumer; runtime depends on D6.",
+      "gapNotes": "Open (#333): no native festivalRun state or membership/swarm logic; Seven Signs runtime lacks festival contribution/flag/access, and D1 death festival context is unwired. Rule model is complete for the aggro consumer; runtime depends on D6. Festival range/member claims are owned here; the remaining aggro predicate evidence lives in aggro.detection.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "crossDomains": [
@@ -6558,7 +6785,7 @@
       "title": "Player selection and attack-request interaction rules",
       "inScope": true,
       "formula": "click count/object class -> select | attack_request | pickup | open_store(<=150) | open_merchant; unknown -> ActionFailed+DeleteObject; AttackRequest: dead -> ignore; !canAttack -> reject; blocked -> queue; rooted -> attack from authoritative position; same melee target -> ActionFailed",
-      "model": "Interaction/protocol matrix transcribed from Select.js/AttackRequest.js with vectors; not a C4 numeric formula. Native implements select/attack/target handlers and request wiring, but no full parity matrix is documented and player-vs-player targeting is absent.",
+      "model": "Player click/attack-request targeting: first-click select, second-click switch to another target, dead/cannot-attack/blocked/rooted/same-melee/default cases proved by general lemmas with ignore/attack iffs and known outcomes; packet flow and client timing are the boundary.",
       "c4Authority": "C4 client selection/attack-request semantics > pre-cutover Select.js/AttackRequest.js/AttackExec.js (protocol/interaction, not numeric C4)",
       "semanticOwner": "l2-server Select/AttackRequest handlers (mod.rs, combat.rs, private_store.rs, npc_dialog.rs)",
       "publicCitations": [
@@ -6569,11 +6796,24 @@
         "l2solo-rust-server-mod",
         "l2solo-rust-server-combat"
       ],
-      "leanSpecModule": null,
-      "leanTheorems": [],
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Aggro.lean",
+      "leanTheorems": [
+        "C4Spec.Proofs.Aggro.clickAction_unknown",
+        "C4Spec.Proofs.Aggro.clickAction_first_selects",
+        "C4Spec.Proofs.Aggro.clickAction_known",
+        "C4Spec.Proofs.Aggro.clickAction_second_other_target_selects",
+        "C4Spec.Proofs.Aggro.attackRequest_dead_ignored",
+        "C4Spec.Proofs.Aggro.attackRequest_cannot_attack",
+        "C4Spec.Proofs.Aggro.attackRequest_blocked_queues",
+        "C4Spec.Proofs.Aggro.attackRequest_rooted_attacks",
+        "C4Spec.Proofs.Aggro.attackRequest_same_melee_failed",
+        "C4Spec.Proofs.Aggro.attackRequest_default_attacks",
+        "C4Spec.Proofs.Aggro.attackRequest_ignore_iff",
+        "C4Spec.Proofs.Aggro.attackRequest_attack_iff"
+      ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "not-modeled",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -6677,7 +6917,7 @@
       "title": "Spawn placement: fixed coordinates, territory sampling, Orfen split and head rolls",
       "inScope": true,
       "formula": "12169: roll<0.4->coord0, <0.7->coord1, else coord2; explicit coords -> each coord repeated total times; territory -> sample in polygon; z = getHeight(x,y,bounds[0].maxZ) else maxZ; head = (Monster && head==0) ? rand(65536) : head; random territory/coord -> random head",
-      "model": "Orfen bucket and placement invariants modeled in C4Spec/WorldRules (orfenBucket_known) and vectors; sampling RNG/geodata Z are tested-only. Data audit: 9 spawn files / 3,337 areas / 10,320 definitions / 22,348 instances / 35 night / 21 day definitions. Native Z ignores geodata (#197) and skips night definitions (#353).",
+      "model": "Territory point sampling: Orfen 40/30/30 bucket partition and coordinate selection (piecewise/known), repeated explicit coordinates (length/membership), spawn-Z geo/max fallback and monster random-head fallback with range proof; 3-D table data, bucket timer and RNG roll are the boundary.",
       "c4Authority": "C4/Lisvus/Mobius spawn tables (data/Npcs/Spawns/*.json) > pre-cutover SpawnNpcs.territoryPoint/randomCoords",
       "semanticOwner": "l2-server npc_world spawn_initial_npcs/sample_territory_point + data_loader spawn catalogue",
       "publicCitations": [
@@ -6688,7 +6928,18 @@
       ],
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.WorldRules.orfenBucket_known"
+        "C4Spec.Proofs.WorldRules.orfenBucket_known",
+        "C4Spec.Proofs.WorldRules.orfenBucketRoll_partition",
+        "C4Spec.Proofs.WorldRules.orfenBucketRoll_known",
+        "C4Spec.Proofs.WorldRules.orfenCoords_piecewise",
+        "C4Spec.Proofs.WorldRules.orfenCoords_known",
+        "C4Spec.Proofs.WorldRules.repeatCoords_length",
+        "C4Spec.Proofs.WorldRules.repeatCoords_mem",
+        "C4Spec.Proofs.WorldRules.spawnZ_hasGeo",
+        "C4Spec.Proofs.WorldRules.spawnZ_noGeo",
+        "C4Spec.Proofs.WorldRules.spawnHead_random_of",
+        "C4Spec.Proofs.WorldRules.spawnHead_configured_of",
+        "C4Spec.Proofs.WorldRules.spawnHead_range"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -6742,7 +6993,7 @@
       "title": "Ordinary NPC respawn delay formula and zero-delay guard",
       "inScope": true,
       "formula": "shouldRespawn = respawn > 0; delayMs = round((max(0,respawn) - max(0,bias) + random*max(0,bias)*2) * 1000); respawn scheduled at death independent of corpse; periodic requires periodRevision unchanged",
-      "model": "Integer/rounding formula transcribed from SpawnNpcs.respawnDelayMs and pinned by 10 vectors; respawn applicability boundary modeled in C4Spec/WorldRules. Ordinary NPC formula matches native; Grand Boss override is separate (spawn.grand_boss_respawn); periodRevision guard is absent (spawn.day_night_period).",
+      "model": "Respawn delay: positive-delay applicability iff and exact rational formula floor((respawn-bias+roll*bias*2)*1000+1/2) modelled; RNG roll, f64 evaluation/rounding and scheduling are the boundary.",
       "c4Authority": "C4/Lisvus/Mobius spawnlist respawn/bias values > pre-cutover SpawnNpcs.respawnDelayMs",
       "semanticOwner": "l2-server npc_world respawn scheduling",
       "publicCitations": [
@@ -6755,7 +7006,9 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheorems": [
         "C4Spec.Proofs.WorldRules.respawnApplies_zero",
-        "C4Spec.Proofs.WorldRules.respawnApplies_positive"
+        "C4Spec.Proofs.WorldRules.respawnApplies_positive",
+        "C4Spec.Proofs.WorldRules.respawnDelayMs_def",
+        "C4Spec.Proofs.WorldRules.respawnApplies_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -6811,7 +7064,7 @@
       "title": "Grand Boss integer-hour respawn roll and persisted RaidBossState",
       "inScope": true,
       "formula": "hours=respawnHours[id]; roll=clamp(random,0,0.999999999); delayMs=(hours[0]-hours[1]+floor(roll*(2*hours[1]+1)))*3600000; other NPCs -> null (ordinary formula); persisted RaidBossState respawnTime gates boot/spawn",
-      "model": "Integer-hour roll proven in C4Spec/WorldRules (grandBossDelay_known, grandBossDelay_hour_bounds) and replayed against real GrandBossRules.respawnDelayMs; RaidBossState persistence is a data/schema audit vector. Native uses the wrong distribution and has no persistence.",
+      "model": "Grand Boss respawn delay integer-hour formula (base-bias+floor(roll*(2*bias+1)))*3600000 plus existing hour-bound/known integer-hour theorems; RNG roll clamp/distribution and persistence scheduling are the boundary.",
       "c4Authority": "C4/Lisvus spawnlist respawn hours + Rnd.get(-n,n) > data/RaidBoss/c4_grand_bosses.json (fdc7e33a) > pre-cutover GrandBossRules/RaidBossState",
       "semanticOwner": "l2-server npc_world grand-boss schedule + persistence/RaidBossState model",
       "publicCitations": [
@@ -6826,7 +7079,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheorems": [
         "C4Spec.Proofs.WorldRules.grandBossDelay_known",
-        "C4Spec.Proofs.WorldRules.grandBossDelay_hour_bounds"
+        "C4Spec.Proofs.WorldRules.grandBossDelay_hour_bounds",
+        "C4Spec.Proofs.WorldRules.grandBossRollDelayMs_def"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -6893,7 +7147,7 @@
       "title": "Spawn periods and day/night mode switch (periodRevision)",
       "inScope": true,
       "formula": "normalizePeriod(day|night, else always); active = period==always || period==mode; mode change -> periodRevision += 1, remove inactive periodic NPCs, spawn newly active not-present definitions, broadcast sunrise/sunset; GameTime: cycle 4 h, 10 s/game minute, night = gameMinute < 360",
-      "model": "Period matrix, revision increment and data counts modeled/vectorized; C4Spec/WorldRules proves periodActive and revision components. Real GameTime arithmetic is mirrored by l2-server world_time.rs and an existing unit test; vectors use gameMinute inputs to avoid timezone dependence.",
+      "model": "Day/night: 4-hour game-minute cycle bounds and known values, night iff minute<360 with boundary, period activation iff and periodRevision bump iff proved; game-clock epoch and timer scheduling are the boundary.",
       "c4Authority": "C4 GameTime day/night + DayNightSpawnManager > pre-cutover DayNightSpawnManager.js/GameTime.js/SpawnNpcs.js",
       "semanticOwner": "l2-server npc_world spawn period + world tick/day-night scheduler",
       "publicCitations": [
@@ -6912,7 +7166,13 @@
         "C4Spec.Proofs.WorldRules.periodActive_night_day",
         "C4Spec.Proofs.WorldRules.periodActive_night_night",
         "C4Spec.Proofs.WorldRules.dayNightRevision_increments",
-        "C4Spec.Proofs.WorldRules.dayNightRevision_unchanged"
+        "C4Spec.Proofs.WorldRules.dayNightRevision_unchanged",
+        "C4Spec.Proofs.WorldRules.gameMinuteAt_lt",
+        "C4Spec.Proofs.WorldRules.gameMinuteAt_known",
+        "C4Spec.Proofs.WorldRules.isGameNight_iff",
+        "C4Spec.Proofs.WorldRules.isGameNight_boundary",
+        "C4Spec.Proofs.WorldRules.periodActive_iff",
+        "C4Spec.Proofs.WorldRules.dayNightRevision_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -6981,7 +7241,7 @@
       "title": "NPC corpse decay time, retries and discard",
       "inScope": true,
       "formula": "corpseTime = sweepable ? max(templateCorpseMs, 30000) : templateCorpseMs; failure -> retry after 1000 ms; failures >= 3 -> discard; respawn independent of decay",
-      "model": "Corpse time and retry/discard constants modeled in C4Spec/WorldRules (corpseDecay_*) and vectors. Core sweepable/non-sweepable timing matches native; retry/discard is JS-only robustness not present in the hot server.",
+      "model": "Corpse decay: max(template,30000) when sweepable, template otherwise; 1000 ms retry delay and discard-after-3-failures threshold proved by iff/known theorems; native corpse hot-loop retry wiring is the boundary.",
       "c4Authority": "C4 NPC corpseTime timers > pre-cutover NpcDecay.js/RemoveNpc.js/SpoilSweep.js",
       "semanticOwner": "l2-server npc_world decay scheduling + spoil sweep",
       "publicCitations": [
@@ -6994,7 +7254,11 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheorems": [
         "C4Spec.Proofs.WorldRules.corpseDecay_sweepable_ge_30000",
-        "C4Spec.Proofs.WorldRules.corpseDecay_known"
+        "C4Spec.Proofs.WorldRules.corpseDecay_known",
+        "C4Spec.Proofs.WorldRules.corpseDecayMs_sweepable_iff",
+        "C4Spec.Proofs.WorldRules.corpseDecayMs_not_sweepable",
+        "C4Spec.Proofs.WorldRules.corpseDiscard_iff",
+        "C4Spec.Proofs.WorldRules.corpseDiscard_known"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -7050,7 +7314,7 @@
       "title": "Special spawn groups: minions, ambient spawns, quest-exclusive/siege/seal management",
       "inScope": true,
       "formula": "exclude quest-exclusive ids; if sieges enabled exclude siege MANAGED_NPCS; if signs enabled exclude [10283,10286,8092,8126] but keep ordinals; attach minions (min/max/respawnMs/passive), ambient spawns, orfen lair/zone; group-leader/raid-boss minion templates 76/284",
-      "model": "Data/state rule with no numeric formula: vectors audit the special spawn counts (9 minion groups, 27 ambient, 3 locations, 76 group-leader and 284 raid-boss minion templates, 5 seal ids incl. negative control) and seal predicate (C4Spec/WorldRules sealManagedSpawn_known). Runtime coverage is absent; source and ordinal preservation is the key invariant.",
+      "model": "Seven Signs seal-managed spawn ids: {10283,10286,8092,8126} proved by membership iff and list-membership theorems; seal state/quest lifecycle and runtime spawn-skip wiring are the boundary.",
       "c4Authority": "C4/Lisvus/Mobius spawn data and Seven Signs seal/siege management > pre-cutover SpawnNpcs.js/RaidBossMinionManager.js/GrandBossRuntime.js",
       "semanticOwner": "l2-server data_loader/npc_world spawn catalogue + l2-server/living-world special spawn runtime",
       "publicCitations": [
@@ -7066,7 +7330,9 @@
       ],
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.WorldRules.sealManagedSpawn_known"
+        "C4Spec.Proofs.WorldRules.sealManagedSpawn_known",
+        "C4Spec.Proofs.WorldRules.sealManagedSpawn_iff",
+        "C4Spec.Proofs.WorldRules.sealManagedSpawnList_mem"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -7177,7 +7443,7 @@
       "title": "RestartPoint locations 1/2/3 selection, Die flags and recovery reason",
       "inScope": true,
       "formula": "loc1: hallRestart=!siege&&hall; loc2: castleRestart=castle; loc3: flagRestart=hq; missing required -> ActionFailed; dest = arenaDeath?arena : hall?clanHall : castle?castle : flag?hq : siegeTown?siegeTown : town; reason = (hallRestart&&!arenaDeath)?restart_to_clan_hall:restart_to_town; followCompanions=!(castle||flag); dieFlags=(!siege&&hall, castle, hq)",
-      "model": "Clean-room availability/priority/flags/recovery components in C4Spec/WorldRules (restartAvailable_*, restartPriority_*, dieRestartFlags_*, restartRecoveryIsClanHall_arena_false) and 15 location matrix vectors. Runtime has only location 0. No knight/castle/arena runtime state for locations 1/2/3 yet.",
+      "model": "RestartPoint location/flags: location 0 town/siege-town/arena-death destination; clan-hall restart outside siege (or ActionFailed); castle and siege-HQ restarts (or ActionFailed); priority, recovery reason and companion-follow flags proved as general outcome theorems; native implements only location 0 and locations 1-3 flows are reference-backed.",
       "c4Authority": "C4/Lisvus RequestRestartPoint locations/flags > pre-cutover RestartPoint.js/Die.js/ClanHall/Siege/CastleServices",
       "semanticOwner": "l2-world-data restart selection (future extension) + l2-server on_restart_point + D6 clan/castle/siege runtime",
       "publicCitations": [
@@ -7202,7 +7468,15 @@
         "C4Spec.Proofs.WorldRules.restartPriority_town_last",
         "C4Spec.Proofs.WorldRules.dieRestartFlags_siege",
         "C4Spec.Proofs.WorldRules.dieRestartFlags_outside",
-        "C4Spec.Proofs.WorldRules.restartRecoveryIsClanHall_arena_false"
+        "C4Spec.Proofs.WorldRules.restartRecoveryIsClanHall_arena_false",
+        "C4Spec.Proofs.WorldRules.restartOutcome_loc0",
+        "C4Spec.Proofs.WorldRules.restartOutcome_loc1_hall",
+        "C4Spec.Proofs.WorldRules.restartOutcome_loc1_fail_siege",
+        "C4Spec.Proofs.WorldRules.restartOutcome_loc1_fail_no_hall",
+        "C4Spec.Proofs.WorldRules.restartOutcome_loc2_castle",
+        "C4Spec.Proofs.WorldRules.restartOutcome_loc2_fail",
+        "C4Spec.Proofs.WorldRules.restartOutcome_loc3_hq",
+        "C4Spec.Proofs.WorldRules.restartOutcome_loc3_fail"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -7275,7 +7549,7 @@
       "title": "Giran Arena death handling: ambient restart, no penalty/flag/tally/PK drop",
       "inScope": true,
       "formula": "arenaDeath = session.arenaDeath && duelForActor(actor); destination = (73890,142656,-3778); expRestorePercent = null; reason = restart_to_town; release('player_death'); PK drop skipped; no penalty/flag/tally",
-      "model": "Arena death constants/suppression modeled via C4Spec/PvpParty duel/arena suppression components and vectors (arena-restart-point + 3 suppression cases). No native arena runtime; no C4 formal duel authority (L2Solo extension).",
+      "model": "Arena-death restart: active iff session arena death AND duel participant, Giran Arena restart coordinates, same-map and no-failure flags, plus existing arena suppression/duel-isolation theorems; runtime duel-session lifecycle and DeathPacket construction are the boundary.",
       "c4Authority": "Lisvus arenaZones 11010 geometry + pre-cutover GiranArena/ArenaDuelService/Die/RestartPoint; L2Solo extension (no C4 formal duel)",
       "semanticOwner": "future l2-server arena/duel runtime + death.rs context + restart selection",
       "publicCitations": [
@@ -7291,7 +7565,11 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheorems": [
         "C4Spec.Proofs.PvpParty.duel_fighting_playerDeath_finished",
-        "C4Spec.Proofs.PvpParty.arenaSuppress_implies_different"
+        "C4Spec.Proofs.PvpParty.arenaSuppress_implies_different",
+        "C4Spec.Proofs.PvpParty.arenaDeathActive_iff",
+        "C4Spec.Proofs.PvpParty.arenaDeathDestination_eq",
+        "C4Spec.Proofs.PvpParty.arenaDeathSameMap_eq",
+        "C4Spec.Proofs.PvpParty.arenaDeathCanFail_eq"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -7353,7 +7631,7 @@
       "title": "Escape/recall destination and route policy for chaotic characters",
       "inScope": true,
       "formula": "closesTowns(karma) = karma>0; townFor(karma,town) = closesTowns ? 'Floran Village' : town; meetingRouteAllowed = !closesTowns || (town=='Floran Village' && fee==0 && !scroll && (method=='walk' || /^meeting:[1-9][0-9]*$/))",
-      "model": "Route/destination policy modeled in C4Spec/WorldRules (escapeRecallAllowed_*) and 7 vectors replayed against real Karma.closesTowns/townFor/meetingRouteAllowed. Native dispatch absent; do not duplicate D3b skill/item dispatch in D4.",
+      "model": "Escape/recall policy: towns closed on positive karma, Floran Village reroute, walk/positive-meeting route methods and calm/chaotic route gate proved by general iffs; fee/teleport execution and route id data are the boundary.",
       "c4Authority": "C4/Lisvus escape/recall town rules and karma town closure > pre-cutover Karma.js/TownRespawn.js (bot route policy is an L2Solo extension)",
       "semanticOwner": "l2-world-data restart/travel policy + D3b recall/escape dispatch + bot travel",
       "publicCitations": [
@@ -7368,7 +7646,11 @@
       "leanTheorems": [
         "C4Spec.Proofs.WorldRules.escapeRecallAllowed_karma0",
         "C4Spec.Proofs.WorldRules.escapeRecallAllowed_chaotic_floran_walk",
-        "C4Spec.Proofs.WorldRules.escapeRecallAllowed_chaotic_nonfloran_false"
+        "C4Spec.Proofs.WorldRules.escapeRecallAllowed_chaotic_nonfloran_false",
+        "C4Spec.Proofs.WorldRules.escapeClosesTowns_iff",
+        "C4Spec.Proofs.WorldRules.escapeTownFor_iff",
+        "C4Spec.Proofs.WorldRules.recallMethodAllowed_known",
+        "C4Spec.Proofs.WorldRules.escapeRecallAllowedMethod_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -7439,7 +7721,7 @@
       "title": "C4 regional town restart destination for RestartPoint(0)",
       "inScope": true,
       "formula": "cell = '((x>>15)+20)_((y>>15)+18)'; group = dungeonOverride(cell and z < -3790) else respawnZone(x,y) else CELL_TO_GROUP[cell]; town = TOWNS[group] else nearest XY town (strict <, earlier wins ties); dest = (TOWNS[town.respawnTown || town].locX + 50, locY, locZ)",
-      "model": "Pure table lookups with f64 nearest-town distance and polygon ray casting, mirrored from pre-cutover TownRespawn.js; C4Spec.Restart models the gatekeeper destination offset. The REGION_GROUPS/regionGroups table is the resolved 121-cell CELL_TO_GROUP map (not the raw JS REGION_GROUPS source lists). Whole-table data audit and oracle vectors in restart-destination.json.",
+      "model": "Town restart destination: nearest-town fallback by squared 2-D distance with earliest tie (nearestTownFrom none/ties/strict/known), gatekeeper offset/destination specs (gatekeeperOffset_known, gatekeeperDestination_spec/known); town coordinate table data and f64 evaluation are vector/data pinned. Chaotic point selection is owned by restart.chaotic_point (cross-referenced).",
       "c4Authority": "C4/Lisvus restart points (RequestRestartPoint) > pre-cutover L2Solo JS TownRespawn/restart-point data > C4 public reference emulators",
       "semanticOwner": "l2-world-data restart tables/pure rules + l2-server RestartPoint(0) handler",
       "publicCitations": [
@@ -7451,11 +7733,15 @@
       "leanTheorems": [
         "C4Spec.Proofs.Restart.gatekeeperOffset_known",
         "C4Spec.Proofs.Restart.gatekeeperDestination_spec",
-        "C4Spec.Proofs.Restart.gatekeeperDestination_known"
+        "C4Spec.Proofs.Restart.gatekeeperDestination_known",
+        "C4Spec.Proofs.Restart.nearestTownFrom_none_iff",
+        "C4Spec.Proofs.Restart.nearestTownFrom_tie_keeps_earlier",
+        "C4Spec.Proofs.Restart.nearestTownFrom_strict_head",
+        "C4Spec.Proofs.Restart.nearestTownFrom_known"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -7494,7 +7780,7 @@
       },
       "dataAudit": "restart-destination.json audits all 16 towns/coordinates, the 121-cell resolved CELL_TO_GROUP map (including the reference duplicate 19_16 -> rune_town last write), 3 respawn-zone polygons and vertex-adjacent boundary points, the cell 21_25 dungeon override at -3791/-3790/0/none, the Floran->Dion override, 2 exact XY ties (Dwarven wins over Orc and Rune), 10 nearest-town fallbacks and the (50, 0) gatekeeper offset. crossCheck compares the resolved TownRespawn.regionIndex.cells map (the raw REGION_GROUPS source object is not exported), towns, respawn zones, dungeon overrides and every destination against real TownRespawn.js; the audit vector regionGroupsNote records that regionGroups is the resolved map, not the raw source lists. restart_lookup_coord rounds the native f32 snapshot before lookup; its fractional boundary (32767.4 -> cell 20_18, 32767.5 -> cell 21_18) is unit-tested in restart.rs and pinned in the Rust oracle consumer.",
       "gapStatus": "partial",
-      "gapNotes": "RestartPoint(0) town destination is fixed and wired via TownRespawn.restartCoords: map cell -> dungeon override -> respawn-zone polygon -> region group -> nearest town -> Floran->Dion -> (50, 0). The hot f32 snapshot is rounded via restart_lookup_coord before the cell lookup (JS actor positions are integers; fractional-boundary caveat documented and unit-tested). Locations 1/2/3, Die flags, recovery EXP, arena and escape destinations remain issue 295/323; the 512-unit ValidatePosition clamp is unrelated to restart. f64 nearest distance and polygon ray casting remain tested-only; tables are audited against the resolved reference JS map.",
+      "gapNotes": "RestartPoint(0) town destination is fixed and wired via TownRespawn.restartCoords: map cell -> dungeon override -> respawn-zone polygon -> region group -> nearest town -> Floran->Dion -> (50, 0). The hot f32 snapshot is rounded via restart_lookup_coord before the cell lookup (JS actor positions are integers; fractional-boundary caveat documented and unit-tested). Locations 1/2/3, Die flags, recovery EXP, arena and escape destinations remain issue 295/323; the 512-unit ValidatePosition clamp is unrelated to restart. f64 nearest distance and polygon ray casting remain tested-only; tables are audited against the resolved reference JS map. nearestTownFrom_* general selection/tie claims are owned here; restart.chaotic_point claims the chaotic index/table evidence and cross-references the nearest-town fallback.",
       "owner": "m5-world",
       "issue": "https://github.com/TON14/L2Solo/issues/323",
       "crossDomains": [
@@ -7510,7 +7796,7 @@
       "title": "Chaotic PK restart point selection by region group and karma",
       "inScope": true,
       "formula": "karma > 0 -> points = CHAOTIC_RESPAWNS[regionGroup(x,y,z)]; if points empty -> town destination; index = min(len(points)-1, floor(roll * len(points))); dest = points[index]; karma <= 0 -> town destination",
-      "model": "Pure integer table selection driven by karma and a single f64 roll in [0,1); C4Spec.Restart proves the karma gate, non-empty-table condition and index range; whole 16-group/235-point table audit and roll/karma vectors in restart-destination.json.",
+      "model": "Chaotic restart point: chaotic selection condition/table index evidence and known values (closesTowns_known, usesChaotic_*, chaoticIndex_lt_count/known); the nearest-town fallback (nearestTownFrom_*) is owned by restart.town_destination and cross-referenced. Town table data and f64 parity are oracle-vector pinned.",
       "c4Authority": "C4/Lisvus restartPoints isChaotic data and RequestRestartPoint > pre-cutover L2Solo JS TownRespawn/Karma > C4 public reference emulators",
       "semanticOwner": "l2-world-data restart tables/pure rules + l2-server RestartPoint(0) chaotic branch",
       "publicCitations": [
@@ -7532,7 +7818,7 @@
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -7566,7 +7852,7 @@
       },
       "dataAudit": "restart-destination.json audits all 16 chaotic groups and all 235 points in table order, one representative point per group at rolls 0 / 0.5 / 0.999999, karma 0/-5 (town), karma 1/240 (chaotic) and an unmapped-cell karma fallback; crossCheck compares CHAOTIC_RESPAWNS and each selection against real TownRespawn.js.",
       "gapStatus": "closed",
-      "gapNotes": "Karma > 0 selects the regional chaotic point and karma <= 0 the regional town gatekeeper; the RNG draw is consumed only when the chaotic table is non-empty, matching JS getChaoticRespawnCoords/restartCoords. Group tables (16 groups, 235 points) are fully audited. Karma semantics outside restart (town closure, teleporter refusal, scrolls) remain D1/D3b cross-links, not part of this rule. The open primary issue 323 tracks the RestartPoint(0) starter-spawn sibling residual carried by restart.town_destination/restart.revive_state; this rule's own chaotic/town-gatekeeper selection is closed.",
+      "gapNotes": "Karma > 0 selects the regional chaotic point and karma <= 0 the regional town gatekeeper; the RNG draw is consumed only when the chaotic table is non-empty, matching JS getChaoticRespawnCoords/restartCoords. Group tables (16 groups, 235 points) are fully audited. Karma semantics outside restart (town closure, teleporter refusal, scrolls) remain D1/D3b cross-links, not part of this rule. The open primary issue 323 tracks the RestartPoint(0) starter-spawn sibling residual carried by restart.town_destination/restart.revive_state; this rule's own chaotic/town-gatekeeper selection is closed. nearestTownFrom_* claims live in restart.town_destination; this rule claims the chaotic index/selection evidence.",
       "owner": "m5-world",
       "issue": "https://github.com/TON14/L2Solo/issues/323",
       "crossDomains": [
@@ -7581,7 +7867,7 @@
       "title": "Town restart revive state: 70% max HP, delay-0 SocialAction 9 and restart_to_town recovery",
       "inScope": true,
       "formula": "hp = max(1, round(maxHp * 0.7)); socialAction = 9 after Revive; recoveryReason = restart_to_town; no EXP restore for town recovery",
-      "model": "Pure respawn HP helper (max(1, round(maxHp * 0.7))), SocialAction 9 id constant and town recovery reason; wire order pinned by Rust unit/live tests and oracle HP vectors; no Lean model. Runtime uses the stacked M2-3 l2_cold_world_core::resurrect::respawn_hp helper; the D4 l2_world_data restart helper is oracle-tested for finite-value parity (both match Formulas.respawnHp for the vector maxHp values).",
+      "model": "Town revive state in C4Spec/Restart.lean: respawnHp = max(1, floor((maxHp*7+5)/10)) = exact-rational round-half-up of maxHp*7/10, plus SocialAction 9, restart_to_town recovery reason, no EXP restore and full townReviveState field/known specs. Runtime JS and both Rust helpers (l2-world-data::restart::respawn_hp and the stacked l2-cold-world-core::resurrect::respawn_hp) evaluate max(1, Math.round(maxHp*0.7)) in IEEE-754 f64; for 36 of maxHp=1..2000 (e.g. 45, 85, 165, 175, 325) the binary product falls just below the exact half and rounds down, so the rational half-up value is the C4Spec math model (target C). The runtime/Rust f64 difference is recorded as reference divergence restart.revive_state#4 and in the restart.revive_state limit; oracle vectors pin only maxHp values where both agree (1, 5, 10, 15, 100, 101, 1000).",
       "c4Authority": "C4/Lisvus doRevive (70% HP) and RequestRestartPoint > pre-cutover L2Solo JS RestartPoint/Revive/Formulas > C4 public reference emulators",
       "semanticOwner": "l2-server RestartPoint revive path + l2-world-data respawn HP helper",
       "publicCitations": [
@@ -7590,11 +7876,22 @@
         "l2solo-js-revive",
         "lisvus-request-restart-point"
       ],
-      "leanSpecModule": null,
-      "leanTheorems": [],
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Restart.lean",
+      "leanTheorems": [
+        "C4Spec.Proofs.Restart.respawnHp_ge_one",
+        "C4Spec.Proofs.Restart.respawnHp_le_self",
+        "C4Spec.Proofs.Restart.respawnHp_mono",
+        "C4Spec.Proofs.Restart.respawnHp_known",
+        "C4Spec.Proofs.Restart.respawnHp_half_boundary_model_values",
+        "C4Spec.Proofs.Restart.reviveSocialActionId_eq",
+        "C4Spec.Proofs.Restart.townRecoveryReason_eq",
+        "C4Spec.Proofs.Restart.townRestoreExpPercent_eq",
+        "C4Spec.Proofs.Restart.townReviveState_spec",
+        "C4Spec.Proofs.Restart.townReviveState_known"
+      ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "not-modeled",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "classification": "tested-only",
       "oracleVectors": [
@@ -7624,9 +7921,9 @@
           "respawnHp"
         ]
       },
-      "dataAudit": "restart-destination.json pins HP for maxHp 1/5/10/15/100/101/1000 (including .5 ties) and cross-checks Formulas.respawnHp; Rust unit and live tests pin the Revive -> SocialAction 9 -> UserInfo -> TeleportTo order and the restart_to_town pending record. The Rust oracle consumer additionally asserts finite parity between l2_world_data::restart::respawn_hp and the stacked l2_cold_world_core::resurrect::respawn_hp used at runtime.",
+      "dataAudit": "restart-destination.json pins HP for the agreeing maxHp values 1/5/10/15/100/101/1000 (where runtime/Rust f64 Math.round(maxHp*0.7) and the C4Spec rational half-up model agree) and cross-checks Formulas.respawnHp; the 36 mismatches in 1..2000 are recorded in the restart.revive_state limit and reference divergence restart.revive_state#4, not vector-pinned. Rust unit and live tests pin the Revive -> SocialAction 9 -> UserInfo -> TeleportTo order and the restart_to_town pending record; the Rust oracle consumer asserts finite parity between l2_world_data::restart::respawn_hp and the l2_cold_world_core::resurrect::respawn_hp runtime helper (both f64 Math.round semantics) for every committed vector.",
       "gapStatus": "partial",
-      "gapNotes": "HP = max(1, round(maxHp * 0.7)), MP/CP retention, pending entitlement clear (restart_to_town, no EXP restore) and SocialAction 9 wire order are wired and tested. The post-restart UserInfo carries destination coordinates before TeleportTo while JS UserInfo carries the death position (pre-existing native ordering, recorded in knownDivergences; TeleportTo is authoritative). falling_until_ms is not reset by restart, matching JS actor.fallingUntil. Clan-hall/castle EXP recovery, finishRevive party/raid markers and arena/other destinations remain issue 295/323; f64 HP rounding is tested-only. The runtime reuses the stacked M2-3 l2_cold_world_core::resurrect::respawn_hp helper; the D4 restart::respawn_hp helper is kept as the oracle/rule helper and the oracle consumer asserts finite parity between the two.",
+      "gapNotes": "HP = max(1, Math.round(maxHp * 0.7)) evaluated in IEEE-754 f64 at runtime and by both Rust helpers; the Lean model is the exact-rational half-up math model (target C). Runtime/Rust f64 differs from the rational model for 36 of maxHp=1..2000 at binary half boundaries (45 -> 31 runtime vs 32 model; 85 -> 59 vs 60; 165 -> 115 vs 116; 175 -> 122 vs 123; 325 -> 227 vs 228); this is recorded as reference divergence restart.revive_state#4 and in the restart.revive_state limit, not pinned by oracle vectors (vectors cover only agreeing values 1/5/10/15/100/101/1000). MP/CP retention, pending entitlement clear (restart_to_town, no EXP restore) and SocialAction 9 wire order are wired and tested. The post-restart UserInfo carries destination coordinates before TeleportTo while JS UserInfo carries the death position (pre-existing native ordering, recorded in knownDivergences; TeleportTo is authoritative). falling_until_ms is not reset by restart, matching JS actor.fallingUntil. Clan-hall/castle EXP recovery, finishRevive party/raid markers and arena/other destinations remain issue 295/323; runtime reuses the stacked M2-3 l2_cold_world_core::resurrect::respawn_hp helper; the D4 restart::respawn_hp helper is kept as the oracle/rule helper. The runtime f64 fix is out of model scope.",
       "owner": "m5-world",
       "issue": "https://github.com/TON14/L2Solo/issues/323",
       "crossDomains": [
@@ -7686,7 +7983,7 @@
       "title": "Monster combat skill selection: category chance table, AI type, reuse and order",
       "inScope": true,
       "formula": "chance table above; aiTypeFor(explicit, skills, radius); reuseMs=max(1000,reuse); select order: self-buff > hard_control(!disabled) > sleep(!disabled) > root(!rooted) > mute(!silenced) > debuff(debuffReady) > damage; roll rng()*100 <= chance",
-      "model": "Clean-room chance table/AI-type/reuse components in C4Spec/WorldRules and 50+ vectors replayed against the real NpcCombatChoice module (chance matrix, aiTypeFor, reuse, select order/impairments/debuff gap/self-buff). Cold l2-cold-world-core npc_choice is an exact port used by cold bot combat; hot NPC loop never selects skills.",
+      "model": "NPC combat skill choice: chance table bounds (0 < c <= 100) and known values, priority picker (self-buff first, none iff all categories unavailable), skill-roll gate iff, AI-type selection and reuse clamp; native hot-loop ordering and RNG draws are the boundary.",
       "c4Authority": "C4/Lisvus L2AttackableAI combat skill use > pre-cutover NpcCombatChoice.js/Npc.selectCombatSkill; cold npc_choice is an exact port",
       "semanticOwner": "l2-cold-world-core npc_choice (cold) + future hot NPC combat skill wiring (#191)",
       "publicCitations": [
@@ -7705,7 +8002,16 @@
         "C4Spec.Proofs.WorldRules.aiTypeFor_caster",
         "C4Spec.Proofs.WorldRules.aiTypeFor_archer",
         "C4Spec.Proofs.WorldRules.aiTypeFor_fighter",
-        "C4Spec.Proofs.WorldRules.reuseMs_min"
+        "C4Spec.Proofs.WorldRules.reuseMs_min",
+        "C4Spec.Proofs.WorldRules.skillChancePct_bounds",
+        "C4Spec.Proofs.WorldRules.skillChancePct_values",
+        "C4Spec.Proofs.WorldRules.selectSkillPick_none_iff",
+        "C4Spec.Proofs.WorldRules.selectSkillPick_selfBuff_of",
+        "C4Spec.Proofs.WorldRules.skillRollHits_iff",
+        "C4Spec.Proofs.WorldRules.skillRollHits_known",
+        "C4Spec.Proofs.WorldRules.aiTypeFor_explicit_eq",
+        "C4Spec.Proofs.WorldRules.aiTypeFor_none_mage_iff",
+        "C4Spec.Proofs.WorldRules.reuseMs_ge"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -7775,7 +8081,7 @@
       "title": "NPC combat loop thresholds, target switching and chase/path boundaries",
       "inScope": true,
       "formula": "startDelay=1000ms; jsTick=100ms, native 32 Hz; forget when distance2d>=1500; timeout>=120000ms; in attack range when dist3d<=atkRange+1; no LOS && !straightWalk -> A* path; else move/attack; target invalid -> end fight",
-      "model": "Threshold components modeled in C4Spec/WorldRules (outOfReachForget/combatTimeout/targetInAttackRange) and 12 timing/action vectors. The full loop is an algorithm/timer model: JS cadence (100 ms) vs native (32 Hz) is documented as an implementation difference; LOS/path/retarget/skill actions are absent or different natively.",
+      "model": "NPC combat loop thresholds: out-of-reach forget at 1500 (2-D), 120000 ms combat timeout and target-in-range dist3d <= atkRange+1 proved by general iffs and boundary cases; 1 Hz/native tick ordering and pathing are the boundary.",
       "c4Authority": "C4/Lisvus L2AttackableAI thinkAttack/out-of-reach/timeout > pre-cutover Npc.js combat loop; cadence (100 ms JS vs 32 Hz native) is an implementation choice",
       "semanticOwner": "l2-server tick_single_npc_combat + future hot path/retarget wiring",
       "publicCitations": [
@@ -7791,7 +8097,10 @@
       "leanTheorems": [
         "C4Spec.Proofs.WorldRules.outOfReachForget_boundary",
         "C4Spec.Proofs.WorldRules.combatTimeout_boundary",
-        "C4Spec.Proofs.WorldRules.targetInAttackRange_boundary"
+        "C4Spec.Proofs.WorldRules.targetInAttackRange_boundary",
+        "C4Spec.Proofs.WorldRules.combatTimeout_iff",
+        "C4Spec.Proofs.WorldRules.outOfReachForget_iff",
+        "C4Spec.Proofs.WorldRules.targetInAttackRange_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -7859,7 +8168,7 @@
       "title": "Random walk and return-home (C4 thresholds vs L2Solo caps)",
       "inScope": true,
       "formula": "eligible set above; WALK_RATE=30; DRIFT_RANGE=200; TERRITORY_RADIUS=300; fixed home away when distance>400; territory away when (distance>300 || outside) && homeInside; step capped at 400 (L2Solo); walk roll floor(random*30)==0; return-home teleport when unseen/blocked",
-      "model": "Eligible/away/threshold components in C4Spec/WorldRules (awayFromHome*) and vectors using real wander-exclusions data (8 groups, 1,301 ids), fixed/territory away boundaries, deterministic destination/step-limit and walk rate. C4 thresholds are separated from L2Solo performance caps. Runtime absent.",
+      "model": "Wander/return: monster-only eligibility, 400-unit fixed and 300-or-outside-territory away-from-home predicates, walk-roll floor(roll*30)=0 iff roll<1/30, and unseen/blocked return-home teleport predicates proved by general iffs; RNG sampling and runtime waypoint state are the boundary.",
       "c4Authority": "C4/Lisvus L2AttackableAI thinkActive/random walk/returnHome + Mobius Spawn home > pre-cutover NpcWander.js; L2Solo caps are implementation choices",
       "semanticOwner": "future l2-server/l2-hot-world-core wander tick (bot/planner parity track)",
       "publicCitations": [
@@ -7873,7 +8182,12 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheorems": [
         "C4Spec.Proofs.WorldRules.awayFromHomeFixed_boundary",
-        "C4Spec.Proofs.WorldRules.awayFromHomeTerritory_boundary"
+        "C4Spec.Proofs.WorldRules.awayFromHomeTerritory_boundary",
+        "C4Spec.Proofs.WorldRules.wanderKinds_iff",
+        "C4Spec.Proofs.WorldRules.awayFromHomeFixed_iff",
+        "C4Spec.Proofs.WorldRules.awayFromHomeTerritory_iff",
+        "C4Spec.Proofs.WorldRules.walkRollAdvances_iff",
+        "C4Spec.Proofs.WorldRules.wanderReturnTeleports_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -7931,7 +8245,7 @@
       "title": "NPC control/impairment suspension boundaries",
       "inScope": true,
       "formula": "loopSuspended = stun||sleep||paralyze||fear; canMove = !loopSuspended && !root; canAttack = !loopSuspended; physical mute does not block melee; silence blocks cast; fake-dead target ends fight (preserve aggressive state)",
-      "model": "Control predicates modeled in C4Spec/WorldRules (impairmentSuspendsLoop_known, rootStopsTravelOnly_known, physicalMuteBlocksAi_false) and 12 vectors. Core control behavior is implemented and tested in combat_skills_tests/effects; gaps are consequences of missing hate/path (preserveAggro/retarget/path cancellation).",
+      "model": "Control suspension: stun/sleep/paralyze/fear suspend the loop, root stops travel only, physical mute does not block AI, silence blocks casting, fake death ends fights, and movement/attack control gates proved by general iffs; effect stacking/durations are the boundary.",
       "c4Authority": "C4/Lisvus L2AttackableAI control handling > pre-cutover Npc.js/EffectRestrictions; D3b owns effect semantics",
       "semanticOwner": "l2-server tick_single_npc_combat + effects npc_impairments",
       "publicCitations": [
@@ -7944,7 +8258,14 @@
       "leanTheorems": [
         "C4Spec.Proofs.WorldRules.impairmentSuspendsLoop_known",
         "C4Spec.Proofs.WorldRules.rootStopsTravelOnly_known",
-        "C4Spec.Proofs.WorldRules.physicalMuteBlocksAi_false"
+        "C4Spec.Proofs.WorldRules.physicalMuteBlocksAi_false",
+        "C4Spec.Proofs.WorldRules.impairmentSuspendsLoop_iff",
+        "C4Spec.Proofs.WorldRules.rootStopsTravelOnly_iff",
+        "C4Spec.Proofs.WorldRules.physicalMuteBlocksAi_eq",
+        "C4Spec.Proofs.WorldRules.canMoveUnderControl_iff",
+        "C4Spec.Proofs.WorldRules.canAttackUnderControl_iff",
+        "C4Spec.Proofs.WorldRules.silenceBlocksCast_iff",
+        "C4Spec.Proofs.WorldRules.fakeDeadEndsFight_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -8046,7 +8367,7 @@
       "title": "Promoted geodata Lean pair: C4-derived components vs unproven algorithms",
       "inScope": true,
       "formula": "Not a numeric formula: mapping of 9 promoted geodata theorems / 7 functions to D4 rule components; see per-rule rows for formulas",
-      "model": "Boundary/process row: the 9 geodata theorems are inventoried and mapped to rule components; this row makes no claim about unproven algorithm/data behaviour. The vector verifies the theorem inventory against GeodataLean/Proofs.lean and audits the public geodata release manifest. Planner/wish/combat prototypes are recorded as out-of-scope implementation boundaries, not C4 rules.",
+      "model": "Boundary/process row: the 9 geodata prototype theorems cover boundary, process and known cases in the promoted l2-geodata-lean crate; the depth-round full geodata model lives in C4Spec/Geodata.lean. Prototype crate remains the Aeneas-style boundary row with its existing known/boundary evidence.",
       "c4Authority": "C4/Lisvus geodata rules for cell decode/step/region/LOS clearance; A* heuristic is an implementation invariant with no C4 authority",
       "semanticOwner": "lean-infra/C4 reference boundary review (verification/COVERAGE.md section 9.3)",
       "publicCitations": [
@@ -8115,7 +8436,7 @@
       },
       "dataAudit": "d4-prototype-boundary.json: 1 audit vector (geodata theorem inventory: 9 names re-read from GeodataLean/Proofs.lean; verified-function list 7; unproven list; geodata release manifest 141 regions + excluded 15_21, 714,003,094 bytes, sha256). Planner/wish/combat inventory is recorded as out-of-scope boundary text in the D4 prototype area row and the planner/wish boundary row.",
       "gapStatus": "partial",
-      "gapNotes": "Partial boundary: integer primitives are proven and promoted; full codec dispatch, LOS sampling, walk/A* chains, data loading and barriers remain tested-only/unwired (geodata.los/barriers cover runtime gaps). R1 records that JS is a native bridge for walk/LOS/path.",
+      "gapNotes": "Partial boundary: integer primitives are proven and promoted; full codec dispatch, LOS sampling, walk/A* chains, data loading and barriers remain tested-only/unwired (geodata.los/barriers cover runtime gaps). R1 records that JS is a native bridge for walk/LOS/path. Depth round: target B kept with DEC-17 component limit; full geodata rules are modelled in C4Spec/Geodata.lean.",
       "owner": "m5-coverage",
       "issue": null,
       "crossDomains": [
@@ -8186,7 +8507,7 @@
       "title": "PvP flag state machine: 15 s L2Solo parity and C4 40/20 s blink reference",
       "inScope": true,
       "formula": "L2Solo: until=now+15000; flagged(now)=until>now; refresh extends until. C4: normal 40000, PvP-target 20000; phase = inactive if until<=now, blink if blink && until-now<=5000, else active; clear only on timer (C4) or credited playable kill (JS)",
-      "model": "Clean-room flag phase/mark components in C4Spec/PvpParty (l2soloFlagMs_eq, c4FlagDurations_eq, flagMark_active_iff, l2soloFlag_active_at_mark/inactive_at_expiry/renew_extends, c4Flag_blink_last_5s) and 15 vectors covering mark/refresh/expiry, C4 blink, clear-on-credited-kill vs NPC death and cold-bot restore. Runtime uses 15 s and 0/1 only.",
+      "model": "PvP flag state: active iff now<expiry, phase inactive/blink/active general iffs, mark extension/monotonicity/active-at-mark, clear-at-expiry and the 15 s/20 s/40 s/blink-window constants proved generally.",
       "c4Authority": "Lisvus PVP.properties + L2Character/L2PcInstance PvPFlag timer > pre-cutover PvpRules/PvpFlag/ReceivedHit/EnterWorld; 15 s is an explicit L2Solo divergence",
       "semanticOwner": "l2-server ConnSession pvp_flag_until_ms + pvp.rs mark/expiry/clear packets",
       "publicCitations": [
@@ -8209,13 +8530,21 @@
         "C4Spec.Proofs.PvpParty.l2soloFlag_active_at_mark",
         "C4Spec.Proofs.PvpParty.l2soloFlag_inactive_at_expiry",
         "C4Spec.Proofs.PvpParty.l2soloFlag_renew_extends",
-        "C4Spec.Proofs.PvpParty.c4Flag_blink_last_5s"
+        "C4Spec.Proofs.PvpParty.c4Flag_blink_last_5s",
+        "C4Spec.Proofs.PvpParty.flagActive_iff",
+        "C4Spec.Proofs.PvpParty.flagPhase_inactive_iff",
+        "C4Spec.Proofs.PvpParty.flagPhase_blink_iff",
+        "C4Spec.Proofs.PvpParty.flagPhase_active_iff",
+        "C4Spec.Proofs.PvpParty.flagActive_clear_at_expiry",
+        "C4Spec.Proofs.PvpParty.flagMark_extends",
+        "C4Spec.Proofs.PvpParty.flagMark_active_at_mark",
+        "C4Spec.Proofs.PvpParty.l2solo_c4_flag_relations"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/pvp-flags.json"
       ],
@@ -8264,7 +8593,8 @@
         "D1",
         "D3",
         "D4"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "pvp.flag_trigger",
@@ -8274,7 +8604,7 @@
       "title": "PvP flag trigger predicate (melee swing / offensive skill landing)",
       "inScope": true,
       "formula": "flag = attackerPlayable && targetPlayable && !sameActingPlayer && triggerAllowed && !suppression && targetKarma==0",
-      "model": "Predicate modeled in C4Spec/PvpParty (flagTrigger_* theorems) and 15 vectors; flagsAttacker replayed against PvpRules. Native runs only the bot-target melee/skill path with the flagsAttacker karma gate; no player-vs-player triggers, owner resolution, arena/siege/PvP-zone suppression or non-offensive cast.",
+      "model": "Flag-trigger predicate proved as full iff (attacker/target player, both non-special, target attackable, karma 0, not suppressed) plus false-of-positive-karma and existing case lemmas.",
       "c4Authority": "C4/Lisvus L2Character.doAttack/doSkill + L2PcInstance.updatePvPStatus > pre-cutover PvpFlag.attack/Attack/SkillExec; D1 pvp.kill_tally owns flagsAttacker formula",
       "semanticOwner": "l2-server pvp.rs bot_attack_flags_attacker/mark_attack_on_bot + future playable target paths",
       "publicCitations": [
@@ -8295,13 +8625,15 @@
         "C4Spec.Proofs.PvpParty.flagTrigger_true",
         "C4Spec.Proofs.PvpParty.flagTrigger_false_of_suppression",
         "C4Spec.Proofs.PvpParty.flagTrigger_false_of_same_player",
-        "C4Spec.Proofs.PvpParty.flagTrigger_false_of_not_playable"
+        "C4Spec.Proofs.PvpParty.flagTrigger_false_of_not_playable",
+        "C4Spec.Proofs.PvpParty.flagTrigger_iff",
+        "C4Spec.Proofs.PvpParty.flagTrigger_false_of_karma_pos"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/pvp-flags.json"
       ],
@@ -8377,7 +8709,8 @@
         "D1",
         "D3",
         "D4"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "pvp.kill_credit",
@@ -8387,7 +8720,7 @@
       "title": "PvP/PK kill credit: acting-player resolution, suppression and victim flag clear",
       "inScope": true,
       "formula": "resolve acting players; none if non-playable/same/arena-suppressed/siege-field; outcome = D1 killOutcome(...); on siege battlefield pk/karma -> none (pvp kept); PvP zone -> none; apply tally iff outcome!=none; clear victim flag iff character victim credited (JS)",
-      "model": "Context/credit mapping modeled in C4Spec/PvpParty (creditKill_* theorems) and 15 vectors; base killOutcome replayed against PvpRules. D1 pvp.kill_tally owns outcome/tally math and is replayed for the base case; vectors pin arena/siege-field-defeat suppression, siege-battlefield pk/pvp branch, PvP-zone suppression, non-playable/same-actor none, and the summon white-unflagged -> karma branch.",
+      "model": "Kill-credit decision: applyTally/clearVictimFlag general iffs, clean-context outcome/tally, arena/siege-field/pvp-zone none cases and existing suppression/credit lemmas proved generally.",
       "c4Authority": "C4/Lisvus L2PcInstance.onKillUpdatePvPKarma/increasePvpKills/increasePkKillsAndKarma > pre-cutover ReceivedHit.creditKill/PvpRules; D1 owns outcome/tally formula",
       "semanticOwner": "l2-server pvp.rs on_bot_killed + death/credits paths + D1 pvp.kill_tally for math",
       "publicCitations": [
@@ -8411,13 +8744,19 @@
         "C4Spec.Proofs.PvpParty.creditKill_nonplayable_none",
         "C4Spec.Proofs.PvpParty.creditKill_clears_character_flag",
         "C4Spec.Proofs.PvpParty.creditKill_summon_victim_clears_no_flag",
-        "C4Spec.Proofs.PvpParty.creditKill_same_actor_none"
+        "C4Spec.Proofs.PvpParty.creditKill_same_actor_none",
+        "C4Spec.Proofs.PvpParty.creditKill_applyTally_iff",
+        "C4Spec.Proofs.PvpParty.creditKill_clearVictimFlag_iff",
+        "C4Spec.Proofs.PvpParty.creditKill_clean_outcome",
+        "C4Spec.Proofs.PvpParty.creditKill_clean_tally_iff",
+        "C4Spec.Proofs.PvpParty.creditKill_siege_field_none",
+        "C4Spec.Proofs.PvpParty.creditKill_pvp_zone_none_any"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/pvp-flags.json"
       ],
@@ -8497,7 +8836,8 @@
       ],
       "relatedRules": [
         "pvp.kill_tally"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "pvp.relation_state",
@@ -8507,7 +8847,7 @@
       "title": "Viewer-dependent PvP relation bits and auto-attackable table",
       "inScope": true,
       "formula": "relation mask = bits above; autoAttackable: if null/self/ownPet -> false; else if monster -> true; else if sameParty||sameCC -> false; else if sameEvent -> !sameEventTeam; else if peace -> false; else if olympiad (playable attacker inOlympiadMode; not modeled, no runtime inputs) -> target inOlympiadMode && olympiadStart && same gameId; else if sameSiegeSide -> false; else if bothPvpZone -> true; else if sameClan||sameAlly -> false; else mutualWar||karma>0||pvpFlag>0; (non-playable L2SiegeGuardInstance attacker branch: active siege && target ZONE_SIEGE && target siegeState==1 && target siegeSide==castleId; not modeled, no runtime inputs)",
-      "model": "Clean-room mask constants and ordered autoAttackable model in C4Spec/PvpParty (relationBits_match_lisvus, autoAttackable_* theorems) and 31 vectors (14 mask, 17 auto). Canonical auto table follows L2PcInstance.isAutoAttackable; olympiad and L2SiegeGuardInstance branches are documented in the description/formula only (no native runtime inputs). Recorded differences: JS relationChanged omits war from autoAttackable, native bot relation marks a one-way war auto=1, native player relation mask lacks war/party bits. No separate siege-enemy branch exists.",
+      "model": "Relation/auto-attack state: autoAttackable decision proved as a general iff over the 16 modeled inputs (null/self/pet, monster, party/command-channel, event team, peace zone, same siege side, both PvP zone, clan/ally, mutual war/karma/flag), plus relation-bit table collisions/known values and existing branch dominance/false/true lemmas. The olympiad branch and the non-playable siege-guard attacker branch are not modeled (native has no runtime inputs; documented in limit).",
       "c4Authority": "C4/Lisvus RelationChanged bit constants + L2PcInstance.getRelation/isAutoAttackable (C4 wins over JS where they differ) > pre-cutover Response.relationFor/relationChanged",
       "semanticOwner": "l2-server clan.rs relation_mask_for_target + bot_visibility.rs relation_changed_from + l2-c4-protocol encode_relation_changed",
       "publicCitations": [
@@ -8541,7 +8881,10 @@
         "C4Spec.Proofs.PvpParty.autoAttackable_true_of_karma",
         "C4Spec.Proofs.PvpParty.autoAttackable_true_of_pvp_flag",
         "C4Spec.Proofs.PvpParty.autoAttackable_false_no_cause",
-        "C4Spec.Proofs.PvpParty.autoAttackable_party_dominates_mutual_war"
+        "C4Spec.Proofs.PvpParty.autoAttackable_party_dominates_mutual_war",
+        "C4Spec.Proofs.PvpParty.autoAttackable_iff",
+        "C4Spec.Proofs.PvpParty.relationBits_collisions",
+        "C4Spec.Proofs.PvpParty.relationBits_known_values"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -8590,7 +8933,7 @@
       },
       "dataAudit": "pvp-flags.json: 14 mask vectors (pvp/karma/clan/leader, party indices 0/1/2/3/8, siege attacker/ally/defender, one-sided/mutual war, non-clan) and 17 auto-attackable vectors (null/self/own pet/monster, same party/CC/event team/event different team, peace, same siege side, both PvP zone, same clan/ally, mutual war, karma, pvp flag, no cause); existing siege relation and bot relation tests.",
       "gapStatus": "partial",
-      "gapNotes": "Partial (#297/#332): player RelationChanged mask lacks clan-war bits and C4 party index bits; bot relation sets both war bits and auto=1 for a one-way declared war; JS omits war from autoAttackable; same party/CC/ally/clan auto exclusions are unexercised while player-vs-player is absent; olympiad, event and PvP-zone branches have no runtime inputs (olympiad and siege-guard auto branches documented only); Lisvus party-position bits collide with pvp/karma bits; L2Solo packets keep separate fields.",
+      "gapNotes": "Partial (#297/#332): player RelationChanged mask lacks clan-war bits and C4 party index bits; bot relation sets both war bits and auto=1 for a one-way declared war; JS omits war from autoAttackable; same party/CC/ally/clan auto exclusions are unexercised while player-vs-player is absent; olympiad, event and PvP-zone branches have no runtime inputs (olympiad and siege-guard auto branches documented only); Lisvus party-position bits collide with pvp/karma bits; L2Solo packets keep separate fields. Model scope: olympiad and non-playable L2SiegeGuardInstance attacker auto-attack branches are unmodeled (no native runtime inputs); the full iff covers the 16 modeled inputs only.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/297",
       "crossDomains": [
@@ -8607,7 +8950,7 @@
       "title": "PvP-zone (ZONE_PVP) consequence suppression mapping",
       "inScope": true,
       "formula": "inputs atkPvp,victimPvp,killerPlayable,victimHasKarma,bothClans,eitherDirectionWar,siegeZone,victimSiegeParticipant,killerSiegeNpc,gm,gmCanDrop -> flagAllowed=!(atkPvp&&victimPvp); nonOffensiveCastFlagAllowed=!atkPvp; tallySuppressed=atkPvp||victimPvp; pkDropSuppressed=(victimPvp&&killerPlayable)||(gm&&!gmCanDrop)||(!victimHasKarma&&killerPlayable&&bothClans&&eitherDirectionWar); karmaWashSuppressed=victimPvp&&!gm; deathPenaltySuppressed=victimPvp && (siegeZone ? (victimSiegeParticipant && (killerPlayable||killerSiegeNpc)) : killerPlayable)",
-      "model": "Boolean mapping in C4Spec/PvpParty (zoneSuppression_* theorems, 6-field records) and 15 vectors; D1 death-no-penalty/karma-exp-wash vectors cover the death/wash subset. Tests pin GM bypass of PvP-zone karma-wash suppression (PcStat), no GM guard on tally or deathPenalty (L2PcInstance), GM drop guard (gmCanDrop), the early no-karma either-direction clan-war PK-drop skip, both updatePvPStatus overloads, and the PvP+siege participant/siege-NPC death-penalty gate.",
+      "model": "PvP-zone suppression: full six-field spec equation plus per-field iffs (flag allowed, karma wash, tally, PK drop, death penalty in siege/non-siege) and existing suppression cases; the record-level spec is general over all boolean inputs.",
       "c4Authority": "C4/Lisvus L2PcInstance.updatePvPStatus/onKillUpdatePvPKarma/onDieDropItem/deathPenalty + PcStat.addExp > pre-cutover DeathExperience noPenaltyReason/karmaLost",
       "semanticOwner": "D4 zone predicates (future PvP zones) + D5/D1 consumers (flag/credit/PK drop/death/wash)",
       "publicCitations": [
@@ -8636,13 +8979,19 @@
         "C4Spec.Proofs.PvpParty.zoneSuppression_gm_drop_guard",
         "C4Spec.Proofs.PvpParty.zoneSuppression_gm_death_penalty_no_guard",
         "C4Spec.Proofs.PvpParty.zoneSuppression_gm_can_drop",
-        "C4Spec.Proofs.PvpParty.zoneSuppression_clan_war_pkdrop_skipped"
+        "C4Spec.Proofs.PvpParty.zoneSuppression_clan_war_pkdrop_skipped",
+        "C4Spec.Proofs.PvpParty.zoneSuppression_spec",
+        "C4Spec.Proofs.PvpParty.zoneSuppression_flagAllowed_iff",
+        "C4Spec.Proofs.PvpParty.zoneSuppression_karmaWash_iff",
+        "C4Spec.Proofs.PvpParty.zoneSuppression_tally_iff",
+        "C4Spec.Proofs.PvpParty.zoneSuppression_deathPenalty_siege_iff",
+        "C4Spec.Proofs.PvpParty.zoneSuppression_deathPenalty_nonsiege_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/pvp-flags.json"
       ],
@@ -8699,7 +9048,8 @@
         "D4",
         "D6"
       ],
-      "plan": "Add PvP-zone data/loader and one suppression helper under issues 295/332: set pvp_zone at death, suppress karma wash/tally/PK-drop where required and add call-site tests; keep pure 15-case suppression vectors."
+      "plan": "Add PvP-zone data/loader and one suppression helper under issues 295/332: set pvp_zone at death, suppress karma wash/tally/PK-drop where required and add call-site tests; keep pure 15-case suppression vectors.",
+      "provenScope": "full"
     },
     {
       "rowId": "D5.karma-pk-state",
@@ -8760,7 +9110,7 @@
       "title": "Karma/PK counters: thresholds, per-award cap, total cap/overflow, no decay and persistence",
       "inScope": true,
       "formula": "chaotic(karma)=karma>0; pkDropEnabled(karma,pk)=karma>0 && pk>=5; per-award karma=min(10000,240*max(1,floor(pk/2))*max(1,floor(max(1,level)/max(1,victimLevel)))); total=min(i32::MAX, karma+award); no death decrement/passive decay",
-      "model": "Threshold/total-cap/overflow/no-decay components in C4Spec/PvpParty (chaotic_iff, pkDropEligible_boundaries, karmaAfterAward_* theorems, karmaAfterDeath_eq); per-award formula owned/proven by D1 C4Spec/Karma; 12 vectors covering awards, thresholds, total > MAX_KARMA, i32 saturation and persistence contract.",
+      "model": "Karma/PK state: chaotic iff karma>0, PK-drop eligibility iff karma>0 and pk>=5, saturating award spec min 2147483647 (karma+award) with zero/monotonicity theorems plus existing overflow/total-cap/known cases.",
       "c4Authority": "C4/Lisvus PVP.properties (MinKarma 240, MaxKarma 10000, MinimumPKRequiredToDrop 5) + L2PcInstance.increasePkKillsAndKarma/onKillUpdatePvPKarma > pre-cutover Karma.js/PvpRules.js; D1 owns per-award/wash math",
       "semanticOwner": "l2-c4-rules-core pvp.rs + l2-server pvp.rs/persistence characters(pvp,pk,karma) + D1 karma.exp_wash",
       "publicCitations": [
@@ -8781,13 +9131,17 @@
         "C4Spec.Proofs.PvpParty.karmaAfterAward_overflow_saturates",
         "C4Spec.Proofs.PvpParty.karmaAfterAward_ge_karma",
         "C4Spec.Proofs.PvpParty.karmaAfterAward_le_i32max",
-        "C4Spec.Proofs.PvpParty.karmaAfterDeath_eq"
+        "C4Spec.Proofs.PvpParty.karmaAfterDeath_eq",
+        "C4Spec.Proofs.PvpParty.pkDropEligible_iff",
+        "C4Spec.Proofs.PvpParty.karmaAfterAward_spec",
+        "C4Spec.Proofs.PvpParty.karmaAfterAward_zero",
+        "C4Spec.Proofs.PvpParty.karmaAfterAward_mono_award"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/karma-pk.json"
       ],
@@ -8835,7 +9189,8 @@
         "D1",
         "D2",
         "D4"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "karma.guard_engagement",
@@ -8845,7 +9200,7 @@
       "title": "Town-guard engagement on karma > 0 (1000 units, LOS, siege-guard exclusion)",
       "inScope": true,
       "formula": "guardEngages = isTownGuard && !siegeGuard && karma>0 && alive && !inCombat && LOS && distSq<=1000^2 (2-D, no Z gate)",
-      "model": "Clean-room guard engagement components in C4Spec/PvpParty (guardEngages_boundary, requires_karma, requires_los, excludes_siege_guard) and 9 vectors replayed against real TownGuard.isTownGuard/canEngage. Guard-row data classification is not yet audited exhaustively.",
+      "model": "Guard engagement for karma/gatekeeper guards: guardEngages is defined as C4Spec.WorldRules.townGuardEngages (shared predicate owned by aggro.town_guard; cross-referenced) with its general iff, plus gatekeeper decision specs (refused iff chaotic, exact say text, ActionFailed, no Adena when refused, charge when calm). Runtime guard/gatekeeper gaps remain issue 296.",
       "c4Authority": "C4/Lisvus L2PcInstance.setKarma guard activation + L2GuardInstance AI > pre-cutover TownGuard.js",
       "semanticOwner": "l2-server tick_npc_aggro guard loop + npc_world is_town_guard",
       "publicCitations": [
@@ -8858,16 +9213,18 @@
       ],
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.PvpParty.guardEngages_boundary",
-        "C4Spec.Proofs.PvpParty.guardEngages_requires_karma",
-        "C4Spec.Proofs.PvpParty.guardEngages_requires_los",
-        "C4Spec.Proofs.PvpParty.guardEngages_excludes_siege_guard"
+        "C4Spec.Proofs.PvpParty.guardEngages_iff",
+        "C4Spec.Proofs.PvpParty.gatekeeperDecision_refused_iff",
+        "C4Spec.Proofs.PvpParty.gatekeeperDecision_text",
+        "C4Spec.Proofs.PvpParty.gatekeeperDecision_actionFailed_iff",
+        "C4Spec.Proofs.PvpParty.gatekeeperDecision_no_adena_when_refused",
+        "C4Spec.Proofs.PvpParty.gatekeeperDecision_calm_charges"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/karma-pk.json"
       ],
@@ -8902,13 +9259,14 @@
       },
       "dataAudit": "karma-pk.json: 9 guard engagement vectors (distance 999/1000/1001, karma 0, dead/in-combat/no-LOS, siege guard excluded, Guardian name negative) replayed against TownGuard; existing town_guards_engage_red_name_players_within_1000_units test; npcs.json guard rows not exhaustively audited.",
       "gapStatus": "partial",
-      "gapNotes": "Partial (#296): no geodata LOS; no siegeType guard exclusion (NpcTemplate has no siege type); red-name sweep only targets player sessions (karma bots excluded); guard-name classification vs loaded data not audited. Range/Z/karma/alive/combat match reference.",
+      "gapNotes": "Partial (#296): no geodata LOS; no siegeType guard exclusion (NpcTemplate has no siege type); red-name sweep only targets player sessions (karma bots excluded); guard-name classification vs loaded data not audited. Range/Z/karma/alive/combat match reference. guardEngages is an alias of C4Spec.WorldRules.townGuardEngages; classification/engagement boundary claims and the shared predicate are owned by aggro.town_guard, while gatekeeper decision specs are owned here.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "crossDomains": [
         "D4",
         "D6"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "karma.access_restrictions",
@@ -8918,7 +9276,7 @@
       "title": "Karma access restrictions: gatekeeper refusal and C4 AltKarma defaults",
       "inScope": true,
       "formula": "gatekeeperRefuses(karma)=karma>0; if refused -> Say2(kind=0, text='Go away, you're not welcome here.') then ActionFailed before Adena; AltKarma* defaults table above; peace-zone red targetability false by default",
-      "model": "Karma predicates and AltKarma defaults table in C4Spec/PvpParty (gatekeeperRefuses_iff, altKarma_defaults, gatekeeperRefusalText_eq, closesTowns_iff) and vectors; gatekeeper refusal replayed against TeleporterKarmaRefusal. Bot-town/travel policy is a separate extension (karma.town_travel_bot).",
+      "model": "Karma access restrictions: gatekeeper refusal iff (chaotic), exact refusal text, AltKarma defaults, closed-towns on positive karma, town reroute to Floran Village and meeting-route gate (calm or chaotic free non-scroll route to Floran) proved by general iffs. Bot town-travel known cases are in karma.town_travel_bot (cross-referenced).",
       "c4Authority": "C4/Lisvus AltSettings.properties AltKarma* defaults + gatekeeper handler > pre-cutover TeleporterKarmaRefusal.js/Karma.js",
       "semanticOwner": "l2-server teleport.rs gatekeeper refusal + interaction flows; bot travel policy is an extension",
       "publicCitations": [
@@ -8934,13 +9292,17 @@
         "C4Spec.Proofs.PvpParty.gatekeeperRefuses_iff",
         "C4Spec.Proofs.PvpParty.altKarma_defaults",
         "C4Spec.Proofs.PvpParty.gatekeeperRefusalText_eq",
-        "C4Spec.Proofs.PvpParty.closesTowns_iff"
+        "C4Spec.Proofs.PvpParty.closesTowns_iff",
+        "C4Spec.Proofs.PvpParty.townFor_iff",
+        "C4Spec.Proofs.PvpParty.townFor_floran_iff",
+        "C4Spec.Proofs.PvpParty.meetingRouteAllowed_iff",
+        "C4Spec.Proofs.PvpParty.meetingRouteAllowed_chaotic_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/karma-pk.json"
       ],
@@ -8970,13 +9332,14 @@
       },
       "dataAudit": "karma-pk.json: 4 gatekeeper refusal vectors (karma 0/1/240/-5, message/order/Adena unchanged) replayed against TeleporterKarmaRefusal, alt-karma-defaults table audit (6 AltKarma keys), peace-zone red-targetability pair; existing gatekeeper_refuses_karma_and_insufficient_adena test.",
       "gapStatus": "partial",
-      "gapNotes": "Partial (#284): only gatekeeper refusal is implemented; AltKarma flags are hard-coded rather than configurable and shop/trade/warehouse with karma are not tested; AltKarmaPlayerCanBeKilledInPeaceZone=False is honoured implicitly by unconditional peace refusal; Scroll-of-Escape/teleport item path is D3b. Bot-town policy is a separate extension.",
+      "gapNotes": "Partial (#284): only gatekeeper refusal is implemented; AltKarma flags are hard-coded rather than configurable and shop/trade/warehouse with karma are not tested; AltKarmaPlayerCanBeKilledInPeaceZone=False is honoured implicitly by unconditional peace refusal; Scroll-of-Escape/teleport item path is D3b. Bot-town policy is a separate extension. General closesTowns/townFor/meetingRouteAllowed iffs are owned here; karma.town_travel_bot claims only the bot-policy known cases and cross-references these predicates.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/284",
       "crossDomains": [
         "D3",
         "D4"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "pvp.config_defaults",
@@ -8986,7 +9349,7 @@
       "title": "C4/Lisvus PvP, karma, party and request config defaults audit",
       "inScope": true,
       "formula": "data/config table (see description); nativeVsReference: flagMs 15000 vs 40000; partyRewardRadius 2500 vs 1600; hard-coded settings vs Lisvus properties",
-      "model": "Data/config audit: one vector records the pinned public property values and the native-vs-reference table, with explicit divergences and exposure. No Lean model; values verified from the pinned Lisvus raw property files during this pass.",
+      "model": "Config data-invariant model in C4Spec/Config.lean: defaultPvpConfig fields, integrity predicate, agreement with Karma and PvpParty constants, rate ranges, AltKarma flags, cutoff/timeout and PK-drop chance fraction; data audit of every PVP/Rates/AltSettings/Other/L2Request value against pinned public config vectors.",
       "c4Authority": "Lisvus PVP.properties/Rates.properties/AltSettings.properties/Other.properties/L2Request.java at fdc7e33a > pre-cutover L2Solo constants",
       "semanticOwner": "D5/D8 data audit (config defaults) + D1 rates/PK-drop config",
       "publicCitations": [
@@ -8999,11 +9362,22 @@
         "l2solo-js-pvp-rules",
         "l2solo-rust-server-mod"
       ],
-      "leanSpecModule": null,
-      "leanTheorems": [],
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Config.lean",
+      "leanTheorems": [
+        "C4Spec.Proofs.Config.defaultPvpConfig_integrity",
+        "C4Spec.Proofs.Config.defaultPvpConfig_fields",
+        "C4Spec.Proofs.Config.config_matches_karma_constants",
+        "C4Spec.Proofs.Config.config_matches_pvp_party_constants",
+        "C4Spec.Proofs.Config.defaultPvpConfig_karma_invariants",
+        "C4Spec.Proofs.Config.defaultPvpConfig_divergence_relations",
+        "C4Spec.Proofs.Config.defaultPvpConfig_rates_in_range",
+        "C4Spec.Proofs.Config.defaultPvpConfig_altkarma_flags",
+        "C4Spec.Proofs.Config.defaultPvpConfig_cutoff_and_timeout",
+        "C4Spec.Proofs.Config.defaultPvpConfig_pk_chance_fraction"
+      ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "not-modeled",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "classification": "data-verified",
       "oracleVectors": [
@@ -9039,9 +9413,9 @@
           "tallyAfterKill"
         ]
       },
-      "dataAudit": "pvp-flags.json: lisvus-and-native-config-audit vector with every PVP/Rates/AltSettings/Other/L2Request value verified against the pinned public Lisvus property files, native constants vs reference table (flag 15000 vs 40000/20000 with blink variant, party radius 2500 vs 1600/1400, exposed pkDeathDropChance only, hard-coded list, cutoff default auto), and native constants in l2-c4-rules-core/pk_drop/l2-party-core.",
+      "dataAudit": "pvp-flags.json: lisvus-and-native-config-audit vector with every PVP/Rates/AltSettings/Other/L2Request value verified against the pinned public Lisvus property files, native constants vs reference table (flag 15000 vs 40000/20000 with blink variant, party radius 2500 vs 1600/1400, exposed pkDeathDropChance only, hard-coded list, cutoff default auto), and native constants in l2-c4-rules-core/pk_drop/l2-party-core. Depth round: defaultPvpConfig model theorem-audited against the same pvp-flags.json vector; cross-module constants (karma caps, flag timings, party radius, channel activation) proved equal to Karma/PvpParty definitions.",
       "gapStatus": "partial",
-      "gapNotes": "Partial: native hard-codes most C4 tunables and exposes only pkDeathDropChance; deliberate divergences (15 s flag, 2500 party radius) are documented; no single test fails if a hard-coded constant drifts from the public default. PartyXpCutoffMethod default wording corrected to auto (D1 registry/gap report follow-up).",
+      "gapNotes": "Partial: native hard-codes most C4 tunables and exposes only pkDeathDropChance; deliberate divergences (15 s flag, 2500 party radius) are documented; no single test fails if a hard-coded constant drifts from the public default. PartyXpCutoffMethod default wording corrected to auto (D1 registry/gap report follow-up). Depth round: target D achieved as data-invariant model with full theorem coverage of the config record; runtime config loading/environment override remains server-owned.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "crossDomains": [
@@ -9062,7 +9436,7 @@
       "title": "Chaotic bot town-travel policy (L2Solo extension)",
       "inScope": true,
       "formula": "closesTowns=karma>0; townFor=closesTowns?'Floran Village':town; meetingRouteAllowed=!closesTowns||(Floran && fee==0 && !scroll && (walk || meeting:<id>)); chaotic bot: no town trip, no scroll/gatekeeper",
-      "model": "Policy predicates in C4Spec/PvpParty (closesTowns_iff, townFor_chaotic/calm, meetingRouteAllowed_orc_chaotic/calm) and vectors replayed against Karma.js; implemented in l2-bot-travel-core for cold bots. Explicitly an extension with no C4 authority.",
+      "model": "Chaotic town-travel policy for bots: known cases for chaotic vs calm town destination and meeting routes; the general closed-towns, townFor/Floran and meeting-route predicate iffs are owned by karma.access_restrictions and cross-referenced. Route graph/teleporter data and the bot travel scheduler are the boundary.",
       "c4Authority": "No C4 authority (L2Solo bot/sim extension built on Karma.closesTowns/townFor/meetingRouteAllowed); C4 player rule is karma.access_restrictions",
       "semanticOwner": "l2-bot-travel-core cold_trip_safety (bot/sim extension) + D4/D5 route policy",
       "publicCitations": [
@@ -9073,7 +9447,6 @@
       ],
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.PvpParty.closesTowns_iff",
         "C4Spec.Proofs.PvpParty.townFor_chaotic",
         "C4Spec.Proofs.PvpParty.townFor_calm",
         "C4Spec.Proofs.PvpParty.meetingRouteAllowed_orc_chaotic",
@@ -9123,7 +9496,7 @@
       },
       "dataAudit": "karma-pk.json: 6 bot-travel vectors (karma 0/1/240, Giran/Floran, walk/meeting/scroll) replayed against Karma.closesTowns/townFor/meetingRouteAllowed; existing cold_trip_safety karma/scroll tests.",
       "gapStatus": "partial",
-      "gapNotes": "Partial extension: cold bot travel implements town closure and Floran/walk policy; player-facing recall/escape dispatch is absent (#331) and gatekeeper refusal is separate. Bot economy market/travel is tracked in bot issues (#289/#291). Do not claim C4 player-rule coverage from this row.",
+      "gapNotes": "Partial extension: cold bot travel implements town closure and Floran/walk policy; player-facing recall/escape dispatch is absent (#331) and gatekeeper refusal is separate. Bot economy market/travel is tracked in bot issues (#289/#291). Do not claim C4 player-rule coverage from this row. General predicate iffs live in karma.access_restrictions; this rule claims the bot-policy known cases and cross-references them.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/289",
       "crossDomains": [
@@ -9229,7 +9602,7 @@
       "title": "Giran Arena zone, restart point and manager data (L2Solo extension)",
       "inScope": true,
       "formula": "isInside(x,y,z) = finite && 72496<=x<=73472 && 142272<=y<=143248 && -3800<=z<=-3600; RESTART=(73890,142656,-3778); NPC=(73579,142709,-3768); manager 8225",
-      "model": "Integer bounds/constants (C4Spec/WorldRules giranArena_*) and 12 vectors replayed against GiranArena.isInside; data audit pins NPC 8225/spawn group and Lisvus arenaZones 11010-11013. Geometry only; arena state/runtime is separate rows.",
+      "model": "Giran Arena zone: general inclusive AABB containment iff (aabbContains_iff) and the exact arena bound iff (aabbContains_giranArena_iff) proved in C4Spec/WorldRules.lean; the arena bounds/known/restart/NPC values are owned by zone.arena_giran (cross-referenced). Runtime arena zone registration/duel checks are integration-owned (limit).",
       "c4Authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
       "semanticOwner": "D4 world-data arena zone data (future) + D5 arena extension",
       "publicCitations": [
@@ -9243,12 +9616,8 @@
       ],
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.WorldRules.giranArena_corner_inside",
-        "C4Spec.Proofs.WorldRules.giranArena_upper_corner_inside",
-        "C4Spec.Proofs.WorldRules.giranArena_outside_x",
-        "C4Spec.Proofs.WorldRules.giranArena_outside_z",
-        "C4Spec.Proofs.WorldRules.giranArena_restart_value",
-        "C4Spec.Proofs.WorldRules.giranArena_npc_value"
+        "C4Spec.Proofs.WorldRules.aabbContains_iff",
+        "C4Spec.Proofs.WorldRules.aabbContains_giranArena_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -9280,7 +9649,7 @@
       },
       "dataAudit": "arena-duel.json: 12 vectors: 11 isInside cases (corners, inside/outside X/Y/Z, NaN, restart, manager) replayed against GiranArena.isInside plus arena-data audit (bounds/restart/NPC/manager 8225/giran_arena_manager spawn/Lisvus arenaZones 11010-11013) and GiranArena constants replay.",
       "gapStatus": "open",
-      "gapNotes": "Open (#332/#295): no arena zone/restart data in l2-world-data, no loader; ZoneIndex holds town/peace only; Arena Manager 8225 spawns as a normal citizen. No C4 formal duel exists in the pinned references; product decision required on porting Giran Arena vs keeping the extension boundary.",
+      "gapNotes": "Open (#332/#295): no arena zone/restart data in l2-world-data, no loader; ZoneIndex holds town/peace only; Arena Manager 8225 spawns as a normal citizen. No C4 formal duel exists in the pinned references; product decision required on porting Giran Arena vs keeping the extension boundary. Shared predicate: aabbContains_giranArena_iff is also claimed by zone.arena_giran (arena bounds/known values); this rule owns the general aabbContains_iff.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "crossDomains": [
@@ -9296,7 +9665,7 @@
       "title": "Giran Arena duel state machine and timers (L2Solo extension)",
       "inScope": true,
       "formula": "NONE--select-->PREPARED--enter-->READY--go-->FIGHTING; FIGHTING--botDeath-->READY; FIGHTING--playerDeath-->FINISHED; release from an active state -> NONE; release in NONE -> null/no-op; timeout (>10 min = 600000 ms) only before FIGHTING; single active duel; manager 250; buff mode only PREPARED && !entered; heal only before entry",
-      "model": "Finite state machine, single-active invariant and preconditions modeled in C4Spec/PvpParty (duelTransition/selectDuel/duel_* theorems) and 16 transition + 16 scenario vectors. No JS replay (service is I/O/timer heavy); reference transcription from ArenaDuelService discovery evidence. Native has no arena runtime.",
+      "model": "Duel FSM: every transition condition proved by general iff (prepared only from none/select; ready from prepared/enter or fighting/botDeath; fighting only ready/go; finished only fighting/playerDeath; release from any active -> none), no-skip, terminal and ready-to-fight-again theorems.",
       "c4Authority": "No C4 formal duel authority; L2Solo extension from pre-cutover ArenaDuelService/GiranArena + Lisvus arenaZones geometry",
       "semanticOwner": "future l2-server arena/duel runtime (extension)",
       "publicCitations": [
@@ -9317,7 +9686,14 @@
         "C4Spec.Proofs.PvpParty.duel_none_release_none",
         "C4Spec.Proofs.PvpParty.duel_finished_terminal",
         "C4Spec.Proofs.PvpParty.duel_timeout_only_before_fighting",
-        "C4Spec.Proofs.PvpParty.selectDuel_single_active"
+        "C4Spec.Proofs.PvpParty.selectDuel_single_active",
+        "C4Spec.Proofs.PvpParty.duel_prepared_only_from_select",
+        "C4Spec.Proofs.PvpParty.duel_ready_from_enter_or_botDeath",
+        "C4Spec.Proofs.PvpParty.duel_fighting_only_from_ready_go",
+        "C4Spec.Proofs.PvpParty.duel_finished_only_by_playerDeath",
+        "C4Spec.Proofs.PvpParty.duel_release_from_active",
+        "C4Spec.Proofs.PvpParty.duel_no_skip_preparation",
+        "C4Spec.Proofs.PvpParty.duel_botDeath_ready_to_fight_again"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -9374,7 +9750,7 @@
       "title": "Giran Arena interaction isolation and consequence suppression (L2Solo extension)",
       "inScope": true,
       "formula": "isEphemeral=session.arenaEphemeral; isArenaParticipant=arenaDuelId||ephemeral||duelForActor; participantFor=identity(player|bot) or ownerId->player/bot; canInteract: aEqB->false; !duelResolved -> !isArenaParticipant(a)&&!isArenaParticipant(b); PREPARED&&!entered -> !isEphemeral(a)&&!isEphemeral(b); else FIGHTING && resolves(a) && resolves(b); suppressConsequences=duelResolved && resolves(a) && resolves(b) && !aEqB",
-      "model": "Boolean predicates in C4Spec/PvpParty (arenaCanInteract_*, arenaSuppress_implies_different, arenaCanInteract_fighting_ephemeral_bot_allowed, arenaCanInteract_prepared_unentered_bot_clone_blocked) and 15 vectors; the 11 interact vectors are replayed against real ArenaCombatRules.canInteract/suppressConsequences with a stubbed duel service that constructs duel.bot with session.arenaEphemeral=true and resolves participants by identity/owner; summon/outsider consequence cases are reference-formula. Native has no arena runtime; PvP flag/tally/PK-drop suppression is unreachable.",
+      "model": "Arena combat isolation: full interact iff (equality gate, no-duel outsiders, entered/unentered preparation rules, fighting participant/spectator/ephemeral-bot rules) and consequence suppression iff, plus existing interaction cases.",
       "c4Authority": "No C4 formal duel authority; L2Solo extension from pre-cutover ArenaCombatRules/Attack/ReceivedHit/SummonPvp + Lisvus arenaZones ZONE_PVP semantics",
       "semanticOwner": "future l2-server arena/duel combat gates (extension)",
       "publicCitations": [
@@ -9396,7 +9772,12 @@
         "C4Spec.Proofs.PvpParty.arenaCanInteract_fighting_nonparticipant",
         "C4Spec.Proofs.PvpParty.arenaCanInteract_fighting_ephemeral_bot_allowed",
         "C4Spec.Proofs.PvpParty.arenaSuppress_implies_different",
-        "C4Spec.Proofs.PvpParty.arenaCanInteract_prepared_unentered_bot_clone_blocked"
+        "C4Spec.Proofs.PvpParty.arenaCanInteract_prepared_unentered_bot_clone_blocked",
+        "C4Spec.Proofs.PvpParty.arenaCanInteract_iff",
+        "C4Spec.Proofs.PvpParty.arenaCanInteract_no_duel_iff",
+        "C4Spec.Proofs.PvpParty.arenaCanInteract_fighting_iff",
+        "C4Spec.Proofs.PvpParty.arenaCanInteract_eqB_false",
+        "C4Spec.Proofs.PvpParty.arenaSuppressConsequences_iff"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -9481,7 +9862,7 @@
       "title": "Automatic arena self-buff eligibility predicate (L2Solo extension)",
       "inScope": true,
       "formula": "eligible = !passive && !notUsedInC4 && target==self && effectType==buff && skillType in {EFFECT, HEAL_PERCENT} && !toggle && !selfEffect && !condition && stackFamily!=possession && effect!=dagger_focus && no immobile/fakeDeath/relaxing/silentMoving bonus && buffTime>0 && (stats/conditionalStats/situationalStats non-empty)",
-      "model": "Boolean predicate in C4Spec/PvpParty (automaticArenaBuff_positive/exclusions) and 14 vectors replayed against real ArenaBuffEligibility with stubbed C4SkillRules constants. No native arena; skill semantic data is D3b.",
+      "model": "Arena buff eligibility: automatic buff mode only for entered-preparation state (iff), heal allowed only pre-entry (iff), full automaticArenaBuff predicate iff and 10-minute preparation timeout constant, plus existing eligibility lemmas.",
       "c4Authority": "No C4 formal duel authority; L2Solo extension from pre-cutover ArenaBuffEligibility/ArenaDuelService; skill semantics are D3b",
       "semanticOwner": "future l2-server arena buff profile (extension) + D3b skill semantics",
       "publicCitations": [
@@ -9493,7 +9874,11 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheorems": [
         "C4Spec.Proofs.PvpParty.automaticArenaBuff_positive",
-        "C4Spec.Proofs.PvpParty.automaticArenaBuff_exclusions"
+        "C4Spec.Proofs.PvpParty.automaticArenaBuff_exclusions",
+        "C4Spec.Proofs.PvpParty.arenaBuffModeAllowed_iff",
+        "C4Spec.Proofs.PvpParty.arenaHealAllowed_iff",
+        "C4Spec.Proofs.PvpParty.automaticArenaBuff_iff",
+        "C4Spec.Proofs.PvpParty.duelPrepareTimeoutMs_eq"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -9594,7 +9979,7 @@
       "title": "Party roster and request lifecycle invariants (max 9, leader, timeout, leave/oust/dismiss)",
       "inScope": true,
       "formula": "cap=9; invite = (inParty?isLeader:true) && online && !self && !inParty && !pending && size<9; pending timeout 15 s; leave: size<=2 -> disband; leader && size>=3 -> promote; else remove; oust: leader && !self && known; last-other -> disband; dismiss: leader; change_leader: leader && targetMember; logout clears pending invites",
-      "model": "Roster transition model in C4Spec/PvpParty (canInvite_*, leaveDisbands_boundary, leaderPromotes_boundary, oustDisbands_boundary, changeLeaderAllowed_leader_only, maxPartyMembers_eq) and 32 vectors covering invite/accept/decline/leave/oust/dismiss/change-leader/timeout/logout/chat/0x2d; runtime has 0x29/0x2a/0x2b/0x2c/0x2d only.",
+      "model": "Party membership invariants: invite iff ((inParty ? isLeader : true) and online/not-self/not-inParty/not-pending/size<9; solo requester may start a party, matching party.rs), leave disband/promote, oust disband/refusal, leader-change gate, dismissal, logout pending clear, 15 s invite expiry, and leave/oust outcome functions proved by general iffs and known cases.",
       "c4Authority": "C4/Lisvus party request handlers and L2Party roster > native party implementation/tests (pre-cutover JS has no player-vs-player party state machine; bot-companion party is an extension)",
       "semanticOwner": "l2-party-core PartyRoster + l2-server party.rs/party registry + l2-c4-protocol game_requests",
       "publicCitations": [
@@ -9616,18 +10001,35 @@
         "C4Spec.Proofs.PvpParty.canInvite_full_false",
         "C4Spec.Proofs.PvpParty.canInvite_eight_true",
         "C4Spec.Proofs.PvpParty.canInvite_nonleader_false",
+        "C4Spec.Proofs.PvpParty.canInvite_solo_nonleader_true",
         "C4Spec.Proofs.PvpParty.canInvite_target_in_party_false",
         "C4Spec.Proofs.PvpParty.canInvite_target_pending_false",
         "C4Spec.Proofs.PvpParty.leaveDisbands_boundary",
         "C4Spec.Proofs.PvpParty.leaderPromotes_boundary",
         "C4Spec.Proofs.PvpParty.oustDisbands_boundary",
-        "C4Spec.Proofs.PvpParty.changeLeaderAllowed_leader_only"
+        "C4Spec.Proofs.PvpParty.changeLeaderAllowed_leader_only",
+        "C4Spec.Proofs.PvpParty.canInvite_iff",
+        "C4Spec.Proofs.PvpParty.canInvite_bounded",
+        "C4Spec.Proofs.PvpParty.leaveDisbands_iff",
+        "C4Spec.Proofs.PvpParty.leaderPromotes_iff",
+        "C4Spec.Proofs.PvpParty.oustDisbands_iff",
+        "C4Spec.Proofs.PvpParty.changeLeaderAllowed_iff",
+        "C4Spec.Proofs.PvpParty.leaveOutcome_known",
+        "C4Spec.Proofs.PvpParty.leaveOutcome_disband_iff",
+        "C4Spec.Proofs.PvpParty.leaveOutcome_promotes_iff",
+        "C4Spec.Proofs.PvpParty.oustOutcome_known",
+        "C4Spec.Proofs.PvpParty.oustOutcome_refused_iff",
+        "C4Spec.Proofs.PvpParty.dismissAllowed_iff",
+        "C4Spec.Proofs.PvpParty.logoutClearsPending_eq",
+        "C4Spec.Proofs.PvpParty.inviteTimeoutMs_eq",
+        "C4Spec.Proofs.PvpParty.inviteExpired_iff",
+        "C4Spec.Proofs.PvpParty.inviteExpired_boundary"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/party-state.json"
       ],
@@ -9653,14 +10055,15 @@
       },
       "dataAudit": "party-state.json: 32 membership vectors (invite solo/leader/nonleader/full/self/in-party/pending/offline; accept valid/expired/requester-left; decline; leave 2/3-member leader/nonleader; oust nonleader/self/unknown/3-member/last-other; dismiss leader/nonleader; change-leader leader/nonleader/nonmember; 0x2d extension; timeout 14999/15000; logout; chat member/nonmember); existing roster 7 tests and live party TCP flow.",
       "gapStatus": "partial",
-      "gapNotes": "Partial (#358): no ChangePartyLeader 0xEE decoder/handler/roster operation; 0x2d is a native extension vs Lisvus no-op; distribution >4 unvalidated; no 9-member cap/timeout/logout vectors before this pass; docs row overstated leader-change packet verification. Bot-companion party (#291) is separate/out-of-scope.",
+      "gapNotes": "Partial (#358): no ChangePartyLeader 0xEE decoder/handler/roster operation; 0x2d is a native extension vs Lisvus no-op; distribution >4 unvalidated; no 9-member cap/timeout/logout vectors before this pass; docs row overstated leader-change packet verification. Bot-companion party (#291) is separate/out-of-scope. canInvite models the reference/native inParty ? isLeader : true partition (solo requester with isLeader=false is allowed; in-party non-leader refused); inParty is an explicit input.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/358",
       "crossDomains": [
         "D1",
         "D6",
         "D8"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "party.non_hostility",
@@ -9670,7 +10073,7 @@
       "title": "Same-party and same-command-channel non-hostility predicate",
       "inScope": true,
       "formula": "nonHostile = sameParty || sameCommandChannel || sameEventTeam || sameClan || sameAlly || sameSiegeSide; autoAttackable false when nonHostile",
-      "model": "Boolean predicate in C4Spec/PvpParty (nonHostility_same_party/none/same_cc) and 7 vectors; cross-linked to pvp.relation_state auto-attackable. Player-vs-player path absent natively; no runtime enforcement to test.",
+      "model": "Non-hostility predicate proved by full iff (same party, command channel, event team, siege side) and dominance theorems showing party/command-channel/event-team/siege-side cases force autoAttackable=false, tying into autoAttackable_iff.",
       "c4Authority": "C4/Lisvus L2PcInstance.isAutoAttackable and PvP skill target checks > pre-cutover SummonPvp.blockReason/BotPvpRisk.sameParty (extension)",
       "semanticOwner": "future player-vs-player target gates + l2-server party/clan/siege relation state; bot same-party is extension",
       "publicCitations": [
@@ -9687,13 +10090,18 @@
       "leanTheorems": [
         "C4Spec.Proofs.PvpParty.nonHostility_same_party",
         "C4Spec.Proofs.PvpParty.nonHostility_none",
-        "C4Spec.Proofs.PvpParty.nonHostility_same_cc"
+        "C4Spec.Proofs.PvpParty.nonHostility_same_cc",
+        "C4Spec.Proofs.PvpParty.nonHostility_iff",
+        "C4Spec.Proofs.PvpParty.nonHostility_party_autoAttackable_false",
+        "C4Spec.Proofs.PvpParty.nonHostility_cc_autoAttackable_false",
+        "C4Spec.Proofs.PvpParty.nonHostility_event_team_autoAttackable_false",
+        "C4Spec.Proofs.PvpParty.nonHostility_siege_autoAttackable_false"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/party-state.json"
       ],
@@ -9732,7 +10140,8 @@
         "D3",
         "D4",
         "D6"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "party.reward_scope",
@@ -9742,7 +10151,7 @@
       "title": "Party reward scope: attacker party only, command channel adds nothing, radius/height eligibility",
       "inScope": true,
       "formula": "participants = living && inWorld && distance2d<=2500 party members; valid = squared-level cutoff (D1); bonus from party count only; CC members excluded; raid boss same pipeline; quest recipients also |dz|<=400 and != killer",
-      "model": "Scope/negative invariant in C4Spec/PvpParty (rewardMembers_ignores_cc, rewardEligible_boundary, partyRewardRadius_eq, partyQuestMaxHeightDiff_eq) and vectors; party math/tables are D1 exp.party_* (C4Spec/Party) and not duplicated. Radius 2500 2-D and quest height 400 are L2Solo parity values (Lisvus 1600/1400 reference divergence).",
+      "model": "Reward scope: member/participant filtering membership and none-case proofs, 400-unit quest-recipient height eligibility iff/boundary, reward eligibility iff and command-channel reward exclusion; runtime party-share wiring is the boundary.",
       "c4Authority": "C4/Lisvus L2Attackable.calculateRewards/L2Party.distributeXpAndSp + L2CommandChannel no-reward > pre-cutover NpcDied/PartyRewardMath; D1 owns reward math/cutoff",
       "semanticOwner": "l2-party-core shares.rs + l2-server party_rewards.rs + D1 exp.party_* math",
       "publicCitations": [
@@ -9760,7 +10169,14 @@
         "C4Spec.Proofs.PvpParty.rewardMembers_ignores_cc",
         "C4Spec.Proofs.PvpParty.rewardEligible_boundary",
         "C4Spec.Proofs.PvpParty.partyRewardRadius_eq",
-        "C4Spec.Proofs.PvpParty.partyQuestMaxHeightDiff_eq"
+        "C4Spec.Proofs.PvpParty.partyQuestMaxHeightDiff_eq",
+        "C4Spec.Proofs.PvpParty.rewardParticipantIds_mem",
+        "C4Spec.Proofs.PvpParty.rewardParticipantIds_subset",
+        "C4Spec.Proofs.PvpParty.rewardParticipantIds_none",
+        "C4Spec.Proofs.PvpParty.questRecipientEligible_iff",
+        "C4Spec.Proofs.PvpParty.questRecipientEligible_boundary",
+        "C4Spec.Proofs.PvpParty.rewardEligible_iff",
+        "C4Spec.Proofs.PvpParty.commandChannel_rewards_unaffected"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -9821,7 +10237,7 @@
       "title": "Party item distribution mode field and inheritance",
       "inScope": true,
       "formula": "new party: stored = max(0, raw invite value); existing party: keeps stored value, ignores invite value; modes 0..4; >4 stored/echoed unvalidated; distribution is state-only until loot allocation exists",
-      "model": "Field/clamp/inheritance invariants in C4Spec/PvpParty (distributionClamp_known, distributionModeValid_known) and 5 vectors; no JS replay (pre-cutover JS has no player party). Runtime roster stores/echoes the value; set_distribution has no caller; no loot use.",
+      "model": "Distribution mode: clamp non-negativity/raw/zero proofs, mode validity iff m<=4, new-party clamp vs existing-party ignore-invite semantics and known values.",
       "c4Authority": "C4/Lisvus L2Party/R2 PartySmallWindowAll/Add distribution field > native party implementation",
       "semanticOwner": "l2-party-core PartyRoster distribution + l2-server party.rs invite/window packets",
       "publicCitations": [
@@ -9834,13 +10250,22 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheorems": [
         "C4Spec.Proofs.PvpParty.distributionClamp_known",
-        "C4Spec.Proofs.PvpParty.distributionModeValid_known"
+        "C4Spec.Proofs.PvpParty.distributionModeValid_known",
+        "C4Spec.Proofs.PvpParty.distributionClamp_nonneg",
+        "C4Spec.Proofs.PvpParty.distributionClamp_eq_raw",
+        "C4Spec.Proofs.PvpParty.distributionClamp_zero_of_neg",
+        "C4Spec.Proofs.PvpParty.distributionModeValid_iff",
+        "C4Spec.Proofs.PvpParty.newPartyDistribution_eq",
+        "C4Spec.Proofs.PvpParty.newPartyDistribution_nonneg",
+        "C4Spec.Proofs.PvpParty.newPartyDistribution_eq_raw",
+        "C4Spec.Proofs.PvpParty.newPartyDistribution_zero_of_neg",
+        "C4Spec.Proofs.PvpParty.existingPartyDistribution_ignores_invite"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
-      "classification": "tested-only",
+      "classification": "proven",
       "oracleVectors": [
         "oracle-vectors/party-state.json"
       ],
@@ -9867,7 +10292,8 @@
       "crossDomains": [
         "D1",
         "D2"
-      ]
+      ],
+      "provenScope": "full"
     },
     {
       "rowId": "party.loot_allocation",
@@ -9877,7 +10303,7 @@
       "title": "C4 party loot distribution modes and recipient selection",
       "inScope": true,
       "formula": "recipient(mode,isSpoil,eligible,cursor,roll,fallback): 0=fallback; 1=spoil?fallback:eligible[roll%n]; 2=eligible[roll%n]; 3=spoil?fallback:eligible[cursor%n]; 4=eligible[cursor%n]; empty -> fallback; cursor advances in order modes",
-      "model": "Deterministic recipient/cursor model in C4Spec/PvpParty (lootRecipient_* theorems) and 9 vectors over modes 0..4, spoil gating, random/order selection and empty fallback. Eligibility (capacity + AltPartyRange2) and Adena split are integration/data concerns; random mode RNG is tested-only. Native does not implement any mode.",
+      "model": "Loot allocation: recipient specs for random/randomSpoil/order/orderSpoil, spoil fallback gates, empty-list behavior, modulo membership proofs and cursor advance specs/known values; RNG draws and item eligibility lists are the boundary.",
       "c4Authority": "C4/Lisvus L2Party.getCheckedRandomMember/getCheckedNextLooter/getActualLooter/ITEM_* /distributeAdena > no pre-cutover JS player-party equivalent (PartyLootAllocator is a bot extension)",
       "semanticOwner": "future l2-party-core loot planner + D2 inventory capacity/drops + l2-server kill_rewards",
       "publicCitations": [
@@ -9895,7 +10321,18 @@
         "C4Spec.Proofs.PvpParty.lootRecipient_random_non_spoil",
         "C4Spec.Proofs.PvpParty.lootRecipient_random_spoil_fallback",
         "C4Spec.Proofs.PvpParty.lootRecipient_random_spoil_uses_eligible",
-        "C4Spec.Proofs.PvpParty.lootRecipient_order_round_robin"
+        "C4Spec.Proofs.PvpParty.lootRecipient_order_round_robin",
+        "C4Spec.Proofs.PvpParty.lootRecipient_random_spec",
+        "C4Spec.Proofs.PvpParty.lootRecipient_randomSpoil_spec",
+        "C4Spec.Proofs.PvpParty.lootRecipient_order_spec",
+        "C4Spec.Proofs.PvpParty.lootRecipient_orderSpoil_spec",
+        "C4Spec.Proofs.PvpParty.lootRecipient_spoil_gates",
+        "C4Spec.Proofs.PvpParty.getD_mod_mem",
+        "C4Spec.Proofs.PvpParty.lootRecipient_random_mem",
+        "C4Spec.Proofs.PvpParty.lootRecipient_order_mem",
+        "C4Spec.Proofs.PvpParty.lootRecipient_empty",
+        "C4Spec.Proofs.PvpParty.nextLootCursor_spec",
+        "C4Spec.Proofs.PvpParty.nextLootCursor_known"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -9976,7 +10413,7 @@
       "title": "Command-channel membership, activation, leader and non-hostility invariants",
       "inScope": true,
       "formula": "max parties 50; activation = max(2, configured) <= parties (default 5); create: clanLeader && clanLevel>4 && !inChannel; add: channelLeader && targetPartyLeader && targetInParty && !targetInChannel && !sameParty && parties<50; oust: channelLeader only; remove: parties-1<2 || removedPartyHeldLeader -> disband; leader change propagates; same-CC non-hostile; rewards unaffected",
-      "model": "Finite-state/limit model in C4Spec/PvpParty (effectiveActivation_min, channelActive_boundary, canAddPartyToChannel_full_false, channelDisbands_boundary, channelLeaderFollowsParty_known, ccNonHostility_iff) and 22 vectors. No native protocol/state/config; no pre-cutover JS command channel. D1 command-channel-rewards row remains open/cross-linked.",
+      "model": "Command channel FSM: activation threshold max 2 c, party-count gate, create/add/remove/oust transition iff specs and bounds (max 50 parties), disband conditions, leadership propagation and reward-list invariance proved generally.",
       "c4Authority": "C4/Lisvus L2CommandChannel + MPCC request handlers + AltSettings AltChannelActivationCount > no pre-cutover JS command channel",
       "semanticOwner": "future l2-server command-channel state/protocol + D6 grouping context (absent)",
       "publicCitations": [
@@ -9996,7 +10433,27 @@
         "C4Spec.Proofs.PvpParty.canAddPartyToChannel_full_false",
         "C4Spec.Proofs.PvpParty.channelDisbands_boundary",
         "C4Spec.Proofs.PvpParty.channelLeaderFollowsParty_known",
-        "C4Spec.Proofs.PvpParty.ccNonHostility_iff"
+        "C4Spec.Proofs.PvpParty.ccNonHostility_iff",
+        "C4Spec.Proofs.PvpParty.effectiveActivation_eq_max",
+        "C4Spec.Proofs.PvpParty.effectiveActivation_ge_two",
+        "C4Spec.Proofs.PvpParty.effectiveActivation_of_ge",
+        "C4Spec.Proofs.PvpParty.channelActive_iff",
+        "C4Spec.Proofs.PvpParty.channelActive_ge_iff",
+        "C4Spec.Proofs.PvpParty.canAddPartyToChannel_iff",
+        "C4Spec.Proofs.PvpParty.channelDisbands_iff",
+        "C4Spec.Proofs.PvpParty.channelLeaderFollowsParty_iff",
+        "C4Spec.Proofs.PvpParty.channelCreate_iff",
+        "C4Spec.Proofs.PvpParty.channelCreate_created",
+        "C4Spec.Proofs.PvpParty.channelCreate_refused",
+        "C4Spec.Proofs.PvpParty.channelAddParty_some_iff",
+        "C4Spec.Proofs.PvpParty.channelAddParty_bounded",
+        "C4Spec.Proofs.PvpParty.channelRemoveParty_disbands_small",
+        "C4Spec.Proofs.PvpParty.channelRemoveParty_disbands_leader",
+        "C4Spec.Proofs.PvpParty.channelRemoveParty_keeps",
+        "C4Spec.Proofs.PvpParty.channelOustParty_some_iff",
+        "C4Spec.Proofs.PvpParty.channelOustParty_disbands_small",
+        "C4Spec.Proofs.PvpParty.channelLeaderAfterChange_iff",
+        "C4Spec.Proofs.PvpParty.commandChannel_rewards_unaffected"
       ],
       "refinementModule": null,
       "refinementTheorems": [],

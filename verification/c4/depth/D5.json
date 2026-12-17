@@ -8,146 +8,170 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Target A: full flag active/blink/inactive phase iffs, mark extension/active-at-mark/clear-at-expiry and 15/20/40 s + blink constants proved; runtime relation-packet/flag timer gaps remain issue 332.",
+      "currentLevel": "A"
     },
     "pvp.flag_trigger": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Target A: full flagTrigger iff over all seven inputs + false-of-positive-karma proved; runtime recipient/flag wiring remains issue 332.",
+      "currentLevel": "A"
     },
     "pvp.kill_credit": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Target A: full applyTally/clearVictimFlag iffs, clean-context outcome/tally and arena/siege-field/PvP-zone suppressions proved; runtime kill-credit/tally gaps remain issue 332.",
+      "currentLevel": "A"
     },
     "pvp.relation_state": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (19 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Target B: general autoAttackable iff over the 16 modeled inputs (null/self/pet, monster, party/CC, event team, peace zone, same siege, both PvP zone, clan/ally, mutual war/karma/flag) plus relation-bit collisions/known values are proved; the olympiad and non-playable siege-guard attacker branches are unmodeled (no native runtime inputs), so the rule is scoped to component evidence + limit rather than full A. Focus: relation/auto-attack decision.",
+      "currentLevel": "B",
+      "limit": "Unmodeled reference branches (no native runtime inputs; registry formula marks them not modeled): olympiad branch (playable attacker inOlympiadMode -> target inOlympiadMode && olympiadStart && same gameId) and non-playable L2SiegeGuardInstance attacker branch (active siege && target ZONE_SIEGE && siegeState==1 && side==castleId). Relation-mask/runtime gaps remain issues 297/332; the proven iff covers only the 16 modeled inputs."
     },
     "pvp.zone_suppression": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (14 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Target A: full six-field suppression spec + per-field iffs (flag allowed, karma wash, tally, PK-drop, siege/non-siege death penalty) proved; runtime PvP-zone state/GM/clan-war gaps remain open issue 295.",
+      "currentLevel": "A"
     },
     "karma.pk_state": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Target A: full chaotic/PK-drop eligibility iffs and i32-saturating award spec/zero/monotonicity proved; runtime karma/PK wiring gaps remain issue 332.",
+      "currentLevel": "A"
     },
     "karma.guard_engagement": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Target A: guardEngages iff (shared predicate = C4Spec.WorldRules.townGuardEngages, cross-referenced to aggro.town_guard) and gatekeeper refusal/text/ActionFailed/no-Adena/calm specs proved; runtime guard/gatekeeper gaps remain issue 296.",
+      "currentLevel": "A"
     },
     "karma.access_restrictions": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Target A: gatekeeper refusal iff/exact say/ActionFailed/no-Adena, AltKarma defaults and general closesTowns/townFor/Floran/meeting-route iffs proved; runtime access/travel gaps remain issue 284.",
+      "currentLevel": "A"
     },
     "pvp.config_defaults": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Config defaults table (flagMs, partyRewardRadius, hard-coded settings) with native-vs-reference divergences; Lean data-invariant record predicate + dataEvidence; issue 332.",
-      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
+      "justification": "Target D: data-invariant config model (PvpConfig/defaultPvpConfig integrity, fields, Karma/PvpParty constant agreement, rates/AltKarma/cutoff/PK-drop fraction) proved in C4Spec/Config.lean with dataAudit/dataEvidence against pvp-flags.json; runtime config loading/env override remains server-owned.",
+      "limit": "Configuration data boundary: values are pinned by the data audit/evidence; Lean proves the data-invariant structure and cross-module constant agreement; runtime config loading remains server-owned.",
+      "currentLevel": "D"
     },
     "karma.town_travel_bot": {
       "formalizability": "exact",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
-      "limit": "L2Solo bot/sim extension; no C4 authority for bot town-travel karma state (issue 332)."
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: .",
+      "limit": "Pure destination/route-gate predicates are proved; bot travel planner route selection, town-graph/teleporter data and runtime scheduler are simulation-owned; vectors pin policy cases.",
+      "currentLevel": "B"
     },
     "arena.giran_zone": {
       "formalizability": "exact",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
-      "limit": "L2Solo extension (no C4 formal duel); open product decision (issue 332)."
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: general AABB containment iff and arena bound iff (shared with zone.arena_giran).",
+      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena zone registration and runtime duel-area checks are integration-owned; boundary coordinates vector-pinned.",
+      "currentLevel": "B"
     },
     "arena.duel_state_machine": {
       "formalizability": "exact",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
-      "limit": "No C4 formal duel authority (L2Solo extension); open product decision (issue 332)."
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: duel FSM transition condition iffs.",
+      "limit": "Complete pure transition relation is proved; duel timer scheduling (10 min prepare timeout), player/bot event plumbing and arena session storage are runtime-owned; vectors pin the transition table.",
+      "currentLevel": "B"
     },
     "arena.combat_isolation": {
       "formalizability": "exact",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
-      "limit": "No C4 formal duel authority (L2Solo extension); open product decision (issue 332)."
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: arena interaction iff and consequence suppression.",
+      "limit": "Pure interaction/suppression predicates are proved; packet dispatch, duel-session lifecycle and skill/AI target filtering are runtime-owned; vectors pin the interaction matrix.",
+      "currentLevel": "B"
     },
     "arena.buff_eligibility": {
       "formalizability": "exact",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
-      "limit": "No C4 formal duel authority (L2Solo extension); open product decision (issue 332)."
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: arena buff/heal eligibility, automatic buff predicate and preparation timeout.",
+      "limit": "Pure eligibility/predicate rules are proved; runtime buff application scheduling, timer expiry and arena session buff cleanup are integration-owned; vectors pin the boolean matrices.",
+      "currentLevel": "B"
     },
     "party.membership_invariants": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Membership invariants are C4/Lisvus-backed; command-channel/raid-group reward scope is a documented negative rule (DEC-5)."
+      "justification": "Target A: full invite iff (inParty ? isLeader : true, target/size guards; solo requester allowed), leave/oust/leader-change/dismiss/logout/15 s expiry and outcome functions proved; runtime party gaps remain partial issue 358.",
+      "currentLevel": "A"
     },
     "party.non_hostility": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Target A: full nonHostility iff over six predicates + dominance lemmas forcing autoAttackable=false (tied to autoAttackable_iff) proved; runtime relation/packet gaps remain issue 332.",
+      "currentLevel": "A"
     },
     "party.reward_scope": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Decision-dependent (DEC-13/R4): current vectors encode the 2500 2-D / 400-height radius while Lisvus 1600/1400 is recorded; ownership decision open under issue 363; the model proves the recorded radius/scope invariants."
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: reward participant filtering, height eligibility and channel exclusion.",
+      "currentLevel": "B",
+      "limit": "Filter/scope theorems are proved; command-channel list membership, reward radius/height table values and shared-session state are covered by audit/vectors; runtime party-share wiring stays reference-backed."
     },
     "party.distribution_mode": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Target A: full clamp non-negativity/raw/zero, mode validity iff m<=4, new-party clamp vs existing-party ignore-invite semantics proved; runtime distribution validation gaps remain issue 298.",
+      "currentLevel": "A"
     },
     "party.loot_allocation": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Loot recipient order follows the documented L2Solo/JS party policy; party-scope decisions are referenced in DEC-5/DEC-13."
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: recipient formulas, spoil gates, cursor advance and membership.",
+      "currentLevel": "B",
+      "limit": "Pure recipient formulas, fallback gates and membership/cursor specs are proved; loot RNG draw sequence, item eligibility lists and runtime party/loot state are runtime/vector owned."
     },
     "command_channel.membership_invariants": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Command-channel invariants are C4/Lisvus-backed; command-channel rewards are a documented negative scope rule (DEC-5)."
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: command-channel FSM create/add/remove/oust/leader/bounds.",
+      "currentLevel": "B",
+      "limit": "Pure FSM/invariant semantics are proved; command-channel packet flow, clan/leader data and runtime channel registry are integration/data owned; vectors pin edge cases."
     }
   }
 }
