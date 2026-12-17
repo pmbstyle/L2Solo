@@ -629,10 +629,6 @@ theorem zoneSuppression_deathPenalty_nonsiege_iff (a v kp vk bc w vp ksn gm gcd 
   unfold zoneSuppression
   simp [Bool.and_eq_true]
 
-theorem chaotic_iff' (karma : Nat) : chaotic karma = true ↔ 0 < karma := by
-  unfold chaotic
-  simp
-
 theorem pkDropEligible_iff (karma pk : Nat) :
     pkDropEligible karma pk = true ↔ 0 < karma ∧ 5 ≤ pk := by
   unfold pkDropEligible chaotic

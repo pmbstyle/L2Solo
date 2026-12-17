@@ -1279,7 +1279,6 @@ import C4Spec.Proofs.WorldRules
 #print axioms C4Spec.Proofs.PvpParty.zoneSuppression_tally_iff
 #print axioms C4Spec.Proofs.PvpParty.zoneSuppression_deathPenalty_siege_iff
 #print axioms C4Spec.Proofs.PvpParty.zoneSuppression_deathPenalty_nonsiege_iff
-#print axioms C4Spec.Proofs.PvpParty.chaotic_iff
 #print axioms C4Spec.Proofs.PvpParty.pkDropEligible_iff
 #print axioms C4Spec.Proofs.PvpParty.karmaAfterAward_spec
 #print axioms C4Spec.Proofs.PvpParty.karmaAfterAward_zero
