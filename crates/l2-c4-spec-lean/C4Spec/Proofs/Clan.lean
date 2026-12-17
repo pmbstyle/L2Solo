@@ -1503,4 +1503,21 @@ theorem createCheck_ci_duplicate {units existing : List Nat} (hvalid : nameValid
   have hnc : nameCheck units = .ok := (nameCheck_ok_iff units).mpr hvalid
   simp [createCheck, hci', hnc]
 
+theorem joinedMember_fields (clanId : Nat) (m : MemberRecord) :
+    (joinedMember clanId m).clanId = clanId ∧ (joinedMember clanId m).privileges = 0 ∧
+    (joinedMember clanId m).title = [] ∧ (joinedMember clanId m).joinExpiry = 0 ∧
+    (joinedMember clanId m).createExpiry = 0 := by
+  simp [joinedMember]
+theorem acceptCommit_consumes_pending (code : AcceptCode) (clanId : Nat) (m : MemberRecord) :
+    (acceptCommit code clanId m).1 = false := rfl
+theorem acceptCommit_ok (clanId : Nat) (m : MemberRecord) :
+    acceptCommit .ok clanId m = (false, some (joinedMember clanId m)) := by
+  simp [acceptCommit]
+theorem acceptCommit_reject (code : AcceptCode) (clanId : Nat) (m : MemberRecord)
+    (h : code ≠ .ok) : acceptCommit code clanId m = (false, none) := by
+  unfold acceptCommit; simp [h]
+theorem acceptCommit_decline_leaves_member (m : MemberRecord) (clanId : Nat) :
+    acceptCommit .declined clanId m = (false, none) := by
+  apply acceptCommit_reject; decide
+
 end C4Spec.Proofs.Clan

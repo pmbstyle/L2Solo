@@ -345,6 +345,17 @@ def oustCheck (inClan isLeader targetFound targetSelf : Bool) : ExitCode :=
 def removedMember (now : Int) (m : MemberRecord) : MemberRecord :=
   { m with clanId := 0, privileges := 0, title := [], joinExpiry := joinExpiryAfterRemoval now }
 
+/-- Member row initialised on a successful invite acceptance/join: privileges 0 and both
+expiries cleared. -/
+def joinedMember (clanId : Nat) (m : MemberRecord) : MemberRecord :=
+  { m with clanId := clanId, privileges := 0, title := [], joinExpiry := 0, createExpiry := 0 }
+
+/-- Accept/commit outcome: the pending invite is consumed exactly once (whether accepted,
+declined or rejected), and a successful `ok` decision returns the initialised member row. -/
+def acceptCommit (code : AcceptCode) (clanId : Nat) (m : MemberRecord) :
+    Bool × Option MemberRecord :=
+  (false, if code = .ok then some (joinedMember clanId m) else none)
+
 /-- Apply a leave/oust decision; rejection leaves the member row unchanged. -/
 def applyExit (code : ExitCode) (now : Int) (m : MemberRecord) : Option MemberRecord :=
   if code = .ok then some (removedMember now m) else none

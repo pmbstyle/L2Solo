@@ -3026,3 +3026,8 @@ import C4Spec.Proofs.Pet
 #print axioms C4Spec.Proofs.Manor.rollProducts_nil
 #print axioms C4Spec.Proofs.Manor.rollProducts_no_match_empty
 #print axioms C4Spec.Proofs.Manor.rollProducts_single_positive
+#print axioms C4Spec.Proofs.Clan.joinedMember_fields
+#print axioms C4Spec.Proofs.Clan.acceptCommit_consumes_pending
+#print axioms C4Spec.Proofs.Clan.acceptCommit_ok
+#print axioms C4Spec.Proofs.Clan.acceptCommit_reject
+#print axioms C4Spec.Proofs.Clan.acceptCommit_decline_leaves_member

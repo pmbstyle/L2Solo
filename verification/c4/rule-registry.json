@@ -19251,14 +19251,34 @@
         "oracle-vectors/clan-lifecycle.json"
       ],
       "arithmetic": "mixed",
-      "classification": "tested-only",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Clan.lean",
+        "definitions": [
+          "C4Spec.Clan"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Clan.createCheck_ok_iff",
+          "C4Spec.Proofs.Clan.createCheck_level_too_low",
+          "C4Spec.Proofs.Clan.createCheck_already_in_clan",
+          "C4Spec.Proofs.Clan.createCheck_create_cooldown",
+          "C4Spec.Proofs.Clan.createCheck_join_cooldown",
+          "C4Spec.Proofs.Clan.createCheck_name_exists",
+          "C4Spec.Proofs.Clan.createCheck_ok_case",
+          "C4Spec.Proofs.Clan.createCheck_join_expiry_boundary",
+          "C4Spec.Proofs.Clan.createCheck_name_precedes_level",
+          "C4Spec.Proofs.Clan.createCheck_level_precedes_cooldown",
+          "C4Spec.Proofs.Clan.createCheck_level10_boundary",
+          "C4Spec.Proofs.Clan.createCheck_ci_duplicate",
+          "C4Spec.Proofs.Clan.namesEqualCI_alpha01",
+          "C4Spec.Proofs.Clan.initialClanState_level",
+          "C4Spec.Proofs.Clan.initialClanState_leaderPrivileges",
+          "C4Spec.Proofs.Clan.initialClanState_expiries"
+        ],
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 16 audited theorems; no Aeneas refinement.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -19271,7 +19291,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec full ordered creation model: name validation first, level >= 10, clanId == 0, create/join cooldown equality boundaries, case-insensitive name uniqueness (`namesEqualCI`), and the initial clan state (level 0, leader privileges 2047, expiries 0); 16 audited theorems. Host DB insert/cooldown writes remain unrefined (issue 325).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/rules.rs::validate_clan_name"
@@ -19295,8 +19315,8 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -19375,23 +19395,33 @@
           "C4Spec.Clan"
         ],
         "theorems": [
+          "C4Spec.Proofs.Clan.nameCheck_ok_iff",
+          "C4Spec.Proofs.Clan.nameValid_implies_length",
+          "C4Spec.Proofs.Clan.nameValid_implies_ascii",
           "C4Spec.Proofs.Clan.nameValid_alpha",
           "C4Spec.Proofs.Clan.nameValid_too_short",
           "C4Spec.Proofs.Clan.nameValid_too_long",
           "C4Spec.Proofs.Clan.nameValid_invalid_char",
           "C4Spec.Proofs.Clan.nameValid_space_invalid",
-          "C4Spec.Proofs.Clan.nameValid_implies_length",
-          "C4Spec.Proofs.Clan.nameValid_implies_ascii",
           "C4Spec.Proofs.Clan.nameLengthValid_two",
           "C4Spec.Proofs.Clan.nameLengthValid_sixteen",
           "C4Spec.Proofs.Clan.nameLengthValid_seventeen",
-          "C4Spec.Proofs.Clan.asciiAlnum_digit",
-          "C4Spec.Proofs.Clan.asciiAlnum_upper",
-          "C4Spec.Proofs.Clan.asciiAlnum_lower",
-          "C4Spec.Proofs.Clan.asciiAlnum_punct"
+          "C4Spec.Proofs.Clan.trimFront_length_le",
+          "C4Spec.Proofs.Clan.trimFront_idempotent",
+          "C4Spec.Proofs.Clan.trimBack_idempotent",
+          "C4Spec.Proofs.Clan.normalizeName_idempotent",
+          "C4Spec.Proofs.Clan.normalizeName_known",
+          "C4Spec.Proofs.Clan.validateName_eq_ok_iff",
+          "C4Spec.Proofs.Clan.validateName_known_ok",
+          "C4Spec.Proofs.Clan.validateName_known_errors",
+          "C4Spec.Proofs.Clan.validateName_too_short",
+          "C4Spec.Proofs.Clan.validateName_too_long",
+          "C4Spec.Proofs.Clan.validateName_invalid",
+          "C4Spec.Proofs.Clan.namesEqualCI_iff",
+          "C4Spec.Proofs.Clan.namesEqualCI_alpha01"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 24 audited theorems; no Aeneas refinement.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -19403,7 +19433,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 14 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec full name normalization/validation model: JS trim/BOM whitespace sets with idempotent trim, UTF-16 length 2..16, ASCII-alphanumeric check, ordered error codes, stored trimmed name and case-insensitive equality; 24 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/rules.rs::validate_clan_name",
@@ -19426,7 +19456,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -19520,6 +19550,13 @@
           "C4Spec.Clan"
         ],
         "theorems": [
+          "C4Spec.Proofs.Clan.memberLimit_cases",
+          "C4Spec.Proofs.Clan.memberLimitOpt_none",
+          "C4Spec.Proofs.Clan.memberLimitOpt_some",
+          "C4Spec.Proofs.Clan.memberLimit_monotone",
+          "C4Spec.Proofs.Clan.underMemberLimit_iff",
+          "C4Spec.Proofs.Clan.underMemberLimit_ten",
+          "C4Spec.Proofs.Clan.underMemberLimit_full",
           "C4Spec.Proofs.Clan.memberLimit_zero",
           "C4Spec.Proofs.Clan.memberLimit_negative",
           "C4Spec.Proofs.Clan.memberLimit_one",
@@ -19529,8 +19566,8 @@
           "C4Spec.Proofs.Clan.memberLimit_five",
           "C4Spec.Proofs.Clan.memberLimit_bounds"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 15 audited theorems; no Aeneas refinement.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -19544,7 +19581,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 8 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec full member-limit table by clan level including the host NaN/absent sentinel, monotonicity and the invite capacity predicate; 15 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/rules.rs::member_limit"
@@ -19570,7 +19607,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -19650,14 +19687,34 @@
         "oracle-vectors/clan-lifecycle.json"
       ],
       "arithmetic": "mixed",
-      "classification": "tested-only",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Clan.lean",
+        "definitions": [
+          "C4Spec.Clan"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Clan.inviteCheck_ok_iff",
+          "C4Spec.Proofs.Clan.inviteCheck_no_clan",
+          "C4Spec.Proofs.Clan.inviteCheck_no_privilege",
+          "C4Spec.Proofs.Clan.inviteCheck_self_target",
+          "C4Spec.Proofs.Clan.inviteCheck_offline_target",
+          "C4Spec.Proofs.Clan.inviteCheck_target_has_clan",
+          "C4Spec.Proofs.Clan.inviteCheck_clan_invite_penalty",
+          "C4Spec.Proofs.Clan.inviteCheck_target_cooldown_before_capacity",
+          "C4Spec.Proofs.Clan.inviteCheck_penalty_before_capacity",
+          "C4Spec.Proofs.Clan.inviteCheck_target_has_clan_before_cooldown",
+          "C4Spec.Proofs.Clan.inviteCheck_clan_full_known",
+          "C4Spec.Proofs.Clan.inviteCheck_under_limit_l4",
+          "C4Spec.Proofs.Clan.inviteCheck_capacity_boundary_level2",
+          "C4Spec.Proofs.Clan.inviteCheck_ok_known",
+          "C4Spec.Proofs.Clan.inviteCheck_not_full_members_precede_capacity",
+          "C4Spec.Proofs.Clan.underMemberLimit_iff"
+        ],
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 16 audited theorems; no Aeneas refinement.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -19670,7 +19727,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec ordered invite predicate: privilege, target validity (self/offline), clan-invite penalty, target clan, target join cooldown and memberLimit capacity, with C4/Lisvus target penalties preceding capacity; 16 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/rules.rs::member_limit"
@@ -19693,8 +19750,8 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -19806,10 +19863,24 @@
         ],
         "theorems": [
           "C4Spec.Proofs.Clan.joinCooldownMs_eq",
-          "C4Spec.Proofs.Clan.joinCooldownMs_hours"
+          "C4Spec.Proofs.Clan.joinCooldownMs_hours",
+          "C4Spec.Proofs.Clan.joinExpiryAfterRemoval_eq",
+          "C4Spec.Proofs.Clan.joinCooldownActive_iff",
+          "C4Spec.Proofs.Clan.joinCooldownActive_just_removed",
+          "C4Spec.Proofs.Clan.joinCooldownActive_23h59m59s",
+          "C4Spec.Proofs.Clan.joinCooldownActive_exact_24h",
+          "C4Spec.Proofs.Clan.joinCooldownActive_after",
+          "C4Spec.Proofs.Clan.joinCooldownRemaining_just_removed",
+          "C4Spec.Proofs.Clan.joinCooldownRemaining_one_ms",
+          "C4Spec.Proofs.Clan.joinCooldownRemaining_exact",
+          "C4Spec.Proofs.Clan.joinCooldownRemaining_after",
+          "C4Spec.Proofs.Clan.joinCooldownRemaining_nonneg",
+          "C4Spec.Proofs.Clan.joinCooldownRemaining_positive_iff",
+          "C4Spec.Proofs.Clan.joinExpiryAfterSuccess_eq",
+          "C4Spec.Proofs.Clan.joinExpiryAfterSuccess_inactive"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 16 audited theorems; no Aeneas refinement. Limit: Runtime write/read of the cooldown expiry is absent (issue 325).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -19824,7 +19895,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 2 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec join-cooldown model: 24h constant, expiry write (now + 86,400,000 ms), strict `now < expiry` active boundary, clamped remaining milliseconds and success/reset clearing; 16 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -19850,7 +19921,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -19920,14 +19991,33 @@
         "oracle-vectors/clan-lifecycle.json"
       ],
       "arithmetic": "mixed",
-      "classification": "tested-only",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Clan.lean",
+        "definitions": [
+          "C4Spec.Clan"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Clan.acceptCheck_ok_iff",
+          "C4Spec.Proofs.Clan.acceptCheck_ok_known",
+          "C4Spec.Proofs.Clan.acceptCheck_declined",
+          "C4Spec.Proofs.Clan.acceptCheck_missing_invite",
+          "C4Spec.Proofs.Clan.acceptCheck_target_joined",
+          "C4Spec.Proofs.Clan.acceptCheck_inviter_left",
+          "C4Spec.Proofs.Clan.acceptCheck_no_privilege",
+          "C4Spec.Proofs.Clan.acceptCheck_clan_full",
+          "C4Spec.Proofs.Clan.acceptCheck_target_cooldown",
+          "C4Spec.Proofs.Clan.acceptCheck_decline_consumes_invite",
+          "C4Spec.Proofs.Clan.acceptCommit_consumes_pending",
+          "C4Spec.Proofs.Clan.acceptCommit_ok",
+          "C4Spec.Proofs.Clan.acceptCommit_reject",
+          "C4Spec.Proofs.Clan.acceptCommit_decline_leaves_member",
+          "C4Spec.Proofs.Clan.joinedMember_fields"
+        ],
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 16 audited theorems; no Aeneas refinement.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -19939,7 +20029,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec accept/decline/commit model: pending-invite first, decline, inviter clan/privilege, target state/cooldown, capacity; single-use pending consumption; membership initialisation with privileges 0 and cleared expiries; 16 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -19959,8 +20049,8 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -20051,14 +20141,34 @@
         "oracle-vectors/clan-lifecycle.json"
       ],
       "arithmetic": "mixed",
-      "classification": "tested-only",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Clan.lean",
+        "definitions": [
+          "C4Spec.Clan"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Clan.leaveCheck_ok",
+          "C4Spec.Proofs.Clan.leaveCheck_leader",
+          "C4Spec.Proofs.Clan.leaveCheck_no_clan",
+          "C4Spec.Proofs.Clan.oustCheck_leader_ok",
+          "C4Spec.Proofs.Clan.oustCheck_non_leader",
+          "C4Spec.Proofs.Clan.oustCheck_self",
+          "C4Spec.Proofs.Clan.oustCheck_missing",
+          "C4Spec.Proofs.Clan.oustCheck_no_clan",
+          "C4Spec.Proofs.Clan.removedMember_fields",
+          "C4Spec.Proofs.Clan.removedMember_preserves_createExpiry",
+          "C4Spec.Proofs.Clan.removedMember_title",
+          "C4Spec.Proofs.Clan.applyExit_ok",
+          "C4Spec.Proofs.Clan.applyExit_reject",
+          "C4Spec.Proofs.Clan.applyExit_leader_leave_none",
+          "C4Spec.Proofs.Clan.applyExit_leave_ok",
+          "C4Spec.Proofs.Clan.applyExit_oust_ok"
+        ],
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 16 audited theorems; no Aeneas refinement.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -20071,7 +20181,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec leave/oust transition model: non-leader leave, leader-cannot-leave, leader-only oust by name (offline allowed, self rejected, missing member rejected), removal clearing clan/privileges/title and writing the 24h join expiry; 16 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -20094,8 +20204,8 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -20173,14 +20283,27 @@
         "oracle-vectors/clan-lifecycle.json"
       ],
       "arithmetic": "mixed",
-      "classification": "tested-only",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Clan.lean",
+        "definitions": [
+          "C4Spec.Clan"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Clan.dissolveCheck_known",
+          "C4Spec.Proofs.Clan.dissolvedMember_fields",
+          "C4Spec.Proofs.Clan.dissolveWorld_clan_removed",
+          "C4Spec.Proofs.Clan.dissolveWorld_name_reusable",
+          "C4Spec.Proofs.Clan.dissolveWorld_member_count",
+          "C4Spec.Proofs.Clan.dissolveWorld_members_cleared",
+          "C4Spec.Proofs.Clan.dissolveWorld_rejected",
+          "C4Spec.Proofs.Clan.dissolveWorld_hall_block_unchanged",
+          "C4Spec.Proofs.Clan.dissolve_clears_title"
+        ],
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 9 audited theorems; no Aeneas refinement.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -20192,7 +20315,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec dissolve model: leader-only, hall-owned/bid refusal, member release clearing clan/privileges/title/expiries, clan row removal and name reuse; 9 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -20212,8 +20335,8 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -20293,10 +20416,33 @@
           "C4Spec.Proofs.Clan.cpAll_eq",
           "C4Spec.Proofs.Clan.cpAll_eq_pow",
           "C4Spec.Proofs.Clan.maskPrivileges_le",
-          "C4Spec.Proofs.Clan.maskPrivileges_idempotent"
+          "C4Spec.Proofs.Clan.maskPrivileges_idempotent",
+          "C4Spec.Proofs.Clan.setPrivilegesCheck_ok_iff",
+          "C4Spec.Proofs.Clan.setPrivilegesValue_eq",
+          "C4Spec.Proofs.Clan.setPrivilegesValue_le",
+          "C4Spec.Proofs.Clan.setPrivilegesValue_known_4095",
+          "C4Spec.Proofs.Clan.setPrivilegesValue_known_1",
+          "C4Spec.Proofs.Clan.setPrivilegesValue_none_nonleader",
+          "C4Spec.Proofs.Clan.setPrivileges_nonleader",
+          "C4Spec.Proofs.Clan.setPrivileges_self",
+          "C4Spec.Proofs.Clan.setPrivileges_nonmember",
+          "C4Spec.Proofs.Clan.setPrivileges_negative",
+          "C4Spec.Proofs.Clan.setPrivileges_noninteger",
+          "C4Spec.Proofs.Clan.pledgePowerActionOf_one",
+          "C4Spec.Proofs.Clan.pledgePowerActionOf_two",
+          "C4Spec.Proofs.Clan.pledgePowerActionOf_three",
+          "C4Spec.Proofs.Clan.pledgePowerActionOf_four",
+          "C4Spec.Proofs.Clan.pledgePowerAllowed_show_self",
+          "C4Spec.Proofs.Clan.pledgePowerAllowed_show_target",
+          "C4Spec.Proofs.Clan.pledgePowerAllowed_set_nonleader",
+          "C4Spec.Proofs.Clan.pledgePowerAllowed_set_nonmember",
+          "C4Spec.Proofs.Clan.pledgePowerAllowed_set_ok",
+          "C4Spec.Proofs.Clan.pledgePowerAllowed_invalid_action",
+          "C4Spec.Proofs.Clan.pledgePowerAllowed_no_clan",
+          "C4Spec.Proofs.Clan.initialClanState_leaderPrivileges"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 27 audited theorems; no Aeneas refinement.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -20309,7 +20455,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 4 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec full privilege model: bit constants and CP_ALL, mask = raw mod 2048, ordered set-privileges gate (leader, not self, member, non-negative integer), RequestPledgePower actions 1/2/3 and leader start at 2047; 27 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -20332,7 +20478,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -20426,14 +20572,41 @@
         "oracle-vectors/clan-lifecycle.json"
       ],
       "arithmetic": "mixed",
-      "classification": "tested-only",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Clan.lean",
+        "definitions": [
+          "C4Spec.Clan"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Clan.titleCheck_ok_iff",
+          "C4Spec.Proofs.Clan.titleCheck_ok_known",
+          "C4Spec.Proofs.Clan.titleCheck_no_privilege",
+          "C4Spec.Proofs.Clan.titleCheck_level_two",
+          "C4Spec.Proofs.Clan.titleCheck_not_member",
+          "C4Spec.Proofs.Clan.titleCheck_no_clan",
+          "C4Spec.Proofs.Clan.titleCheck_length_boundary",
+          "C4Spec.Proofs.Clan.titleCheck_order_privilege_before_level",
+          "C4Spec.Proofs.Clan.crestCheck_ok_iff",
+          "C4Spec.Proofs.Clan.crestCheck_deleted_iff",
+          "C4Spec.Proofs.Clan.crestCheck_known",
+          "C4Spec.Proofs.Clan.removedMember_title",
+          "C4Spec.Proofs.Clan.dissolve_clears_title",
+          "C4Spec.Proofs.Clan.crestIdMin_eq",
+          "C4Spec.Proofs.Clan.crestIdMax_eq",
+          "C4Spec.Proofs.Clan.crestIdInHighRange_known",
+          "C4Spec.Proofs.Clan.crestIdInHighRange_bounds",
+          "C4Spec.Proofs.Clan.isLegacyBmpPayload_true",
+          "C4Spec.Proofs.Clan.isLegacyBmpPayload_short",
+          "C4Spec.Proofs.Clan.isLegacyBmpPayload_not_bm",
+          "C4Spec.Proofs.Clan.isLegacyBmpPayload_implies_length",
+          "C4Spec.Proofs.Clan.crestClientData_passthrough",
+          "C4Spec.Proofs.Clan.crestClientData_transcodes"
+        ],
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 23 audited theorems; no Aeneas refinement.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -20446,7 +20619,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec title/crest model: ordered title gate (GIVE_TITLE, clan level>=3, same-clan target, 32-code-unit limit), title clearing on exit/dissolve, ordered crest gate (MANAGE_CREST, not dissolving, empty clear, <=256 bytes, level>=3), high-range crest id 0x10000000..0x7fffffff and legacy BMP (>=54 bytes, 'BM') transcode dispatch/pass-through; 23 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -20471,8 +20644,8 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -20572,24 +20745,25 @@
           "C4Spec.Clan"
         ],
         "theorems": [
+          "C4Spec.Proofs.Clan.levelCost_exhaustive",
+          "C4Spec.Proofs.Clan.levelSp_cap",
+          "C4Spec.Proofs.Clan.levelCost_above_cap",
           "C4Spec.Proofs.Clan.levelSp_zero",
           "C4Spec.Proofs.Clan.levelSp_one",
           "C4Spec.Proofs.Clan.levelSp_two",
           "C4Spec.Proofs.Clan.levelSp_three",
           "C4Spec.Proofs.Clan.levelSp_four",
-          "C4Spec.Proofs.Clan.levelSp_cap",
           "C4Spec.Proofs.Clan.levelAdena_zero",
           "C4Spec.Proofs.Clan.levelAdena_one",
           "C4Spec.Proofs.Clan.levelAdena_two",
+          "C4Spec.Proofs.Clan.levelProofItem_zero",
           "C4Spec.Proofs.Clan.levelProofItem_two",
           "C4Spec.Proofs.Clan.levelProofItem_three",
           "C4Spec.Proofs.Clan.levelProofItem_four",
-          "C4Spec.Proofs.Clan.levelProofItem_zero",
-          "C4Spec.Proofs.Clan.maxClanLevel_eq",
-          "C4Spec.Proofs.Clan.levelCost_above_cap"
+          "C4Spec.Proofs.Clan.maxClanLevel_eq"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 16 audited theorems; no Aeneas refinement. Limit: Runtime player level-up flow absent (issue 326); state-consuming flow proven under clan.level_up_cost.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -20603,7 +20777,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 15 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec level-cost table: exhaustive case characterization of SP/Adena/proof-item costs for levels 0..4 and the zero-cost level-5 cap; 16 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -20625,7 +20799,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -20710,14 +20884,43 @@
         "oracle-vectors/clan-level.json"
       ],
       "arithmetic": "mixed",
-      "classification": "tested-only",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Clan.lean",
+        "definitions": [
+          "C4Spec.Clan"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Clan.levelUpAllowed_implies_sp",
+          "C4Spec.Proofs.Clan.levelUpAllowed_implies_adena",
+          "C4Spec.Proofs.Clan.levelUpAllowed_implies_proof",
+          "C4Spec.Proofs.Clan.levelUpCheck_ok_iff",
+          "C4Spec.Proofs.Clan.levelUp_some_iff",
+          "C4Spec.Proofs.Clan.levelUp_none_of_not_allowed",
+          "C4Spec.Proofs.Clan.levelUp_level_succ",
+          "C4Spec.Proofs.Clan.levelUp_sp_conservation",
+          "C4Spec.Proofs.Clan.levelUp_adena_conservation",
+          "C4Spec.Proofs.Clan.levelUp_consumes_proof",
+          "C4Spec.Proofs.Clan.levelUp_cap_none",
+          "C4Spec.Proofs.Clan.levelUp_0_to_1",
+          "C4Spec.Proofs.Clan.levelUp_1_to_2",
+          "C4Spec.Proofs.Clan.levelUp_2_to_3",
+          "C4Spec.Proofs.Clan.levelUp_3_to_4",
+          "C4Spec.Proofs.Clan.levelUp_4_to_5",
+          "C4Spec.Proofs.Clan.levelUp_level5_cap",
+          "C4Spec.Proofs.Clan.levelUp_not_leader",
+          "C4Spec.Proofs.Clan.levelUp_dissolving",
+          "C4Spec.Proofs.Clan.levelUp_sp_short",
+          "C4Spec.Proofs.Clan.levelUp_adena_short",
+          "C4Spec.Proofs.Clan.levelUp_proof_missing",
+          "C4Spec.Proofs.Clan.levelUp_proof_wrong",
+          "C4Spec.Proofs.Clan.levelUp_check_codes_known",
+          "C4Spec.Proofs.Clan.levelUp_duplicate_second_fails"
+        ],
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 25 audited theorems; no Aeneas refinement.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -20730,7 +20933,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec atomic clan level-up transition: ordered guard (leader, not dissolving, level-5 cap, SP, Adena, proof item), exact SP/Adena conservation, proof-item consumption, no partial spend on failure, known values for all five steps and duplicate-spend refusal; 25 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/clan_rules_ext.rs::alliance_is_chest"
@@ -20755,8 +20958,8 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -20866,14 +21069,35 @@
         "oracle-vectors/clan-war.json"
       ],
       "arithmetic": "mixed",
-      "classification": "tested-only",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Clan.lean",
+        "definitions": [
+          "C4Spec.Clan"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Clan.normalizeIdentity_allyId",
+          "C4Spec.Proofs.Clan.normalizeIdentity_allyName",
+          "C4Spec.Proofs.Clan.normalizeIdentity_allyCrestId",
+          "C4Spec.Proofs.Clan.identityFields_eq",
+          "C4Spec.Proofs.Clan.isCastleClan_direct",
+          "C4Spec.Proofs.Clan.isCastleClan_via_alliance",
+          "C4Spec.Proofs.Clan.isCastleClan_other_alliance",
+          "C4Spec.Proofs.Clan.isCastleClan_no_owner",
+          "C4Spec.Proofs.Clan.isCastleClan_empty_alliance",
+          "C4Spec.Proofs.Clan.isCastleClan_ally_member_is_castle_clan",
+          "C4Spec.Proofs.Clan.castleClanDawnOnly_known",
+          "C4Spec.Proofs.Clan.castleClanDawnOnly_iff",
+          "C4Spec.Proofs.Clan.sameAlliance_zero_left",
+          "C4Spec.Proofs.Clan.sameAlliance_same",
+          "C4Spec.Proofs.Clan.sameAlliance_blocks_war",
+          "C4Spec.Proofs.Clan.warDeclarationCheck_same_alliance",
+          "C4Spec.Proofs.Clan.warDeclarationCheck_zero_alliance_not_same"
+        ],
+        "status": "proven-component",
+        "notes": "Clean-room C4Spec model; 17 audited theorems; no Aeneas refinement. Limit: Only identity/relation predicates are proven; management and wire/DB transport are outside this model (authority-blocked).",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -20889,7 +21113,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec alliance identity/relation predicates: allyId/allyName/allyCrestId field preservation, castle-clan derivation (owner or alliance containing the owner), Dawn-only Seven Signs eligibility and same-alliance war prohibition; 17 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -20921,8 +21145,8 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -20977,14 +21201,40 @@
         "oracle-vectors/clan-war.json"
       ],
       "arithmetic": "mixed",
-      "classification": "open-gap",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Social.lean",
+        "definitions": [
+          "C4Spec.Social"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Social.allianceFormOk_iff",
+          "C4Spec.Proofs.Social.allianceForm_some_iff",
+          "C4Spec.Proofs.Social.allianceForm_cap_bounds",
+          "C4Spec.Proofs.Social.allianceForm_leader_member",
+          "C4Spec.Proofs.Social.allianceInviteOk_iff",
+          "C4Spec.Proofs.Social.allianceInvite_none_dissolved",
+          "C4Spec.Proofs.Social.allianceInvite_none_duplicate",
+          "C4Spec.Proofs.Social.allianceInvite_none_zero",
+          "C4Spec.Proofs.Social.allianceInvite_none_full",
+          "C4Spec.Proofs.Social.allianceInvite_some_iff",
+          "C4Spec.Proofs.Social.allianceInvite_some_mem",
+          "C4Spec.Proofs.Social.allianceInvite_size_succ",
+          "C4Spec.Proofs.Social.allianceInvite_preserves_cap",
+          "C4Spec.Proofs.Social.allianceInvite_cap_boundary",
+          "C4Spec.Proofs.Social.allianceInvite_preserves_leader",
+          "C4Spec.Proofs.Social.allianceLeave_removes",
+          "C4Spec.Proofs.Social.allianceLeave_size_le",
+          "C4Spec.Proofs.Social.allianceLeave_preserves_other",
+          "C4Spec.Proofs.Social.allianceLeave_leader_removed",
+          "C4Spec.Proofs.Social.allianceDissolve_empties",
+          "C4Spec.Proofs.Social.allianceDissolve_dissolved",
+          "C4Spec.Proofs.Social.allianceDissolve_size_zero"
+        ],
+        "status": "proven-component",
+        "notes": "Clean-room C4Spec model; 22 audited theorems; no Aeneas refinement. Limit: Authority-blocked; parameterized model only, no canonical cap or handler.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -20995,7 +21245,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Parameterized clean-room alliance management model: formation (2..maxClans distinct non-zero members containing the leader), invite/leave/dissolve transitions and cap invariants with caller-supplied `maxClans`; 22 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -21012,8 +21262,8 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Social.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -21112,22 +21362,35 @@
           "C4Spec.Clan"
         ],
         "theorems": [
+          "C4Spec.Proofs.Clan.warDeclarationCheck_ok_iff",
+          "C4Spec.Proofs.Clan.warRefusalCheck_known",
+          "C4Spec.Proofs.Clan.warRefusalCheck_some_ne_ok",
+          "C4Spec.Proofs.Clan.warDeclarationCheck_not_found",
+          "C4Spec.Proofs.Clan.warDeclarationCheck_own_clan",
+          "C4Spec.Proofs.Clan.warDeclarationCheck_same_alliance",
+          "C4Spec.Proofs.Clan.warDeclarationCheck_different_alliance_ok",
+          "C4Spec.Proofs.Clan.warDeclarationCheck_zero_alliance_not_same",
+          "C4Spec.Proofs.Clan.warDeclarationCheck_manual_no_member_min",
+          "C4Spec.Proofs.Clan.warDeclarationCheck_autonomous_requires_members",
+          "C4Spec.Proofs.Clan.warDeclarationCheck_replying_target_small",
+          "C4Spec.Proofs.Clan.warDeclarationCheck_autonomous_reply_still_checks_declarer",
+          "C4Spec.Proofs.Clan.warDeclarationCheck_limit_boundary",
+          "C4Spec.Proofs.Clan.warDeclarationCheck_dissolving_and_level",
+          "C4Spec.Proofs.Clan.warPrivilegeOk_known",
+          "C4Spec.Proofs.Clan.warDeclarePermitted_iff",
+          "C4Spec.Proofs.Clan.warDeclarePermitted_known",
+          "C4Spec.Proofs.Clan.warCanWage_iff",
+          "C4Spec.Proofs.Clan.warCanWage_fifteen",
+          "C4Spec.Proofs.Clan.warCanWage_fourteen",
           "C4Spec.Proofs.Clan.warDeclarationAllowed_implies_level",
           "C4Spec.Proofs.Clan.warDeclarationAllowed_implies_target_level",
           "C4Spec.Proofs.Clan.warDeclarationAllowed_implies_limit",
           "C4Spec.Proofs.Clan.warDeclarationAllowed_implies_not_allied",
           "C4Spec.Proofs.Clan.warDeclarationAllowed_implies_not_dissolving",
-          "C4Spec.Proofs.Clan.warDeclarationAllowed_implies_privilege",
-          "C4Spec.Proofs.Clan.warDeclarationAllowed_manual_no_member_min",
-          "C4Spec.Proofs.Clan.warCanWage_iff",
-          "C4Spec.Proofs.Clan.warCanWage_fifteen",
-          "C4Spec.Proofs.Clan.warCanWage_fourteen",
-          "C4Spec.Proofs.Clan.sameAlliance_zero_left",
-          "C4Spec.Proofs.Clan.sameAlliance_same",
-          "C4Spec.Proofs.Clan.sameAlliance_blocks_war"
+          "C4Spec.Proofs.Clan.warDeclarationAllowed_implies_privilege"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 26 audited theorems; no Aeneas refinement.",
         "refinement": null
       },
       "knownDivergences": [
@@ -21150,7 +21413,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core clan_rules_ext war kernels and l2-server client_requests/clan relation paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 13 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec ordered clan-war declaration kernel + requester privilege: not-found, self, same non-zero alliance, dissolving/level/member refusals (manual/autonomous/reply), 30-outgoing-declaration limit, leader/CP_CL_CLAN_WAR privilege and canWage; 26 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/clan_rules_ext.rs::war_declaration",
@@ -21176,7 +21439,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -21277,25 +21540,32 @@
           "C4Spec.Clan"
         ],
         "theorems": [
-          "C4Spec.Proofs.Clan.warBits_neutral",
-          "C4Spec.Proofs.Clan.warBits_incoming_only",
-          "C4Spec.Proofs.Clan.warBits_outgoing",
-          "C4Spec.Proofs.Clan.warBits_mutual",
-          "C4Spec.Proofs.Clan.warBits_outgoing_eq",
-          "C4Spec.Proofs.Clan.warBits_mutual_eq",
-          "C4Spec.Proofs.Clan.warBits_no_nondeclaration",
-          "C4Spec.Proofs.Clan.warBits_declared_set",
-          "C4Spec.Proofs.Clan.warBits_mutual_set",
-          "C4Spec.Proofs.Clan.warRelationName_neutral",
-          "C4Spec.Proofs.Clan.warRelationName_outgoing",
-          "C4Spec.Proofs.Clan.warRelationName_incoming",
-          "C4Spec.Proofs.Clan.warRelationName_mutual",
-          "C4Spec.Proofs.Clan.warRevision_eq_max",
-          "C4Spec.Proofs.Clan.warRevision_ge_left",
-          "C4Spec.Proofs.Clan.warRevision_ge_right"
+          "C4Spec.Proofs.Clan.emptyWarState_neutral",
+          "C4Spec.Proofs.Clan.warDeclare_active",
+          "C4Spec.Proofs.Clan.warDeclare_revision",
+          "C4Spec.Proofs.Clan.warDeclare_preserves_other",
+          "C4Spec.Proofs.Clan.warDeclare_history",
+          "C4Spec.Proofs.Clan.warDeclare_history_length",
+          "C4Spec.Proofs.Clan.warDeclare_history_append_only",
+          "C4Spec.Proofs.Clan.warWithdraw_deactivates",
+          "C4Spec.Proofs.Clan.warWithdraw_preserves_other",
+          "C4Spec.Proofs.Clan.warWithdraw_opposite",
+          "C4Spec.Proofs.Clan.warWithdraw_history",
+          "C4Spec.Proofs.Clan.warWithdraw_both_sides",
+          "C4Spec.Proofs.Clan.warCloseClan_closes_from",
+          "C4Spec.Proofs.Clan.warCloseClan_closes_to",
+          "C4Spec.Proofs.Clan.warCloseClan_preserves_other",
+          "C4Spec.Proofs.Clan.warCloseClan_history",
+          "C4Spec.Proofs.Clan.warCloseClan_closes_incident",
+          "C4Spec.Proofs.Clan.warStateRelation_mutual_iff",
+          "C4Spec.Proofs.Clan.warStateRelation_states",
+          "C4Spec.Proofs.Clan.warDeclare_back_makes_mutual",
+          "C4Spec.Proofs.Clan.warStateRevision_eq_max",
+          "C4Spec.Proofs.Clan.warStateRevision_ge_left",
+          "C4Spec.Proofs.Clan.warStateRevision_ge_right"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 23 audited theorems; no Aeneas refinement. Limit: Command 88-90 listing, roster-shrink, persistence and cold SimClan pairing are runtime/vector-pinned.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -21309,7 +21579,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core clan_rules_ext war kernels and l2-server client_requests/clan relation paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 16 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec directed clan-war state: per-pair active revision, append-only history, declare/withdraw/declare-back/close-on-clan-removal transitions, viewer-relative relation label and revision max; 23 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/clan_rules_ext.rs::war_relation",
@@ -21336,7 +21606,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -21440,16 +21710,21 @@
           "C4Spec.Proofs.Clan.warBits_no_nondeclaration",
           "C4Spec.Proofs.Clan.warBits_declared_set",
           "C4Spec.Proofs.Clan.warBits_mutual_set",
+          "C4Spec.Proofs.Clan.warBits_declared_iff",
+          "C4Spec.Proofs.Clan.warBits_mutual_iff",
+          "C4Spec.Proofs.Clan.warBits_full_spec",
+          "C4Spec.Proofs.Clan.warBits_incoming_only_zero",
           "C4Spec.Proofs.Clan.warRelationName_neutral",
           "C4Spec.Proofs.Clan.warRelationName_outgoing",
           "C4Spec.Proofs.Clan.warRelationName_incoming",
           "C4Spec.Proofs.Clan.warRelationName_mutual",
           "C4Spec.Proofs.Clan.warRevision_eq_max",
           "C4Spec.Proofs.Clan.warRevision_ge_left",
-          "C4Spec.Proofs.Clan.warRevision_ge_right"
+          "C4Spec.Proofs.Clan.warRevision_ge_right",
+          "C4Spec.Proofs.Clan.war_declaration_autoAttackable"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 21 audited theorems; no Aeneas refinement.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -21463,7 +21738,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core clan_rules_ext war kernels and l2-server client_requests/clan relation paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 16 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec viewer-relative clan-war RelationChanged contribution: 0x10000 declaration and 0x08000 mutual bits, 0x04000 never set, full four-case bit/relation table and revision, plus the D5 auto-attackable link (any active direction allows white-target force-attack); 21 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/clan_rules_ext.rs::war_relation"
@@ -21487,7 +21762,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -21586,13 +21861,25 @@
           "C4Spec.Clan"
         ],
         "theorems": [
-          "C4Spec.Proofs.Clan.outgoingDeclarationQuarters_iff",
-          "C4Spec.Proofs.Clan.outgoingDeclarationQuarters_true",
-          "C4Spec.Proofs.Clan.outgoingDeclarationQuarters_false",
-          "C4Spec.Proofs.Clan.warDeclarationAllowed_implies_level"
+          "C4Spec.Proofs.Clan.quarteringInput_iff",
+          "C4Spec.Proofs.Clan.quarteringInput_outgoing_only",
+          "C4Spec.Proofs.Clan.quarteringInput_incoming_only",
+          "C4Spec.Proofs.Clan.quarteringInput_festival_only",
+          "C4Spec.Proofs.Clan.quarteringInput_mutual_not_required",
+          "C4Spec.Proofs.Clan.resolveKillerClan_isSummon",
+          "C4Spec.Proofs.Clan.resolveKillerClan_isKiller",
+          "C4Spec.Proofs.Clan.quarteringForDeath_iff",
+          "C4Spec.Proofs.Clan.quarteringForDeath_outgoing_only",
+          "C4Spec.Proofs.Clan.quarteringForDeath_incoming_only_false",
+          "C4Spec.Proofs.Clan.quarteringForDeath_mutual_not_required",
+          "C4Spec.Proofs.Clan.quarteringForDeath_festival_only",
+          "C4Spec.Proofs.Clan.quarteringForDeath_summon_uses_owner",
+          "C4Spec.Proofs.Clan.quarteringForDeath_no_war_no_festival",
+          "C4Spec.Proofs.Clan.deathPenaltyContextOf_quarterPenalty_iff",
+          "C4Spec.Proofs.Clan.deathPenaltyContextOf_clanWar"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 16 audited theorems; no Aeneas refinement. Limit: D1 owns the quartering formula/no-penalty priority; onDie handler and f64 war_relation runtime are vector-tested.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -21607,7 +21894,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core clan_rules_ext war kernels and l2-server client_requests/clan relation paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 4 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec D6 quartering input: outgoing declaration OR Seven Signs festival, incoming-only rejected, mutual not required, summon/pet owner clan resolution, and the DeathPenaltyContext (clanWar/festival) handoff to D1; 16 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/clan_rules_ext.rs::war_relation",
@@ -21632,7 +21919,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -21718,14 +22005,26 @@
         "oracle-vectors/clan-war.json"
       ],
       "arithmetic": "mixed",
-      "classification": "open-gap",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Clan.lean",
+        "definitions": [
+          "C4Spec.Clan"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Clan.warExpired_false_without_auto",
+          "C4Spec.Proofs.Clan.warExpired_iff",
+          "C4Spec.Proofs.Clan.warExpired_boundary",
+          "C4Spec.Proofs.Clan.warExpired_monotone",
+          "C4Spec.Proofs.Clan.redeclareAllowed_iff",
+          "C4Spec.Proofs.Clan.redeclareAllowed_boundary",
+          "C4Spec.Proofs.Clan.redeclareAllowed_zero_cooldown",
+          "C4Spec.Proofs.Clan.redeclareAllowed_monotone"
+        ],
+        "status": "proven-component",
+        "notes": "Clean-room C4Spec model; 8 audited theorems; no Aeneas refinement. Limit: Authority-blocked; parameterized timing policy only.",
+        "refinement": null
       },
       "knownDivergences": [
         {
@@ -21749,7 +22048,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core clan_rules_ext war kernels and l2-server client_requests/clan relation paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Parameterized authority-blocked war timing model: expiry only when `autoExpiry` is enabled and `start + durationMs <= now`, redeclaration only once `withdrawnAt + redeclareCooldownMs <= now`, with boundary/monotonicity invariants for caller-supplied parameters; 8 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -21768,8 +22067,8 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -21874,6 +22173,14 @@
           "C4Spec.Siege"
         ],
         "theorems": [
+          "C4Spec.Proofs.Siege.registrationCheck_ok_iff",
+          "C4Spec.Proofs.Siege.registrationCheck_no_clan",
+          "C4Spec.Proofs.Siege.registrationCheck_not_leader",
+          "C4Spec.Proofs.Siege.registrationCheck_level3",
+          "C4Spec.Proofs.Siege.registrationCheck_closed",
+          "C4Spec.Proofs.Siege.registrationCheck_owns_another",
+          "C4Spec.Proofs.Siege.registrationCheck_defender_owns_another_ok",
+          "C4Spec.Proofs.Siege.registrationCheck_attack_ok",
           "C4Spec.Proofs.Siege.registrationOpen_before",
           "C4Spec.Proofs.Siege.registrationOpen_at_close",
           "C4Spec.Proofs.Siege.registrationOpen_after_close",
@@ -21884,11 +22191,27 @@
           "C4Spec.Proofs.Siege.canRegister_nonleader",
           "C4Spec.Proofs.Siege.canRegister_no_clan",
           "C4Spec.Proofs.Siege.canRegister_owns_another",
+          "C4Spec.Proofs.Siege.canRegister_defender_owns_another",
           "C4Spec.Proofs.Siege.canRegister_after_close",
-          "C4Spec.Proofs.Siege.canRegister_defender_owns_another"
+          "C4Spec.Proofs.Siege.setReg_same",
+          "C4Spec.Proofs.Siege.setReg_other",
+          "C4Spec.Proofs.Siege.applyRegistration_attack_sets",
+          "C4Spec.Proofs.Siege.applyRegistration_attack_owns_another_unchanged",
+          "C4Spec.Proofs.Siege.applyRegistration_defend_pending",
+          "C4Spec.Proofs.Siege.applyRegistration_defend_no_owner_unchanged",
+          "C4Spec.Proofs.Siege.applyRegistration_defend_ignores_owns_another",
+          "C4Spec.Proofs.Siege.applyRegistration_approve_defender",
+          "C4Spec.Proofs.Siege.applyRegistration_approve_non_owner_unchanged",
+          "C4Spec.Proofs.Siege.applyRegistration_cancel_removes",
+          "C4Spec.Proofs.Siege.applyRegistration_owner_auto",
+          "C4Spec.Proofs.Siege.applyRegistration_refused_nonleader",
+          "C4Spec.Proofs.Siege.applyRegistration_refused_no_clan",
+          "C4Spec.Proofs.Siege.applyRegistration_refused_low_level",
+          "C4Spec.Proofs.Siege.applyRegistration_refused_closed"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes."
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 35 audited theorems; no Aeneas refinement.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -21901,7 +22224,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 11 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec siege registration model: ordered eligibility codes (clan/leader/level>=4/open window/attacker-owns-another), registration map transitions for attack/defend/cancel/approve/owner-auto-defender and refusal no-ops; 36 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/rules.rs::first_window",
@@ -21930,7 +22253,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -22024,10 +22347,19 @@
           "C4Spec.Proofs.Siege.side_defender_no_battle",
           "C4Spec.Proofs.Siege.side_defender_original_owner",
           "C4Spec.Proofs.Siege.side_defender_after_change",
-          "C4Spec.Proofs.Siege.side_neutral"
+          "C4Spec.Proofs.Siege.side_neutral",
+          "C4Spec.Proofs.Siege.participant_iff",
+          "C4Spec.Proofs.Siege.participant_attacker_owns_another",
+          "C4Spec.Proofs.Siege.participant_attacker_ok",
+          "C4Spec.Proofs.Siege.participant_defender_owns_another",
+          "C4Spec.Proofs.Siege.participant_inactive",
+          "C4Spec.Proofs.Siege.participant_outside",
+          "C4Spec.Proofs.Siege.participant_none",
+          "C4Spec.Proofs.Siege.participant_implies_side",
+          "C4Spec.Proofs.Siege.participant_owner_defender"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 17 audited theorems; no Aeneas refinement.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -22040,7 +22372,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 8 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec siege side derivation (all branches) plus participant predicate (active siege, inside battlefield, holds side, attacker not owning another castle); 17 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/rules.rs::side"
@@ -22066,7 +22398,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -22169,10 +22501,15 @@
           "C4Spec.Proofs.Siege.relationBits_defender_enemy_viewer",
           "C4Spec.Proofs.Siege.relationBits_attacker_ally_viewer_defender",
           "C4Spec.Proofs.Siege.relationBits_attacker_enemy_viewer_attacker",
-          "C4Spec.Proofs.Siege.relationBits_viewer_outside"
+          "C4Spec.Proofs.Siege.relationBits_viewer_outside",
+          "C4Spec.Proofs.Siege.relationBits_active",
+          "C4Spec.Proofs.Siege.relationBits_active_positive",
+          "C4Spec.Proofs.Siege.relationBits_zero_iff",
+          "C4Spec.Proofs.Siege.relationBits_enemy_iff",
+          "C4Spec.Proofs.Siege.relationBits_ally_iff"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 14 audited theorems; no Aeneas refinement.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -22186,7 +22523,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 9 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec viewer-relative siege RelationChanged bits: participant 0x200, attacker 0x400, viewer-dependent ally 0x800 / enemy 0x1000 (enemy requires different clans and at least one attacker), with full active formula and enemy/ally iff; 14 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/rules.rs::side"
@@ -22210,7 +22547,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -22286,14 +22623,59 @@
         "oracle-vectors/siege-rules.json"
       ],
       "arithmetic": "mixed",
-      "classification": "tested-only",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Siege.lean",
+        "definitions": [
+          "C4Spec.Siege"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Siege.inBounds_iff",
+          "C4Spec.Proofs.Siege.inBounds_inside",
+          "C4Spec.Proofs.Siege.inBounds_min_edge",
+          "C4Spec.Proofs.Siege.inBounds_max_edge",
+          "C4Spec.Proofs.Siege.inBounds_out_x",
+          "C4Spec.Proofs.Siege.inBounds_out_z",
+          "C4Spec.Proofs.Siege.containsArea_no_points",
+          "C4Spec.Proofs.Siege.containsArea_requires_bounds",
+          "C4Spec.Proofs.Siege.containsArea_polygon_inside",
+          "C4Spec.Proofs.Siege.containsArea_polygon_outside_bounds",
+          "C4Spec.Proofs.Siege.containsArea_polygon_outside_z",
+          "C4Spec.Proofs.Siege.containsZone_single",
+          "C4Spec.Proofs.Siege.containsZone_union_first",
+          "C4Spec.Proofs.Siege.containsZone_union_second",
+          "C4Spec.Proofs.Siege.containsZone_union_outside",
+          "C4Spec.Proofs.Siege.containsZone_iff",
+          "C4Spec.Proofs.Siege.cellX_100",
+          "C4Spec.Proofs.Siege.cellY_100",
+          "C4Spec.Proofs.Siege.cellX_neg1",
+          "C4Spec.Proofs.Siege.cellX_neg32768",
+          "C4Spec.Proofs.Siege.cellX_neg32769",
+          "C4Spec.Proofs.Siege.cellX_min_cell",
+          "C4Spec.Proofs.Siege.cellY_min_cell",
+          "C4Spec.Proofs.Siege.cellX_196708",
+          "C4Spec.Proofs.Siege.cellY_229476",
+          "C4Spec.Proofs.Siege.cellX_819300",
+          "C4Spec.Proofs.Siege.cellY_458852",
+          "C4Spec.Proofs.Siege.territoryTable_length",
+          "C4Spec.Proofs.Siege.territoryTable_castles_in_range",
+          "C4Spec.Proofs.Siege.lookupTerritory_empty",
+          "C4Spec.Proofs.Siege.lookupTerritory_some_mem",
+          "C4Spec.Proofs.Siege.lookupTerritory_none_of_absent",
+          "C4Spec.Proofs.Siege.territoryCastleId_100_100",
+          "C4Spec.Proofs.Siege.territoryCastleId_neg18408_113250",
+          "C4Spec.Proofs.Siege.territoryCastleId_147456_5834",
+          "C4Spec.Proofs.Siege.territoryCastleId_min_cell",
+          "C4Spec.Proofs.Siege.territoryCastleId_196708_229476",
+          "C4Spec.Proofs.Siege.territoryCastleId_819300_458852",
+          "C4Spec.Proofs.Siege.territoryCastleId_163940_229476",
+          "C4Spec.Proofs.Siege.territoryCastleId_outside",
+          "C4Spec.Proofs.Siege.territoryCastleId_some_iff"
+        ],
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 41 audited theorems; no Aeneas refinement. Limit: Exact geometry/grid/table proven; f64 ray evaluation and catalog counts remain vector/data-pinned.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -22304,7 +22686,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec zone/territory model: inclusive bounds, exact integer odd-even point-in-polygon (cross-multiplication), zone union, arithmetic-shift cell formula `(x>>15)+20`/`(y>>15)+18`, sorted 87-cell tax table lookup and vector cells; 41 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/rules.rs::contains_area",
@@ -22328,8 +22710,8 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -22422,10 +22804,36 @@
           "C4Spec.Proofs.Siege.captureComplete_multi_own",
           "C4Spec.Proofs.Siege.captureComplete_multi_mixed",
           "C4Spec.Proofs.Siege.captureComplete_multi_other",
-          "C4Spec.Proofs.Siege.captureComplete_implies_all"
+          "C4Spec.Proofs.Siege.captureComplete_implies_all",
+          "C4Spec.Proofs.Siege.sealAllowed_iff",
+          "C4Spec.Proofs.Siege.sealAllowed_ok",
+          "C4Spec.Proofs.Siege.sealAllowed_already_sealed",
+          "C4Spec.Proofs.Siege.sealAllowed_no_los",
+          "C4Spec.Proofs.Siege.sealAllowed_inner_closed",
+          "C4Spec.Proofs.Siege.sealCompletes_iff",
+          "C4Spec.Proofs.Siege.sealCompletes_single",
+          "C4Spec.Proofs.Siege.sealCompletes_multi_first",
+          "C4Spec.Proofs.Siege.sealCompletes_multi_second",
+          "C4Spec.Proofs.Siege.sealCompletes_multi_mixed",
+          "C4Spec.Proofs.Siege.sealRecord_single",
+          "C4Spec.Proofs.Siege.sealRecord_multi_not_final",
+          "C4Spec.Proofs.Siege.sealRecord_multi_final",
+          "C4Spec.Proofs.Siege.sealRecord_multi_mixed",
+          "C4Spec.Proofs.Siege.sealStep_some_iff",
+          "C4Spec.Proofs.Siege.sealStep_none_of_not_complete",
+          "C4Spec.Proofs.Siege.applyCapture_owner",
+          "C4Spec.Proofs.Siege.applyCapture_captured",
+          "C4Spec.Proofs.Siege.applyCapture_seals_cleared",
+          "C4Spec.Proofs.Siege.applyCapture_formerOwner",
+          "C4Spec.Proofs.Siege.applyCapture_takeover",
+          "C4Spec.Proofs.Siege.applyCapture_doors_cleared",
+          "C4Spec.Proofs.Siege.applyCapture_entrants_cleared",
+          "C4Spec.Proofs.Siege.applyCapture_single_example",
+          "C4Spec.Proofs.Siege.capture_single_artifact_completes",
+          "C4Spec.Proofs.Siege.capture_multi_artifact_waits"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 33 audited theorems; no Aeneas refinement. Limit: End-of-siege resolution and runtime distance/LOS/door values are vector/runtime-pinned.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -22439,7 +22847,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 7 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec artifact seal/capture model: seal gate (registered attacker, leader level>=4, artifact, distance<=120, LOS, breached/required doors, not already sealed), multi-artifact completion and seal recording, capture transition clearing seals/doors/entrants and recording former owner/takeover; 33 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -22465,7 +22873,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -22555,7 +22963,7 @@
         "oracle-vectors/siege-rules.json"
       ],
       "arithmetic": "mixed",
-      "classification": "tested-only",
+      "classification": "modeled-invariant",
       "leanSpec": {
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/Siege.lean",
@@ -22568,10 +22976,34 @@
           "C4Spec.Proofs.Siege.hqPlacement_no_hq_zone",
           "C4Spec.Proofs.Siege.hqPlacement_castle_grounds",
           "C4Spec.Proofs.Siege.hqPlacement_water",
-          "C4Spec.Proofs.Siege.hqPlacement_existing"
+          "C4Spec.Proofs.Siege.hqPlacement_existing",
+          "C4Spec.Proofs.Siege.isSiegeSkill_iff",
+          "C4Spec.Proofs.Siege.siegeSkill_246_allowed",
+          "C4Spec.Proofs.Siege.siegeSkill_247_allowed",
+          "C4Spec.Proofs.Siege.siegeSkill_246_nonleader",
+          "C4Spec.Proofs.Siege.siegeSkill_246_level3",
+          "C4Spec.Proofs.Siege.siegeSkill_summon_ok",
+          "C4Spec.Proofs.Siege.siegeSkill_summon_299_ok",
+          "C4Spec.Proofs.Siege.siegeSkill_inactive",
+          "C4Spec.Proofs.Siege.siegeSkill_not_attacker",
+          "C4Spec.Proofs.Siege.siegeSkill_non_siege",
+          "C4Spec.Proofs.Siege.siegeSkillAllowed_iff",
+          "C4Spec.Proofs.Siege.rivalHeadquarters_iff",
+          "C4Spec.Proofs.Siege.rivalHeadquarters_excludes_own",
+          "C4Spec.Proofs.Siege.rivalHeadquarters_excludes_dead",
+          "C4Spec.Proofs.Siege.rivalHeadquarters_includes_live_rival",
+          "C4Spec.Proofs.Siege.lastFallenFlagAfter_zero",
+          "C4Spec.Proofs.Siege.lastFallenFlagAfter_pos",
+          "C4Spec.Proofs.Siege.weaponSkillDoorOnly_door_4079",
+          "C4Spec.Proofs.Siege.weaponSkillDoorOnly_nondoor_4079",
+          "C4Spec.Proofs.Siege.weaponSkillDoorOnly_nondoor_4230",
+          "C4Spec.Proofs.Siege.weaponSkillDoorOnly_other_nondoor",
+          "C4Spec.Proofs.Siege.weaponSkillDoorOnly_iff",
+          "C4Spec.Proofs.Siege.restart_hq"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec.Siege placement component; no Aeneas refinement and skill/consume runtime is tracked by gapNotes."
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 29 audited theorems; no Aeneas refinement.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -22584,7 +23016,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec.Siege component model: hqPlacementAllowed(active, attacker, attackerLeader, leaderLevel4, inHqField, inNoHqArea, inCastleGrounds, onDryGround, existingHq) with 6 audited placement theorems (hqPlacement_allowed/not_attacker/no_hq_zone/castle_grounds/water/existing); skill legality/HQ item consume and flag HP remain oracle-tested runtime rules (sections C5/C8).",
+      "model": "Clean-room C4Spec headquarters/siege-skill model: HQ placement gates, siege skill gate (246/247 leader+level>=4, 13/299 summons), rival live flag filtering, lastFallenFlag record, attacker HQ restart priority and 4079/4230 door-only targeting; 29 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/rules.rs::SEAL",
@@ -22613,7 +23045,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -22693,12 +23125,47 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Siege.lean",
+        "definitions": [
+          "C4Spec.Siege"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Siege.structureDataValid_iff",
+          "C4Spec.Proofs.Siege.structureDataValid_implies_counts",
+          "C4Spec.Proofs.Siege.doorRowValid_iff",
+          "C4Spec.Proofs.Siege.towerRowValid_iff",
+          "C4Spec.Proofs.Siege.guardRowValid_iff",
+          "C4Spec.Proofs.Siege.doorOpen_iff",
+          "C4Spec.Proofs.Siege.applyDoorDamage_nonattackable",
+          "C4Spec.Proofs.Siege.applyDoorDamage_hp_le",
+          "C4Spec.Proofs.Siege.applyDoorDamage_hp_attackable",
+          "C4Spec.Proofs.Siege.applyDoorDamage_open_of_hp_le",
+          "C4Spec.Proofs.Siege.applyDoorDamage_not_open_below",
+          "C4Spec.Proofs.Siege.outerBreached_iff",
+          "C4Spec.Proofs.Siege.outerBreached_outer_open",
+          "C4Spec.Proofs.Siege.outerBreached_service_open_ignored",
+          "C4Spec.Proofs.Siege.outerBreached_wall_open",
+          "C4Spec.Proofs.Siege.guardRespawnAllowed_iff",
+          "C4Spec.Proofs.Siege.guardRespawnAllowed_dead",
+          "C4Spec.Proofs.Siege.guardRespawnAllowed_alive",
+          "C4Spec.Proofs.Siege.guardRespawnAllowed_some_dead_tower",
+          "C4Spec.Proofs.Siege.guardHealTarget_iff",
+          "C4Spec.Proofs.Siege.guardHealTarget_below",
+          "C4Spec.Proofs.Siege.guardHealTarget_at",
+          "C4Spec.Proofs.Siege.towerRebuildHp_eq",
+          "C4Spec.Proofs.Siege.guardLeashRange_eq",
+          "C4Spec.Proofs.Siege.guardHealThresholdPct_eq",
+          "C4Spec.Proofs.Siege.guardSkillId_eq",
+          "C4Spec.Proofs.Siege.weaponSkillDoorOnly_door_4079",
+          "C4Spec.Proofs.Siege.weaponSkillDoorOnly_nondoor_4079",
+          "C4Spec.Proofs.Siege.weaponSkillDoorOnly_nondoor_4230",
+          "C4Spec.Proofs.Siege.weaponSkillDoorOnly_other_nondoor",
+          "C4Spec.Proofs.Siege.weaponSkillDoorOnly_iff"
+        ],
+        "status": "data-invariant",
+        "notes": "Clean-room C4Spec model; 31 audited theorems; no Aeneas refinement. Limit: D with explicit limit: individual door/tower/guard rows are not formalized in Lean; the schema/integrity predicate, counts and door/guard invariants are proven and the data rows are audited by oracle vectors. No runtime door/tower/guard state exists; bot attack/readiness is simulation policy (issues 334/212).",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -22711,7 +23178,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec siege structure data schema/integrity predicate (81 doors, 36 towers, 38 NPC templates, 7 guard skills, positive ids/HP) plus door HP/damage/open, outer-breach, guard respawn/heal, tower rebuild and door-only weapon skill invariants; 31 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -22733,9 +23200,9 @@
           "canHarm"
         ]
       },
-      "dataAudit": "Siege catalog census from l2-siege-core catalog data and data_content_regressions tests: 81 doors, 36 towers, 38 NPC templates, 7 guard skills; Gludio service door HP 316500 and outer door HP 633000; all non-Gludio service doors differ from 158250; 7 castles, 9 artifacts, 38 support/mercenary/gate rows in data/World/c4_castle_services.json (verified in oracle-vectors/siege-rules.json).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "dataAudit": "Siege catalog census from l2-siege-core catalog data and data_content_regressions tests: 81 doors, 36 towers, 38 NPC templates, 7 guard skills; Gludio service door HP 316500 and outer door HP 633000; all non-Gludio service doors differ from 158250; 7 castles, 9 artifacts, 38 support/mercenary/gate rows in data/World/c4_castle_services.json (verified in oracle-vectors/siege-rules.json); structureDataValid enforces the row schema and counts.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -22842,10 +23309,31 @@
         "theorems": [
           "C4Spec.Proofs.Siege.massTeleporterDelay_towers_alive",
           "C4Spec.Proofs.Siege.massTeleporterDelay_towers_dead",
+          "C4Spec.Proofs.Siege.tableFee_known",
+          "C4Spec.Proofs.Siege.serviceFee_known",
+          "C4Spec.Proofs.Siege.servicePeriodMs_teleport",
+          "C4Spec.Proofs.Siege.servicePeriodMs_hp",
+          "C4Spec.Proofs.Siege.missedPeriods_before",
+          "C4Spec.Proofs.Siege.missedPeriods_exact",
+          "C4Spec.Proofs.Siege.missedPeriods_within",
+          "C4Spec.Proofs.Siege.missedPeriods_next",
+          "C4Spec.Proofs.Siege.missedPeriods_zero_iff",
+          "C4Spec.Proofs.Siege.missedPeriods_monotone",
+          "C4Spec.Proofs.Siege.renewalDue_known",
+          "C4Spec.Proofs.Siege.autoRenewAllowed_iff",
+          "C4Spec.Proofs.Siege.serviceDisable_iff",
+          "C4Spec.Proofs.Siege.renewal_boundary_example",
           "C4Spec.Proofs.Siege.autoRenew_exact",
           "C4Spec.Proofs.Siege.autoRenew_short",
           "C4Spec.Proofs.Siege.serviceDisable_short",
           "C4Spec.Proofs.Siege.serviceDisable_exact",
+          "C4Spec.Proofs.Siege.recoveryAllowed_exp_territory",
+          "C4Spec.Proofs.Siege.recoveryAllowed_exp_no_territory",
+          "C4Spec.Proofs.Siege.recoveryAllowed_hp_grounds",
+          "C4Spec.Proofs.Siege.recoveryAllowed_hp_outside",
+          "C4Spec.Proofs.Siege.recoveryAllowed_mp_grounds",
+          "C4Spec.Proofs.Siege.recoveryAllowed_support_grounds",
+          "C4Spec.Proofs.Siege.supportFee_max",
           "C4Spec.Proofs.Siege.regalia_goods_member",
           "C4Spec.Proofs.Siege.regalia_goods_nonmember",
           "C4Spec.Proofs.Siege.regalia_crown_lord",
@@ -22855,8 +23343,8 @@
           "C4Spec.Proofs.Siege.mercenary_siege_active",
           "C4Spec.Proofs.Siege.mercenary_far"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 35 audited theorems; no Aeneas refinement. Limit: Support-buff tier rows, recovery multiplier magnitudes and runtime service state are vector/test-pinned.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -22871,7 +23359,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec.Siege component model: auto-renew affordability (autoRenewAllowed), unaffordable renewal deletion (serviceDisable: spendable < due, with no weekly-rent reserve), mass teleporter delay (30s/480s), regalia goods/crown permissions and mercenary posting; runtime f64/treasury/data tables remain pinned by oracle vectors and no Aeneas refinement is claimed.",
+      "model": "Clean-room C4Spec castle service model: fee tables and daily/weekly periods, missed-period renewal due, auto-renew/service-disable boundaries, EXP-vs-HP/MP recovery scope, regalia/mercenary gates, support fee table and mass teleporter delay; 35 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-economy-verified/src/lib.rs::siege_mass_teleporter_delay_ms"
@@ -22898,7 +23386,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -22997,13 +23485,24 @@
           "C4Spec.Siege"
         ],
         "theorems": [
+          "C4Spec.Proofs.Siege.restartDestination_truth_table",
           "C4Spec.Proofs.Siege.restart_hq",
           "C4Spec.Proofs.Siege.restart_defender_active",
           "C4Spec.Proofs.Siege.restart_defender_inactive",
-          "C4Spec.Proofs.Siege.restart_attacker_town"
+          "C4Spec.Proofs.Siege.restart_attacker_town",
+          "C4Spec.Proofs.Siege.deriveSiegeDeathContext_iff",
+          "C4Spec.Proofs.Siege.deriveSiegeDeathContext_participant_iff",
+          "C4Spec.Proofs.Siege.deriveSiegeDeathContext_guard",
+          "C4Spec.Proofs.Siege.siegeParticipant_implies_siegeZone",
+          "C4Spec.Proofs.Siege.siegeNoPenaltyContext_iff",
+          "C4Spec.Proofs.Siege.siegeNoPenaltyContext_participant_guard",
+          "C4Spec.Proofs.Siege.siegeNoPenaltyContext_non_participant",
+          "C4Spec.Proofs.Siege.siegeNoPenaltyContext_playable_killer",
+          "C4Spec.Proofs.Siege.siegeNoPenaltyContext_nonplayable_non_guard",
+          "C4Spec.Proofs.Siege.evictInside_iff"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 15 audited theorems; no Aeneas refinement.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -23018,7 +23517,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 4 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec D6 siege death/restart model: context derivation (siegeZone, siegeParticipant, killerSiegeNpc), participant-implies-zone, no-penalty context handoff to D1, full restart destination truth table (HQ/mass platform/defender castle/town) and evictInside; 15 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -23042,7 +23541,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -23159,19 +23658,58 @@
           "C4Spec.Proofs.Siege.hallBid_below_min",
           "C4Spec.Proofs.Siege.hallBid_not_increase",
           "C4Spec.Proofs.Siege.hallBid_increase",
+          "C4Spec.Proofs.Siege.hallBidAllowed_iff",
+          "C4Spec.Proofs.Siege.hallBidAllowed_owned_refused",
+          "C4Spec.Proofs.Siege.hallBidAllowed_not_open",
+          "C4Spec.Proofs.Siege.hallBidAllowed_dissolving",
+          "C4Spec.Proofs.Siege.hallBidAllowed_level1",
+          "C4Spec.Proofs.Siege.hallBidBetter_higher",
+          "C4Spec.Proofs.Siege.hallBidBetter_lower",
+          "C4Spec.Proofs.Siege.hallBidBetter_tie_placedAt",
+          "C4Spec.Proofs.Siege.hallBidBetter_tie_placedAt_reverse",
+          "C4Spec.Proofs.Siege.hallBidBetter_tie_clanId",
+          "C4Spec.Proofs.Siege.hallBidBetter_equal",
+          "C4Spec.Proofs.Siege.hallSettle_empty",
+          "C4Spec.Proofs.Siege.hallSettle_single",
+          "C4Spec.Proofs.Siege.hallSettle_higher",
+          "C4Spec.Proofs.Siege.hallSettle_higher_order",
+          "C4Spec.Proofs.Siege.hallSettle_tie_placedAt",
+          "C4Spec.Proofs.Siege.hallSettle_tie_clanId",
+          "C4Spec.Proofs.Siege.hallSettle_mem",
           "C4Spec.Proofs.Siege.hallCancelRefund_100",
           "C4Spec.Proofs.Siege.hallCancelRefund_20000000",
           "C4Spec.Proofs.Siege.hallCancelRefund_99",
           "C4Spec.Proofs.Siege.hallCancelRefund_10",
           "C4Spec.Proofs.Siege.hallCancelRefund_zero",
+          "C4Spec.Proofs.Siege.hallCancelRefund_le",
+          "C4Spec.Proofs.Siege.hallCancelRefund_mono",
+          "C4Spec.Proofs.Siege.hallCancelRefund_fee_sum",
+          "C4Spec.Proofs.Siege.hallServiceDisable_iff",
+          "C4Spec.Proofs.Siege.hallServiceDisable_known",
+          "C4Spec.Proofs.Siege.hallServiceDisable_mono_rent",
+          "C4Spec.Proofs.Siege.hallServiceDisable_no_rent",
+          "C4Spec.Proofs.Siege.castle_vs_hall_reserve",
+          "C4Spec.Proofs.Siege.hallSettleWinner_some_owner",
+          "C4Spec.Proofs.Siege.hallSettleWinner_some_round",
+          "C4Spec.Proofs.Siege.hallSettleWinner_some_rentDueAt",
+          "C4Spec.Proofs.Siege.hallSettleWinner_some_serviceDueAt",
+          "C4Spec.Proofs.Siege.hallSettleWinner_some_functions",
+          "C4Spec.Proofs.Siege.hallSettleWinner_some_doors",
+          "C4Spec.Proofs.Siege.hallSettleWinner_none",
+          "C4Spec.Proofs.Siege.hallSettleWinner_none_owner",
+          "C4Spec.Proofs.Siege.hallSettleWinner_none_round",
+          "C4Spec.Proofs.Siege.hallRepossessState_owner",
+          "C4Spec.Proofs.Siege.hallRepossessState_round",
+          "C4Spec.Proofs.Siege.hallRepossessState_functions",
+          "C4Spec.Proofs.Siege.hallRepossessState_doors",
           "C4Spec.Proofs.Siege.hallRent_payable",
           "C4Spec.Proofs.Siege.hallRent_short",
           "C4Spec.Proofs.Siege.hallRepossess_after_week",
           "C4Spec.Proofs.Siege.hallRepossess_before_week",
           "C4Spec.Proofs.Siege.hallRepossess_paid"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 56 audited theorems; no Aeneas refinement. Limit: Catalog composition, persistence/auction timers and side-effect handlers are runtime/vector-pinned.",
         "refinement": null
       },
       "knownDivergences": [
@@ -23198,7 +23736,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 17 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec clan-hall auction/rent model: bid eligibility and tie-break settle, floor(0.9) cancel refund bounds/monotonicity, weekly rent/repossession, two-week service-disable reserve, winner/no-bidder settle and repossession state transitions; 60 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -23220,7 +23758,7 @@
       },
       "dataAudit": "Clan-hall data census: 27 halls (3 grade-1, 9 grade-2, 15 grade-3; Aden 6, Dion 3, Giran 5, Gludin 5, Gludio 4, Goddard 4), auctioneer ids 7767-7771, 58 doors in data/ClanHalls/doors.json, 34 NPCs in data/Npcs/clan_halls.json; verified in oracle-vectors/clan-hall.json.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -23310,14 +23848,43 @@
         "oracle-vectors/clan-hall.json"
       ],
       "arithmetic": "mixed",
-      "classification": "tested-only",
+      "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Siege.lean",
+        "definitions": [
+          "C4Spec.Siege"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Siege.hallFunctionTablesValid_true",
+          "C4Spec.Proofs.Siege.hallHpFees_length",
+          "C4Spec.Proofs.Siege.hallMpFees_length",
+          "C4Spec.Proofs.Siege.hallExpFees_length",
+          "C4Spec.Proofs.Siege.hallSupportFees_length",
+          "C4Spec.Proofs.Siege.hallFee_known",
+          "C4Spec.Proofs.Siege.hallFee_level0",
+          "C4Spec.Proofs.Siege.hallFee_disallowed",
+          "C4Spec.Proofs.Siege.hallConfigureCode_not_authorized",
+          "C4Spec.Proofs.Siege.hallConfigureCode_service_not_due",
+          "C4Spec.Proofs.Siege.hallConfigureCode_invalid",
+          "C4Spec.Proofs.Siege.hallConfigureCode_ok",
+          "C4Spec.Proofs.Siege.applyHallFunction_rejected",
+          "C4Spec.Proofs.Siege.applyHallFunction_ok_serviceDueAt",
+          "C4Spec.Proofs.Siege.applyHallFunction_ok_disable",
+          "C4Spec.Proofs.Siege.applyHallFunction_ok_set",
+          "C4Spec.Proofs.Siege.applyHallFunction_disable_removes",
+          "C4Spec.Proofs.Siege.applyHallFunction_set_mem",
+          "C4Spec.Proofs.Siege.applyHallFunction_keeps_other",
+          "C4Spec.Proofs.Siege.hallRegenPermille_known",
+          "C4Spec.Proofs.Siege.hallExpRestore_known",
+          "C4Spec.Proofs.Siege.hallServiceDisable_iff",
+          "C4Spec.Proofs.Siege.hallServiceDisable_known",
+          "C4Spec.Proofs.Siege.hallServiceDisable_mono_rent",
+          "C4Spec.Proofs.Siege.castle_vs_hall_reserve"
+        ],
+        "status": "data-invariant",
+        "notes": "Clean-room C4Spec model; 25 audited theorems; no Aeneas refinement. Limit: D with explicit limit: individual fee-table/support-tier/catalog rows are audited by vectors and not formalized in Lean; the schema/integrity predicate, allowed-level sets, gating order and state/reserve/regeneration formulas are proven. Hall recovery multipliers and support buff rows are descoped/data, and no native clan-hall handler exists (issues 334/348).",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -23332,7 +23899,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: function fee/level tables, set/disable gating (including invalid_function for out-of-range/grade-disallowed levels and level-0 disable), support tiers and regen/doors behavior are pinned by oracle-vectors/clan-hall.json and data audits; the auction/rent/clan-hall C4Spec.Siege model is not claimed for the function tables. Error labels use JS codes where they exist (not_authorized, invalid_function, budget_reserved); service_not_due and manager-present checks are coverage taxonomy labels documented on the set-* vectors.",
+      "model": "Clean-room C4Spec clan-hall function tables and gating: 13/6/8/8 fee rows, allowed level sets by grade, ordered configure/disable gate (manager/owner/leader, service due, valid function/level), state write/remove semantics, two-week reserve and permille regen / exp-restore formulas; 25 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -23353,9 +23920,9 @@
           "effectFor"
         ]
       },
-      "dataAudit": "Clan-hall support data: 8 tiers in data/ClanHalls/support.json with per-tier buff lists; function fee/level tables and set/disable validity (authorized, disable-level0, not-manager, not-owner, not-leader, service-due-expired, invalid-level, level-not-allowed-for-grade, reserve-buffer, reserve-covered) are audited in oracle-vectors/clan-hall.json; 58 hall doors in data/ClanHalls/doors.json.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "dataAudit": "Clan-hall catalog and function-table audit in oracle-vectors/clan-hall.json: 27 halls with grade/town/auctioneer rows, four fee tables (13/6/8/8 entries), allowed-level sets by grade, 8 support tiers and manager/doorman NPC lists; vectors verify fee-level tables and set/disable/reserve cases; hallFunctionTablesValid enforces table counts and positive fees for every allowed grade/level.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -23454,10 +24021,33 @@
           "C4Spec.Proofs.SevenSigns.pauseMs_normal",
           "C4Spec.Proofs.SevenSigns.pauseMs_accel_10",
           "C4Spec.Proofs.SevenSigns.pauseMs_accel_100",
-          "C4Spec.Proofs.SevenSigns.pauseMs_clamped"
+          "C4Spec.Proofs.SevenSigns.pauseMs_clamped",
+          "C4Spec.Proofs.SevenSigns.advanceToPrepare_cycle",
+          "C4Spec.Proofs.SevenSigns.advanceToPrepare_winner",
+          "C4Spec.Proofs.SevenSigns.advanceToPrepare_owners",
+          "C4Spec.Proofs.SevenSigns.advanceToPrepare_players",
+          "C4Spec.Proofs.SevenSigns.advanceValidate_nonvalidate",
+          "C4Spec.Proofs.SevenSigns.advanceValidate_cycle",
+          "C4Spec.Proofs.SevenSigns.advanceValidate_period",
+          "C4Spec.Proofs.SevenSigns.advanceValidate_winner",
+          "C4Spec.Proofs.SevenSigns.advanceValidate_owners",
+          "C4Spec.Proofs.SevenSigns.advanceValidate_records",
+          "C4Spec.Proofs.SevenSigns.advanceValidate_certificates",
+          "C4Spec.Proofs.SevenSigns.advanceValidate_players",
+          "C4Spec.Proofs.SevenSigns.carryPlayer_iff",
+          "C4Spec.Proofs.SevenSigns.carryPlayer_fields",
+          "C4Spec.Proofs.SevenSigns.carryPlayer_dropped",
+          "C4Spec.Proofs.SevenSigns.potDistributed_eq",
+          "C4Spec.Proofs.SevenSigns.potResidual_eq",
+          "C4Spec.Proofs.SevenSigns.potResidual_zero_members",
+          "C4Spec.Proofs.SevenSigns.pot_distribution_conservation",
+          "C4Spec.Proofs.SevenSigns.potResidual_lt_members",
+          "C4Spec.Proofs.SevenSigns.potShare_eq",
+          "C4Spec.Proofs.SevenSigns.potShare_zero_members",
+          "C4Spec.Proofs.SevenSigns.potShare_remainder"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 31 audited theorems; no Aeneas refinement. Limit: Wall-clock calendar mapping (UTC-vs-local R-D6-5), timers and persistence are vector/runtime-pinned.",
         "refinement": null
       },
       "knownDivergences": [
@@ -23481,7 +24071,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 8 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec Seven Signs cycle model: PREPARE->COMPETE->RESULTS->VALIDATE order, 15-minute/accelerated pause clamp, VALIDATE->PREPARE cycle increment/reset, carry-over of players with credit or bonus, record/certificate clearing, pot distribution conservation and residual bounds; 32 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/seven_signs.rs::advance",
@@ -23506,7 +24096,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -23591,6 +24181,27 @@
           "C4Spec.SevenSigns"
         ],
         "theorems": [
+          "C4Spec.Proofs.SevenSigns.teamRaw_cons",
+          "C4Spec.Proofs.SevenSigns.teamRaw_ignores_count",
+          "C4Spec.Proofs.SevenSigns.teamMembers_count_known",
+          "C4Spec.Proofs.SevenSigns.teamVotes_known",
+          "C4Spec.Proofs.SevenSigns.festivalFor_known",
+          "C4Spec.Proofs.SevenSigns.percentForSeal_zero_members",
+          "C4Spec.Proofs.SevenSigns.percentForSeal_known",
+          "C4Spec.Proofs.SevenSigns.percentForSeal_mono_votes",
+          "C4Spec.Proofs.SevenSigns.percentFor_known",
+          "C4Spec.Proofs.SevenSigns.winnerOf_iff",
+          "C4Spec.Proofs.SevenSigns.winnerOf_dusk_iff",
+          "C4Spec.Proofs.SevenSigns.winnerOf_dawn_iff",
+          "C4Spec.Proofs.SevenSigns.winnerOf_known",
+          "C4Spec.Proofs.SevenSigns.standingsFor_total",
+          "C4Spec.Proofs.SevenSigns.standingsFor_members",
+          "C4Spec.Proofs.SevenSigns.standingsFor_raw",
+          "C4Spec.Proofs.SevenSigns.standingsFor_festival",
+          "C4Spec.Proofs.SevenSigns.standingsFor_stones",
+          "C4Spec.Proofs.SevenSigns.winnerFrom_draw",
+          "C4Spec.Proofs.SevenSigns.winnerFrom_known",
+          "C4Spec.Proofs.SevenSigns.stonesForTeam_mono_raw",
           "C4Spec.Proofs.SevenSigns.stonesForTeam_zero_total",
           "C4Spec.Proofs.SevenSigns.stonesForTeam_raw_zero",
           "C4Spec.Proofs.SevenSigns.stonesForTeam_equal",
@@ -23603,6 +24214,8 @@
           "C4Spec.Proofs.SevenSigns.stonesForTeam_half_rounds_up",
           "C4Spec.Proofs.SevenSigns.ownerThreshold_retain",
           "C4Spec.Proofs.SevenSigns.ownerThreshold_change",
+          "C4Spec.Proofs.SevenSigns.ownerThreshold_known",
+          "C4Spec.Proofs.SevenSigns.ownerForSeal_iff",
           "C4Spec.Proofs.SevenSigns.ownerForSeal_draw",
           "C4Spec.Proofs.SevenSigns.ownerForSeal_no_seal",
           "C4Spec.Proofs.SevenSigns.ownerForSeal_retain_10",
@@ -23610,8 +24223,8 @@
           "C4Spec.Proofs.SevenSigns.ownerForSeal_change_35",
           "C4Spec.Proofs.SevenSigns.ownerForSeal_change_34"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 41 audited theorems; no Aeneas refinement. Limit: Persisted player/record map aggregation, display and runtime cycle state are vector-pinned.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -23625,7 +24238,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 18 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec Seven Signs standings model: raw/festival/percent aggregation helpers, exact integer half-up team stones and seal percent, tie->no winner, winner derivation, owner threshold iff (10% retain / 35% change), total = stones + festival; 41 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/seven_signs.rs::team_standings"
@@ -23647,7 +24260,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -23731,24 +24344,37 @@
           "C4Spec.SevenSigns"
         ],
         "theorems": [
+          "C4Spec.Proofs.SevenSigns.joinSideAllowed_iff",
+          "C4Spec.Proofs.SevenSigns.joinAllowed_iff",
+          "C4Spec.Proofs.SevenSigns.joinCheck_ok_iff",
+          "C4Spec.Proofs.SevenSigns.joinCheck_valid",
+          "C4Spec.Proofs.SevenSigns.joinCheck_wrong_period",
+          "C4Spec.Proofs.SevenSigns.joinCheck_already_joined",
+          "C4Spec.Proofs.SevenSigns.joinCheck_invalid_side",
+          "C4Spec.Proofs.SevenSigns.joinCheck_invalid_seal",
+          "C4Spec.Proofs.SevenSigns.joinCheck_rank_zero",
+          "C4Spec.Proofs.SevenSigns.joinCheck_castle_dusk",
+          "C4Spec.Proofs.SevenSigns.joinCheck_castle_dawn",
+          "C4Spec.Proofs.SevenSigns.joinCheck_noncastle_dusk",
+          "C4Spec.Proofs.SevenSigns.joinCheck_rank_one_castle_rules_off",
+          "C4Spec.Proofs.SevenSigns.joinCheck_rank_one_castle_rules_on",
+          "C4Spec.Proofs.SevenSigns.joinSideAllowed_castle_dawn",
+          "C4Spec.Proofs.SevenSigns.joinSideAllowed_castle_dusk",
+          "C4Spec.Proofs.SevenSigns.joinSideAllowed_noncastle_dusk",
+          "C4Spec.Proofs.SevenSigns.joinSideAllowed_rank_one",
+          "C4Spec.Proofs.SevenSigns.joinSideAllowed_rules_off",
           "C4Spec.Proofs.SevenSigns.joinAllowed_valid",
           "C4Spec.Proofs.SevenSigns.joinAllowed_wrong_period",
           "C4Spec.Proofs.SevenSigns.joinAllowed_already_joined",
           "C4Spec.Proofs.SevenSigns.joinAllowed_rank_zero",
           "C4Spec.Proofs.SevenSigns.joinAllowed_castle_dusk",
           "C4Spec.Proofs.SevenSigns.joinAllowed_bad_seal",
-          "C4Spec.Proofs.SevenSigns.joinSideAllowed_castle_dawn",
-          "C4Spec.Proofs.SevenSigns.joinSideAllowed_castle_dusk",
-          "C4Spec.Proofs.SevenSigns.joinSideAllowed_noncastle_dusk",
-          "C4Spec.Proofs.SevenSigns.joinSideAllowed_rank_one",
-          "C4Spec.Proofs.SevenSigns.joinSideAllowed_rules_off",
-          "C4Spec.Proofs.SevenSigns.dawnFeeApplies_noncastle_dawn",
-          "C4Spec.Proofs.SevenSigns.dawnFeeApplies_castle_dawn",
-          "C4Spec.Proofs.SevenSigns.dawnFeeApplies_rank_one",
-          "C4Spec.Proofs.SevenSigns.dawnFeeApplies_rules_off"
+          "C4Spec.Proofs.SevenSigns.dawnFeeItems_known",
+          "C4Spec.Proofs.SevenSigns.joinedPlayer_fields",
+          "C4Spec.Proofs.SevenSigns.joinedPlayer_second_join_rejected"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 28 audited theorems; no Aeneas refinement.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -23762,7 +24388,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec.SevenSigns component model: joinAllowed/joinSideAllowed/dawnFeeApplies predicates (dawnFeeApplies includes 0 < fee and rank/castle gates) with 15 audited theorems; fee/certificate inventory transactions and class-lineage rank are host/runtime vectors.",
+      "model": "Clean-room C4Spec Seven Signs join model: ordered gate (COMPETE, no side, valid side/seal, rank>=1, castle-clan Dawn rule), side/seal lock via existingSide and fresh player initialisation, Dawn fee selection (certificate 6388 or 57 x fee when fee>0, castle clans exempt); 28 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass"
@@ -23784,7 +24410,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -23876,10 +24502,26 @@
           "C4Spec.Proofs.SevenSigns.contributionReward_zero",
           "C4Spec.Proofs.SevenSigns.contributionAllowed_iff",
           "C4Spec.Proofs.SevenSigns.contributionAllowed_at_limit",
-          "C4Spec.Proofs.SevenSigns.contributionAllowed_over_limit"
+          "C4Spec.Proofs.SevenSigns.contributionAllowed_over_limit",
+          "C4Spec.Proofs.SevenSigns.amountValid_iff",
+          "C4Spec.Proofs.SevenSigns.amountValid_known",
+          "C4Spec.Proofs.SevenSigns.contributeAllowed_iff",
+          "C4Spec.Proofs.SevenSigns.contributeAllowed_red5_ok",
+          "C4Spec.Proofs.SevenSigns.contributeAllowed_at_limit",
+          "C4Spec.Proofs.SevenSigns.contributeAllowed_over_limit",
+          "C4Spec.Proofs.SevenSigns.contributeAllowed_wrong_period",
+          "C4Spec.Proofs.SevenSigns.contributeAllowed_zero_count",
+          "C4Spec.Proofs.SevenSigns.contributeAllowed_over_i32",
+          "C4Spec.Proofs.SevenSigns.applyContribute_fields",
+          "C4Spec.Proofs.SevenSigns.convertReward_known",
+          "C4Spec.Proofs.SevenSigns.convertAllowed_iff",
+          "C4Spec.Proofs.SevenSigns.convertAllowed_winner",
+          "C4Spec.Proofs.SevenSigns.convertAllowed_loser",
+          "C4Spec.Proofs.SevenSigns.convertAllowed_wrong_period",
+          "C4Spec.Proofs.SevenSigns.convertAllowed_draw"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 25 audited theorems; no Aeneas refinement.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -23892,7 +24534,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 9 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec contribution/convert model: stone values 3/5/10, reward = value x count, amount validation, ordered contribute gate (COMPETE, positive i32 count, contribution+reward<=limit), count/contribution/credit increment, and VALIDATE winner-only convert with no contribution limit; 26 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass"
@@ -23912,7 +24554,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -23994,18 +24636,29 @@
           "C4Spec.Proofs.SevenSigns.claimAllowed_draw",
           "C4Spec.Proofs.SevenSigns.claimAward_eq",
           "C4Spec.Proofs.SevenSigns.claimAward_zero_bonus",
+          "C4Spec.Proofs.SevenSigns.claimPayout_iff",
+          "C4Spec.Proofs.SevenSigns.claimPayout_known",
+          "C4Spec.Proofs.SevenSigns.applyClaim_eq_some",
+          "C4Spec.Proofs.SevenSigns.applyClaim_eq_none",
+          "C4Spec.Proofs.SevenSigns.applyClaim_known",
+          "C4Spec.Proofs.SevenSigns.applyClaim_empty_award",
           "C4Spec.Proofs.SevenSigns.marketOpen_results",
           "C4Spec.Proofs.SevenSigns.marketOpen_validate",
           "C4Spec.Proofs.SevenSigns.marketOpen_compete",
           "C4Spec.Proofs.SevenSigns.marketOpen_prepare",
+          "C4Spec.Proofs.SevenSigns.cashTake_eq",
+          "C4Spec.Proofs.SevenSigns.cashGive_eq",
+          "C4Spec.Proofs.SevenSigns.cash_conservation",
+          "C4Spec.Proofs.SevenSigns.cashAllowed_iff",
+          "C4Spec.Proofs.SevenSigns.cashAllowed_known",
           "C4Spec.Proofs.SevenSigns.cashAllowed_one",
           "C4Spec.Proofs.SevenSigns.cashAllowed_zero",
           "C4Spec.Proofs.SevenSigns.cashAllowed_max",
           "C4Spec.Proofs.SevenSigns.cashAllowed_over_max",
           "C4Spec.Proofs.SevenSigns.cashAllowed_closed"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 26 audited theorems; no Aeneas refinement.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -24018,7 +24671,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 15 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec claim/cash model: VALIDATE winner claim gate, award = credit + bonus with positive i32 bound, claim resetting credit/bonus/count, AA<->Adena 1:1 cash take/give and RESULTS/VALIDATE market-open gate; 26 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -24039,7 +24692,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -24128,15 +24781,20 @@
           "C4Spec.Proofs.SevenSigns.controls_true",
           "C4Spec.Proofs.SevenSigns.controls_wrong_period",
           "C4Spec.Proofs.SevenSigns.controls_draw",
+          "C4Spec.Proofs.SevenSigns.accessible_iff",
           "C4Spec.Proofs.SevenSigns.accessible_no_side",
           "C4Spec.Proofs.SevenSigns.accessible_compete",
           "C4Spec.Proofs.SevenSigns.accessible_draw",
           "C4Spec.Proofs.SevenSigns.accessible_winner_controls",
           "C4Spec.Proofs.SevenSigns.accessible_winner_no_control",
-          "C4Spec.Proofs.SevenSigns.accessible_loser"
+          "C4Spec.Proofs.SevenSigns.accessible_loser",
+          "C4Spec.Proofs.SevenSigns.dungeonNpcCanUse_known",
+          "C4Spec.Proofs.SevenSigns.dungeonAccess_bypass",
+          "C4Spec.Proofs.SevenSigns.dungeonAccess_enforced",
+          "C4Spec.Proofs.SevenSigns.dungeonAccess_iff"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 15 audited theorems; no Aeneas refinement.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -24150,7 +24808,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 10 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec dungeon/chamber access model: VALIDATE winner+seal-owner control, draw/registered/period access iff, 8092/8112/8093/8094 always-usable NPCs, 8111/8113 winner + Avarice control, 8126 winner + Gnosis control and restrictDungeons bypass; 14 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -24173,7 +24831,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -24276,10 +24934,26 @@
           "C4Spec.Proofs.SevenSigns.stoneCountForFee_zero_value",
           "C4Spec.Proofs.SevenSigns.potShare_eq",
           "C4Spec.Proofs.SevenSigns.potShare_zero_members",
-          "C4Spec.Proofs.SevenSigns.potShare_remainder"
+          "C4Spec.Proofs.SevenSigns.potShare_remainder",
+          "C4Spec.Proofs.SevenSigns.festivalUnitMs_normal",
+          "C4Spec.Proofs.SevenSigns.festivalUnitMs_accelerated",
+          "C4Spec.Proofs.SevenSigns.festivalUnitMs_accelerated_clamp",
+          "C4Spec.Proofs.SevenSigns.festivalWindowEnd_eq",
+          "C4Spec.Proofs.SevenSigns.festivalWindowStart_aligned",
+          "C4Spec.Proofs.SevenSigns.festivalRegistrationAllowed_iff",
+          "C4Spec.Proofs.SevenSigns.festivalRegistration_wrong_period",
+          "C4Spec.Proofs.SevenSigns.festivalRegistration_after_open",
+          "C4Spec.Proofs.SevenSigns.festivalRegistration_past_cycle",
+          "C4Spec.Proofs.SevenSigns.festivalRegistration_ok",
+          "C4Spec.Proofs.SevenSigns.festivalAdmit_subset",
+          "C4Spec.Proofs.SevenSigns.festivalAdmit_length_le",
+          "C4Spec.Proofs.SevenSigns.festivalPrizeShare_eq",
+          "C4Spec.Proofs.SevenSigns.festival_prize_conservation",
+          "C4Spec.Proofs.SevenSigns.festival_prize_residual_lt",
+          "C4Spec.Proofs.SevenSigns.festival_prize_known"
         ],
         "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "notes": "Clean-room C4Spec model; 26 audited theorems; no Aeneas refinement. Limit: Complete run lifecycle (reservations, offerings, spawns, finish/reset, reward state) spans D1/D4/D7 and is vector/test-pinned.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -24294,7 +24968,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 10 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec festival model: bracket points/fees/levels, accelerated unit clamp, 38-unit window alignment and 18-unit opening, COMPETE registration gate (open + ends within cycle), admission filter subset/length, pot prize share/residual conservation; 26 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -24402,15 +25076,24 @@
           "C4Spec.SevenSigns"
         ],
         "theorems": [
+          "C4Spec.Proofs.SevenSigns.certificateAllowed_iff",
+          "C4Spec.Proofs.SevenSigns.certificateAllowed_known",
           "C4Spec.Proofs.SevenSigns.certificateAllowed_290",
           "C4Spec.Proofs.SevenSigns.certificateAllowed_291",
           "C4Spec.Proofs.SevenSigns.certificateAllowed_310",
           "C4Spec.Proofs.SevenSigns.certificateAllowed_wrong_period",
           "C4Spec.Proofs.SevenSigns.certificateAllowed_siege_active",
-          "C4Spec.Proofs.SevenSigns.certificateAllowed_rules_off"
+          "C4Spec.Proofs.SevenSigns.certificateAllowed_rules_off",
+          "C4Spec.Proofs.SevenSigns.applyCertificate_ok",
+          "C4Spec.Proofs.SevenSigns.applyCertificate_reject",
+          "C4Spec.Proofs.SevenSigns.applyCertificate_at_290",
+          "C4Spec.Proofs.SevenSigns.applyCertificate_cap",
+          "C4Spec.Proofs.SevenSigns.applyCertificate_291",
+          "C4Spec.Proofs.SevenSigns.certificate_batch_constants",
+          "C4Spec.Proofs.SevenSigns.certificate_substitutes_dawn_fee"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 15 audited theorems; no Aeneas refinement.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -24424,7 +25107,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 6 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec certificate model: ordered gate (COMPETE, castleRules, no active siege, issued+10<=300), +10-counter transition with refusal unchanged, 10,000 Adena cost / 10 x 6388 batch and certificate substitution for the Dawn fee; 15 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -24444,7 +25127,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -24534,12 +25217,36 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/SevenSigns.lean",
+        "definitions": [
+          "C4Spec.SevenSigns"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.SevenSigns.storeRowValid_iff",
+          "C4Spec.Proofs.SevenSigns.smithRowValid_iff",
+          "C4Spec.Proofs.SevenSigns.mammonTablesValid_implies",
+          "C4Spec.Proofs.SevenSigns.mammonNpcUsable_known",
+          "C4Spec.Proofs.SevenSigns.storePurchaseAllowed_iff",
+          "C4Spec.Proofs.SevenSigns.storePurchaseAllowed_known",
+          "C4Spec.Proofs.SevenSigns.forgeLoadOk_none",
+          "C4Spec.Proofs.SevenSigns.forgeLoadOk_some_iff",
+          "C4Spec.Proofs.SevenSigns.forgeLoadOk_known",
+          "C4Spec.Proofs.SevenSigns.forgeAllowed_iff",
+          "C4Spec.Proofs.SevenSigns.smithRowValid_samples",
+          "C4Spec.Proofs.SevenSigns.forge_unseal_ok",
+          "C4Spec.Proofs.SevenSigns.forge_unseal_keeps_enchant",
+          "C4Spec.Proofs.SevenSigns.forge_upgrade_zero_ok",
+          "C4Spec.Proofs.SevenSigns.forge_upgrade_nonzero_refused",
+          "C4Spec.Proofs.SevenSigns.forge_wrong_item_refused",
+          "C4Spec.Proofs.SevenSigns.forge_too_heavy_refused",
+          "C4Spec.Proofs.SevenSigns.forge_load_reject",
+          "C4Spec.Proofs.SevenSigns.forge_upgrade_yields_zero",
+          "C4Spec.Proofs.SevenSigns.forge_free_upgrade_price"
+        ],
+        "status": "data-invariant",
+        "notes": "Clean-room C4Spec model; 20 audited theorems; no Aeneas refinement. Limit: D with explicit limit: the 3,033 upgrade rows and merchant/travel rows are not formalized in Lean; the row schemas, table census, NPC gates and forge transformations are proven and the rows are audited by oracle vectors. Store/merchant/travel/smith handlers are absent natively (issue 333).",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -24552,7 +25259,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec Mammon table schema/integrity predicate (28 store rows, 73 merchant trades, 14 travel destinations, 68 unseal rows, 3,033 upgrade rows, 20 mercenary templates; currency 5575, [to, from] pairs, positive prices) plus NPC usability, 1..1000 store cap, forge load/enchant/pet-lock gates and unseal/upgrade transformations; 20 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -24585,9 +25292,9 @@
           "travel"
         ]
       },
-      "dataAudit": "Seven Signs table census in oracle-vectors/seven-signs.json: store 28, merchant 73, unseal 68, upgrade 3,033, travel 14, mercenaries 20, locations 37, monsters 60, festival keys 8; store AA bounds max 1000, item 5575 prices, smith row direction [to, from] (6674->6373, 156->86) and load/enchant/pet-lock checks are pinned.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "dataAudit": "Seven Signs table census in oracle-vectors/seven-signs.json: store 28, merchant 73, unseal 68, upgrade 3,033, travel 14, mercenaries 20, locations 37, monsters 60, festival keys 8; store AA bounds max 1000, item 5575 prices, smith row direction [to, from] (6674->6373, 156->86) and load/enchant/pet-lock checks are pinned; mammonTablesValid enforces counts and row schemas.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -24685,14 +25392,28 @@
         "oracle-vectors/seven-signs.json"
       ],
       "arithmetic": "mixed",
-      "classification": "tested-only",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/SevenSigns.lean",
+        "definitions": [
+          "C4Spec.SevenSigns"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.SevenSigns.recordBuyCode_iff",
+          "C4Spec.Proofs.SevenSigns.recordBuyCode_known",
+          "C4Spec.Proofs.SevenSigns.recordBuy_eq_some",
+          "C4Spec.Proofs.SevenSigns.recordBuy_eq_none",
+          "C4Spec.Proofs.SevenSigns.recordBuy_known",
+          "C4Spec.Proofs.SevenSigns.recordBuy_insufficient_none",
+          "C4Spec.Proofs.SevenSigns.recordBuy_no_slot_none",
+          "C4Spec.Proofs.SevenSigns.recordBuy_partial_adena",
+          "C4Spec.Proofs.SevenSigns.recordUse_page",
+          "C4Spec.Proofs.SevenSigns.recordUse_state_unchanged"
+        ],
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 10 audited theorems; no Aeneas refinement.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -24705,7 +25426,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec Record of Seven Signs transition model: ordered purchase gate (held Adena >= 500, then free inventory slot), 500-Adena debit + one item 5707 grant on success, unchanged inventory on rejection, and use-page-1 without consuming 5707; 10 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -24727,8 +25448,8 @@
         ]
       },
       "dataAudit": "Item catalog audit in oracle-vectors/seven-signs.json: item 5707 is absent from data/Items at the audited snapshot; item-use handling for 5707 exists in native items.rs.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -24832,12 +25553,24 @@
           "C4Spec.SevenSigns"
         ],
         "theorems": [
+          "C4Spec.Proofs.SevenSigns.strifeActive_iff",
+          "C4Spec.Proofs.SevenSigns.strifeTaxLimit_values",
           "C4Spec.Proofs.SevenSigns.strifeTaxLimit_known",
           "C4Spec.Proofs.SevenSigns.strifeTaxLimit_matches_economy_known",
+          "C4Spec.Proofs.SevenSigns.strifeDoorDamage_known",
+          "C4Spec.Proofs.SevenSigns.strifeDoorDamage_dawn_stronger",
+          "C4Spec.Proofs.SevenSigns.strifeDoorDamage_min_one",
+          "C4Spec.Proofs.SevenSigns.strifeMercenaryIds_dawn_length",
+          "C4Spec.Proofs.SevenSigns.strifeMercenaryIds_dusk_length",
+          "C4Spec.Proofs.SevenSigns.strifeMercenaryIds_none",
+          "C4Spec.Proofs.SevenSigns.strifeMercenaryIds_total",
+          "C4Spec.Proofs.SevenSigns.strifeMercenaryIds_dawn_head",
+          "C4Spec.Proofs.SevenSigns.strifeMercenaryIds_dusk_head",
+          "C4Spec.Proofs.SevenSigns.strifeMercenaryIds_disjoint",
           "C4Spec.Proofs.SevenSigns.taxLimitPct_known_from_seven_signs"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "math-model",
+        "notes": "Clean-room C4Spec model; 15 audited theorems; no Aeneas refinement. Limit: Bit-exact f64 division by 1.1/0.8 is vector-pinned; mercenary stat rows are data; D2/D3 application open.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -24852,7 +25585,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 3 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room exact-rational math model of Strife effects: tax ceilings (15/5/25) shared with D2, door damage half-up integer quotients `floor((20d+11)/22)` Dawn / `floor((10d+4)/8)` Dusk with min 1 and known values (100->91/125), and Dawn/Dusk mercenary id sets (10+10, disjoint); 15 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -24877,7 +25610,7 @@
       },
       "dataAudit": "Seven Signs mercenary data: 20 rows in data/World/c4_seven_signs.json (Dawn 12722-12731, Dusk 12752-12761) with full combat fields; pinned in oracle-vectors/seven-signs.json; D2 shop-tax vectors already pin the 15/5/25 tax ceilings.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -24966,14 +25699,26 @@
         "oracle-vectors/seven-signs.json"
       ],
       "arithmetic": "mixed",
-      "classification": "tested-only",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/SevenSigns.lean",
+        "definitions": [
+          "C4Spec.SevenSigns"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.SevenSigns.priestEffectDurationMs_eq",
+          "C4Spec.Proofs.SevenSigns.priestEffectDurationMs_minutes",
+          "C4Spec.Proofs.SevenSigns.priestEffect_known",
+          "C4Spec.Proofs.SevenSigns.priestEffect_isSome_iff",
+          "C4Spec.Proofs.SevenSigns.applyPriestEffect_keeps_existing",
+          "C4Spec.Proofs.SevenSigns.applyPriestEffect_none",
+          "C4Spec.Proofs.SevenSigns.applyPriestEffect_applies",
+          "C4Spec.Proofs.SevenSigns.applyPriestEffect_at_most_one"
+        ],
+        "status": "proven-component",
+        "notes": "Clean-room C4Spec model; 8 audited theorems; no Aeneas refinement. Limit: Effect stat rows are data/D3-applied; timer scheduling, packet broadcast and distance runtime are open.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -24988,7 +25733,7 @@
       "inScope": true,
       "semanticOwner": "l2-server Seven Signs state/status paths and pre-cutover Events/SevenSigns rules",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec priest blessing/curse selection model: VALIDATE + Gnosis control, registered, within 500, once per player; winner mage/fighter 4365/4364, loser mage/fighter 4362/4361, 20-minute duration and single-effect slot; 8 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -25007,8 +25752,8 @@
         ]
       },
       "dataAudit": "Public l2hub C4 skill pages 4361-4365 resolve; current data/Skills/Active/active.json does not contain the 4361-4365 effect templates (oracle-vectors/seven-signs.json); stats come from the pre-cutover SevenSigns/World.js table.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -25080,14 +25825,28 @@
         "oracle-vectors/olympiad-noblesse.json"
       ],
       "arithmetic": "mixed",
-      "classification": "open-gap",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Social.lean",
+        "definitions": [
+          "C4Spec.Social"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Social.olympiadEligible_iff",
+          "C4Spec.Proofs.Social.olympiadEligible_implies_minLevel",
+          "C4Spec.Proofs.Social.olympiadEligible_requires_noblesse",
+          "C4Spec.Proofs.Social.olympiadEligible_zero_level",
+          "C4Spec.Proofs.Social.olympiadPointsFor_win",
+          "C4Spec.Proofs.Social.olympiadPointsFor_draw",
+          "C4Spec.Proofs.Social.olympiadPointsFor_loss",
+          "C4Spec.Proofs.Social.olympiadHeroesForClass_subset",
+          "C4Spec.Proofs.Social.olympiadHeroesForClass_length_le",
+          "C4Spec.Proofs.Social.olympiadHeroesForClass_length_entries"
+        ],
+        "status": "proven-component",
+        "notes": "Clean-room C4Spec model; 10 audited theorems; no Aeneas refinement. Limit: Authority-blocked: no canonical cycle/points/hero params; runtime absent.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -25099,7 +25858,7 @@
       "inScope": true,
       "semanticOwner": "l2-server character status paths and NPC data (authority unresolved)",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Parameterized clean-room Olympiad competition model: eligibility (positive level >= minLevel and, when required, Noblesse), match point schedule (win/draw/loss), and per-class hero selection with subset and count bounds; 10 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -25115,8 +25874,8 @@
         ]
       },
       "dataAudit": "Audit in oracle-vectors/olympiad-noblesse.json: NPC templates 8688 (Grand Olympiad Manager) and 8690 (Monument of Heroes) exist, but no olympiad handlers/state tables and no hero items 6611-6621 are present (issue 350).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Social.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -25190,14 +25949,28 @@
         "oracle-vectors/olympiad-noblesse.json"
       ],
       "arithmetic": "mixed",
-      "classification": "open-gap",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Social.lean",
+        "definitions": [
+          "C4Spec.Social"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Social.heroJewelryIds_length",
+          "C4Spec.Proofs.Social.heroJewelryExempt_iff",
+          "C4Spec.Proofs.Social.heroJewelryExempt_known",
+          "C4Spec.Proofs.Social.heroStatusAtSelection_clears",
+          "C4Spec.Proofs.Social.heroStatusAtSelection_preserves",
+          "C4Spec.Proofs.Social.heroSelection_clears_jewelry",
+          "C4Spec.Proofs.Social.olympiadHeroesForClass_subset",
+          "C4Spec.Proofs.Social.olympiadHeroesForClass_length_le",
+          "C4Spec.Proofs.Social.olympiadHeroesForClass_length_entries",
+          "C4Spec.Proofs.Social.olympiadEligible_iff"
+        ],
+        "status": "proven-component",
+        "notes": "Clean-room C4Spec model; 10 audited theorems; no Aeneas refinement. Limit: Authority-blocked hero params/skills; cycle calendar/runtime absent.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -25210,7 +25983,7 @@
       "inScope": true,
       "semanticOwner": "l2-server character status paths and NPC data (authority unresolved)",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Parameterized clean-room hero model: per-class selection subset/count bounds, hero status clearing at the next selection cycle, and hero-jewelry item ids 6611..6621 exempt from PK drops (D1); 10 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -25229,8 +26002,8 @@
         ]
       },
       "dataAudit": "Audit in oracle-vectors/olympiad-noblesse.json: hero jewelry ids 6611-6621 are absent from the item catalog; native UserInfo/CharInfo hero byte is always 0 and death PK-drop candidates hard-code is_hero false (issue 350).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Social.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -25296,14 +26069,26 @@
         "oracle-vectors/olympiad-noblesse.json"
       ],
       "arithmetic": "mixed",
-      "classification": "open-gap",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Social.lean",
+        "definitions": [
+          "C4Spec.Social"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Social.noblesseDefaultParams_eq",
+          "C4Spec.Proofs.Social.noblesseEligible_iff",
+          "C4Spec.Proofs.Social.noblesseEligible_known",
+          "C4Spec.Proofs.Social.grantNoblesse_iff",
+          "C4Spec.Proofs.Social.grantNoblesse_persists",
+          "C4Spec.Proofs.Social.grantNoblesse_eligible",
+          "C4Spec.Proofs.Social.grantNoblesse_idempotent",
+          "C4Spec.Proofs.Social.olympiadEligible_noblesse_link"
+        ],
+        "status": "proven-component",
+        "notes": "Clean-room C4Spec model; 8 audited theorems; no Aeneas refinement. Limit: Effect entitlements authority-blocked; grant runtime absent.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -25315,7 +26100,7 @@
       "inScope": true,
       "semanticOwner": "l2-server character status paths and NPC data (authority unresolved)",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4 Noblesse grant model: eligibility = level >= 76 and third-class transfer, idempotent/persistent grant, and the Olympiad Noblesse prerequisite link; 8 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -25332,8 +26117,8 @@
         ]
       },
       "dataAudit": "Audit in oracle-vectors/olympiad-noblesse.json: 31 third-profession routes exist in l2-quest-core; no noblesse column/state or noblesse-named items/skills exists; Q1001 third-profession quest is unregistered (issue 350).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Social.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -25411,12 +26196,25 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Manor.lean",
+        "definitions": [
+          "C4Spec.Manor"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Manor.seedRowsDisjoint_unique",
+          "C4Spec.Proofs.Manor.manorCatalogValid_parts",
+          "C4Spec.Proofs.Manor.manorCatalogValid_counts",
+          "C4Spec.Proofs.Manor.manorCatalogValid_length",
+          "C4Spec.Proofs.Manor.seedById_some_mem",
+          "C4Spec.Proofs.Manor.seedById_none_of_absent",
+          "C4Spec.Proofs.Manor.seedById_5045_absent",
+          "C4Spec.Proofs.Manor.seedById_5679_absent",
+          "C4Spec.Proofs.Manor.seedById_unique"
+        ],
+        "status": "data-invariant",
+        "notes": "Clean-room C4Spec model; 9 audited theorems; no Aeneas refinement. Limit: D with explicit limit: the 190 seed rows and item-catalog resolution are audited by vectors and not formalized in Lean; the catalog schema/counts, disjointness, exclusions and lookup uniqueness are proven. Manor data is not loaded natively (issues 348/211).",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -25428,7 +26226,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec manor seed catalog integrity predicate: 190 rows, per-castle counts 32/24/32/36/30/20/16, disjoint seed ids, non-C4 5045/5679 absent, positive item/limit row schema, first-match lookup and uniqueness; 9 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/manor.rs::seed_by_id",
@@ -25449,9 +26247,9 @@
           "getSeeds"
         ]
       },
-      "dataAudit": "Audit in oracle-vectors/manor-fishing-rift.json: 190 rows with per-castle counts 32/24/32/36/30/20/16, disjoint seed ids, 5045/5679 absent, all seed/crop/mature/reward items resolve in the item catalog; typed manor data has 190 entries with levels/alternative flags (issue 211).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "dataAudit": "Audit in oracle-vectors/manor-fishing-rift.json: 190 rows with per-castle counts 32/24/32/36/30/20/16, disjoint seed ids, 5045/5679 absent, all seed/crop/mature/reward items resolve in the item catalog; typed manor data has 190 entries with levels/alternative flags (issue 211); manorCatalogValid enforces the census, disjointness and exclusions.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Manor.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -25527,23 +26325,38 @@
           "C4Spec.Manor"
         ],
         "theorems": [
+          "C4Spec.Proofs.Manor.sowChanceForSeed_unknown",
+          "C4Spec.Proofs.Manor.sowChanceForSeed_known",
+          "C4Spec.Proofs.Manor.sowChanceForSeed_known_formula",
+          "C4Spec.Proofs.Manor.sowChanceForSeed_unknown_5045",
+          "C4Spec.Proofs.Manor.bandPenalty_nonneg",
+          "C4Spec.Proofs.Manor.bandPenalty_eq_zero",
+          "C4Spec.Proofs.Manor.levelDiffPenalty_nonneg",
+          "C4Spec.Proofs.Manor.levelDiffPenalty_eq_zero",
+          "C4Spec.Proofs.Manor.sowChance_le_base",
+          "C4Spec.Proofs.Manor.sowChance_within_band",
+          "C4Spec.Proofs.Manor.sowChance_ge_one",
+          "C4Spec.Proofs.Manor.bandPenalty_at_band",
+          "C4Spec.Proofs.Manor.bandPenalty_at_low_edge",
+          "C4Spec.Proofs.Manor.bandPenalty_at_high_edge",
+          "C4Spec.Proofs.Manor.bandPenalty_below_band",
+          "C4Spec.Proofs.Manor.bandPenalty_above_band",
+          "C4Spec.Proofs.Manor.bandPenalty_far_below",
+          "C4Spec.Proofs.Manor.levelDiffPenalty_within",
+          "C4Spec.Proofs.Manor.levelDiffPenalty_at_five",
+          "C4Spec.Proofs.Manor.levelDiffPenalty_at_six",
+          "C4Spec.Proofs.Manor.levelDiffPenalty_ten",
+          "C4Spec.Proofs.Manor.levelDiffPenalty_symmetric",
           "C4Spec.Proofs.Manor.sowChance_seed5016_target10",
           "C4Spec.Proofs.Manor.sowChance_seed5016_player0_target0",
           "C4Spec.Proofs.Manor.sowChance_seed5016_player10_target20",
           "C4Spec.Proofs.Manor.sowChance_seed5016_player0_target4",
           "C4Spec.Proofs.Manor.sowChance_seed5016_player4_target4",
           "C4Spec.Proofs.Manor.sowChance_alternative_base",
-          "C4Spec.Proofs.Manor.sowChance_clamped_to_one",
-          "C4Spec.Proofs.Manor.sowChance_ge_one",
-          "C4Spec.Proofs.Manor.bandPenalty_at_band",
-          "C4Spec.Proofs.Manor.bandPenalty_below_band",
-          "C4Spec.Proofs.Manor.bandPenalty_above_band",
-          "C4Spec.Proofs.Manor.levelDiffPenalty_within",
-          "C4Spec.Proofs.Manor.levelDiffPenalty_at_six",
-          "C4Spec.Proofs.Manor.levelDiffPenalty_ten"
+          "C4Spec.Proofs.Manor.sowChance_clamped_to_one"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "math-model",
+        "notes": "Clean-room C4Spec model; 29 audited theorems; no Aeneas refinement. Limit: Bit-exact f64 host coercion/truncation remains vector-pinned; no double-exactness claim.",
         "refinement": null
       },
       "knownDivergences": [
@@ -25565,7 +26378,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 14 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room exact integer model of the canonical C4 sow success chance: base 90 (alternative 20), -5 per target level outside seedLevel+-5, -5 per level beyond |player-target|-5, floor 1, unknown seed -> 0; general band/diff formulas, clamping, known seed-5016 values and unknown-seed handling; 29 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/manor.rs::sow_success_chance"
@@ -25584,7 +26397,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Manor.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -25666,32 +26479,39 @@
           "C4Spec.Manor"
         ],
         "theorems": [
+          "C4Spec.Proofs.Manor.harvestResultForSeed_unknown",
+          "C4Spec.Proofs.Manor.harvestResultForSeed_known",
+          "C4Spec.Proofs.Manor.harvestChance_within_band",
+          "C4Spec.Proofs.Manor.harvestChance_le_100",
+          "C4Spec.Proofs.Manor.harvestChance_ge_one",
           "C4Spec.Proofs.Manor.harvestChance_diff5",
           "C4Spec.Proofs.Manor.harvestChance_diff6",
           "C4Spec.Proofs.Manor.harvestChance_diff10",
           "C4Spec.Proofs.Manor.harvestChance_clamp",
-          "C4Spec.Proofs.Manor.harvestChance_ge_one",
-          "C4Spec.Proofs.Manor.strongMultiplier_empty",
+          "C4Spec.Proofs.Manor.harvestCount_no_bonus",
+          "C4Spec.Proofs.Manor.harvestCount_with_bonus",
+          "C4Spec.Proofs.Manor.harvestCount_mono_mult",
+          "C4Spec.Proofs.Manor.isStrongType_4303",
+          "C4Spec.Proofs.Manor.isStrongType_4311",
+          "C4Spec.Proofs.Manor.isStrongType_4302",
+          "C4Spec.Proofs.Manor.isStrongType_4312",
+          "C4Spec.Proofs.Manor.strongMultiplier_ge_one",
+          "C4Spec.Proofs.Manor.strongMultiplier_order_independent",
+          "C4Spec.Proofs.Manor.strongMultiplier_combined",
           "C4Spec.Proofs.Manor.strongMultiplier_4303",
           "C4Spec.Proofs.Manor.strongMultiplier_4304",
           "C4Spec.Proofs.Manor.strongMultiplier_4305",
           "C4Spec.Proofs.Manor.strongMultiplier_4311",
           "C4Spec.Proofs.Manor.strongMultiplier_4312",
           "C4Spec.Proofs.Manor.strongMultiplier_4302",
-          "C4Spec.Proofs.Manor.strongMultiplier_combined",
-          "C4Spec.Proofs.Manor.strongMultiplier_order_independent",
-          "C4Spec.Proofs.Manor.strongMultiplier_high_combo",
-          "C4Spec.Proofs.Manor.strongMultiplier_ge_one",
-          "C4Spec.Proofs.Manor.harvestCount_5650_level10_target10",
-          "C4Spec.Proofs.Manor.harvestCount_base_level10_target10",
+          "C4Spec.Proofs.Manor.strongMultiplier_empty",
           "C4Spec.Proofs.Manor.harvestCount_bonus_above",
           "C4Spec.Proofs.Manor.harvestCount_no_bonus_at_band",
           "C4Spec.Proofs.Manor.harvestCount_no_bonus_low",
-          "C4Spec.Proofs.Manor.harvestCount_bonus_partial",
-          "C4Spec.Proofs.Manor.harvestCount_mono_mult"
+          "C4Spec.Proofs.Manor.harvestCount_bonus_partial"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "math-model",
+        "notes": "Clean-room C4Spec model; 30 audited theorems; no Aeneas refinement. Limit: Bit-exact f64 host evaluation and RNG yield application remain vector/test-pinned.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -25704,7 +26524,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 23 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room integer model of harvest chance, Strong Type yield and target-level bonus: chance `max(1, 100 - 5*max(0, |player-target|-5))`, Strong Type multiplier product (`skillId-4301` for 4303..4311), bonus for target levels above seedLevel-5, unknown seed -> none; 29 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/manor.rs::harvest_success_chance",
@@ -25726,7 +26546,7 @@
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Manor.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -25800,14 +26620,54 @@
         "oracle-vectors/manor-fishing-rift.json"
       ],
       "arithmetic": "mixed",
-      "classification": "tested-only",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Manor.lean",
+        "definitions": [
+          "C4Spec.Manor"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Manor.manorTurnover_known",
+          "C4Spec.Proofs.Manor.manorRemaining_none",
+          "C4Spec.Proofs.Manor.manorRemaining_before",
+          "C4Spec.Proofs.Manor.manorRemaining_same",
+          "C4Spec.Proofs.Manor.manorRemaining_other",
+          "C4Spec.Proofs.Manor.manorConfigureAllowed_iff",
+          "C4Spec.Proofs.Manor.manorConfigureAllowed_known",
+          "C4Spec.Proofs.Manor.manorTick_none",
+          "C4Spec.Proofs.Manor.manorTick_before",
+          "C4Spec.Proofs.Manor.manorTick_active",
+          "C4Spec.Proofs.Manor.manorTick_deleted",
+          "C4Spec.Proofs.Manor.manorTick_known",
+          "C4Spec.Proofs.Manor.manorTradeAmountAllowed_iff",
+          "C4Spec.Proofs.Manor.manorTradeAmountAllowed_known",
+          "C4Spec.Proofs.Manor.manorBuyAllowed_iff",
+          "C4Spec.Proofs.Manor.manorBuy_isSome_iff",
+          "C4Spec.Proofs.Manor.manorBuy_fields",
+          "C4Spec.Proofs.Manor.manorBuy_adena_conservation",
+          "C4Spec.Proofs.Manor.manorBuy_treasury_conservation",
+          "C4Spec.Proofs.Manor.manorBuy_left_conservation",
+          "C4Spec.Proofs.Manor.manorBuy_known",
+          "C4Spec.Proofs.Manor.manorBuy_over_stock_none",
+          "C4Spec.Proofs.Manor.manorBuy_over_50000_none",
+          "C4Spec.Proofs.Manor.manorBuy_insufficient_adena_none",
+          "C4Spec.Proofs.Manor.manorSellReward_primary",
+          "C4Spec.Proofs.Manor.manorSellReward_secondary",
+          "C4Spec.Proofs.Manor.manorSellRewardCount_eq",
+          "C4Spec.Proofs.Manor.manorSellRewardCount_zero_price",
+          "C4Spec.Proofs.Manor.manorSellRewardCount_known",
+          "C4Spec.Proofs.Manor.manorSell_isSome_iff",
+          "C4Spec.Proofs.Manor.manorSell_fields",
+          "C4Spec.Proofs.Manor.manorSell_zero_reward_none",
+          "C4Spec.Proofs.Manor.manorSell_reward_source",
+          "C4Spec.Proofs.Manor.manorClaim_none_of_absent",
+          "C4Spec.Proofs.Manor.manorClaim_removes_entries",
+          "C4Spec.Proofs.Manor.manorClaim_known"
+        ],
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 36 audited theorems; no Aeneas refinement. Limit: Crop-sell treasury direction authority-unresolved; runtime absent.",
+        "refinement": null
       },
       "knownDivergences": [
         {
@@ -25829,7 +26689,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Clean-room C4Spec manor order/trade model: 20:06 turnover boundary, remaining-quantity rules, configure bounds (row quota, price<=1,000,000, positive price for positive qty, crop reward 1/2), tick activation/delete, 1..50,000 trade bounds, buy debits/treasury credit/left period, crop sell primary/secondary reward + floor reward count + harvest increment, harvest claim; 36 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -25852,8 +26712,8 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Manor.lean",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -25940,6 +26800,10 @@
           "C4Spec.Manor"
         ],
         "theorems": [
+          "C4Spec.Proofs.Manor.rodGradeOf_known",
+          "C4Spec.Proofs.Manor.isFishingRodId_known",
+          "C4Spec.Proofs.Manor.rodEnchantImmune_all_rods",
+          "C4Spec.Proofs.Manor.rodEnchantImmune_restricted_range",
           "C4Spec.Proofs.Manor.rodEnchantImmune_6529",
           "C4Spec.Proofs.Manor.rodEnchantImmune_6534",
           "C4Spec.Proofs.Manor.rodEnchantImmune_7560",
@@ -25949,10 +26813,18 @@
           "C4Spec.Proofs.Manor.rodEnchantImmune_6535",
           "C4Spec.Proofs.Manor.rodEnchantImmune_7815",
           "C4Spec.Proofs.Manor.rodEnchantImmune_7832",
-          "C4Spec.Proofs.Manor.rodEnchantImmune_1"
+          "C4Spec.Proofs.Manor.isFishingShotSkill_iff",
+          "C4Spec.Proofs.Manor.isFishingShotSkill_known",
+          "C4Spec.Proofs.Manor.rodShotGradesMatch_iff",
+          "C4Spec.Proofs.Manor.fishShotUseAllowed_iff",
+          "C4Spec.Proofs.Manor.fishShotUseAllowed_known",
+          "C4Spec.Proofs.Manor.useFishShot_allowed_state",
+          "C4Spec.Proofs.Manor.useFishShot_denied_state",
+          "C4Spec.Proofs.Manor.useFishShot_denied_retains_item",
+          "C4Spec.Proofs.Manor.useFishShot_consumes_one"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 22 audited theorems; no Aeneas refinement. Limit: Item-skill grade table, skill-reuse/broadcast and casting runtime absent.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -25966,7 +26838,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 10 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec fishing rod/shot model: rod grade table 6529/7560 none, 6530 D..6534 S; enchant immunity for rods and 7816..7831; shot skills 2181..2186; normalized rod/shot grade match; equipped rod + no charged shot gate; consume-one/charge transition and no-op retaining item/charge on refusal; 22 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/enchant_rules.rs::is_fishing_rod",
@@ -25989,7 +26861,7 @@
       },
       "dataAudit": "Item catalog audit: rod ids 6529-6534/7560 and restricted 7816-7831 are absent from data/Items; active skills 2181-2186 resolve (6 rows); pinned in oracle-vectors/manor-fishing-rift.json.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Manor.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -26068,12 +26940,32 @@
       "arithmetic": "mixed",
       "classification": "data-verified",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Manor.lean",
+        "definitions": [
+          "C4Spec.Manor"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Manor.extractableGroupValid_iff",
+          "C4Spec.Proofs.Manor.extractableEntryValid_iff",
+          "C4Spec.Proofs.Manor.extractableEntryValid_sum_le_100",
+          "C4Spec.Proofs.Manor.extractableEntryValid_group",
+          "C4Spec.Proofs.Manor.rollOfMilli_known",
+          "C4Spec.Proofs.Manor.rollOfMilli_le_99",
+          "C4Spec.Proofs.Manor.extractSampleGroups_valid",
+          "C4Spec.Proofs.Manor.rollProducts_sample_zero",
+          "C4Spec.Proofs.Manor.rollProducts_sample_first_upper",
+          "C4Spec.Proofs.Manor.rollProducts_sample_second_lower",
+          "C4Spec.Proofs.Manor.rollProducts_sample_third_upper",
+          "C4Spec.Proofs.Manor.rollProducts_sample_no_match",
+          "C4Spec.Proofs.Manor.rollProducts_sample_max",
+          "C4Spec.Proofs.Manor.rollProducts_nil",
+          "C4Spec.Proofs.Manor.rollProducts_no_match_empty",
+          "C4Spec.Proofs.Manor.rollProducts_single_positive"
+        ],
+        "status": "data-invariant",
+        "notes": "Clean-room C4Spec model; 16 audited theorems; no Aeneas refinement. Limit: D with explicit limit: the 246 CSV rows are not formalized in Lean (census/samples verified in oracle vectors); the product-group schema, sum<=100 rejection, inclusive boundaries, first-match walk and roll mapping are proven. The RNG stream/draw order and item-use caller remain runtime/tested-only (issues 220/348).",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -26085,7 +26977,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: CSV parse census, roll = floor(rng*100), inclusive range boundaries, no-match empty output and error rows are pinned by oracle-vectors/manor-fishing-rift.json and the read-only parser/roller tests.",
+      "model": "Clean-room C4Spec extractable-container schema and roll model: product-group schema (single vs bracket positive items, chance in tenths, summed chance <= 100%), first-match inclusive cumulative roll walk, empty no-match output, and `floor(rng*100)` fixed-point mapping; 16 audited theorems.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/extractable_items.rs::parse_extractable_csv",
@@ -26107,9 +26999,9 @@
           "useExtractableItem"
         ]
       },
-      "dataAudit": "CSV census in oracle-vectors/manor-fishing-rift.json: 246 rows; samples 6481/7631/7757 parsed; roll vectors pin rng -> floor(rng*100) inclusive group selection (0, 10, 11, 60, 61, 99.9) and no-match empty output; known issues in issue 220 (7631 10x Adena, 7630/5944/5967-5969, 45 fishing boxes).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "dataAudit": "CSV census in oracle-vectors/manor-fishing-rift.json: 246 rows; samples 6481/7631/7757 parsed; roll vectors pin rng -> floor(rng*100) inclusive group selection (0, 10, 11, 60, 61, 99.9) and no-match empty output; known issues in issue 220 (7631 10x Adena, 7630/5944/5967-5969, 45 fishing boxes); extractableEntryValid enforces the row schema and <=100% total chance.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Manor.lean",
+      "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -26173,14 +27065,32 @@
         "oracle-vectors/manor-fishing-rift.json"
       ],
       "arithmetic": "mixed",
-      "classification": "open-gap",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Events.lean",
+        "definitions": [
+          "C4Spec.Events"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Events.fishingCastAllowed_iff",
+          "C4Spec.Proofs.Events.fishingCastAllowed_implies_minSkill",
+          "C4Spec.Proofs.Events.fishingCastAllowed_implies_water",
+          "C4Spec.Proofs.Events.fishingCastAllowed_implies_rod",
+          "C4Spec.Proofs.Events.fishingCastAllowed_implies_no_shot",
+          "C4Spec.Proofs.Events.fishingCastAllowed_no_table",
+          "C4Spec.Proofs.Events.fishingCastAllowed_water_reject",
+          "C4Spec.Proofs.Events.fishingCastAllowed_skill_mono",
+          "C4Spec.Proofs.Events.fishingCatchAllowed_iff",
+          "C4Spec.Proofs.Events.fishingCatchAllowed_implies_cast",
+          "C4Spec.Proofs.Events.fishingCatchAllowed_implies_table",
+          "C4Spec.Proofs.Events.fishingCatchAllowed_no_table",
+          "C4Spec.Proofs.Events.fishingCatchAllowed_no_cast",
+          "C4Spec.Proofs.Events.fishingCatchAllowed_requires_water"
+        ],
+        "status": "proven-component",
+        "notes": "Clean-room C4Spec model; 14 audited theorems; no Aeneas refinement. Limit: Authority-blocked thresholds/tables; minigame/cast runtime absent.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -26192,7 +27102,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Parameterized clean-room fishing activity model: cast gate (min skill, optional water/rod/no-charged-shot, catch-table existence), catch gate (active cast, catch table, water) and monotonicity; 14 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -26209,8 +27119,8 @@
         ]
       },
       "dataAudit": "Audit in oracle-vectors/manor-fishing-rift.json: rod templates absent, fishing skill type absent, no catch/zone table rows; only help page 7561 and NPCs 8578/8579 exist (issue 348).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Events.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -26298,14 +27208,39 @@
           "C4Spec.Manor"
         ],
         "theorems": [
+          "C4Spec.Proofs.Manor.diamondNpcs_length",
+          "C4Spec.Proofs.Manor.diamondNpcs_membership",
+          "C4Spec.Proofs.Manor.diamondCost_known",
+          "C4Spec.Proofs.Manor.diamondRecipeCensus",
+          "C4Spec.Proofs.Manor.diamondCostOk_iff",
+          "C4Spec.Proofs.Manor.diamondExchangeAllowed_iff",
+          "C4Spec.Proofs.Manor.diamondExchange_allowed_basic",
+          "C4Spec.Proofs.Manor.diamondExchange_missing_npc",
+          "C4Spec.Proofs.Manor.diamondExchange_missing_recipe",
+          "C4Spec.Proofs.Manor.diamondExchange_too_few_diamonds",
+          "C4Spec.Proofs.Manor.diamondExchange_busy",
+          "C4Spec.Proofs.Manor.diamondExchange_not_nearby",
+          "C4Spec.Proofs.Manor.diamondExchange_no_slot",
+          "C4Spec.Proofs.Manor.diamondExchange_existing_stack_no_slot_needed",
+          "C4Spec.Proofs.Manor.diamondExchange_stack_overflow",
+          "C4Spec.Proofs.Manor.diamondExchange_weight_heavy",
+          "C4Spec.Proofs.Manor.diamondExchange_weight_boundary",
+          "C4Spec.Proofs.Manor.diamondExchange_weight_nonpositive_delta",
+          "C4Spec.Proofs.Manor.diamondExchange_cost8",
+          "C4Spec.Proofs.Manor.diamondExchange_cost8_too_few",
+          "C4Spec.Proofs.Manor.diamondExchange_known",
+          "C4Spec.Proofs.Manor.diamondExchange_known_existing_stack",
+          "C4Spec.Proofs.Manor.diamondExchange_rejected_unchanged",
+          "C4Spec.Proofs.Manor.diamondExchange_missing_recipe_unchanged",
+          "C4Spec.Proofs.Manor.diamondExchange_conserves",
           "C4Spec.Proofs.Manor.diamondExchange_conserves_case",
           "C4Spec.Proofs.Manor.diamondExchange_under_consumed",
           "C4Spec.Proofs.Manor.diamondExchange_over_consumed",
           "C4Spec.Proofs.Manor.diamondExchange_bad_scroll",
           "C4Spec.Proofs.Manor.diamondExchange_no_scroll"
         ],
-        "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "status": "proven",
+        "notes": "Clean-room C4Spec model; 30 audited theorems; no Aeneas refinement. Limit: SQLite transaction, stack selection order and packet/handler runtime pinned by vectors.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -26319,7 +27254,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec model with 5 audited component theorems; runtime f64/data/state paths are pinned by oracle vectors and remain unrefined.",
+      "model": "Clean-room C4Spec Dimensional Diamond exchange model: 18-NPC/18-recipe catalog (7117-7121 cost 5, 7122-7134 cost 8), full gate (catalog NPC, recipe, nearby/not-busy, diamonds, reward slot, stack cap, weight delta), exactly-one-scroll conservation and no-op on failure; 30 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -26342,7 +27277,7 @@
       },
       "dataAudit": "Data audit in oracle-vectors/manor-fishing-rift.json: 18 NPCs and 18 recipes (11 cost 5, 7 cost 8), item 7562 and all 7117-7134 resolve; 18 NPCs match the rendered gatekeeper link list (issues 348/220).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Manor.lean",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
@@ -26414,14 +27349,31 @@
         "oracle-vectors/manor-fishing-rift.json"
       ],
       "arithmetic": "mixed",
-      "classification": "open-gap",
+      "classification": "modeled-invariant",
       "leanSpec": {
-        "crate": null,
-        "module": null,
-        "definitions": [],
-        "theorems": [],
-        "status": "not-modeled",
-        "notes": "No Lean model for this rule; evidence is oracle vectors and/or data audits."
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Events.lean",
+        "definitions": [
+          "C4Spec.Events"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Events.riftPassageAllowed_iff",
+          "C4Spec.Proofs.Events.riftPassageAllowed_implies_q635",
+          "C4Spec.Proofs.Events.riftPassageAllowed_requires_q635",
+          "C4Spec.Proofs.Events.riftPassageAllowed_implies_minLevel",
+          "C4Spec.Proofs.Events.riftPassageAllowed_implies_partyMin",
+          "C4Spec.Proofs.Events.riftPassageAllowed_implies_partyMax",
+          "C4Spec.Proofs.Events.riftPassageAllowed_implies_roomIndex",
+          "C4Spec.Proofs.Events.riftPassageAllowed_implies_roomOpen",
+          "C4Spec.Proofs.Events.riftPassageAllowed_zero_rooms",
+          "C4Spec.Proofs.Events.riftPassageAllowed_party_too_small",
+          "C4Spec.Proofs.Events.riftPassageAllowed_party_too_large",
+          "C4Spec.Proofs.Events.riftPassageAllowed_closed_room",
+          "C4Spec.Proofs.Events.riftPassageAllowed_level_mono"
+        ],
+        "status": "proven-component",
+        "notes": "Clean-room C4Spec model; 13 audited theorems; no Aeneas refinement. Limit: Authority-blocked room/party bounds; Q635 owned by D7; handler/room state absent.",
+        "refinement": null
       },
       "knownDivergences": [],
       "citationIds": [
@@ -26433,7 +27385,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "No Lean model: behaviour and/or data invariants are pinned by oracle vectors and data audits.",
+      "model": "Parameterized clean-room Dimensional Rift passage model: Q635 prerequisite, level threshold, party-size bounds, room index within roomCount and open-room gate with boundary/monotonicity lemmas; 13 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -26449,8 +27401,8 @@
         ]
       },
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Events.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
