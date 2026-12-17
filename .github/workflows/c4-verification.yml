@@ -18,6 +18,8 @@ on:
       - 'crates/l2-progression-lean/**'
       - 'crates/l2-c4-rules-lean/**'
       - 'crates/l2-economy-lean/**'
+      - 'crates/l2-geodata-lean/**'
+      - 'crates/l2-geodata-verified/**'
       - 'verification/**'
       - 'data/KnowledgeBase/skills.json'
       - 'data/Npcs/c4_legacy_monsters.json'
