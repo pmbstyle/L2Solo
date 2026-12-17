@@ -10,7 +10,7 @@
 | adapter-results.json | `df34ea759daa7ffff439d333db4fef6e66ccef0150ced17446829010262ab87f` | 370,776 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `b0759cc59c5f48e5b776a65258ce169652750475a079f7c0ebbdfd0e2022981e` | 3,618 |
-| handoff-notes.md | `62f64b1209a9bcb549263a506b10220d51b669e1098f746acaa0a48816ba7c4c` | 14,662 |
+| handoff-notes.md | `7c86f246028c59aa7854d52c8396156d481ed601d3e323f90275f18f075b727b` | 15,702 |
 | verification/c4/reference-divergences.json | `252a88f4677834a11c0b3b7de162701f9cb2a4660084e10703ba69b977fcef7c` | 342,247 |
 | divergence-crosswalk.json | `c15c11e54a76d15fee8dc503de90cc46f52d22606fa79b550e443811af39515e` | 6,581 |
 | model-corrections.json | `bd40aff3e29137c2aa983c43970d8836ec1eb0ebe5095e0b982645911d825cba` | 11,194 |
@@ -513,5 +513,5 @@ Violations: none.
 - Adapter-handled vectors include Unsupported outcomes; an all-unsupported adapter rule is a shape limitation (not executable), stays visible under Unsupported vectors, and is never proposed for blocking.
 - Adapter `actual` values are populated only when the runner emits them; otherwise the difference is described in the failure message.
 - Divergence cross-reference is advisory triage: rule-level matching against `reference-divergences.json` plus hand-maintained `divergence-crosswalk.json` verdicts. It never edits divergence entries, and a documented label still requires confirmation.
-- Model-correction flags come from `model-corrections.json` (lead decisions D-01..D-11): rules marked pending model correction (D-01 death, D-08 party) must not be treated as final canonical models and are excluded from blocking until the model-correction PR lands; D-07/D-09 are follow-ups and D-10/D-11 remain open limitations.
+- Model-correction flags come from `model-corrections.json` (lead decisions D-01..D-11): rules whose decision status/flag marks them pending model correction must not be treated as final canonical models and are excluded from blocking until the model-correction PR lands; follow-up/open decisions remain advisory limitations. Pending state is data-driven (no hardcoded decision ids): flipping a decision to final in `model-corrections.json` and regenerating is sufficient for the v2.1 refresh.
 - `--blocking` enforces only the explicit blocking group; a green run is not a full formal-proof substitute for the Lean/refinement pipelines.

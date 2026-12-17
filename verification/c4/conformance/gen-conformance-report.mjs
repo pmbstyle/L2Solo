@@ -1416,7 +1416,11 @@ function renderMd(report) {
     L.push('');
   } else {
     if (report.modelCorrections.doNotTreatAsFinalNote) { L.push('> ' + report.modelCorrections.doNotTreatAsFinalNote); L.push(''); }
-    L.push('- **Pending model correction — do not treat current model as final**: **' + fmtNum(report.modelCorrections.pendingModelCorrection.count) + '** rule(s) (' + report.modelCorrections.pendingModelCorrection.decisionIds.join(', ') + '): ' + report.modelCorrections.pendingModelCorrection.ruleIds.map((id) => '`' + id + '`').join(', ') + '.');
+    if (report.modelCorrections.pendingModelCorrection.count > 0) {
+      L.push('- **Pending model correction — do not treat current model as final**: **' + fmtNum(report.modelCorrections.pendingModelCorrection.count) + '** rule(s) (' + report.modelCorrections.pendingModelCorrection.decisionIds.join(', ') + '): ' + report.modelCorrections.pendingModelCorrection.ruleIds.map((id) => '`' + id + '`').join(', ') + '.');
+    } else {
+      L.push('- **Pending model correction**: none — all recorded model decisions are final in this baseline.');
+    }
     if (report.modelCorrections.followUp.count > 0) L.push('- Follow-up / model wording check (' + report.modelCorrections.followUp.decisionIds.join(', ') + '): ' + report.modelCorrections.followUp.ruleIds.map((id) => '`' + id + '`').join(', ') + '.');
     if (report.modelCorrections.open.count > 0) L.push('- Open limitation / question (' + report.modelCorrections.open.decisionIds.join(', ') + '): ' + report.modelCorrections.open.ruleIds.map((id) => '`' + id + '`').join(', ') + '.');
     L.push('');
@@ -1608,7 +1612,7 @@ function renderMd(report) {
   L.push('- Adapter-handled vectors include Unsupported outcomes; an all-unsupported adapter rule is a shape limitation (not executable), stays visible under Unsupported vectors, and is never proposed for blocking.');
   L.push('- Adapter `actual` values are populated only when the runner emits them; otherwise the difference is described in the failure message.');
   L.push('- Divergence cross-reference is advisory triage: rule-level matching against `reference-divergences.json` plus hand-maintained `divergence-crosswalk.json` verdicts. It never edits divergence entries, and a documented label still requires confirmation.');
-  L.push('- Model-correction flags come from `model-corrections.json` (lead decisions D-01..D-11): rules marked pending model correction (D-01 death, D-08 party) must not be treated as final canonical models and are excluded from blocking until the model-correction PR lands; D-07/D-09 are follow-ups and D-10/D-11 remain open limitations.');
+  L.push('- Model-correction flags come from `model-corrections.json` (lead decisions D-01..D-11): rules whose decision status/flag marks them pending model correction must not be treated as final canonical models and are excluded from blocking until the model-correction PR lands; follow-up/open decisions remain advisory limitations. Pending state is data-driven (no hardcoded decision ids): flipping a decision to final in `model-corrections.json` and regenerating is sufficient for the v2.1 refresh.');
   L.push('- `--blocking` enforces only the explicit blocking group; a green run is not a full formal-proof substitute for the Lean/refinement pipelines.');
   if (report.warnings.length > 0) {
     L.push('');
@@ -1671,7 +1675,7 @@ function renderHandoff(report, notesText) {
   L.push('- Existing C4 Rust tests: **' + fmtNum(report.existingTests.totals.pass) + '/' + fmtNum(report.existingTests.totals.tests) + '** passed across **' + fmtNum(report.existingTests.totals.binaries) + '** binaries; failed: **' + fmtNum(report.existingTests.totals.fail) + '**.');
   L.push('- Blocking gate: **' + (report.blocking.status === 'pass' ? 'PASS' : 'FAIL') + '**; blocking rules configured: **' + fmtNum(report.blocking.ruleIds.length) + '**.');
   L.push('- Mismatch candidates: **' + fmtNum(s.mismatches.vectors) + '** vector(s) across **' + fmtNum(s.mismatches.rules) + '** rule(s): documented divergences **' + fmtNum(s.mismatches.documentedRules) + '** rule(s) / ' + fmtNum(s.mismatches.documentedVectors) + ' vector(s), new findings **' + fmtNum(s.mismatches.newFindingRules) + '** rule(s) / **' + fmtNum(s.mismatches.newFindingVectors) + '** vector(s); unsupported (adapter limitations): **' + fmtNum(report.unsupported.vectors) + '** across **' + fmtNum(report.unsupported.rules) + '** rule(s).');
-  L.push('- Model correction status: **' + fmtNum(report.modelCorrections.pendingModelCorrection.count) + '** pending model correction rule(s)' + (report.modelCorrections.present ? ' (' + report.modelCorrections.pendingModelCorrection.decisionIds.join(', ') + '; **do not treat current model as final**)' : '') + '; follow-up **' + fmtNum(report.modelCorrections.followUp.count) + '**; open **' + fmtNum(report.modelCorrections.open.count) + '**.');
+  L.push('- Model correction status: **' + fmtNum(report.modelCorrections.pendingModelCorrection.count) + '** pending model correction rule(s)' + (report.modelCorrections.present && report.modelCorrections.pendingModelCorrection.count > 0 ? ' (' + report.modelCorrections.pendingModelCorrection.decisionIds.join(', ') + '; **do not treat current model as final**)' : '') + '; follow-up **' + fmtNum(report.modelCorrections.followUp.count) + '**; open **' + fmtNum(report.modelCorrections.open.count) + '**.');
   L.push('- Provenance: mapping.json `' + report.provenance.inputs['mapping.json'].sha256 + '`; adapter-results.json `' + report.provenance.inputs['adapter-results.json'].sha256 + '`; existing-test-results.json `' + report.provenance.inputs['existing-test-results.json'].sha256 + '`; blocking-rules.json ' + (report.provenance.inputs['blocking-rules.json'] ? '`' + report.provenance.inputs['blocking-rules.json'].sha256 + '`' : 'absent') + '; reference-divergences.json ' + (report.provenance.inputs['verification/c4/reference-divergences.json'] ? '`' + report.provenance.inputs['verification/c4/reference-divergences.json'].sha256 + '`' : 'absent') + '; divergence-crosswalk.json ' + (report.provenance.inputs['divergence-crosswalk.json'] ? '`' + report.provenance.inputs['divergence-crosswalk.json'].sha256 + '`' : 'absent') + '; model-corrections.json ' + (report.provenance.inputs['model-corrections.json'] ? '`' + report.provenance.inputs['model-corrections.json'].sha256 + '`' : 'absent') + '; handoff-notes.md ' + (report.provenance.inputs['handoff-notes.md'] ? '`' + report.provenance.inputs['handoff-notes.md'].sha256 + '`' : 'absent') + '.');
   L.push('');
   if (!report.modelCorrections.present) {
@@ -1683,7 +1687,11 @@ function renderHandoff(report, notesText) {
     L.push('## Model correction status (lead decisions)');
     L.push('');
     if (report.modelCorrections.doNotTreatAsFinalNote) { L.push('> ' + report.modelCorrections.doNotTreatAsFinalNote); L.push(''); }
-    L.push('- **Pending model correction — do not treat current model as final**: **' + fmtNum(report.modelCorrections.pendingModelCorrection.count) + '** rule(s) (' + report.modelCorrections.pendingModelCorrection.decisionIds.join(', ') + '): ' + report.modelCorrections.pendingModelCorrection.ruleIds.map((id) => '`' + id + '`').join(', ') + '.');
+    if (report.modelCorrections.pendingModelCorrection.count > 0) {
+      L.push('- **Pending model correction — do not treat current model as final**: **' + fmtNum(report.modelCorrections.pendingModelCorrection.count) + '** rule(s) (' + report.modelCorrections.pendingModelCorrection.decisionIds.join(', ') + '): ' + report.modelCorrections.pendingModelCorrection.ruleIds.map((id) => '`' + id + '`').join(', ') + '.');
+    } else {
+      L.push('- **Pending model correction**: none — all recorded model decisions are final in this baseline.');
+    }
     if (report.modelCorrections.followUp.count > 0) L.push('- Follow-up / model wording check (' + report.modelCorrections.followUp.decisionIds.join(', ') + '): ' + report.modelCorrections.followUp.ruleIds.map((id) => '`' + id + '`').join(', ') + '.');
     if (report.modelCorrections.open.count > 0) L.push('- Open limitation / question (' + report.modelCorrections.open.decisionIds.join(', ') + '): ' + report.modelCorrections.open.ruleIds.map((id) => '`' + id + '`').join(', ') + '.');
     L.push('');

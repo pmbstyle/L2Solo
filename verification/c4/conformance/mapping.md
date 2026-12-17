@@ -89,7 +89,7 @@ Totals for these adapters: **26** registered adapters, **521** vectors, all Unsu
 
 Source: `verification/c4/conformance/model-corrections.json` (11 decisions, 27 rules). Public-safe summaries; authoritative decision wording lives in the reference-arbitration/DEC register.
 
-> **Pending model correction (D-01 death penalty, D-08 party rewards): do not treat the current model or oracle vectors as final for the rules listed below.** The current models and their oracle vectors are provisional until the model-correction PR lands.
+> **Pending model correction (D-01 Death penalty loss model, D-08 Party rewards): do not treat the current model or oracle vectors as final for the rules listed below.** The current models and their oracle vectors are provisional until the model-correction PR lands.
 
 Pending-model-correction rules (12): `death.exp_loss_brackets`, `death.karma_item_drop`, `death.level_interval_rounding`, `death.lucky_protection`, `death.no_penalty_contexts`, `death.penalty_context_derivation`, `death.quarter_penalty`, `exp.party_bonus_table`, `exp.party_shares`, `exp.party_valid_cutoff`, `party.group_scope`, `party.reward_scope`.
 
@@ -113,9 +113,9 @@ Other model-correction counts: open=11 (`clan_hall.auction_and_rent`, `clan_war.
 
 By status (rule assignments; a rule may appear under more than one decision status): 2 - no change / open limitation; 2 - no model change; 1 - no model change (reference wording only); 1 - no model change / rent open; 8 - open (no silent resolution); 1 - open question / no model change; 1 - parity follow-up / model wording check; 12 - pending model correction; 1 - verify model/vector consistency (rounding/order open).
 
-Status buckets: pending (doNotTreatAsFinal or pending-model-correction status; D-01/D-08) > follow-up (status mentions follow-up/wording/verify) > open (status mentions open) > no-change; each rule is counted in one bucket, while the by-status tally counts every rule-decision assignment.
+Status buckets: pending (doNotTreatAsFinal or pending-model-correction status; currently D-01, D-08) > follow-up (status mentions follow-up/wording/verify) > open (status mentions open) > no-change; each rule is counted in one bucket, while the by-status tally counts every rule-decision assignment.
 
-After the reference-arbitration and model-correction changes land, regenerate mapping/report and reclassify the affected rules; D-01/D-08 mismatches and handoff entries remain provisional until then.
+After the reference-arbitration and model-correction changes land, regenerate mapping/report and reclassify the affected rules; pending model-correction mismatches and handoff entries (D-01, D-08) remain provisional until then.
 
 ## Handoff lists
 
@@ -123,7 +123,7 @@ After the reference-arbitration and model-correction changes land, regenerate ma
 
 Totals: P0=15, P1=42, P2=2 (uncovered=28).
 
-Rules in `totals.modelCorrections.pendingModelCorrection` (D-01/D-08) are provisional: their conformance/handoff results are not final until the model-correction PR lands.
+Rules in `totals.modelCorrections.pendingModelCorrection` (`death.exp_loss_brackets`, `death.karma_item_drop`, `death.level_interval_rounding`, `death.lucky_protection`, `death.no_penalty_contexts`, `death.penalty_context_derivation`, `death.quarter_penalty`, `exp.party_bonus_table`, `exp.party_shares`, `exp.party_valid_cutoff`, `party.group_scope`, `party.reward_scope`) are provisional: their conformance/handoff results are not final until the model-correction PR lands.
 
 ### P0 (15)
 
@@ -262,7 +262,7 @@ No Rust implementation at all (`rustImpl.pureCore` and `rustImpl.runtime` empty)
 - **executor**: `existingTests` are test names from `tests[]` / `existing-test-coverage.json`; `adapterRegistered` = registered adapter membership (`--list-supported` / `adapter-results.json` `hasAdapter=true`); `adapter` is a legacy alias of `adapterRegistered`; `adapterVectors` = registered adapter vector count (0 when no adapter); `adapterHandled` = runner `executed` (all vectors handed to the adapter, including Unsupported); `adapterSupported` = pass+fail; `adapterPass`/`adapterFail`/`adapterUnsupported`; when only list-supported input is available, all adapter counts are 0 and `source.adapterList.countsAvailable=false` (adapters are not executable until adapter-results are supplied); `oracleVectors` is the rule vector count on disk; `oracleVectorsExecutable` is the subset actually executed by existing oracle-corpus tests per `existing-test-coverage.json` `vectorsByRule` (0 for fixture-only coverage); `oracleVectorsFileLevel` is the file-level rule vector count in the linked oracle files (before filtering/audit subsets); `oracleFiles` lists the rule vector files.
 - **adapter totals**: `totals.adapterRules` = registered adapters; `adapterRulesWithExecution` = registered with supported > 0; `adapterRulesAllUnsupported` = registered with supported == 0 (all Unsupported); `adapterSupportedVectors` = pass+fail; `adapterUnsupportedVectors`; `adapterPass`; `adapterFail`; `adapterHandledVectors` = runner executed. Registered adapters with all vectors Unsupported are listed explicitly in the all-unsupported adapter table and are not counted as executable coverage.
 - **flags**: `knownDivergences` is the count of registry divergence entries; `gapStatus` is `open`/`partial`/`closed`; `issue` is the registry issue URL or null; `handoffPriority` is `P0`/`P1`/`P2`/`none`; `rustImpl` lists repo-relative `path::symbol` entries.
-- **modelCorrection**: per-rule lead-decision status from `verification/c4/conformance/model-corrections.json` (`{decisionIds, statuses, doNotTreatAsFinal, summary}`; empty arrays and summary `no lead decision recorded` when no decision applies). `totals.modelCorrections` lists `pendingModelCorrection` (D-01/D-08 - provisional; do not treat current model as final), `open`, `followUp`, `noChange`, counts and `byStatus`/`byDecision`. Pending rules are marked in the handoff tables.
+- **modelCorrection**: per-rule lead-decision status from `verification/c4/conformance/model-corrections.json` (`{decisionIds, statuses, doNotTreatAsFinal, summary}`; empty arrays and summary `no lead decision recorded` when no decision applies). `totals.modelCorrections` lists `pendingModelCorrection` (currently pending decisions, if any - provisional; do not treat current model as final), `open`, `followUp`, `noChange`, counts and `byStatus`/`byDecision`. Pending rules are marked in the handoff tables.
 - **tests[]** is the curated existing-test mapping copied from `verification/c4/conformance/existing-test-coverage.json` (fixture tests read `crates/l2-server/tests/fixtures/*.json`; oracle tests read `verification/c4/oracle-vectors/*.json` and are mapped by `vector.ruleId`).
 - **Oracle vs fixture coverage**: fixture-corpus coverage means a rule is exercised by existing Rust tests but its oracle vectors are NOT executed at vector level; only oracle-corpus tests contribute to `oracleVectorsExecutable`. Fixture coverage still satisfies `existing-test-covers` for `vector-executable` classification.
 - **Existing oracle coverage derivation**: each oracle test records `vectors` and `vectorsByRule` (actually executed vectors per rule; sums to `vectors`). `oracleVectorsExecutable` sums `vectorsByRule`; `oracleVectorsFileLevel` sums rule vectors in the linked oracle files. Baseline: executed **615**, file-level **692** (unexecuted difference stays visible: e.g. `karma-exp-wash.json` 16 -> 2, `store.json` 136 -> 73 via `c4_conformance_server_pure`, which runs the integer limit/max table vectors and leaves JS-coercion/runtime store shapes unexecuted).

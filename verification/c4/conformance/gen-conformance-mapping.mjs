@@ -33,9 +33,12 @@
 // An adapter registered with all vectors Unsupported is not executable coverage; the rule falls
 // through (known-divergence > uncovered > runtime-path > data-only > model-only) with a reason note.
 // Model-corrections validation: missing/malformed file exits 2; unknown rule ids,
-// ruleIndex/decision mismatches, missing coverage, or a D-01/D-08 decision without
-// doNotTreatAsFinal=true exit 1. `modelCorrection` is emitted per rule and
-// `totals.modelCorrections` carries pendingModelCorrection/open/followUp/noChange + counts.
+// ruleIndex/decision mismatches, missing coverage, or inconsistent pending flags exit 1.
+// Pending state is data-driven: a decision is pending iff its status says "pending model
+// correction" AND doNotTreatAsFinal=true (both must agree; no hardcoded decision ids), so the
+// model-correction PR can flip D-01/D-08 to final by editing model-corrections.json only.
+// `modelCorrection` is emitted per rule and `totals.modelCorrections` carries
+// pendingModelCorrection/open/followUp/noChange + counts.
 //
 // Determinism: no timestamps, commit SHAs or machine paths; rules sorted by domain+ruleId;
 // lists sorted; stable 2-space JSON with trailing newline.
@@ -70,7 +73,6 @@ const CLASS_SET = new Set(CLASSES);
 const PRIORITIES = ['P0', 'P1', 'P2', 'none'];
 const PRIORITY_SET = new Set(PRIORITIES);
 const ADAPTER_COMMAND = 'cargo run -q -p l2-c4-conformance -- --list-supported';
-const PENDING_MODEL_DECISION_IDS = ['D-01', 'D-08'];
 const PENDING_STATUS_RE = /pending model correction/i;
 const FOLLOW_UP_STATUS_RE = /follow-up|wording|verify/i;
 const OPEN_STATUS_RE = /open/i;
@@ -377,10 +379,13 @@ function loadModelCorrections(registry) {
     decisions.push(decision);
     decisionById.set(id, decision);
   }
-  // Pending decisions (lead contract D-01/D-08) must be flagged non-final.
-  for (const id of PENDING_MODEL_DECISION_IDS) {
-    const d = decisionById.get(id);
-    if (d && !d.doNotTreatAsFinal) errors.push('model-corrections ' + id + ' must set doNotTreatAsFinal=true (pending model correction)');
+  // Pending state is data-driven and must be internally consistent:
+  // status "pending model correction" <=> doNotTreatAsFinal=true. No decision id is hardcoded,
+  // so flipping a decision to final (status + flag + ruleIndex flags) is sufficient for v2.1.
+  for (const d of decisions) {
+    const pendingByStatus = PENDING_STATUS_RE.test(d.status);
+    if (pendingByStatus && !d.doNotTreatAsFinal) errors.push('model-corrections ' + d.id + ': pending-model-correction status requires doNotTreatAsFinal=true');
+    if (!pendingByStatus && d.doNotTreatAsFinal) errors.push('model-corrections ' + d.id + ': doNotTreatAsFinal=true requires a pending-model-correction status');
   }
   // ruleIndex validation + canonical entry ordering.
   const ruleIndex = new Map();
@@ -426,7 +431,7 @@ function loadModelCorrections(registry) {
   for (const d of decisions) byDecisionMap.set(d.id, 0);
   for (const ruleId of allRuleIds) {
     const entries = ruleIndex.get(ruleId);
-    const isPending = entries.some((e) => e.doNotTreatAsFinal || PENDING_STATUS_RE.test(e.status) || PENDING_MODEL_DECISION_IDS.includes(e.id));
+    const isPending = entries.some((e) => e.doNotTreatAsFinal || PENDING_STATUS_RE.test(e.status));
     const isFollowUp = !isPending && entries.some((e) => FOLLOW_UP_STATUS_RE.test(e.status));
     const isOpen = !isPending && !isFollowUp && entries.some((e) => OPEN_STATUS_RE.test(e.status));
     if (isPending) pendingModelCorrection.push(ruleId);
@@ -438,12 +443,11 @@ function loadModelCorrections(registry) {
       byDecisionMap.set(e.id, (byDecisionMap.get(e.id) || 0) + 1);
     }
   }
-  for (const id of PENDING_MODEL_DECISION_IDS) {
-    const d = decisionById.get(id);
-    if (!d) continue;
+  for (const d of decisions) {
+    if (!d.doNotTreatAsFinal) continue;
     for (const ruleId of d.rules) {
-      const entry = (ruleIndex.get(ruleId) || []).find((e) => e.id === id);
-      if (entry && !entry.doNotTreatAsFinal) errors.push('model-corrections ' + id + ' ruleIndex entry for ' + ruleId + ' must be doNotTreatAsFinal=true');
+      const entry = (ruleIndex.get(ruleId) || []).find((e) => e.id === d.id);
+      if (entry && !entry.doNotTreatAsFinal) errors.push('model-corrections ' + d.id + ' ruleIndex entry for ' + ruleId + ' must be doNotTreatAsFinal=true');
     }
   }
   const byStatus = {};
@@ -474,7 +478,7 @@ function modelCorrectionFor(ruleId, modelCorrections) {
   if (entries.length === 0) {
     return { decisionIds: [], statuses: [], doNotTreatAsFinal: false, summary: 'no lead decision recorded' };
   }
-  const doNotTreatAsFinal = entries.some((e) => e.doNotTreatAsFinal || PENDING_STATUS_RE.test(e.status) || PENDING_MODEL_DECISION_IDS.includes(e.id));
+  const doNotTreatAsFinal = entries.some((e) => e.doNotTreatAsFinal || PENDING_STATUS_RE.test(e.status));
   const parts = entries.map((e) => {
     const d = modelCorrections.decisionById.get(e.id);
     return e.id + ': ' + String(d && d.topic ? d.topic : e.id);
@@ -915,14 +919,20 @@ function renderMarkdown(mapping, modelCorrections) {
   out.push('');
   out.push('Source: `' + REL.modelCorrections + '` (' + modelCorrections.totals.decisions + ' decisions, ' + modelCorrections.totals.rulesWithDecision + ' rules). Public-safe summaries; authoritative decision wording lives in the reference-arbitration/DEC register.');
   out.push('');
-  out.push('> **Pending model correction (D-01 death penalty, D-08 party rewards): do not treat the current model or oracle vectors as final for the rules listed below.** The current models and their oracle vectors are provisional until the model-correction PR lands.');
+  const pendingDecisions = modelCorrections.decisions.filter((d) => d.doNotTreatAsFinal || PENDING_STATUS_RE.test(d.status));
+  const pendingDecisionLabel = pendingDecisions.map((d) => d.id + ' ' + String(d.topic || '').split('(')[0].trim()).join(', ');
+  if (pendingDecisions.length > 0) {
+    out.push('> **Pending model correction (' + pendingDecisionLabel + '): do not treat the current model or oracle vectors as final for the rules listed below.** The current models and their oracle vectors are provisional until the model-correction PR lands.');
+  } else {
+    out.push('> **No pending model corrections:** every recorded model decision is final in this baseline.');
+  }
   out.push('');
   out.push('Pending-model-correction rules (' + modelCorrections.totals.pendingModelCorrectionCount + '): ' + (modelCorrections.totals.pendingModelCorrection.length ? modelCorrections.totals.pendingModelCorrection.map((id) => '`' + id + '`').join(', ') : '_none_') + '.');
   out.push('');
   out.push('| ID | Status | Do not treat as final? | Rules | Summary (public-safe) |');
   out.push('| --- | --- | --- | --- | --- |');
   for (const d of modelCorrections.decisions) {
-    const isPending = d.doNotTreatAsFinal || PENDING_STATUS_RE.test(d.status) || PENDING_MODEL_DECISION_IDS.includes(d.id);
+    const isPending = d.doNotTreatAsFinal || PENDING_STATUS_RE.test(d.status);
     out.push('| ' + d.id + ' | ' + mdCell(d.status) + ' | ' + (isPending ? '**yes - pending model correction; do not treat current model as final**' : 'no') + ' | ' + mdCell(d.rules.map((r) => '`' + r + '`').join(', ')) + ' | ' + mdCell(d.summary) + ' |');
   }
   out.push('');
@@ -933,9 +943,10 @@ function renderMarkdown(mapping, modelCorrections) {
   out.push('');
   out.push('By status (rule assignments; a rule may appear under more than one decision status): ' + Object.entries(modelCorrections.totals.byStatus).map(([status, count]) => count + ' - ' + status).join('; ') + '.');
   out.push('');
-  out.push('Status buckets: pending (doNotTreatAsFinal or pending-model-correction status; D-01/D-08) > follow-up (status mentions follow-up/wording/verify) > open (status mentions open) > no-change; each rule is counted in one bucket, while the by-status tally counts every rule-decision assignment.');
+  out.push('Status buckets: pending (doNotTreatAsFinal or pending-model-correction status; currently ' + (pendingDecisions.map((d) => d.id).join(', ') || 'none') + ') > follow-up (status mentions follow-up/wording/verify) > open (status mentions open) > no-change; each rule is counted in one bucket, while the by-status tally counts every rule-decision assignment.');
   out.push('');
-  out.push('After the reference-arbitration and model-correction changes land, regenerate mapping/report and reclassify the affected rules; D-01/D-08 mismatches and handoff entries remain provisional until then.');
+  if (pendingDecisions.length > 0) out.push('After the reference-arbitration and model-correction changes land, regenerate mapping/report and reclassify the affected rules; pending model-correction mismatches and handoff entries (' + pendingDecisions.map((d) => d.id).join(', ') + ') remain provisional until then.');
+  else out.push('No model-correction rules are pending in this baseline; after any future reference-arbitration or model-correction change, regenerate mapping/report and reclassify the affected rules.');
   out.push('');
   out.push('## Handoff lists');
   out.push('');
@@ -945,7 +956,8 @@ function renderMarkdown(mapping, modelCorrections) {
   out.push('Totals: P0=' + totals.handoffP0 + ', P1=' + totals.handoffP1 + ', P2=' + totals.handoffP2 + ' (uncovered=' + totals.uncovered + ').');
   out.push('');
   const pendingModelSet = new Set(modelCorrections.totals.pendingModelCorrection);
-  out.push('Rules in `totals.modelCorrections.pendingModelCorrection` (D-01/D-08) are provisional: their conformance/handoff results are not final until the model-correction PR lands.');
+  if (modelCorrections.totals.pendingModelCorrectionCount > 0) out.push('Rules in `totals.modelCorrections.pendingModelCorrection` (' + modelCorrections.totals.pendingModelCorrection.map((id) => '`' + id + '`').join(', ') + ') are provisional: their conformance/handoff results are not final until the model-correction PR lands.');
+  else out.push('No rules are pending model correction in this baseline (`totals.modelCorrections.pendingModelCorrection` is empty).');
   out.push('');
   for (const pr of ['P0', 'P1', 'P2']) {
     const list = handoff.filter((r) => r.handoffPriority === pr);
@@ -992,7 +1004,7 @@ function renderMarkdown(mapping, modelCorrections) {
   out.push('- **executor**: `existingTests` are test names from `tests[]` / `existing-test-coverage.json`; `adapterRegistered` = registered adapter membership (`--list-supported` / `adapter-results.json` `hasAdapter=true`); `adapter` is a legacy alias of `adapterRegistered`; `adapterVectors` = registered adapter vector count (0 when no adapter); `adapterHandled` = runner `executed` (all vectors handed to the adapter, including Unsupported); `adapterSupported` = pass+fail; `adapterPass`/`adapterFail`/`adapterUnsupported`; when only list-supported input is available, all adapter counts are 0 and `source.adapterList.countsAvailable=false` (adapters are not executable until adapter-results are supplied); `oracleVectors` is the rule vector count on disk; `oracleVectorsExecutable` is the subset actually executed by existing oracle-corpus tests per `existing-test-coverage.json` `vectorsByRule` (0 for fixture-only coverage); `oracleVectorsFileLevel` is the file-level rule vector count in the linked oracle files (before filtering/audit subsets); `oracleFiles` lists the rule vector files.');
   out.push('- **adapter totals**: `totals.adapterRules` = registered adapters; `adapterRulesWithExecution` = registered with supported > 0; `adapterRulesAllUnsupported` = registered with supported == 0 (all Unsupported); `adapterSupportedVectors` = pass+fail; `adapterUnsupportedVectors`; `adapterPass`; `adapterFail`; `adapterHandledVectors` = runner executed. Registered adapters with all vectors Unsupported are listed explicitly in the all-unsupported adapter table and are not counted as executable coverage.');
   out.push('- **flags**: `knownDivergences` is the count of registry divergence entries; `gapStatus` is `open`/`partial`/`closed`; `issue` is the registry issue URL or null; `handoffPriority` is `P0`/`P1`/`P2`/`none`; `rustImpl` lists repo-relative `path::symbol` entries.');
-  out.push('- **modelCorrection**: per-rule lead-decision status from `' + REL.modelCorrections + '` (`{decisionIds, statuses, doNotTreatAsFinal, summary}`; empty arrays and summary `no lead decision recorded` when no decision applies). `totals.modelCorrections` lists `pendingModelCorrection` (D-01/D-08 - provisional; do not treat current model as final), `open`, `followUp`, `noChange`, counts and `byStatus`/`byDecision`. Pending rules are marked in the handoff tables.');
+  out.push('- **modelCorrection**: per-rule lead-decision status from `' + REL.modelCorrections + '` (`{decisionIds, statuses, doNotTreatAsFinal, summary}`; empty arrays and summary `no lead decision recorded` when no decision applies). `totals.modelCorrections` lists `pendingModelCorrection` (currently pending decisions, if any - provisional; do not treat current model as final), `open`, `followUp`, `noChange`, counts and `byStatus`/`byDecision`. Pending rules are marked in the handoff tables.');
   out.push('- **tests[]** is the curated existing-test mapping copied from `' + REL.coverage + '` (fixture tests read `crates/l2-server/tests/fixtures/*.json`; oracle tests read `verification/c4/oracle-vectors/*.json` and are mapped by `vector.ruleId`).');
   out.push('- **Oracle vs fixture coverage**: fixture-corpus coverage means a rule is exercised by existing Rust tests but its oracle vectors are NOT executed at vector level; only oracle-corpus tests contribute to `oracleVectorsExecutable`. Fixture coverage still satisfies `existing-test-covers` for `vector-executable` classification.');
   out.push('- **Existing oracle coverage derivation**: each oracle test records `vectors` and `vectorsByRule` (actually executed vectors per rule; sums to `vectors`). `oracleVectorsExecutable` sums `vectorsByRule`; `oracleVectorsFileLevel` sums rule vectors in the linked oracle files. Baseline: executed **' + totals.existingOracleExecutedVectors + '**, file-level **' + totals.existingOracleFileLevelVectors + '** (unexecuted difference stays visible: e.g. `karma-exp-wash.json` 16 -> 2, `store.json` 136 -> 73 via `c4_conformance_server_pure`, which runs the integer limit/max table vectors and leaves JS-coercion/runtime store shapes unexecuted).');
@@ -1139,13 +1151,12 @@ function validateMapping(mapping, registry, oracleIndex, coverage, adapter, mode
   // every pending (D-01/D-08) rule must be marked doNotTreatAsFinal, and per-rule flags must equal totals.
   const pendingFromRules = mapping.rules.filter((r) => r.modelCorrection && r.modelCorrection.doNotTreatAsFinal === true).map((r) => r.ruleId).sort(compareStr);
   if (JSON.stringify(pendingFromRules) !== JSON.stringify(modelCorrections.totals.pendingModelCorrection)) errors.push('pendingModelCorrection does not match per-rule doNotTreatAsFinal');
-  for (const id of PENDING_MODEL_DECISION_IDS) {
-    const d = modelCorrections.decisionById.get(id);
-    if (!d) continue;
+  for (const d of modelCorrections.decisions) {
+    if (!d.doNotTreatAsFinal) continue;
     for (const ruleId of d.rules) {
       const r = mapping.rules.find((x) => x.ruleId === ruleId);
-      if (!r || !r.modelCorrection || r.modelCorrection.doNotTreatAsFinal !== true) errors.push('model-corrections pending coverage: ' + id + ' rule ' + ruleId + ' is not marked doNotTreatAsFinal');
-      else if (!r.modelCorrection.decisionIds.includes(id)) errors.push('model-corrections pending coverage: ' + id + ' missing from ' + ruleId + '.modelCorrection.decisionIds');
+      if (!r || !r.modelCorrection || r.modelCorrection.doNotTreatAsFinal !== true) errors.push('model-corrections pending coverage: ' + d.id + ' rule ' + ruleId + ' is not marked doNotTreatAsFinal');
+      else if (!r.modelCorrection.decisionIds.includes(d.id)) errors.push('model-corrections pending coverage: ' + d.id + ' missing from ' + ruleId + '.modelCorrection.decisionIds');
     }
   }
   for (const d of modelCorrections.decisions) {
@@ -1182,9 +1193,18 @@ function validateMarkdown(mdText, modelCorrections, mapping) {
   for (const d of modelCorrections.decisions) {
     if (!mdText.includes('| ' + d.id + ' |')) errors.push('mapping.md model correction table missing ' + d.id);
   }
-  for (const ruleId of modelCorrections.totals.pendingModelCorrection) {
-    if (!mdText.includes('`' + ruleId + '`')) errors.push('mapping.md missing pending-model-correction rule ' + ruleId);
+  const pendingDecisions = modelCorrections.decisions.filter((d) => d.doNotTreatAsFinal || PENDING_STATUS_RE.test(d.status));
+  if (pendingDecisions.length > 0) {
+    if (!mdText.includes('**Pending model correction (')) errors.push('mapping.md missing pending model correction note');
+    for (const d of pendingDecisions) if (!mdText.includes(d.id)) errors.push('mapping.md pending note missing decision ' + d.id);
+    for (const ruleId of modelCorrections.totals.pendingModelCorrection) {
+      if (!mdText.includes('`' + ruleId + '`')) errors.push('mapping.md missing pending-model-correction rule ' + ruleId);
+    }
+  } else {
+    if (!mdText.includes('**No pending model corrections:**')) errors.push('mapping.md missing no-pending-model-corrections note');
+    if (mdText.includes('**Pending model correction (')) errors.push('mapping.md still claims pending model correction');
   }
+  if (modelCorrections.totals.pendingModelCorrectionCount > 0 && !mdText.includes('are provisional: their conformance/handoff results are not final')) errors.push('mapping.md missing provisional pending-rules note');
   if (!mdText.includes('party D-07') || !mdText.includes('**D-08**')) errors.push('mapping.md missing coordination shorthand note');
   return errors;
 }
