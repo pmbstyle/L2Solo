@@ -94,3 +94,7 @@ import C4Spec.Stats
 import C4Spec.Combat
 import C4Spec.Proofs.Stats
 import C4Spec.Proofs.Combat
+import C4Spec.Rates
+import C4Spec.Proofs.Rates
+import C4Spec.ItemSchema
+import C4Spec.Proofs.ItemSchema

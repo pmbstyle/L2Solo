@@ -1528,7 +1528,7 @@
       "domain": "D2",
       "classification": "f64_tested_only",
       "severity": "low",
-      "summary": "Rate selection is a finite f64 lookup and invalid/negative configured values fall back through numberOr; vectors pin the matrix and the D1 profile vectors pin profile construction. No Lean model is claimed for f64 profile lookup.",
+      "summary": "Rate selection is pinned by exact-rational C4Spec/Drops.lean groupRate/groupRateOf and 11 audited theorems (exhaustive selector, epic-before-Adena precedence for drops, epic ignored for spoils, seven branch equalities and known vector values). f64 profile lookup, invalid/negative configured-value fallbacks (numberOr) and env/preset construction remain oracle-vector pinned; profile construction is rates.progression_profile.",
       "citations": [
         "l2solo-js-progression-rates",
         "lisvus-rates-properties"
@@ -1972,7 +1972,7 @@
       "domain": "D2",
       "classification": "reference_gap",
       "severity": "low",
-      "summary": "The C4 patch-notes capacity table is the authority cited by the D2 discovery notes, but no content-verified public patch-notes URL was pinned in citations.json for this batch; vectors and runtime match the pre-cutover JS InventoryLimits formula. Lisvus Expand Inventory skill 1372 symbol verification is also pending.",
+      "summary": "Bounded authority: no content-verified public patch-notes URL for the C4 capacity table is pinned in citations.json for this batch, and this rule does not claim a patch-notes citation. The public C4 skill 1372 (Expand Inventory) reference is the bounded authority for +6 slots per level, and Lisvus skill 1372 symbol verification remains pending; the verified basis for this pass is the pre-cutover JS InventoryLimits formula plus oracle vectors.",
       "citations": [
         "l2hub-c4-skill-1372-expand-inventory",
         "l2solo-js-inventory-limits"

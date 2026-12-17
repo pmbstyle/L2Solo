@@ -74,4 +74,46 @@ def levelForExperience (totalExp fallback capLevel : Nat)
   let value := Nat.min totalExp (maximumAllowedExperience capLevel thresholds)
   scanFrom value thresholds capLevel 0 (clampLevel fallback capLevel)
 
+-- ## Staged-progression over-cap overlay (`progression.overcap_policy`)
+
+/-- Result of one staged-progression award, including the over-cap overlay
+(native) or the pre-cutover JS clamped reference (kill/quest). -/
+structure OvercapAward where
+  totalExp : Nat
+  level : Nat
+  acceptedExp : Nat
+  discardedExp : Nat
+  deriving Repr, DecidableEq
+
+/-- Native staged-progression award overlay: preserve at least the existing
+level and EXP, so an existing character above the effective cap never loses
+level or EXP when awarded. -/
+def overcapAward (currentLevel currentExp requestedExp capLevel : Nat)
+    (thresholds : Nat → Nat) : OvercapAward :=
+  let award := applyAward currentExp requestedExp
+    (maximumAllowedExperience capLevel thresholds)
+  let resolved := levelForExperience award.totalExp currentLevel capLevel thresholds
+  { totalExp := Nat.max currentExp award.totalExp,
+    level := Nat.max currentLevel resolved,
+    acceptedExp := award.accepted,
+    discardedExp := award.discarded }
+
+/-- Pre-cutover JS kill/quest reference: clamp `totalExp` to the cap bound; the
+kill path also lowers an over-cap level to the resolved level. -/
+def jsKillAward (currentLevel currentExp requestedExp capLevel : Nat)
+    (thresholds : Nat → Nat) : OvercapAward :=
+  let award := applyAward currentExp requestedExp
+    (maximumAllowedExperience capLevel thresholds)
+  let resolved := levelForExperience award.totalExp currentLevel capLevel thresholds
+  { totalExp := award.totalExp, level := resolved,
+    acceptedExp := award.accepted, discardedExp := award.discarded }
+
+/-- Pre-cutover JS quest reference: keeps the existing level but clamps EXP. -/
+def jsQuestAward (currentLevel currentExp requestedExp capLevel : Nat)
+    (thresholds : Nat → Nat) : OvercapAward :=
+  let award := applyAward currentExp requestedExp
+    (maximumAllowedExperience capLevel thresholds)
+  { totalExp := award.totalExp, level := currentLevel,
+    acceptedExp := award.accepted, discardedExp := award.discarded }
+
 end C4Spec.Progression
