@@ -1,0 +1,972 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "quest.state_machine",
+    "quest.item_rewards"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "pre_cutover_js_transcribed"
+    ],
+    "citationIds": [
+      "l2solo-js-database",
+      "l2solo-js-quest-service",
+      "l2solo-js-quest-state",
+      "l2solo-js-quest-step",
+      "l2solo-rust-quest-declarative"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "cas-start-match",
+      "ruleId": "quest.state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "cas",
+        "id": "cas-start-match",
+        "current": {
+          "status": "created",
+          "revision": 0,
+          "variables": {}
+        },
+        "expected": {
+          "status": "created",
+          "revision": 0,
+          "variables": {}
+        },
+        "nextStatus": "started",
+        "nextVariables": {
+          "cond": "1",
+          "revision": "1"
+        }
+      },
+      "expected": {
+        "applied": true,
+        "state": {
+          "status": "started",
+          "revision": 1,
+          "variables": {
+            "cond": "1",
+            "revision": "1"
+          }
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "cas-revision-bumps-3-to-4",
+      "ruleId": "quest.state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "cas",
+        "id": "cas-revision-bumps-3-to-4",
+        "current": {
+          "status": "started",
+          "revision": 3,
+          "variables": {
+            "cond": "1",
+            "revision": "3"
+          }
+        },
+        "expected": {
+          "status": "started",
+          "revision": 3,
+          "variables": {
+            "cond": "1",
+            "revision": "3"
+          }
+        },
+        "nextStatus": "started",
+        "nextVariables": {
+          "cond": "2",
+          "revision": "4"
+        }
+      },
+      "expected": {
+        "applied": true,
+        "state": {
+          "status": "started",
+          "revision": 4,
+          "variables": {
+            "cond": "2",
+            "revision": "4"
+          }
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "cas-state-mismatch-no-write",
+      "ruleId": "quest.state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "cas",
+        "id": "cas-state-mismatch-no-write",
+        "current": {
+          "status": "started",
+          "revision": 1,
+          "variables": {
+            "cond": "1",
+            "revision": "1"
+          }
+        },
+        "expected": {
+          "status": "created",
+          "revision": 0,
+          "variables": {}
+        },
+        "nextStatus": "started",
+        "nextVariables": {
+          "cond": "2",
+          "revision": "2"
+        }
+      },
+      "expected": {
+        "applied": false,
+        "state": {
+          "status": "started",
+          "revision": 1,
+          "variables": {
+            "cond": "1",
+            "revision": "1"
+          }
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "cas-variables-mismatch-no-write",
+      "ruleId": "quest.state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "cas",
+        "id": "cas-variables-mismatch-no-write",
+        "current": {
+          "status": "started",
+          "revision": 2,
+          "variables": {
+            "cond": "2",
+            "revision": "2"
+          }
+        },
+        "expected": {
+          "status": "started",
+          "revision": 2,
+          "variables": {
+            "cond": "1",
+            "revision": "2"
+          }
+        },
+        "nextStatus": "completed",
+        "nextVariables": {
+          "cond": "3",
+          "revision": "3"
+        }
+      },
+      "expected": {
+        "applied": false,
+        "state": {
+          "status": "started",
+          "revision": 2,
+          "variables": {
+            "cond": "2",
+            "revision": "2"
+          }
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "cas-revision-mismatch-no-write",
+      "ruleId": "quest.state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "cas",
+        "id": "cas-revision-mismatch-no-write",
+        "current": {
+          "status": "started",
+          "revision": 2,
+          "variables": {
+            "cond": "1",
+            "revision": "2"
+          }
+        },
+        "expected": {
+          "status": "started",
+          "revision": 1,
+          "variables": {
+            "cond": "1",
+            "revision": "1"
+          }
+        },
+        "nextStatus": "started",
+        "nextVariables": {
+          "cond": "2",
+          "revision": "2"
+        }
+      },
+      "expected": {
+        "applied": false,
+        "state": {
+          "status": "started",
+          "revision": 2,
+          "variables": {
+            "cond": "1",
+            "revision": "2"
+          }
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "cas-complete-match",
+      "ruleId": "quest.state_machine",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "cas",
+        "id": "cas-complete-match",
+        "current": {
+          "status": "started",
+          "revision": 4,
+          "variables": {
+            "cond": "5",
+            "revision": "4"
+          }
+        },
+        "expected": {
+          "status": "started",
+          "revision": 4,
+          "variables": {
+            "cond": "5",
+            "revision": "4"
+          }
+        },
+        "nextStatus": "completed",
+        "nextVariables": {
+          "cond": "6",
+          "revision": "5"
+        }
+      },
+      "expected": {
+        "applied": true,
+        "state": {
+          "status": "completed",
+          "revision": 5,
+          "variables": {
+            "cond": "6",
+            "revision": "5"
+          }
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "exit-repeatable-resets",
+      "ruleId": "quest.state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "exit",
+        "id": "exit-repeatable-resets",
+        "current": {
+          "status": "started",
+          "revision": 2,
+          "variables": {
+            "cond": "3",
+            "revision": "2"
+          }
+        },
+        "repeatable": true
+      },
+      "expected": {
+        "applied": true,
+        "state": {
+          "status": "created",
+          "revision": 2,
+          "variables": {}
+        }
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "exit-nonrepeatable-completes",
+      "ruleId": "quest.state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "exit",
+        "id": "exit-nonrepeatable-completes",
+        "current": {
+          "status": "started",
+          "revision": 2,
+          "variables": {
+            "cond": "5",
+            "revision": "2"
+          }
+        },
+        "repeatable": false
+      },
+      "expected": {
+        "applied": true,
+        "state": {
+          "status": "completed",
+          "revision": 2,
+          "variables": {
+            "cond": "5",
+            "revision": "2"
+          }
+        }
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "exit-nonrepeatable-keeps-receipt",
+      "ruleId": "quest.state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "exit",
+        "id": "exit-nonrepeatable-keeps-receipt",
+        "current": {
+          "status": "started",
+          "revision": 0,
+          "variables": {
+            "newbieShotsReceived": "1",
+            "cond": "2"
+          }
+        },
+        "repeatable": false
+      },
+      "expected": {
+        "applied": true,
+        "state": {
+          "status": "completed",
+          "revision": 0,
+          "variables": {
+            "newbieShotsReceived": "1",
+            "cond": "2"
+          }
+        }
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "abort-resets-state-keeps-receipt",
+      "ruleId": "quest.state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "cas",
+        "current": {
+          "status": "started",
+          "revision": 2,
+          "variables": {
+            "cond": "4",
+            "newbieShotsReceived": "1",
+            "revision": "2"
+          }
+        },
+        "expected": {
+          "status": "started",
+          "revision": 2,
+          "variables": {
+            "cond": "4",
+            "newbieShotsReceived": "1",
+            "revision": "2"
+          }
+        },
+        "nextStatus": "created",
+        "nextVariables": {
+          "newbieShotsReceived": "1",
+          "revision": "3"
+        }
+      },
+      "expected": {
+        "applied": true,
+        "state": {
+          "status": "created",
+          "revision": 3,
+          "variables": {
+            "newbieShotsReceived": "1",
+            "revision": "3"
+          }
+        }
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "completed-cannot-restart",
+      "ruleId": "quest.state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "completed",
+        "status": "completed"
+      },
+      "expected": {
+        "canStart": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "started-can-continue",
+      "ruleId": "quest.state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "completed",
+        "status": "started"
+      },
+      "expected": {
+        "canStart": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "stale-character-save-dropped",
+      "ruleId": "quest.state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "stale",
+        "loadedActorId": 1,
+        "sessionActorId": 2,
+        "questId": 258,
+        "state": "started",
+        "variables": {
+          "cond": "1"
+        }
+      },
+      "expected": {
+        "saved": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "same-character-save-written",
+      "ruleId": "quest.state_machine",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "stale",
+        "loadedActorId": 1,
+        "sessionActorId": 1,
+        "questId": 258,
+        "state": "started",
+        "variables": {
+          "cond": "1"
+        }
+      },
+      "expected": {
+        "saved": true
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-give--kind-give-stackable-true-amount-5-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "give",
+        "stackable": true,
+        "amount": 5
+      },
+      "expected": {
+        "rows": 1,
+        "perRowAmount": 5,
+        "total": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-give--kind-give-stackable-false-amount-5-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "give",
+        "stackable": false,
+        "amount": 5
+      },
+      "expected": {
+        "rows": 5,
+        "perRowAmount": 1,
+        "total": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-give--kind-give-stackable-true-amount-1-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "give",
+        "stackable": true,
+        "amount": 1
+      },
+      "expected": {
+        "rows": 1,
+        "perRowAmount": 1,
+        "total": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-take--kind-take-held-10-take-4-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "take",
+        "held": 10,
+        "take": 4
+      },
+      "expected": {
+        "ok": true,
+        "remaining": 6
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-take--kind-take-held-4-take-4-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "take",
+        "held": 4,
+        "take": 4
+      },
+      "expected": {
+        "ok": true,
+        "remaining": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-take--kind-take-held-3-take-4-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "take",
+        "held": 3,
+        "take": 4
+      },
+      "expected": {
+        "ok": false,
+        "remaining": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-trial--kind-trial-equipped-false-selfId-10-questId-212-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "trial",
+        "equipped": false,
+        "selfId": 10,
+        "questId": 212
+      },
+      "expected": {
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-trial--kind-trial-equipped-true-selfId-10-questId-212-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "trial",
+        "equipped": true,
+        "selfId": 10,
+        "questId": 212
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-trial--kind-trial-equipped-true-selfId-3027-questId-212-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "trial",
+        "equipped": true,
+        "selfId": 3027,
+        "questId": 212
+      },
+      "expected": {
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-trial--kind-trial-equipped-true-selfId-3026-questId-218-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "trial",
+        "equipped": true,
+        "selfId": 3026,
+        "questId": 218
+      },
+      "expected": {
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-trial--kind-trial-equipped-true-selfId-3027-questId-218-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "trial",
+        "equipped": true,
+        "selfId": 3027,
+        "questId": 218
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-trial--kind-trial-equipped-true-selfId-3026-questId-212-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "trial",
+        "equipped": true,
+        "selfId": 3026,
+        "questId": 212
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-trial--kind-trial-equipped-false-selfId-3027-questId-212-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "trial",
+        "equipped": false,
+        "selfId": 3027,
+        "questId": 212
+      },
+      "expected": {
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-capacity--kind-capacity-freeSlots-2-needed-3-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "capacity",
+        "freeSlots": 2,
+        "needed": 3
+      },
+      "expected": {
+        "admits": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-capacity--kind-capacity-freeSlots-3-needed-3-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "capacity",
+        "freeSlots": 3,
+        "needed": 3
+      },
+      "expected": {
+        "admits": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    },
+    {
+      "id": "item-quest-drop--kind-quest-drop-authored-7-",
+      "ruleId": "quest.item_rewards",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "quest-drop",
+        "authored": 7
+      },
+      "expected": {
+        "authored": 7,
+        "objectiveQuantity": 7,
+        "questDropRate": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-state",
+          "l2solo-js-quest-step",
+          "l2solo-js-quest-service",
+          "l2solo-js-database",
+          "l2solo-rust-quest-declarative"
+        ]
+      }
+    }
+  ]
+}

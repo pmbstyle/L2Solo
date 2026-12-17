@@ -1,0 +1,439 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "party.group_scope"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-npc-died",
+      "l2solo-js-party-math",
+      "lisvus-attackable",
+      "lisvus-party"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "party-only-2",
+      "ruleId": "party.group_scope",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "party-only-2",
+        "partyLevels": [
+          20,
+          20
+        ],
+        "channelExtraLevels": [],
+        "exp": 1000,
+        "sp": 100,
+        "commandChannel": false
+      },
+      "expected": {
+        "partySize": 2,
+        "bonus": 1.3,
+        "validIndexes": [
+          0,
+          1
+        ],
+        "shares": [
+          {
+            "index": 0,
+            "exp": 650,
+            "sp": 65
+          },
+          {
+            "index": 1,
+            "exp": 650,
+            "sp": 65
+          }
+        ],
+        "channelMembersIgnored": 0,
+        "npcKind": "ordinary",
+        "commandChannel": false,
+        "raidBossUsesPartyBonus": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-party-math",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "party-2-with-channel-4-ignored",
+      "ruleId": "party.group_scope",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "party-2-with-channel-4-ignored",
+        "partyLevels": [
+          20,
+          20
+        ],
+        "channelExtraLevels": [
+          60,
+          60,
+          60,
+          60
+        ],
+        "exp": 1000,
+        "sp": 100,
+        "commandChannel": true
+      },
+      "expected": {
+        "partySize": 2,
+        "bonus": 1.3,
+        "validIndexes": [
+          0,
+          1
+        ],
+        "shares": [
+          {
+            "index": 0,
+            "exp": 650,
+            "sp": 65
+          },
+          {
+            "index": 1,
+            "exp": 650,
+            "sp": 65
+          }
+        ],
+        "channelMembersIgnored": 4,
+        "npcKind": "ordinary",
+        "commandChannel": true,
+        "raidBossUsesPartyBonus": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-party-math",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-party-only-with-channel-levels",
+      "ruleId": "party.group_scope",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "cutoff-party-only-with-channel-levels",
+        "partyLevels": [
+          40,
+          10,
+          10
+        ],
+        "channelExtraLevels": [
+          40,
+          40
+        ],
+        "exp": 900,
+        "sp": 90,
+        "commandChannel": true
+      },
+      "expected": {
+        "partySize": 3,
+        "bonus": 1.39,
+        "validIndexes": [
+          0
+        ],
+        "shares": [
+          {
+            "index": 0,
+            "exp": 900,
+            "sp": 90
+          }
+        ],
+        "channelMembersIgnored": 2,
+        "npcKind": "ordinary",
+        "commandChannel": true,
+        "raidBossUsesPartyBonus": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-party-math",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "nine-member-party",
+      "ruleId": "party.group_scope",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "nine-member-party",
+        "partyLevels": [
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20
+        ],
+        "channelExtraLevels": [],
+        "exp": 9000,
+        "sp": 900,
+        "commandChannel": false
+      },
+      "expected": {
+        "partySize": 9,
+        "bonus": 1.71,
+        "validIndexes": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "shares": [
+          {
+            "index": 0,
+            "exp": 1710,
+            "sp": 171
+          },
+          {
+            "index": 1,
+            "exp": 1710,
+            "sp": 171
+          },
+          {
+            "index": 2,
+            "exp": 1710,
+            "sp": 171
+          },
+          {
+            "index": 3,
+            "exp": 1710,
+            "sp": 171
+          },
+          {
+            "index": 4,
+            "exp": 1710,
+            "sp": 171
+          },
+          {
+            "index": 5,
+            "exp": 1710,
+            "sp": 171
+          },
+          {
+            "index": 6,
+            "exp": 1710,
+            "sp": 171
+          },
+          {
+            "index": 7,
+            "exp": 1710,
+            "sp": 171
+          },
+          {
+            "index": 8,
+            "exp": 1710,
+            "sp": 171
+          }
+        ],
+        "channelMembersIgnored": 0,
+        "npcKind": "ordinary",
+        "commandChannel": false,
+        "raidBossUsesPartyBonus": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-party-math",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "ten-member-clamp-bonus",
+      "ruleId": "party.group_scope",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "ten-member-clamp-bonus",
+        "partyLevels": [
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20
+        ],
+        "channelExtraLevels": [],
+        "exp": 9000,
+        "sp": 900,
+        "commandChannel": false,
+        "note": "party roster is capped at 9 in the runtime; the 10th entry is not a command-channel share"
+      },
+      "expected": {
+        "partySize": 10,
+        "bonus": 1.71,
+        "validIndexes": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "shares": [
+          {
+            "index": 0,
+            "exp": 1539,
+            "sp": 154
+          },
+          {
+            "index": 1,
+            "exp": 1539,
+            "sp": 154
+          },
+          {
+            "index": 2,
+            "exp": 1539,
+            "sp": 154
+          },
+          {
+            "index": 3,
+            "exp": 1539,
+            "sp": 154
+          },
+          {
+            "index": 4,
+            "exp": 1539,
+            "sp": 154
+          },
+          {
+            "index": 5,
+            "exp": 1539,
+            "sp": 154
+          },
+          {
+            "index": 6,
+            "exp": 1539,
+            "sp": 154
+          },
+          {
+            "index": 7,
+            "exp": 1539,
+            "sp": 154
+          },
+          {
+            "index": 8,
+            "exp": 1539,
+            "sp": 154
+          },
+          {
+            "index": 9,
+            "exp": 1539,
+            "sp": 154
+          }
+        ],
+        "channelMembersIgnored": 0,
+        "npcKind": "ordinary",
+        "commandChannel": false,
+        "raidBossUsesPartyBonus": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-party-math",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "raid-boss-uses-party-pipeline",
+      "ruleId": "party.group_scope",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "raid-boss-uses-party-pipeline",
+        "partyLevels": [
+          30,
+          30,
+          30,
+          30
+        ],
+        "channelExtraLevels": [],
+        "exp": 4000,
+        "sp": 400,
+        "commandChannel": false,
+        "npcKind": "raid_boss"
+      },
+      "expected": {
+        "partySize": 4,
+        "bonus": 1.5,
+        "validIndexes": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "shares": [
+          {
+            "index": 0,
+            "exp": 1500,
+            "sp": 150
+          },
+          {
+            "index": 1,
+            "exp": 1500,
+            "sp": 150
+          },
+          {
+            "index": 2,
+            "exp": 1500,
+            "sp": 150
+          },
+          {
+            "index": 3,
+            "exp": 1500,
+            "sp": 150
+          }
+        ],
+        "channelMembersIgnored": 0,
+        "npcKind": "raid_boss",
+        "commandChannel": false,
+        "raidBossUsesPartyBonus": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-party-math",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    }
+  ]
+}

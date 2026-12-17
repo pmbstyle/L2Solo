@@ -14,7 +14,13 @@ Status legend:
 
 C4 reference behavior in this document means the public C4 client/world behavior
 and the public C4 database references at <https://l2hub.info/c4/>; packet layouts
-are cross-checked against the C4 client wire contract.
+are cross-checked against the C4 client wire contract. The reference-model coverage
+artifacts live under `verification/c4/` (registry, oracle vectors, coverage matrix,
+gap report, `reference-divergences.json` and `table-schema-inventory.json`); the D1+D8
+coverage-completion and review-fix pass registers the remaining 18 D1 rules and 3 D8 rules (51 D1 / 3 D8 rules; combined 199 rules / 258 matrix rows, 77 vector files / 4,433 vectors, 321 citations, 1,279 C4Spec audits) and
+tracks uncovered runtime paths in issues 341 (Scroll of SP giveSp), 342 (NPC-killer
+drop branch), 322 (pet/servitor pipeline), 327/292/298 (quest breadth/partyKillCredit/
+clan SP), 333 (Seven Signs festival override) and 332 (PvP kill credit).
 
 ## 1. Test tiers and commands
 
@@ -443,4 +449,4 @@ The D6/D7 coverage pass adds a reference model (registry + coverage matrix + ora
 - **Manor/fishing/rift**: seed catalog/sow/harvest/trade, rod/shot, extractable CSV (roll = floor(rng*100), inclusive group ranges, no fallback) and diamond exchange are modeled/audited (`manor-fishing-rift.json`); manor/fishing/extractable/diamond runtime and the dead diamond-exchange link remain open (#348), while the canonical per-level sow formula and stale pre-cutover JS are annotated in the gap report.
 - **Quests**: registry counts (180 defined / 16 disabled / 164 active / 41 native), declarative drop (mass-based outcomes with no-drop, sequential amounts, any-of `required_any`), deliver/gather/exchange/cashout/reward-choice/definition rules, authored reward rows, forest/recipe/third-profession invariants (finish-ready requires exact `cond == final_stage` and `kills == final_stage.count`; CAS-failed abort sends no QuestList) and runtime-state rules are vector-pinned (`quest-runtime-state.json`, `quest-declarative.json`, `quest-content.json`); 123 active quests remain unregistered (#327, #292), hook/quest-spawn/client-condition and forged show_quest gaps are recorded, and Q003/Q215/Q216/Q402 reference divergences remain open (#335, #218).
 - **NPC/content**: template precedence, raid-entity 0.75 audit (179 raidBoss + 407 template-resolved minionId-keyed ids of 408; orphan 1437 excluded; 586 affected), Strong Type 588/7 data, 9,781 skill bindings/467 duplicates, AI 5,863 map, quest-NPC closure, spawn catalogue (3,337/10,320/22,348) and content audits are data-verified (`npc-content-audit.json`, `content-audit.json`); Grand Boss overlay is fixed (#328); RaidBossBalance policy (#335), service NPCs 8126/90001/90002 + skill catalogue/AI (#351), disabled-reason drift (#327), spawn counts/ordinals (#215) and 62/123 recipe-source item refs (#318) remain open.
-- **Commands**: `node verification/c4/gen-oracle-vectors.mjs --check`, `python3 verification/c4/check-citations.py --check`, `python3 verification/c4/check-coverage.py --check`, `bash verification/check-proofs.sh c4-spec` (1,041 theorem audits combined; 362 D6/D7) and the read-only D2 data baseline check.
+- **Commands**: `node verification/c4/gen-oracle-vectors.mjs --check`, `python3 verification/c4/check-citations.py --check`, `python3 verification/c4/check-coverage.py --check`, `bash verification/check-proofs.sh c4-spec` (1,279 theorem audits combined; 362 D6/D7 plus 238 D1+D8) and the read-only D2 data baseline check.

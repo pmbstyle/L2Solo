@@ -2,16 +2,16 @@
 
 > Generated from `coverage-matrix.json` by `verification/c4/check-coverage.py --write`. Do not hand-edit; `--check` fails when this file is out of sync.
 
-Schema version: 1 - Generated: 2026-12-17 - Registry: `rule-registry.json` - Matrix base commit: `ecc75441a9cdf84b8c7d94a70227aaf276ca1678`
+Schema version: 1 - Generated: 2026-12-17 - Registry: `rule-registry.json` - Matrix base commit: `e27f6ddc0d0ae74e1f6456d84988c8f2f97ec86c`
 
-Scope: C4 reference model coverage across domains D1-D8; D2 coverage complete across the 40 discovery proposals (A-I: adena/items/stacks, inventory capacity/slots/weight/pickup, drops/spoil/Deep Blue/scatter, NPC shops/tax/buy/sell, warehouse capacity/fee/conservation/eligibility, player trade eligibility/escrow/settlement/capacity, craft recipe/level/limits/station, enchant target/chance/safe/outcome/crystal, private-store limits/settlement); D1 progression/rewards, D3 combat/skills/shots, D4 world, D7 Grand Boss overlay and D8 data/process rows remain as registered; D6 social/events and D7 quests/NPC/content coverage (stacked on cov-d2)
+Scope: C4 reference model coverage across domains D1-D8; D2 coverage complete across the 40 discovery proposals (A-I: adena/items/stacks, inventory capacity/slots/weight/pickup, drops/spoil/Deep Blue/scatter, NPC shops/tax/buy/sell, warehouse capacity/fee/conservation/eligibility, player trade eligibility/escrow/settlement/capacity, craft recipe/level/limits/station, enchant target/chance/safe/outcome/crystal, private-store limits/settlement); D6 social/events and D7 quests/NPC/content coverage (54 D6 rules, 34 D7 rules) stacked on the D2 coverage head; D1+D8 coverage completion (all 35 proposed D1 rules and D8 cross-cutting areas; 51 D1 rules, 3 D8 rules); D3 combat/skills/shots and D4 world remain as registered; runtime gaps are recorded as open/partial with issues.
 
 ## Summary
 
-- Rows: **241**
-- Registry rules mapped: **178**
-- Open-gap rows: **68**
-- Data-verified rows: **24**
+- Rows: **258**
+- Registry rules mapped: **199**
+- Open-gap rows: **63**
+- Data-verified rows: **26**
 - Out-of-scope boundaries: **10**
 - Domains present: **8/8**
 - Unmapped rows: **0** (enforced by `check-coverage.py`)
@@ -20,15 +20,15 @@ Scope: C4 reference model coverage across domains D1-D8; D2 coverage complete ac
 
 | Domain | Name | Rows | Registry rules | Open-gap | Data-verified | Out-of-scope |
 | --- | --- | --- | --- | --- | --- | --- |
-| D1 | Progression & rewards | 40 | 33 | 7 | 0 | 0 |
+| D1 | Progression & rewards | 57 | 51 | 6 | 0 | 0 |
 | D2 | Economy / inventory / trade / items | 46 | 40 | 9 | 2 | 0 |
 | D3 | Combat / stats / skills / effects / enchant | 22 | 11 | 11 | 0 | 0 |
 | D4 | World / actor rules | 14 | 6 | 7 | 0 | 1 |
 | D5 | PvP / karma / PK, party / raid | 6 | 0 | 6 | 0 | 0 |
 | D6 | Social / events | 62 | 54 | 13 | 4 | 2 |
 | D7 | Quests / NPC / content rules | 39 | 34 | 11 | 16 | 1 |
-| D8 | Data & cross-cutting | 12 | 0 | 4 | 2 | 6 |
-| **Total** | | **241** | **178** | **68** | **24** | **10** |
+| D8 | Data & cross-cutting | 12 | 3 | 0 | 4 | 6 |
+| **Total** | | **258** | **199** | **63** | **26** | **10** |
 
 ### Rows by classification
 
@@ -36,11 +36,11 @@ Scope: C4 reference model coverage across domains D1-D8; D2 coverage complete ac
 | --- | --- | --- |
 | `proven` | 12 | Lean 4 theorems prove the rule model and the rule is classified proven; requires a Lean module and non-empty theorem evidence. |
 | `refined` | 0 | A Lean refinement theorem links an extracted Rust implementation to the proven model; requires Lean module/theorems plus refinement module/theorems. |
-| `tested-only` | 99 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
+| `tested-only` | 119 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
 | `modeled-invariant` | 28 | The rule or invariant is expressed as a Lean model without a full behavioural proof. |
-| `data-verified` | 24 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
+| `data-verified` | 26 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
 | `out-of-scope` | 10 | Implementation/platform boundary intentionally excluded from the C4 reference/Lean model; requires an explicit reason. |
-| `open-gap` | 68 | Not yet modelled/registered or a known open gap; requires a concrete plan and, where known, an issue. |
+| `open-gap` | 63 | Not yet modelled/registered or a known open gap; requires a concrete plan and, where known, an issue. |
 
 ### Status vocabulary for Lean, refinement and gap fields
 
@@ -88,15 +88,15 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 
 | Area | Rows |
 | --- | --- |
-| EXP/SP award sources and kill rewards | `exp.acquired_exp`, `exp.level_gap_factor`, `exp.overhit_bonus`, `exp.kill_pipeline_rounding`, `D1.sp-sources-caps` |
-| Level cap, max-level and award clamping | `progression.max_level`, `progression.exp_cap_award`, `progression.level_resolution`, `progression.overcap_policy`, `D1.level-cap-award-clamping` |
-| Death, karma and PK loss | `death.exp_loss_brackets`, `death.quarter_penalty`, `death.level_interval_rounding`, `death.lucky_protection`, `death.no_penalty_contexts`, `death.penalty_context_derivation`, `death.karma_item_drop`, `karma.exp_wash`, `pvp.kill_tally`, `D1.karma-pk-death-loss` |
+| EXP/SP award sources and kill rewards | `exp.acquired_exp`, `exp.level_gap_factor`, `exp.overhit_bonus`, `exp.kill_pipeline_rounding`, `D1.sp-sources-caps`, `exp.kill_reward_eligibility`, `exp.exp_mul_application`, `sp.give_sp_skill` |
+| Level cap, max-level and award clamping | `progression.max_level`, `progression.exp_cap_award`, `progression.level_resolution`, `progression.overcap_policy`, `D1.level-cap-award-clamping`, `progression.level_up_skills` |
+| Death, karma and PK loss | `death.exp_loss_brackets`, `death.quarter_penalty`, `death.level_interval_rounding`, `death.lucky_protection`, `death.no_penalty_contexts`, `death.penalty_context_derivation`, `death.karma_item_drop`, `karma.exp_wash`, `pvp.kill_tally`, `D1.karma-pk-death-loss`, `death.npc_kill_item_drop` |
 | Resurrection (single, mass, pet) | `resurrect.restore_percent`, `resurrect.skill_recovery`, `resurrect.mass`, `resurrect.pet`, `resurrect.death_restoration`, `resurrect.entitlement_lifecycle`, `D1.mass-pet-resurrection` |
-| Party, raid and command-channel rewards | `exp.party_bonus_table`, `exp.party_valid_cutoff`, `exp.party_shares`, `D1.command-channel-rewards` |
-| Quest rewards and progression state | `quest.reward_scaling`, `quest.adena_scaling` |
-| Pet and servitor reward shares | `servitor.exp_penalty`, `D1.pet-servitor-shares` |
+| Party, raid and command-channel rewards | `exp.party_bonus_table`, `exp.party_valid_cutoff`, `exp.party_shares`, `party.group_scope` |
+| Quest rewards and progression state | `quest.reward_scaling`, `quest.adena_scaling`, `quest.state_machine`, `quest.item_rewards`, `quest.kill_credit`, `quest.beginner_reward_policy`, `quest.clan_sp_reward` |
+| Pet and servitor reward shares | `servitor.exp_penalty`, `D1.pet-servitor-shares`, `pet.owner_share`, `pet.damage_share`, `pet.level_penalty`, `pet.xp_rates_and_caps`, `pet.death_loss`, `pet.reward_pipeline` |
 | Strong Type reward scaling | `exp.strong_type_reward` |
-| Event, rate and preset scaling | `rates.progression_profile`, `rates.preset_normalization`, `D1.event-rates-presets` |
+| Event, rate and preset scaling | `rates.progression_profile`, `rates.preset_normalization`, `D1.event-rates-presets`, `event.seven_signs_festival_kill` |
 | Experience table 1-78 | `exp.experience_table` |
 
 #### Rows
@@ -134,15 +134,32 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 | `rates.preset_normalization` | `rates.preset_normalization` | Event, rate and preset scaling | tested-only | yes | not-modeled | none | 1 | partial | m2-d1 | - |
 | `quest.adena_scaling` | `quest.adena_scaling` | Quest rewards and progression state | tested-only | yes | proven | none | 1 | closed | m2-d1 | - |
 | `karma.exp_wash` | `karma.exp_wash` | Death, karma and PK loss | tested-only | yes | proven | none | 1 | partial | m2-d1 | [#295](https://github.com/TON14/L2Solo/issues/295) |
-| `pvp.kill_tally` | `pvp.kill_tally` | Death, karma and PK loss | tested-only | yes | proven | none | 1 | partial | m2-d1 | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `pvp.kill_tally` | `pvp.kill_tally` | Death, karma and PK loss | tested-only | yes | proven | none | 1 | partial | m2-d1 | [#332](https://github.com/TON14/L2Solo/issues/332) |
 | `servitor.exp_penalty` | `servitor.exp_penalty` | Pet and servitor reward shares | proven | yes | proven | none | 1 | open | m2-d1 | [#322](https://github.com/TON14/L2Solo/issues/322) |
-| `D1.sp-sources-caps` | - | EXP/SP award sources and kill rewards | open-gap | yes | not-modeled | none | - | partial | d1-discovery | - |
-| `D1.level-cap-award-clamping` | - | Level cap, max-level and award clamping | open-gap | yes | not-modeled | none | - | partial | d1-discovery | - |
-| `D1.karma-pk-death-loss` | - | Death, karma and PK loss | open-gap | yes | not-modeled | none | - | partial | m2-2 | [#295](https://github.com/TON14/L2Solo/issues/295) |
-| `D1.mass-pet-resurrection` | - | Resurrection (single, mass, pet) | open-gap | yes | not-modeled | none | 1 | open | m2-3-resurrect | [#295](https://github.com/TON14/L2Solo/issues/295) |
-| `D1.command-channel-rewards` | - | Party, raid and command-channel rewards | open-gap | yes | not-modeled | none | - | planned | d1-discovery | - |
-| `D1.pet-servitor-shares` | - | Pet and servitor reward shares | open-gap | yes | not-modeled | none | - | partial | d1-discovery | [#322](https://github.com/TON14/L2Solo/issues/322) |
-| `D1.event-rates-presets` | - | Event, rate and preset scaling | open-gap | yes | not-modeled | none | - | partial | d1-discovery | - |
+| `D1.sp-sources-caps` | - | EXP/SP award sources and kill rewards | open-gap | yes | not-modeled | none | - | partial | cov-d1d8 | [#341](https://github.com/TON14/L2Solo/issues/341) |
+| `D1.level-cap-award-clamping` | - | Level cap, max-level and award clamping | open-gap | yes | not-modeled | none | - | partial | cov-d1d8 | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `D1.karma-pk-death-loss` | - | Death, karma and PK loss | open-gap | yes | not-modeled | none | - | partial | cov-d1d8 | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `D1.mass-pet-resurrection` | - | Resurrection (single, mass, pet) | open-gap | yes | not-modeled | none | 1 | open | cov-d1d8 | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `D1.pet-servitor-shares` | - | Pet and servitor reward shares | open-gap | yes | not-modeled | none | - | open | cov-d1d8 | [#322](https://github.com/TON14/L2Solo/issues/322) |
+| `D1.event-rates-presets` | - | Event, rate and preset scaling | open-gap | yes | not-modeled | none | - | partial | cov-d1d8 | [#333](https://github.com/TON14/L2Solo/issues/333) |
+| `progression.level_up_skills` | `progression.level_up_skills` | Level cap, max-level and award clamping | tested-only | yes | proven | none | 1 | closed | cov-d1d8 | - |
+| `exp.kill_reward_eligibility` | `exp.kill_reward_eligibility` | EXP/SP award sources and kill rewards | tested-only | yes | proven | none | 1 | partial | cov-d1d8 | [#291](https://github.com/TON14/L2Solo/issues/291) |
+| `exp.exp_mul_application` | `exp.exp_mul_application` | EXP/SP award sources and kill rewards | tested-only | yes | proven | none | 1 | closed | cov-d1d8 | - |
+| `sp.give_sp_skill` | `sp.give_sp_skill` | EXP/SP award sources and kill rewards | tested-only | yes | proven | none | 1 | open | cov-d1d8 | [#341](https://github.com/TON14/L2Solo/issues/341) |
+| `party.group_scope` | `party.group_scope` | Party, raid and command-channel rewards | tested-only | yes | not-modeled | none | 1 | closed | cov-d1d8 | - |
+| `death.npc_kill_item_drop` | `death.npc_kill_item_drop` | Death, karma and PK loss | tested-only | yes | not-modeled | none | 1 | open | cov-d1d8 | [#342](https://github.com/TON14/L2Solo/issues/342) |
+| `quest.state_machine` | `quest.state_machine` | Quest rewards and progression state | tested-only | yes | proven | none | 1 | partial | cov-d1d8 | [#327](https://github.com/TON14/L2Solo/issues/327) |
+| `quest.item_rewards` | `quest.item_rewards` | Quest rewards and progression state | tested-only | yes | proven | none | 1 | partial | cov-d1d8 | [#292](https://github.com/TON14/L2Solo/issues/292) |
+| `quest.kill_credit` | `quest.kill_credit` | Quest rewards and progression state | tested-only | yes | proven | none | 1 | partial | cov-d1d8 | [#298](https://github.com/TON14/L2Solo/issues/298) |
+| `quest.beginner_reward_policy` | `quest.beginner_reward_policy` | Quest rewards and progression state | tested-only | yes | proven | none | 1 | closed | cov-d1d8 | - |
+| `quest.clan_sp_reward` | `quest.clan_sp_reward` | Quest rewards and progression state | tested-only | yes | proven | none | 1 | open | cov-d1d8 | [#292](https://github.com/TON14/L2Solo/issues/292) |
+| `pet.owner_share` | `pet.owner_share` | Pet and servitor reward shares | tested-only | yes | proven | none | 1 | open | cov-d1d8 | [#322](https://github.com/TON14/L2Solo/issues/322) |
+| `pet.damage_share` | `pet.damage_share` | Pet and servitor reward shares | tested-only | yes | proven | none | 1 | open | cov-d1d8 | [#322](https://github.com/TON14/L2Solo/issues/322) |
+| `pet.level_penalty` | `pet.level_penalty` | Pet and servitor reward shares | tested-only | yes | proven | none | 1 | open | cov-d1d8 | [#322](https://github.com/TON14/L2Solo/issues/322) |
+| `pet.xp_rates_and_caps` | `pet.xp_rates_and_caps` | Pet and servitor reward shares | tested-only | yes | proven | none | 1 | open | cov-d1d8 | [#322](https://github.com/TON14/L2Solo/issues/322) |
+| `pet.death_loss` | `pet.death_loss` | Pet and servitor reward shares | tested-only | yes | proven | none | 1 | open | cov-d1d8 | [#322](https://github.com/TON14/L2Solo/issues/322) |
+| `pet.reward_pipeline` | `pet.reward_pipeline` | Pet and servitor reward shares | tested-only | yes | proven | none | 1 | open | cov-d1d8 | [#322](https://github.com/TON14/L2Solo/issues/322) |
+| `event.seven_signs_festival_kill` | `event.seven_signs_festival_kill` | Event, rate and preset scaling | tested-only | yes | not-modeled | none | 1 | open | cov-d1d8 | [#333](https://github.com/TON14/L2Solo/issues/333) |
 
 #### Row details
 
@@ -778,8 +795,8 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: pureCore: `crates/l2-c4-rules-core/src/pvp.rs::flags_attacker`, `crates/l2-c4-rules-core/src/pvp.rs::pk_kill_karma`, `crates/l2-c4-rules-core/src/pvp.rs::kill_outcome`, `crates/l2-c4-rules-core/src/pvp.rs::tally_after_kill`, `crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS`, `crates/l2-cold-world-core/src/karma.rs::pk_kill_karma`; runtime: `crates/l2-server/src/game_server/pvp.rs::on_bot_killed`, `crates/l2-server/src/game_server/pvp.rs::bot_attack_flags_attacker`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/PvpRules.js`, `src/GameServer/Karma.js`, `src/GameServer/Actor/Generics/ReceivedHit.js`; symbols `FLAG_MS`, `KILL_OUTCOMES`, `flagsAttacker`, `killOutcome`, `tallyAfterKill`, `pkKillKarma`, `creditKill`
 - Data audit: Lisvus PVP.properties audited: MinKarma 240, MaxKarma 10000, XPDivider 260, AwardPKKillPVPPoint True, PvPVsNormalTime 40000, PvPVsPvPTime 20000; JS PvpRules constants match MinKarma/MaxKarma and FLAG_MS 15000.
-- Gap status: `partial` - Pure outcome matrix, tally transitions and karma formula proven and vectors cross-checked against PvpRules.js/Karma.js. Runtime only wires player-vs-bot kills; player-vs-player/summon credit and arena/siege/PvP-zone suppression at the caller remain open (issue 295).
-- Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
+- Gap status: `partial` - Pure outcome matrix, tally transitions and karma formula proven and vectors cross-checked against PvpRules.js/Karma.js. Runtime wires only player-vs-bot kills; player-vs-player/summon credit and arena/siege/PvP-zone suppression at the caller remain open (issues 332 and 295).
+- Issue: [#332](https://github.com/TON14/L2Solo/issues/332)
 - Cross domains: D5
 
 ##### `servitor.exp_penalty` - Servitor EXP penalty by summon skill id
@@ -798,40 +815,40 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::servitor_exp_penalty_pct`, `crates/l2-c4-rules-core/src/lib.rs::servitor_exp_penalty_pct`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/C4RulesNative.js`, `src/GameServer/Actor/Generics/NpcDied.js`; symbols `servitorExpPenaltyPct`, `npcDied`
 - Data audit: All 18 nonzero expPenalty skill ids verified against Lisvus fdc7e33 XML ranges 0000-0099, 0200-0299, 0300-0399, 1100-1199, 1200-1299, 1300-1399; L2Solo table matches exactly; unknown/boundary ids return 0.
-- Gap status: `open` - Pure table proven and vectors pin all mapped/nonzero/boundary skill ids; runtime hook absent (G-05, tracked in https://github.com/TON14/L2Solo/issues/322) and SummonState lacks the summon skill id. Owner EXP penalty application/rounding is documented but not wired.
+- Gap status: `open` - Pure table proven and vectors pin all mapped/nonzero/boundary skill ids; runtime hook absent (G-05, tracked in https://github.com/TON14/L2Solo/issues/322) and SummonState lacks the summon skill id. Owner EXP penalty application/rounding is documented but not wired. Pet/servitor rule family F1-F5/F7 is now registered separately (pet.owner_share, pet.damage_share, pet.level_penalty, pet.xp_rates_and_caps, pet.death_loss, pet.reward_pipeline) as tested-only models with issue 322.
 - Issue: [#322](https://github.com/TON14/L2Solo/issues/322)
 - Cross domains: D3
 
-##### `D1.sp-sources-caps` - SP sources residual: giveSp, clan quest SP, pet/event SP and caps
+##### `D1.sp-sources-caps` - SP sources residual: runtime wiring of giveSp, clan quest SP, pet SP and event SP
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: EXP/SP award sources and kill rewards
 - In scope: yes
-- Formula: Kill/party/quest SP scaling is covered by exp.kill_pipeline_rounding, exp.party_* and quest.reward_scaling. Remaining SP sources and caps: Scroll of SP skill 2167 giveSp, clan quest SP (Q501/Q503, #292), pet SP cap 2,147,483,647, event/festival SP sources.
-- Model: Kill/party/quest SP models exist; giveSp, clan SP rewards, pet SP cap and event SP are not yet modelled or registered.
+- Formula: Kill/party/quest SP scaling is covered by exp.kill_pipeline_rounding, exp.party_* and quest.reward_scaling; the standalone SP sources are registered as rules: sp.give_sp_skill (Scroll of SP 2167, issue 341), quest.clan_sp_reward (Q501/Q503, issue 292), pet.xp_rates_and_caps (pet SP cap 2,147,483,647, issue 322) and event.seven_signs_festival_kill (no event SP, issue 333).
+- Model: C4Spec/Sp.lean, C4Spec/QuestState.lean and C4Spec/Pet.lean model the SP sources/caps; vectors pin the data and formulas. Residual is runtime wiring (giveSp, clan quests, pet domain, festival), not missing coverage.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-cold-world-core (rewards) and l2-server progression/quest paths; row owner: d1-discovery
-- Public citations: `l2solo-js-progression-rates`, `l2solo-js-quest-step`, `l2solo-js-experience-reward`
+- Semantic owner: l2-cold-world-core (rewards) and l2-server progression/quest paths; row owner: cov-d1d8
+- Public citations: `l2solo-js-c4-skill-effects`, `l2solo-js-active-skills-data`, `l2solo-js-clan-alliance-service`, `l2solo-js-clan-ambition-service`, `l2solo-js-pet-rules`, `l2solo-js-festival`, `l2solo-js-progression-rates`, `l2solo-js-quest-step`, `l2solo-js-experience-reward`
 - Lean: status `not-modeled`
 - Refinement: status `none`
 - Oracle vectors: none - No standalone SP-source/cap vectors yet; kill/quest SP remains covered by existing exp/quest vectors.
 - Rust implementation: Discovery target: l2-cold-world-core rewards and l2-server progression/party/quest SP paths.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Progression/MobExperience.js, src/GameServer/Actor/Generics/ExperienceReward.js, src/GameServer/Quest/QuestStep.js, src/GameServer/World/Generics/NpcRewards.js
 - Data audit: Planned: audit SP caps and reward tables against public C4/Lisvus/Mobius data.
-- Gap status: `partial` - Kill/party/quest SP is covered by existing rules; servitor SP semantics are documented in servitor.exp_penalty. Open: Scroll of SP 2167 giveSp handler, clan quest SP Q501/Q503 (#292), pet SP cap and event SP.
-- Issue: none
+- Gap status: `partial` - SP sources and caps now have registered rules (sp.give_sp_skill, quest.clan_sp_reward, pet.xp_rates_and_caps, event.seven_signs_festival_kill) with vectors/models. Runtime wiring remains open: skill 2167 giveSp handler (issue 341; this row links the primary SP runtime gap), Q501/Q503 clan quest SP (issue 292), pet SP cap/pet domain (issue 322) and Seven Signs festival (issue 333).
+- Issue: [#341](https://github.com/TON14/L2Solo/issues/341)
 - Cross domains: D7
-- Plan: With the hot-skill/quest slices, add giveSp handling and vectors, clan quest SP formula vectors, pet SP cap vectors and event SP rules; keep f64 SP rounding tested-only.
+- Plan: Wire the registered SP-source rules in their owning slices: giveSp in hot skills (issue 341), Q501/Q503 in the clan quest port (issue 292), pet SP cap in the pet domain (issue 322), festival override in the Seven Signs runtime (issue 333); keep f64 SP rounding tested-only.
 
-##### `D1.level-cap-award-clamping` - Level-cap residual: level-up skill awards and admin set-level clamp
+##### `D1.level-cap-award-clamping` - Level-cap residual: admin set-level clamp parity (non-C4 tooling)
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Level cap, max-level and award clamping
 - In scope: yes
-- Formula: Core cap/award rules are now registered (progression.max_level, progression.exp_cap_award, progression.level_resolution, progression.overcap_policy). Remaining scope: level-up skill selection by p_level (progression.level_up_skills) and admin-set-level clamp parity under contentCap.
-- Model: C4Spec/Progression, ProgressionLean and C4Refinement models cover cap/award/level-resolution; level-up skill award selection and the admin tooling clamp are not yet modelled.
+- Formula: Core cap/award/over-cap and level-up skill selection are registered (progression.max_level, progression.exp_cap_award, progression.level_resolution, progression.overcap_policy, progression.level_up_skills). Remaining scope: admin set-level clamp parity under contentCap (pre-cutover AdminSetLevel clamps to General.maxLevel only; native clamps to the effective cap).
+- Model: C4Spec/Progression, ProgressionLean, C4Refinement and C4Spec/LevelUp cover cap/award/level-resolution/skill selection; admin tooling clamp is not a C4 rule and is not Lean-modelled.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-progression-lean + l2-server progression; row owner: d1-discovery
+- Semantic owner: l2-progression-lean + l2-server progression; row owner: cov-d1d8
 - Public citations: `l2solo-js-progression-cap`, `l2solo-js-experience-reward`, `lisvus-playablestat`
 - Lean: status `not-modeled`
 - Refinement: status `none`
@@ -839,20 +856,20 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: Reference models exist in crates/l2-progression-lean and crates/l2-c4-refinement-lean; record the runtime call-site map for cap/max-level helpers.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Progression/ProgressionCap.js, src/GameServer/Actor/Generics/ExperienceReward.js, src/GameServer/Actor/Generics/LevelUp.js
 - Data audit: Planned: audit max-level and cap configuration/data values and level-up rollover behavior.
-- Gap status: `partial` - Core cap/award/level-resolution/over-cap rules are registered (proven/tested-only with vectors); config validation is tested in config.rs. Residual: level-up skill awards (A5) and the admin set-level contentCap clamp difference (non-C4 tooling).
-- Issue: none
+- Gap status: `partial` - Cap/award/level-resolution/over-cap/level-up-skill rules are registered with proofs and vectors. Residual is the admin set-level tooling clamp under contentCap (non-C4 QA parity; native clamps to effective cap, JS AdminSetLevel uses General.maxLevel only); tracked with the progression parity follow-up in issue 287.
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
 - Cross domains: D8
-- Plan: Register progression.level_up_skills with C4/D3 skill-tree vectors and tests; document or align the admin set-level clamp under contentCap; keep config validation in tests and do not claim Lean coverage for it.
+- Plan: Track admin set-level contentCap clamp parity with the progression parity follow-up (issue 287) or align it if QA relies on contentCap; keep config validation and admin tests outside Lean claims.
 
 ##### `D1.karma-pk-death-loss` - Karma and PK death residual: item drops and death-context wiring
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Death, karma and PK loss
 - In scope: yes
-- Formula: Registered rules: death.penalty_context_derivation (source/clan/siege/arena mapping with vectors cross-checked against pre-cutover Die.js), death.karma_item_drop (PK drop policy, RNG order, eligibility, active-siege/arena skip and either-direction clan-war/PvP-zone guard criteria), karma.exp_wash and pvp.kill_tally. Remaining: player-vs-player kill credit, C4 non-karma NPC-killer drop decision, PvP-zone/festival/GM guards and arena/duel runtime model.
-- Model: C4Spec/DeathPenalty, Karma and Pvp cover the no-penalty predicates, wash/lost and outcome/tally rules; death-context derivation and the PK-drop policy are pure Rust helpers pinned by oracle vectors and runtime tests. Arena/duel, PvP-zone, festival and GM models are absent.
+- Formula: Registered rules: death.penalty_context_derivation, death.karma_item_drop, death.npc_kill_item_drop (C4 non-karma NPC-killer branch, issue 342), karma.exp_wash and pvp.kill_tally (issue 332). Remaining: player-vs-player kill credit, PvP-zone/festival/GM guards, arena/duel runtime model and D2 non-droppable item taxonomy.
+- Model: C4Spec/DeathPenalty, Karma and Pvp cover no-penalty predicates, wash/lost and outcome/tally; death-context derivation and PK-drop/NPC-drop plans are pure reference helpers pinned by oracle vectors. Arena/duel, PvP-zone, festival and GM models are absent.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-server death/karma paths + l2-cold-world-core (death); row owner: m2-2
+- Semantic owner: l2-server death/karma paths + l2-cold-world-core (death); row owner: cov-d1d8
 - Public citations: `l2solo-js-clan-war-runtime`, `l2solo-js-death-experience`, `l2solo-js-die`, `l2solo-js-karma`, `l2solo-js-pk-death-drop`, `l2solo-js-pk-drop-policy`, `l2solo-js-pvp-rules`, `l2solo-js-siege-runtime`, `lisvus-pc-death`, `lisvus-pcstat`, `lisvus-pvp-properties`, `lisvus-rates-properties`, `mobius-player`
 - Lean: status `not-modeled`
 - Refinement: status `none`
@@ -860,10 +877,10 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: l2-server death.rs (context derivation + PK drop); l2-cold-world-core death.rs, karma.rs and pk_drop.rs; l2-c4-rules-core pvp.rs; C4Spec/DeathPenalty, Karma and Pvp.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/Generics/Die.js, PkDeathDrop.js, ReceivedHit.js, Bot/AI/BotPvpThreats.js, Siege/Runtime.js, Siege/CastleSiege.js, Clan/ClanWarRuntime.js, Clan/ClanWarRules.js, World/ArenaDuelService.js, PkDropPolicy.js, Progression/DeathExperience.js
 - Data audit: Lisvus Rates/PVP defaults for the PK drop audited (KarmaDropLimit=10, KarmaRateDrop=70, KarmaRateDropItem/Equip/EquipWeapon 50/40/10, MinimumPKRequiredToDrop=5); derivation mapping audited against Die.js/ReceivedHit and the siege/clan-war/arena helpers.
-- Gap status: `partial` - death.penalty_context_derivation, death.karma_item_drop, karma.exp_wash and pvp.kill_tally are registered with vectors and runtime tests (owner path, active siege, outgoing clan war, PK-drop suppression, karma wash). Runtime PK eligibility hardcodes is_shadow/is_hero/is_newbie/pet_locked=false (pre-existing limitation); clan-war context reads SimClan bot-sim declarations only (player war requests are rejected). Open: arena/duel, PvP-zone, event, festival and killer-siege-NPC contexts; explicit no-penalty runtime caller; C4 non-karma NPC-killer drop branch; player-vs-player kill credit (issue 295).
+- Gap status: `partial` - death.penalty_context_derivation, death.karma_item_drop, death.npc_kill_item_drop, karma.exp_wash and pvp.kill_tally are registered with vectors; the C4 non-karma NPC-killer drop branch is reference-only (issue 342). Open: arena/duel, PvP-zone, event, festival and killer-siege-NPC contexts; explicit no-penalty runtime caller; player-vs-player kill credit (issues 332/295); D2 non-droppable taxonomy.
 - Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
 - Cross domains: D5
-- Plan: Remaining M2-2 follow-ups: decide/implement the C4 non-karma NPC-killer drop branch with D2 item taxonomy (including real shadow/hero/newbie/pet-locked flags); wire death context for PvP zones, arena/duel, Seven Signs festival and killer siege guards when those models exist; implement player clan wars/player-vs-player kill credit; keep G-03 partial flags listed in the derivation rule.
+- Plan: Wire remaining death contexts when their models exist; implement player-vs-player kill credit and PvP-zone/festival guards (#332/#295); decide the NPC-killer drop branch (#342) with D2 item taxonomy; keep G-03/G-04/G-12 flags in sync.
 
 ##### `D1.mass-pet-resurrection` - Mass and pet resurrection runtime wiring (pure rules/vectors covered)
 
@@ -873,7 +890,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Formula: 1254: caster-centered corpse_ally target selection (dead clan/alliance within radius 900, self excluded) with per-target WIT-scaled 1254 recovery and pending-death restoration; 2179: raw power 100 restores round(lostExp * clamp(recovery,0,100)/100) and recomputes pet level from data/Pets/c4-stats.json. Hot runtime still rejects both 1254 and 2179 explicitly.
 - Model: Pure rules and vectors exist in resurrect.mass, resurrect.pet, resurrect.skill_recovery, resurrect.death_restoration and resurrect.entitlement_lifecycle (C4Spec/Resurrect.lean proofs for scope/selection/restore/pet/lifecycle). The hot multi-target cast flow and hot pet/summon domain remain unmodelled and unwired.
 - C4 authority: C4 public skill data/Lisvus skill XML 1254 and 2179 > pre-cutover L2Solo JS Attack/PetRuntime/PetRules/SummonControl/DeathExperience at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-server skills resurrection paths + missing hot pet/summon domain; row owner: m2-3-resurrect
+- Semantic owner: l2-server skills resurrection paths + missing hot pet/summon domain; row owner: cov-d1d8
 - Public citations: `l2solo-js-attack`, `l2solo-js-skill-exec`, `l2solo-js-c4-skill-effects`, `l2solo-js-pet-runtime`, `l2solo-js-pet-rules`, `l2solo-js-summon-control`, `l2solo-js-backpack`, `lisvus-skills-xml-1200-1299`, `lisvus-skills-xml-2100-2199`, `lisvus-pet-instance`
 - Lean: status `not-modeled`
 - Refinement: status `none`
@@ -881,72 +898,421 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: pureCore: `crates/l2-cold-world-core/src/resurrect.rs::mass_resurrect_targets`, `crates/l2-cold-world-core/src/resurrect.rs::pet_revive_restored_exp`; runtime: `crates/l2-server/src/game_server/skills.rs::is_supported_resurrect_skill`, `crates/l2-server/src/game_server/skills.rs::handle_skill_use_request`, `crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Attack.js`, `src/GameServer/Actor/Generics/SkillExec.js`, `src/GameServer/Pets/PetRuntime.js`, `src/GameServer/Pets/PetRules.js`, `src/GameServer/Npc/SummonControl.js`; symbols `resolveSkillTargets`, `startCast`, `revive`, `levelFor`, `revivePet`
 - Data audit: 1254 base powers 0/20/30/40/50/55 and radius 900 audited from Lisvus 1200-1299.xml/pre-cutover active.json; 2179 power 100/item 6387 and pet EXP table audited from Lisvus 2100-2199.xml, pre-cutover active.json and data/Pets/c4-stats.json.
-- Gap status: `open` - M2-3 moved mass target selection, per-target restore, pet revive formula and entitlement/restoration formulas from unmodelled to pure rules + vectors; runtime 1254/2179 remain explicitly rejected (ActionFailed 0x25) because no multi-target cast pipeline or hot pet domain exists (G-08, issue 295).
+- Gap status: `open` - M2-3 moved mass target selection, per-target restore, pet revive formula and entitlement/restoration formulas from unmodelled to pure rules + vectors; runtime 1254/2179 remain explicitly rejected (ActionFailed 0x25) because no multi-target cast pipeline or hot pet domain exists (G-08, issue 295). Pet reward/death rules are registered separately under issue 322.
 - Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
 - Cross domains: D3
 - Plan: Keep explicit rejection of 1254/2179 until a multi-target cast flow and hot pet/summon domain exist; when added, wire selection/restore from l2-cold-world-core::resurrect with the existing rejection tests updated, and add real-request tests for mass targets and pet revive.
 
-##### `D1.command-channel-rewards` - Command-channel reward rules
-
-- Rule mapping: planned area or boundary (no registry rule yet)
-- Area: Party, raid and command-channel rewards
-- In scope: yes
-- Formula: TBD: command-channel bonus/share/cutoff rules and their differences from standard party rewards
-- Model: Planned: standard party bonus/cutoff/shares models exist (exp.party_*); command-channel-specific rules not yet modelled.
-- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-party-core (shares) + l2-server party/command-channel paths; row owner: d1-discovery
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
-- Lean: status `not-modeled`
-- Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: Discovery target: l2-party-core and l2-server party/command-channel reward paths.
-- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/PartyRewardMath.js, src/GameServer/Actor/Generics/ExperienceReward.js, src/GameServer/World/Generics/NativePartyHubProtocol.js, src/GameServer/World/Generics/NativePartyProtocol.js
-- Data audit: Planned: audit command-channel member/level rules and config defaults against Lisvus/Mobius.
-- Gap status: `planned`
-- Issue: none
-- Cross domains: D5
-- Plan: Audit C4 command-channel reward semantics (member count, bonus table, share/cutoff differences) against references and pre-cutover JS; add vectors and register rule ids; current exp.party_* rows cover standard party only.
-
-##### `D1.pet-servitor-shares` - Pet and servitor reward residual: runtime hook and pet shares
+##### `D1.pet-servitor-shares` - Pet and servitor reward residual: runtime hook and hot pet domain
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Pet and servitor reward shares
 - In scope: yes
-- Formula: servitor.exp_penalty is now registered and proven for the pure skill-id table (owner EXP multiplier 1 - pct/100, SP unaffected in JS). Remaining: runtime owner penalty hook (G-05), pet ownerShare, pet damage share, pet level penalty, pet XP rates/caps, pet death loss and full reward pipeline ordering.
-- Model: C4Lean.Proofs.servitor_exp_penalty_spec proves the pure table; pet share/death formulas and the owner-application pipeline have no Lean model yet.
+- Formula: servitor.exp_penalty and the pet rule family (pet.owner_share, pet.damage_share, pet.level_penalty, pet.xp_rates_and_caps, pet.death_loss, pet.reward_pipeline) are registered as tested-only rules with models and vectors (issues 322/295); remaining is the hot pet/servitor runtime domain, SummonState summon skill id and owner EXP penalty call site.
+- Model: C4Lean.Proofs.servitor_exp_penalty_spec proves the pure table; C4Spec/Pet.lean models owner/damage shares, level penalty, caps, death loss and revive; the hot pet/servitor reward pipeline and SummonState skill-id wiring remain unmodelled/absent.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-cold-world-core (rewards) + l2-server pet/summon paths (not yet present); row owner: d1-discovery
-- Public citations: `l2solo-js-npc-died`, `l2solo-js-c4-rules-native`, `lisvus-skill-summon`, `lisvus-summon-instance`
+- Semantic owner: l2-cold-world-core (rewards) + l2-server pet/summon paths (not yet present); row owner: cov-d1d8
+- Public citations: `l2solo-js-npc-died`, `l2solo-js-c4-rules-native`, `l2solo-js-pet-rules`, `l2solo-js-pet-runtime`, `l2solo-js-pet-stats-data`, `lisvus-skill-summon`, `lisvus-summon-instance`, `lisvus-pet-instance`, `lisvus-pcstat`
 - Lean: status `not-modeled`
 - Refinement: status `none`
 - Oracle vectors: none - The servitor penalty table vectors live in oracle-vectors/servitor-exp-penalty.json; pet-share vectors are not yet emitted.
 - Rust implementation: crates/l2-c4-rules-verified::servitor_exp_penalty_pct exists but has no runtime call site; native l2-server has no pet attack/item domain yet (G-05).
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/Generics/NpcDied.js, src/GameServer/Actor/Generics/ExperienceReward.js, src/GameServer/Npc/SummonControl.js
 - Data audit: Planned: audit pet/servitor penalty percentages and share rules against public C4 data.
-- Gap status: `partial` - servitor.exp_penalty pure table is proven and vector-pinned, but no runtime call site exists and SummonState lacks the summon skill id (G-05, tracked in issue 322). All pet share/death/reward rules remain unimplemented; public pet data citations still needed.
+- Gap status: `open` - servitor.exp_penalty and pet rules F1-F5/F7 are registered with models/vectors; the native server still has no hot pet/summon reward domain, SummonState lacks the summon skill id and servitor_exp_penalty_pct has no runtime call site (G-05, issue 322).
 - Issue: [#322](https://github.com/TON14/L2Solo/issues/322)
 - Cross domains: D3
-- Plan: Wire the servitor owner EXP penalty once SummonState exposes the summon skill id; add pet ownerShare, damage-share, level-penalty, XP-cap, death-loss and reward-pipeline rules/vectors with public pet data; cross-link D3 hot pet/summon domain.
+- Plan: Build the hot pet/servitor reward stages from the tested-only rules: expose the summon skill id, record/reward pet damage, split owner share, apply the servitor EXP penalty, award pet exp/sp/level and death/revive; add runtime tests for the vector cases and close issue 322.
 
-##### `D1.event-rates-presets` - Event rate residual: event reward overrides
+##### `D1.event-rates-presets` - Event rate residual: Seven Signs festival runtime and event multipliers
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Event, rate and preset scaling
 - In scope: yes
-- Formula: rates.progression_profile and rates.preset_normalization are now registered (tested-only with vectors): profile composition, quest Adena rate fallback, epicDrop independence and G-07 xN parser divergence are documented. Remaining: event reward overrides (Seven Signs festival kill, Christmas drops) and any event multiplier composition.
-- Model: Profile/preset composition is modelled only by oracle vectors (f64/string mapping); event reward overrides are planned and not yet modelled.
+- Formula: rates.progression_profile and rates.preset_normalization are registered (tested-only with vectors); event.seven_signs_festival_kill is registered with festivalRun override/offering vectors. Remaining: Seven Signs festival runtime rooms/waves (#333), festival death quartering context (#295) and Christmas event drops (D2).
+- Model: Profile/preset composition is vector-pinned; event.seven_signs_festival_kill has a reference transcription with vectors; festival runtime and event multipliers are not yet modelled.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-cold-world-core (rewards) + l2-server progression rates; row owner: d1-discovery
-- Public citations: `l2solo-js-progression-rates`, `lisvus-rates-properties`
+- Semantic owner: l2-cold-world-core (rewards) + l2-server progression rates; row owner: cov-d1d8
+- Public citations: `l2solo-js-progression-rates`, `lisvus-rates-properties`, `l2solo-js-npc-rewards`, `l2solo-js-festival`, `l2solo-js-seven-signs`
 - Lean: status `not-modeled`
 - Refinement: status `none`
 - Oracle vectors: none - Profile/preset vectors live in oracle-vectors/rates-profile.json; event override vectors are not yet emitted.
 - Rust implementation: Discovery target: progression_preset_multiplier and kill/quest/drop rate consumers.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/ProgressionRates.js, src/GameServer/Events/Christmas.js, src/GameServer/Actor/Generics/NpcDied.js, src/GameServer/Quest/QuestStep.js
 - Data audit: Planned: audit preset and event rate configuration values and compose order against public references.
-- Gap status: `partial` - rates.progression_profile and rates.preset_normalization are registered and vector-pinned; G-07 xN extension and the JS-only L2NODE_PROGRESSION_RATE env override are documented (currentL2SoloBehavior; native reads only [General] progressionPreset). Open: event reward overrides and festival kill ordering.
+- Gap status: `partial` - Profile/preset and festival kill-override rules are registered and vector-pinned; G-07 xN extension and JS-only L2NODE_PROGRESSION_RATE are documented. Open: Seven Signs festival run/room runtime (#333), festival death quartering context (#295) and Christmas event drops (D2).
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Plan: When the Seven Signs festival runtime lands (#333), wire festivalRun tags and Festival.kill with the registered vectors and the festival death context; keep Christmas drops with D2 item/event data.
+
+##### `progression.level_up_skills` - Level-up class skill award selection and non-downgrading upsert
+
+- Rule mapping: registry rule `progression.level_up_skills`
+- Area: Level cap, max-level and award clamping
+- In scope: yes
+- Formula: for each tree entry e: requested = max{row.level : row.pLevel <= targetLevel}; resolved = max{defLevel : defLevel <= requested}; upsert when resolved > stored; storedAfter = max(stored, resolved)
+- Model: C4Spec/LevelUp.lean selectSkillLevel/resolveSkillLevel/awardedSkillLevel model (highest eligible pLevel, highest defined level <= request, non-downgrade, idempotence, final-level jump); tree/definition data and vectors; integer selection is proven and runtime packet ordering is covered by runtime tests.
+- C4 authority: C4 class skill trees and public C4 skill data (data/Skills/Tree/tree.json, active/passive/switch definitions) > pre-cutover L2Solo JS Skillset/LevelUp at commit b7df731ac > Lisvus PcStat.addLevel/rewardSkills
+- Semantic owner: l2-server level-up/progression paths + data/Skills loaders (l2-world-data/data_loader); row owner: cov-d1d8
+- Public citations: `l2solo-js-level-up`, `l2solo-js-skillset`, `l2solo-data-skills-tree`, `l2solo-js-active-skills-data`, `lisvus-playablestat`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/LevelUp.lean`; status `proven`; theorems `C4Spec.Proofs.LevelUp.selectSkillLevel_mem`, `C4Spec.Proofs.LevelUp.selectSkillLevel_bound`, `C4Spec.Proofs.LevelUp.selectSkillLevel_some_iff`, `C4Spec.Proofs.LevelUp.resolveSkillLevel_mem`, `C4Spec.Proofs.LevelUp.resolveSkillLevel_bound`, `C4Spec.Proofs.LevelUp.resolveSkillLevel_some_iff`, `C4Spec.Proofs.LevelUp.awardedSkillLevel_ge_stored`, `C4Spec.Proofs.LevelUp.awardedSkillLevel_ge_resolved`, `C4Spec.Proofs.LevelUp.awardedSkillLevel_no_downgrade`, `C4Spec.Proofs.LevelUp.awardedSkillLevel_idempotent`, `C4Spec.Proofs.LevelUp.levelUpTarget_eq`, `C4Spec.Proofs.LevelUp.awardApplies_iff`, `C4Spec.Proofs.LevelUp.awardApplies_false_of_le`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/progression-level-up.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/progression.rs::award_skills_for_class_and_level`, `crates/l2-server/src/game_server/progression.rs::apply_level_up_sequence`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Generics/LevelUp.js`, `src/GameServer/Actor/Skillset.js`, `data/Skills/Tree/tree.json`, `data/Skills/Active/active.json`; symbols `levelUp`, `awardSkills`, `createOrUpdateSkill`, `pLevel`, `level`
+- Data audit: Data audit in oracle-vectors/progression-level-up.json: 89 class trees, 510 distinct skill ids, 1,638 tree entries, 0 tree ids missing from active+passive+switch skill definitions; representative classes 0/10/44/118 and levels 1/5/10/20/40/78 pinned; tree data/Skills/Tree/tree.json hash in citations. Skills 194/239 are ordinary pLevel-1 tree rows (no removal/grant step in pre-cutover JS).
+- Gap status: `closed` - Tree-driven selection, resolution and non-downgrade match Skillset.awardSkills; native implements the sequence on kill/party/quest/admin level-up paths with runtime tests. Pre-cutover LevelUp.js/Skillset.js contain no Lucky-194 removal or Expertise-grant step (194/239 are ordinary pLevel-1 tree entries); C4/Lisvus-specific bonus-skill handling is outside this tree rule. No open discrepancy.
 - Issue: none
-- Plan: Add event reward override rules/vectors (Seven Signs festival kill, Christmas drops) when event/D6 scope lands; keep G-07 as documented divergence unless product decides to restrict native presets.
+- Cross domains: D3, D7
+
+##### `exp.kill_reward_eligibility` - Kill reward participant eligibility, reward level and attackable/dead guards
+
+- Rule mapping: registry rule `exp.kill_reward_eligibility`
+- Area: EXP/SP award sources and kill rewards
+- In scope: yes
+- Formula: eligible = attackable && killerAlive && killerInWorld && killerDistance <= 2500; eligibleParty = [p : p.alive && p.inWorld && p.distance <= 2500]; rewardLevel = max(killerLevel, max(eligibleParty levels)); dead killer or non-attackable -> no reward
+- Model: C4Spec/Eligibility.lean killRewardEligible/withinKillRange/rewardLevel predicates; vectors cross-check the gap factor through real MobExperience.rewards; the owner-resolved killer-level case treats the input as the resolved owner (resolution itself is runtime-tested) and runtime distance checks remain tested-only.
+- C4 authority: C4/Lisvus kill reward eligibility and party range (L2Attackable/L2Party) > pre-cutover L2Solo JS NpcDied.rewardParticipants/MobExperience at commit b7df731ac
+- Semantic owner: l2-party-core shares + l2-server party/solo kill reward paths; row owner: cov-d1d8
+- Public citations: `l2solo-js-npc-died`, `l2solo-js-mob-experience`, `l2solo-js-party-math`, `l2solo-js-experience-reward`, `lisvus-attackable`, `lisvus-party`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Eligibility.lean`; status `proven`; theorems `C4Spec.Proofs.Eligibility.killRewardEligible_iff`, `C4Spec.Proofs.Eligibility.killRewardEligible_false_of_not_attackable`, `C4Spec.Proofs.Eligibility.killRewardEligible_false_of_dead`, `C4Spec.Proofs.Eligibility.killRewardEligible_false_of_out_of_range`, `C4Spec.Proofs.Eligibility.withinKillRange_at_radius`, `C4Spec.Proofs.Eligibility.withinKillRange_beyond_radius`, `C4Spec.Proofs.Eligibility.withinKillRange_pythagorean_boundary`, `C4Spec.Proofs.Eligibility.withinKillRange_pythagorean_beyond`, `C4Spec.Proofs.Eligibility.withinKillRange_negative_symmetric`, `C4Spec.Proofs.Eligibility.rewardLevel_nil`, `C4Spec.Proofs.Eligibility.rewardLevel_ge_killer`, `C4Spec.Proofs.Eligibility.rewardLevel_ge_member`, `C4Spec.Proofs.Eligibility.rewardLevel_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/exp-kill-eligibility.json`
+- Rust implementation: pureCore: `crates/l2-party-core/src/shares.rs::PARTY_REWARD_RADIUS`, `crates/l2-party-core/src/shares.rs::PARTY_QUEST_MAX_HEIGHT_DIFFERENCE`; runtime: `crates/l2-server/src/game_server/party_rewards.rs::reward_participants`, `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`, `crates/l2-server/src/game_server/kill_rewards.rs::resolve_player_killer`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Generics/NpcDied.js`, `src/GameServer/Progression/MobExperience.js`, `src/GameServer/Actor/PartyRewardMath.js`, `src/GameServer/Actor/Generics/ExperienceReward.js`; symbols `npcDied`, `rewardParticipants`, `levelOf`, `rewards`
+- Data audit: Vectors pin the 2500 radius boundary (2500 admitted, 2501 excluded), dead/out-of-world/out-of-range party exclusions, non-attackable NPC, dead killer, rewardLevel = max(participant levels, killer level) and an owner-resolved killer-level case (runtime summon-owner resolution is tested in runtime tests, not vector-pinned); gap EXP/SP cross-checked against real MobExperience.rewards with base rewards 1000-3000.
+- Gap status: `partial` - Native party/solo eligibility matches the pre-cutover 2500 radius and dead-killer early return; summon hits resolve to the owner in kill_rewards::resolve_player_killer and party_rewards::resolve_killer. Residual differences: pre-cutover JS/native use fixed 2500 while Lisvus ALT_PARTY_RANGE is configurable (reference divergence); native lacks bot-companion party semantics (issue 291); full-template reward vs Lisvus damage-over-total-HP distribution is an architecture divergence (gap-report item 8).
+- Issue: [#291](https://github.com/TON14/L2Solo/issues/291)
+- Cross domains: D5, D3
+
+##### `exp.exp_mul_application` - EXP-only expMul application (Expertise grade penalty and EXP buffs)
+
+- Rule mapping: registry rule `exp.exp_mul_application`
+- Area: EXP/SP award sources and kill rewards
+- In scope: yes
+- Formula: killExp = max(0, round(shareExp * expRate * expMul)); killSp = max(0, round(shareSp * spRate)); questExp = max(0, round(stepExp * questExpRate * expMul)); questSp = max(0, round(stepSp * questSpRate))
+- Model: C4Spec/ExpMul.lean killExp/killSp/questExp/questSp + pipeline pairs: SP independence of expMul, expMul=0/1 identities, expertise 0.22 and half-tie rounding; runtime f64 and Expertise stat sources tested-only.
+- C4 authority: L2Solo pre-cutover JS reward ordering (ExperienceReward/QuestStep/EffectStats) > C4/Lisvus reference divergence (Lisvus applies EXPSP_RATE to EXP and SP)
+- Semantic owner: l2-cold-world-core rewards + l2-server progression/party/quest reward paths + stat_sources exp_mul; row owner: cov-d1d8
+- Public citations: `l2solo-js-experience-reward`, `l2solo-js-quest-step`, `l2solo-js-effect-stats`, `lisvus-attackable`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/ExpMul.lean`; status `proven`; theorems `C4Spec.Proofs.ExpMul.killSp_independent_of_expMul`, `C4Spec.Proofs.ExpMul.questSp_independent_of_expMul`, `C4Spec.Proofs.ExpMul.killExp_zero_share`, `C4Spec.Proofs.ExpMul.killSp_zero_share`, `C4Spec.Proofs.ExpMul.questExp_zero_step`, `C4Spec.Proofs.ExpMul.killExp_zero_mul`, `C4Spec.Proofs.ExpMul.killSp_zero_rate`, `C4Spec.Proofs.ExpMul.killExp_one_mul`, `C4Spec.Proofs.ExpMul.questExp_one_mul`, `C4Spec.Proofs.ExpMul.killExp_mono_mul`, `C4Spec.Proofs.ExpMul.killExp_expertise_penalty_100`, `C4Spec.Proofs.ExpMul.killExp_half_tie_rounds_up`, `C4Spec.Proofs.ExpMul.questExp_expertise_penalty_100`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/exp-mul-application.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/rewards.rs::scale_kill_reward`; runtime: `crates/l2-server/src/game_server/progression.rs::actor_exp_mul`, `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`, `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`, `crates/l2-server/src/game_server/quests.rs::execute_quest_outcome`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Generics/ExperienceReward.js`, `src/GameServer/Quest/QuestStep.js`, `src/GameServer/Effects/EffectStats.js`; symbols `experienceReward`, `apply`, `multiplier`
+- Data audit: Vectors pin EXP-vs-SP asymmetry for kill and quest paths, Expertise 0.22 scaling, expMul 0/1, half-tie rounding (5 * 0.1 -> 1; 11 * 0.5 * 0.5 -> 3), fractional values and rate ordering; stat_sources tests pin the 0.22 Expertise grade penalty data path.
+- Gap status: `closed` - Native applies actor_exp_mul in solo kill, party and quest paths; SP never takes expMul. Expertise grade penalty (0.22 when equipped rank exceeds Expertise) is implemented in stat_sources/effects and covered by D3 tests. The EXP-only choice diverges from Lisvus both-stat EXPSP_RATE and is recorded as a reference divergence; no open implementation discrepancy.
+- Issue: none
+- Cross domains: D3, D5
+
+##### `sp.give_sp_skill` - Scroll of SP (skill 2167) giveSp effect and SP cap behavior
+
+- Rule mapping: registry rule `sp.give_sp_skill`
+- Area: EXP/SP award sources and kill rewards
+- In scope: yes
+- Formula: amount = round(Number(power) || 0) (signed; data powers are positive); spAfter = sp + amount (i64, no rate, no expMul); petSp = min(petSp + amount, 2147483647)
+- Model: C4Spec/Sp.lean giveSpAmount/giveSp model a signed integer SP delta: nat powers 500/5000/100000, zero power, half-up rounding, negative power -5 -> sp - 5, and clampPetSp; runtime i64 saturation and item/UserInfo plumbing are tested-only. Runtime handler is absent (gap 341).
+- C4 authority: C4 Scroll of SP skill 2167 public active-skill data > pre-cutover L2Solo JS C4SkillEffects.applyGiveSp at commit b7df731ac; native skill_rules_data metadata marks the semantic
+- Semantic owner: l2-skills-core rule data + l2-server hot skill effect dispatch (missing giveSp branch); row owner: cov-d1d8
+- Public citations: `l2solo-js-c4-skill-effects`, `l2solo-js-active-skills-data`, `l2solo-js-skill-exec`, `l2solo-js-backpack`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Sp.lean`; status `proven`; theorems `C4Spec.Proofs.Sp.giveSpAmount_natCast`, `C4Spec.Proofs.Sp.giveSpAmount_zero`, `C4Spec.Proofs.Sp.giveSpAmount_500`, `C4Spec.Proofs.Sp.giveSpAmount_5000`, `C4Spec.Proofs.Sp.giveSpAmount_100000`, `C4Spec.Proofs.Sp.giveSp_ge_sp`, `C4Spec.Proofs.Sp.giveSp_known`, `C4Spec.Proofs.Sp.giveSp_zero_power`, `C4Spec.Proofs.Sp.giveSp_half_rounds_up`, `C4Spec.Proofs.Sp.giveSp_negative_subtracts`, `C4Spec.Proofs.Sp.clampPetSp_le`, `C4Spec.Proofs.Sp.clampPetSp_eq_of_le`, `C4Spec.Proofs.Sp.clampPetSp_cap`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/sp-give-sp.json`
+- Rust implementation: pureCore: `crates/l2-skills-core/src/skill_rules_data.rs::RULES`; runtime: `crates/l2-server/src/game_server/skills.rs::handle_skill_use_request`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/Actor/Generics/SkillExec.js`, `src/GameServer/Actor/Backpack.js`, `data/Skills/Active/active.json`; symbols `applyGiveSp`, `GIVE_SP`, `startCast`, `useSkillItem`
+- Data audit: Active skill data audit: skill 2167 levels 1/2/3 power 500/5000/100000, target self, hitTime 200, staticHitTime true, ssBoost 0; native skill_rules_data row matches giveSp/sp/self. Vectors cover SP 0/12345/100000/2147483647, fractional 12.5 -> 13, missing/non-numeric -> 0 and negative -5 -> amount -5, spAfter 95.
+- Gap status: `open` - No hot giveSp handler exists in crates/l2-server/src/game_server/skills.rs (grep for giveSp/give_sp finds only the skill_rules_data metadata), so item/skill 2167 use adds no SP and emits no UserInfo refresh. Pure signed-delta model and vectors are ready; runtime fix tracked in issue 341, with hot-skill follow-ups 293/331.
+- Issue: [#341](https://github.com/TON14/L2Solo/issues/341)
+- Cross domains: D3
+- Plan: Implement giveSp dispatch for skill 2167 in the hot skill effect handler: self target, add round(power) SP with no rate/expMul, persist SP, send UserInfo refresh, preserve reuse/hit time and loaded-shot clearing; add a real-request test with a Scroll of SP item or direct 2167 cast.
+
+##### `party.group_scope` - Party-only reward sharing scope (no command-channel or raid-group share)
+
+- Rule mapping: registry rule `party.group_scope`
+- Area: Party, raid and command-channel rewards
+- In scope: yes
+- Formula: rewardScope = attacker party roster only (max 9); commandChannelMembers contribute 0 to bonus, cutoff weights and shares; raidBoss uses the ordinary party pipeline
+- Model: C4Spec/Party.lean party bonus/cutoff/shares plus scope vectors: command-channel-like extra members are ignored; 9-member cap and raid-boss pipeline produce standard party values. Runtime roster has no command-channel model.
+- C4 authority: C4/Lisvus party-only reward scope (L2Attackable/L2Party) > pre-cutover L2Solo JS NpcDied/PartyRewardMath at commit b7df731ac
+- Semantic owner: l2-party-core shares + l2-server party reward paths; row owner: cov-d1d8
+- Public citations: `l2solo-js-npc-died`, `l2solo-js-party-math`, `lisvus-attackable`, `lisvus-party`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/party-scope.json`
+- Rust implementation: pureCore: `crates/l2-party-core/src/shares.rs::party_bonus`, `crates/l2-party-core/src/shares.rs::valid_member_indexes`, `crates/l2-party-core/src/shares.rs::shares_for_levels`; runtime: `crates/l2-server/src/game_server/party_rewards.rs::reward_participants`, `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Generics/NpcDied.js`, `src/GameServer/Actor/PartyRewardMath.js`; symbols `npcDied`, `rewardParticipants`, `partyRewardShares`, `sharesForLevels`, `partyBonus`, `validMemberIndexes`
+- Data audit: Vectors pin the 9-entry bonus table (1.71 at 9 members; synthetic 10-entry clamp at 1.71), party-only cutoff/shares with 4 extra channel-like levels ignored, a 9-member 9000/900 split, and a raid-boss kill using the ordinary party pipeline; bonus/cutoff/shares cross-checked against real PartyRewardMath.
+- Gap status: `closed` - Negative/scope rule: no command-channel or raid-group reward feature exists in pre-cutover JS, Lisvus reward math or native; party roster share math is covered by exp.party_* and cross-checked. Bot-only party extensions (l2-bot-party-core) delegate cutoff to l2-party-core and are not a player C4 rule. No runtime change expected.
+- Issue: none
+- Cross domains: D5
+
+##### `death.npc_kill_item_drop` - C4 non-karma NPC-killer death item-drop branch (PlayerRateDrop)
+
+- Rule mapping: registry rule `death.npc_kill_item_drop`
+- Area: Death, karma and PK loss
+- In scope: yes
+- Formula: guards pass -> roll u < PlayerRateDrop/100; if hit, for each eligible candidate: unequipped 70%, equipped weapon 5%, other equipped 25%, stop after PlayerDropLimit=3; ineligible/excluded candidates skip the roll; RNG draws = 1 drop roll + one roll per eligible candidate processed until the limit
+- Model: Lisvus reference plan transcribed into vectors: guard cases (killerKind/level/guards) plus 8 plan cases with explicit killerKind=npc, level=20 and explicit unit-roll lists covering drop-roll miss, 70/25/5 item chances, 3-item stop, ineligible skip and RNG draw order; crossCheck replays an independent plan loop. No Lean model yet because RNG sampling and the full D2 item exclusion taxonomy are not modelled.
+- C4 authority: C4/Lisvus onDieDropItem and Rates.properties PlayerRateDrop*/PlayerDropLimit defaults > pre-cutover L2Solo JS (which lacks the non-karma branch)
+- Semantic owner: l2-server death item-drop path + l2-cold-world-core pk_drop (karma branch) + D2 item taxonomy for exclusions; row owner: cov-d1d8
+- Public citations: `lisvus-pc-death`, `lisvus-rates-properties`, `lisvus-pvp-properties`, `l2solo-js-pk-drop-policy`, `l2solo-js-die`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/npc-death-drop.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/death.rs::apply_pk_death_drop`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/PkDropPolicy.js`, `src/GameServer/Actor/Generics/Die.js`; symbols `enabled`, `rollPlan`, `die`
+- Data audit: Vectors pin Lisvus defaults (PlayerRateDrop=5, item=70, equip=25, weapon=5, limit=3), guards (level 4 vs 5, mutual war, festival, lucky-vs-raid, GM, PvP-zone-playable-killer, player-killer karma branch, no killer), item chance classes (unequipped 70 with hit 0.1 and miss 0.7; equipped armor 25 with hit 0.2; equipped weapon 5 with hit 0.04 and miss 0.05), 3-item stop (5 candidates -> 3 dropped, 4 draws), ineligible candidate (item 57) skipping a roll (2 draws for 2 candidates), and RNG draw order (drop roll 0.7 misses; one drop roll then per-candidate rolls). All plan cases specify killerKind=npc and level=20; crossCheck replays an independent plan loop and asserts branch/dropRollHit/dropped/rngDraws.
+- Gap status: `open` - Neither pre-cutover JS (PkDropPolicy/Die) nor native death.rs implements the C4/Lisvus non-karma NPC-killer drop branch; only the karma branch exists (pk_drop.rs + death.rs apply_pk_death_drop). Reference plan vectors (guards, chance classes, 3-item limit, ineligible skip, draw order) are non-vacuous and cross-checked by an independent plan replay; runtime PK item metadata hardcodes is_shadow/is_hero/is_newbie/pet_locked=false, so a faithful branch also needs D2 non-droppable/pet-lock taxonomy. Recorded as deferred in gap-report G-12 and tracked in issue 342; not silently added.
+- Issue: [#342](https://github.com/TON14/L2Solo/issues/342)
+- Cross domains: D2, D5
+- Plan: Decide whether L2Solo should implement the C4/Lisvus non-karma NPC-killer drop branch or record it as a documented divergence. If implemented: add a pure planner in l2-cold-world-core with the guard/chance/limit/RNG-order vectors, add D2 item exclusion taxonomy metadata, wire it after the karma branch in death.rs with runtime tests, and keep the karma branch order unchanged.
+
+##### `quest.state_machine` - Quest state machine, compare-and-swap transitions and repeatable/abandon exits
+
+- Rule mapping: registry rule `quest.state_machine`
+- Area: Quest rewards and progression state
+- In scope: yes
+- Formula: apply(cur, expected, nextStatus, nextVars) = if cur = expected then state := nextStatus, revision := cur.revision + 1, variables := nextVars else no-op; exit(repeatable=true) -> created + variables {}; exit(false) -> completed; canStart = status != completed; save writes only when loaded actor id = session actor id
+- Model: C4Spec/QuestState.lean QuestState/applyCas/exitQuest/canStart model: CAS match/mismatch, revision increment, repeatable/non-repeatable exit, completed-no-restart; exit/save vectors replayed against real QuestState.js; persistence CAS is runtime-tested.
+- C4 authority: Pre-cutover L2Solo JS QuestState/QuestStep/Database CAS at commit b7df731ac > native l2-quest-core + persistence apply_quest_step
+- Semantic owner: l2-quest-core declarative state + l2-server quest runtime/persistence; row owner: cov-d1d8
+- Public citations: `l2solo-js-quest-state`, `l2solo-js-quest-step`, `l2solo-js-quest-service`, `l2solo-js-database`, `l2solo-rust-quest-declarative`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/QuestState.lean`; status `proven`; theorems `C4Spec.Proofs.QuestState.applyCas_match`, `C4Spec.Proofs.QuestState.applyCas_mismatch`, `C4Spec.Proofs.QuestState.applyCas_revision_succ`, `C4Spec.Proofs.QuestState.applyCas_some_status`, `C4Spec.Proofs.QuestState.applyCas_some_variables`, `C4Spec.Proofs.QuestState.exitQuest_repeatable_status`, `C4Spec.Proofs.QuestState.exitQuest_repeatable_variables`, `C4Spec.Proofs.QuestState.exitQuest_nonrepeatable_status`, `C4Spec.Proofs.QuestState.exitQuest_nonrepeatable_variables`, `C4Spec.Proofs.QuestState.exitQuest_repeatable_revision`, `C4Spec.Proofs.QuestState.canStart_created`, `C4Spec.Proofs.QuestState.canStart_started`, `C4Spec.Proofs.QuestState.canStart_completed`, `C4Spec.Proofs.QuestState.canStart_iff`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-state.json`
+- Rust implementation: pureCore: `crates/l2-quest-core/src/declarative.rs::QuestStatus`, `crates/l2-quest-core/src/declarative.rs::QuestStepSpec`; runtime: `crates/l2-server/src/game_server/quests.rs::execute_quest_outcome`, `crates/l2-server/src/game_server/quests.rs::ensure_quests_loaded`, `crates/l2-server/src/persistence.rs::apply_quest_step`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/QuestState.js`, `src/GameServer/Quest/QuestStep.js`, `src/GameServer/Quest/QuestService.js`, `src/Database.js`; symbols `QuestState`, `exit`, `setState`, `save`, `apply`
+- Data audit: Vectors pin CAS match and state/variables/revision mismatches, revision 3->4, repeatable reset, non-repeatable completion with kept variables, abandon keeping receipt variables, completed-not-restartable, and stale-character save drop (replayed against real QuestState.js).
+- Gap status: `partial` - Native has CAS state/variables, repeatable exit/abort and per-actor loading with tests for the registered beginner/low-level declarative quests. Quest runtime breadth is open: only 41 of 164 pre-cutover active quests are registered (#327), scripted/mid/second-profession/clan quests are incomplete (#292), and QuestStepSpec lacks pk (Q422) and removeRecipes (Q216/Q221).
+- Issue: [#327](https://github.com/TON14/L2Solo/issues/327)
+- Cross domains: D7, D5
+
+##### `quest.item_rewards` - Quest item give/take exactness, trial-weapon exception, capacity check and questDrop invariant
+
+- Rule mapping: registry rule `quest.item_rewards`
+- Area: Quest rewards and progression state
+- In scope: yes
+- Formula: give: stackable -> 1 row x amount, else amount rows x 1 (exact total); take: ok iff take <= held unequipped, remaining = held - take; equipped take allowed only when selfId == trialWeaponFor(questId) (Q212->3027, Q218->3026, Q224->3028, Q229->3029); capacityAdmits iff needed <= freeSlots; objectiveQuantity = authored * questDropRate (questDropRate = 1)
+- Model: C4Spec/QuestState.lean givePlan/takeHeld/trialWeaponFor/takeItemEligible/capacityAdmits/objectiveQuantity model with exact amount, take conservation, per-quest trial mapping, capacity and questDrop=1 proofs; runtime inventory/DB and packet behavior tested-only.
+- C4 authority: Pre-cutover L2Solo QuestStep/Database/RecipeFieldContract item semantics at commit b7df731ac > native l2-quest-core/persistence
+- Semantic owner: l2-quest-core declarative item plans + l2-server quest inventory/persistence paths; row owner: cov-d1d8
+- Public citations: `l2solo-js-quest-step`, `l2solo-js-quest-service`, `l2solo-js-database`, `l2solo-rust-quest-declarative`, `l2solo-js-progression-rates`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/QuestState.lean`; status `proven`; theorems `C4Spec.Proofs.QuestState.questDropRate_eq`, `C4Spec.Proofs.QuestState.objectiveQuantity_eq`, `C4Spec.Proofs.QuestState.givePlan_total`, `C4Spec.Proofs.QuestState.givePlan_stackable`, `C4Spec.Proofs.QuestState.givePlan_nonstackable`, `C4Spec.Proofs.QuestState.takeHeld_some_iff`, `C4Spec.Proofs.QuestState.takeHeld_conservation`, `C4Spec.Proofs.QuestState.takeHeld_refuse`, `C4Spec.Proofs.QuestState.takeHeld_ok`, `C4Spec.Proofs.QuestState.trialWeaponFor_212`, `C4Spec.Proofs.QuestState.trialWeaponFor_218`, `C4Spec.Proofs.QuestState.trialWeaponFor_224`, `C4Spec.Proofs.QuestState.trialWeaponFor_229`, `C4Spec.Proofs.QuestState.takeItemEligible_unequipped`, `C4Spec.Proofs.QuestState.takeItemEligible_equipped`, `C4Spec.Proofs.QuestState.takeItemEligible_trial_equipped_212`, `C4Spec.Proofs.QuestState.takeItemEligible_trial_equipped_218`, `C4Spec.Proofs.QuestState.takeItemEligible_trial_mismatch`, `C4Spec.Proofs.QuestState.takeItemEligible_equipped_non_trial`, `C4Spec.Proofs.QuestState.capacityAdmits_iff`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-state.json`
+- Rust implementation: pureCore: `crates/l2-quest-core/src/declarative.rs::QuestStepSpec`; runtime: `crates/l2-server/src/game_server/quests.rs::execute_quest_outcome`, `crates/l2-server/src/game_server/quests.rs::transmit_item_received`, `crates/l2-server/src/persistence.rs::apply_quest_step`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/QuestStep.js`, `src/GameServer/Quest/QuestService.js`, `src/Database.js`, `src/GameServer/ProgressionRates.js`; symbols `apply`, `heldItems`, `abandon`, `questDrop`, `applyQuestStep`
+- Data audit: Vectors pin stackable vs non-stackable give shapes (5 -> one row of 5 vs five rows of 1), exact take/refusal boundaries (10-4, 4-4, 3-4 refusal), per-quest trial mapping (equipped 3027 allowed for Q212; 3026 for Q218; 3027 denied for Q218; 3026 denied for Q212; non-trial equipped 10 denied; unequipped always allowed), capacity boundary (2 free / 3 needed refused, 3/3 admitted) and questDrop=1 objective quantity.
+- Gap status: `partial` - Native gives/takes and stackable rows match; native take queries only unequipped items (per-quest trial weapon exception Q212/Q218/Q224/Q229 absent); apply_quest_step has no capacity check; QuestStepSpec lacks pk (Q422) and removeRecipes (Q216/Q221), and native has no recipe removal in steps. questDrop=1 holds by construction (no quest drop scaling). Item receipt console texts (Adena 52, count>1 53, count=1 54) are runtime-tested.
+- Issue: [#292](https://github.com/TON14/L2Solo/issues/292)
+- Cross domains: D2, D7
+
+##### `quest.kill_credit` - Quest kill-credit delivery, height/range eligibility and partyKillCredit rewarded-set filter
+
+- Rule mapping: registry rule `quest.kill_credit`
+- Area: Quest rewards and progression state
+- In scope: yes
+- Formula: recipient: ownerId=0 -> killer; owner participant eligible (same floor) -> owner; else killer==owner alive -> owner; else none. party member eligible iff alive && inWorld && !leaving && !isBot(party credit) && distance <= 2500 && |z - npc.z| <= 400. delivery: rewarded = eligible && (exp>0 || sp>0); member receives quest iff rewarded || !quest.partyKillCredit
+- Model: C4Spec/Eligibility.lean partyQuestEligible/withinQuestHeight/partyKillCreditRecipient/questSpawnRecipient predicates with proofs; vectors pin height 400/401, range 2500/2501, bot exclusion and the eligible-only rewarded set delivery (rewardedIds contains only eligible members with exp > 0 or sp > 0) and zero-rate kills.
+- C4 authority: Pre-cutover L2Solo JS NpcDied/QuestService kill-credit semantics at commit b7df731ac > native kill_rewards/party_rewards/quests
+- Semantic owner: l2-server kill_rewards/party_rewards/quests quest-credit paths + l2-quest-core quest definitions; row owner: cov-d1d8
+- Public citations: `l2solo-js-npc-died`, `l2solo-js-quest-service`, `l2solo-js-quest-step`, `l2solo-js-declarative-quest`, `lisvus-attackable`, `lisvus-party`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Eligibility.lean`; status `proven`; theorems `C4Spec.Proofs.Eligibility.withinQuestHeight_at_limit`, `C4Spec.Proofs.Eligibility.withinQuestHeight_beyond_limit`, `C4Spec.Proofs.Eligibility.withinQuestHeight_negative_at_limit`, `C4Spec.Proofs.Eligibility.withinQuestHeight_negative_beyond`, `C4Spec.Proofs.Eligibility.withinQuestHeight_nonzero_npc`, `C4Spec.Proofs.Eligibility.partyQuestEligible_iff`, `C4Spec.Proofs.Eligibility.partyQuestEligible_excludes_bot`, `C4Spec.Proofs.Eligibility.partyQuestEligible_excludes_out_of_height`, `C4Spec.Proofs.Eligibility.partyKillCreditRecipient_iff`, `C4Spec.Proofs.Eligibility.partyKillCreditRecipient_rewarded`, `C4Spec.Proofs.Eligibility.partyKillCreditRecipient_unrewarded_non_party`, `C4Spec.Proofs.Eligibility.partyKillCreditRecipient_unrewarded_party`, `C4Spec.Proofs.Eligibility.questSpawnRecipient_ordinary_kill`, `C4Spec.Proofs.Eligibility.questSpawnRecipient_owner_participant`, `C4Spec.Proofs.Eligibility.questSpawnRecipient_killer_owner`, `C4Spec.Proofs.Eligibility.questSpawnRecipient_none_unowned_absent`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-kill-credit.json`
+- Rust implementation: pureCore: `crates/l2-party-core/src/shares.rs::PARTY_REWARD_RADIUS`, `crates/l2-party-core/src/shares.rs::PARTY_QUEST_MAX_HEIGHT_DIFFERENCE`; runtime: `crates/l2-server/src/game_server/kill_rewards.rs::on_npc_killed`, `crates/l2-server/src/game_server/party_rewards.rs::party_quest_recipients`, `crates/l2-server/src/game_server/quests.rs::on_npc_kill`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Generics/NpcDied.js`, `src/GameServer/Quest/QuestService.js`, `src/GameServer/Quest/QuestStep.js`, `src/GameServer/Quest/DeclarativeQuest.js`; symbols `questRecipient`, `withinQuestHeight`, `onKill`, `onPartyKill`, `isEligiblePartyMember`, `partyKillCredit`
+- Data audit: Vectors pin quest-spawn owner recipient precedence (eligible owner participant, height 400 boundary, killer-is-owner, dead/absent owner), member eligibility (2500/400 boundaries, dead, leaving, bot excluded), eligible-only rewarded-set delivery (rewardedIds contains only eligible members with exp > 0 or sp > 0; rewarded members get all quests; zero-rate member gets only non-partyKillCredit; bot/out-of-range/dead excluded and never in rewardedIds) and zero-rate kills.
+- Gap status: `partial` - Native delivers party quest credit through party_quest_recipients (alive, in-world, within 2500 and |z| <= 400) and on_npc_kill; it does not implement the rewarded-set/partyKillCredit filter (#298), questSpawn owner precedence, bot-session exclusion or onPartyKill; party-flagged quests also get onKill. Quest runtime breadth is #327/#292.
+- Issue: [#298](https://github.com/TON14/L2Solo/issues/298)
+- Cross domains: D7, D5
+
+##### `quest.beginner_reward_policy` - Beginner shot reward policy, eligibility, receipt counter and new-character flag
+
+- Rule mapping: registry rule `quest.beginner_reward_policy`
+- Area: Quest rewards and progression state
+- In scope: yes
+- Formula: eligible = always || flag==1 || (grant && flag==-1); plan = eligible && received < threshold ? (mage ? 5790 : 5789, received+1) : none, where mage = is_mage(classId, race, orcUsesSoulshots); newbieFlagForNewCharacter(always)=1 else (existing==0 ? 1 : 0)
+- Model: C4Spec/QuestState.lean newbieEligible/beginnerPlan/newbieFlagForNewCharacter finite decision model (9 policy x flag rows, receipt threshold, mage/soulshot item, new-character flag); vectors use the mage boolean and do not cover the class/race/Orc mapping (native is_mage, native-tested); native pure beginner_reward.rs matches.
+- C4 authority: No C4 numeric authority: L2Solo configuration policy (General.newbieRewardPolicy); pre-cutover JS BeginnerReward/QuestNative and native beginner_reward.rs are the reference
+- Semantic owner: l2-quest-core beginner_reward pure policy + l2-server quest/newbie receipt paths; row owner: cov-d1d8
+- Public citations: `l2solo-js-beginner-reward`, `l2solo-js-quest-native`, `l2solo-js-quest-step`, `l2solo-rust-quest-beginner`, `l2solo-rust-quest-declarative`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/QuestState.lean`; status `proven`; theorems `C4Spec.Proofs.QuestState.newbieEligible_strict_eligible`, `C4Spec.Proofs.QuestState.newbieEligible_strict_not`, `C4Spec.Proofs.QuestState.newbieEligible_strict_unknown`, `C4Spec.Proofs.QuestState.newbieEligible_grant_eligible`, `C4Spec.Proofs.QuestState.newbieEligible_grant_not`, `C4Spec.Proofs.QuestState.newbieEligible_grant_unknown`, `C4Spec.Proofs.QuestState.newbieEligible_always`, `C4Spec.Proofs.QuestState.beginnerPlan_ineligible`, `C4Spec.Proofs.QuestState.beginnerPlan_threshold`, `C4Spec.Proofs.QuestState.beginnerPlan_grant`, `C4Spec.Proofs.QuestState.beginnerPlan_mage_item`, `C4Spec.Proofs.QuestState.beginnerPlan_soulshot_item`, `C4Spec.Proofs.QuestState.newbieFlagForNewCharacter_always`, `C4Spec.Proofs.QuestState.newbieFlagForNewCharacter_zero`, `C4Spec.Proofs.QuestState.newbieFlagForNewCharacter_existing_strict`, `C4Spec.Proofs.QuestState.newbieFlagForNewCharacter_existing_grant`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-beginner-policy.json`
+- Rust implementation: pureCore: `crates/l2-quest-core/src/beginner_reward.rs::is_eligible`, `crates/l2-quest-core/src/beginner_reward.rs::plan`, `crates/l2-quest-core/src/beginner_reward.rs::flag_for_new_character`, `crates/l2-quest-core/src/beginner_reward.rs::NewbiePolicy`; runtime: `crates/l2-server/src/game_server/quests.rs::build_actor_context`, `crates/l2-server/src/persistence.rs::apply_quest_step`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/BeginnerReward.js`, `src/GameServer/Quest/QuestStep.js`, `src/QuestNative.js`; symbols `policy`, `isEligible`, `isMage`, `plan`, `flagForNewCharacter`
+- Data audit: Vectors pin the 3 policies x 3 flags eligibility table, receipt counter behavior (0->1, threshold reached -> no grant, ineligible -> none), mage vs soulshot item ids (5790 vs 5789), and new-character flags for existing counts 0/1/5. The class/race -> mage mapping including the Orc orc_uses_soulshots branch is covered by native beginner_reward unit tests, not by these vector inputs.
+- Gap status: `closed` - Native pure policy (is_eligible/plan/flag_for_new_character) matches pre-cutover JS; receipt counter is committed atomically with the quest step and items in persistence (CAS on the receipt); is_mage class/race/Orc branch is covered by native unit tests. No known divergence.
+- Issue: none
+- Cross domains: D7
+
+##### `quest.clan_sp_reward` - Clan quest SP rewards (Q501/Q503) and clan-level SP spend
+
+- Rule mapping: registry rule `quest.clan_sp_reward`
+- Area: Quest rewards and progression state
+- In scope: yes
+- Formula: Q501: spAfter = sp + floor(120000 * questSpRate); Q503: spAfter = sp + round(250000 * questSpRate); exp = 0; expMul never applied; questSpRate = preset * (questSpRate ?? questRewardRate)
+- Model: C4Spec/Sp.lean allianceSpReward/ambitionSpReward + clanAllianceSpReward (floor)/clanAmbitionSpReward (round)/addClanQuestSp model with constants, monotonicity, zero-rate and additive proofs; native pure constants audited in crossCheck.
+- C4 authority: Pre-cutover L2Solo JS Q501/Q503 clan quest reward logic at commit b7df731ac > native l2-clan-core constants (handlers absent)
+- Semantic owner: l2-clan-core Q501/Q503 pure constants + missing clan quest runtime handlers (l2-server quests/Clan); row owner: cov-d1d8
+- Public citations: `l2solo-js-clan-alliance-service`, `l2solo-js-clan-ambition-service`, `l2solo-js-clan-alliance-repository`, `l2solo-js-clan-bypass`, `l2solo-js-progression-rates`, `l2solo-js-quest-service`, `lisvus-rates-properties`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Sp.lean`; status `proven`; theorems `C4Spec.Proofs.Sp.allianceSpReward_eq`, `C4Spec.Proofs.Sp.ambitionSpReward_eq`, `C4Spec.Proofs.Sp.clanAllianceSpReward_one`, `C4Spec.Proofs.Sp.clanAmbitionSpReward_one`, `C4Spec.Proofs.Sp.clanAllianceSpReward_zero_rate`, `C4Spec.Proofs.Sp.clanAmbitionSpReward_zero_rate`, `C4Spec.Proofs.Sp.clanAllianceSpReward_mono`, `C4Spec.Proofs.Sp.clanAmbitionSpReward_mono`, `C4Spec.Proofs.Sp.addClanQuestSp_eq`, `C4Spec.Proofs.Sp.addClanQuestSp_ge_sp`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-clan-sp.json`
+- Rust implementation: pureCore: `crates/l2-clan-core/src/clan_rules_ext.rs::ALLIANCE_SP_REWARD`, `crates/l2-clan-core/src/clan_rules_ext.rs::AMBITION_SP_REWARD`; runtime: `crates/l2-server/src/game_server/quests.rs::QuestRegistry`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Clan/ClanAllianceService.js`, `src/GameServer/Clan/ClanAllianceRepository.js`, `src/GameServer/Clan/ClanAmbitionService.js`, `src/GameServer/World/Generics/NpcBypasses/Clan.js`, `src/GameServer/ProgressionRates.js`; symbols `rewardSp`, `transitionClanAlliance`, `spendLevelCost`, `questSp`
+- Data audit: Vectors pin constants 120000/250000 (cross-checked against crates/l2-clan-core/src/clan_rules_ext.rs), Q501 floor vs Q503 round for rates 0/0.5/1/1.25/1.5/2.5/3/10, additive SP (spBefore + reward), no EXP and no expMul; Q501 takes 3873/gives 3874.
+- Gap status: `open` - Native does not register Q501/Q503 handlers; clan quest SP rewards and clan-level SP spend are absent from the runtime (#292, quest breadth #327). Pure constants exist in l2-clan-core (ALLIANCE_SP_REWARD=120000, AMBITION_SP_REWARD=250000) and vectors/models are ready. Q501 in JS adds floor(rewardSp) through the repository (not setSp); Q503 adds rounded rewardSp.
+- Issue: [#292](https://github.com/TON14/L2Solo/issues/292)
+- Cross domains: D6, D7
+- Plan: When the second-profession/clan quest port (#292) runs, add Q501/Q503 handlers and clan-level SP spend: Q501 additive floor(120000*questSpRate) on finish, Q503 additive round(250000*questSpRate), both with no EXP/expMul, persisted SP and ConsoleText 95/status update; add runtime tests for rates/rounding.
+
+##### `pet.owner_share` - Pet owner-share EXP/SP split and servitor penalty on the owner share
+
+- Rule mapping: registry rule `pet.owner_share`
+- Area: Pet and servitor reward shares
+- In scope: yes
+- Formula: effectiveShare = (pet alive && !expired && owner !mounted) ? ownerShare : 0; petExpBase = exp*effectiveShare; petSpBase = sp*effectiveShare; ownerExpBase = exp*(1-effectiveShare)*(1-servitorPenalty); ownerSpBase = sp*(1-effectiveShare)
+- Model: C4Spec/Pet.lean ownerSharePct/owner-share split bases (zero/one/ten-percent/Sin-Eater, dead/expired/mounted, servitor penalty) with exact-rational proofs; data share table and f64 award rounding pinned by vectors.
+- C4 authority: Pre-cutover L2Solo JS PetRules/PetRuntime/NpcDied at commit b7df731ac > native l2-cold-world-core rewards/party queues (no hot pet/summon reward domain yet); C4/Lisvus L2PetInstance/PcStat owner-share and death rules are reference cross-checks
+- Semantic owner: D1 owns pet/servitor reward formulas; missing hot pet/summon domain is D3 / issue #322; row owner: cov-d1d8
+- Public citations: `l2solo-js-pet-rules`, `l2solo-js-pet-runtime`, `l2solo-js-pet-stats-data`, `l2solo-js-npc-died`, `lisvus-pet-instance`, `lisvus-pcstat`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Pet.lean`; status `proven`; theorems `C4Spec.Proofs.Pet.ownerShare_buffalo`, `C4Spec.Proofs.Pet.ownerShare_cougar`, `C4Spec.Proofs.Pet.ownerShare_kookaburra`, `C4Spec.Proofs.Pet.ownerShare_sin_eater`, `C4Spec.Proofs.Pet.ownerShare_other`, `C4Spec.Proofs.Pet.ownerShare_ten_percent_bounds`, `C4Spec.Proofs.Pet.ownerShare_sin_eater_bounds`, `C4Spec.Proofs.Pet.petOwnerAwardExpBase_zero`, `C4Spec.Proofs.Pet.petOwnerAwardExpBase_one`, `C4Spec.Proofs.Pet.petOwnerAwardSpBase_zero`, `C4Spec.Proofs.Pet.petOwnerAwardSpBase_one`, `C4Spec.Proofs.Pet.ownerAwardExpBase_zero_share`, `C4Spec.Proofs.Pet.ownerAwardExpBase_full_share`, `C4Spec.Proofs.Pet.ownerAwardExpBase_no_penalty`, `C4Spec.Proofs.Pet.ownerAwardSpBase_zero_share`, `C4Spec.Proofs.Pet.ownerAwardSpBase_full_share`, `C4Spec.Proofs.Pet.ownerAwardExpBase_nonneg`, `C4Spec.Proofs.Pet.ownerAwardSpBase_nonneg`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/pet-rewards.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/summon.rs::SummonState`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Pets/PetRules.js`, `src/GameServer/Pets/PetRuntime.js`, `src/GameServer/Actor/Generics/NpcDied.js`, `data/Pets/c4-stats.json`; symbols `TYPES`, `ownerShare`, `levelPenalty`, `deathLoss`, `levelFor`, `clamp`, `POLICY`, `award`, `recordDamage`, `rewardDamage`, `revive`, `die`
+- Data audit: Vectors pin the ownerShare table for all 12 pet npc ids (0.1 for 12780/12782/12781, 1 for 12564, 0 otherwise; control-item mapping 6648/6649/6650/4425), dead/expired/mounted exclusion, share 0/0.1/1 splits and servitor penalty 0.15; ownerShare cross-checked against real PetRules.TYPES.
+- Gap status: `open` - No hot pet domain exists in native l2-server (pet control items and pet state are absent; SummonState is servitor-only with no exp/share fields); NpcDied owner-share hooks are unimplemented (G-05, issue #322). The ownerShare 0/0.1/1 data is from pre-cutover L2Solo pet data and Lisvus PcStat.addExpAndSp; public pet-data citations are recorded in citations.json.
+- Issue: [#322](https://github.com/TON14/L2Solo/issues/322)
+- Cross domains: D3, D2
+- Plan: When the hot pet/summon domain lands (#322), add the owner-share split to the kill reward pipeline using the C4Spec model and vectors, persist pet exp/sp/level, and add runtime tests for share 0/0.1/1, dead/mounted/expired pets and servitor penalty composition.
+
+##### `pet.damage_share` - Pet damage-share accumulation, remaining-share multiplier and skipped-pet consumption
+
+- Rule mapping: registry rule `pet.damage_share`
+- Area: Pet and servitor reward shares
+- In scope: yes
+- Formula: effective = max(0, min(damage, recordedHp)); share = min(1 - used, effective / npcMaxHp); used += share; skip = distance > 2500 || ownerShare > 0; if !skip: petBase += (exp,sp)*share*levelPenalty; remaining = max(0, 1 - used); partyBase = (adjustedExp, baseSp) * remaining
+- Model: C4Spec/Pet.lean damageShare/damageShareStep/remainingShare/partyBaseExp/partyBaseSp model: used monotonic, capped at 1, remaining = max(0,1-used), skipped pets still consume share; vectors pin multi-pet, overkill, distance and rewardDamage ownerShare-skip cases; recordDamage summon/pet-data guards are not modeled or vector-pinned.
+- C4 authority: Pre-cutover L2Solo JS PetRules/PetRuntime/NpcDied at commit b7df731ac > native l2-cold-world-core rewards/party queues (no hot pet/summon reward domain yet); C4/Lisvus L2PetInstance/PcStat owner-share and death rules are reference cross-checks
+- Semantic owner: D1 owns pet/servitor reward formulas; missing hot pet/summon domain is D3 / issue #322; row owner: cov-d1d8
+- Public citations: `l2solo-js-pet-rules`, `l2solo-js-pet-runtime`, `l2solo-js-pet-stats-data`, `l2solo-js-npc-died`, `lisvus-pet-instance`, `lisvus-pcstat`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Pet.lean`; status `proven`; theorems `C4Spec.Proofs.Pet.damageShareStep_used_ge`, `C4Spec.Proofs.Pet.damageShareStep_used_le_one`, `C4Spec.Proofs.Pet.damageShareStep_exhausts`, `C4Spec.Proofs.Pet.damageShareStep_share_eq`, `C4Spec.Proofs.Pet.remainingShare_nonneg`, `C4Spec.Proofs.Pet.remainingShare_eq_of_le_one`, `C4Spec.Proofs.Pet.remainingShare_zero_of_ge_one`, `C4Spec.Proofs.Pet.remainingShare_one_of_zero`, `C4Spec.Proofs.Pet.partyBaseExp_eq`, `C4Spec.Proofs.Pet.partyBaseSp_eq`, `C4Spec.Proofs.Pet.partyBaseExp_zero_remaining`, `C4Spec.Proofs.Pet.partyBaseExp_one_remaining`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/pet-rewards.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/summon.rs::SummonState`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Pets/PetRules.js`, `src/GameServer/Pets/PetRuntime.js`, `src/GameServer/Actor/Generics/NpcDied.js`, `data/Pets/c4-stats.json`; symbols `TYPES`, `ownerShare`, `levelPenalty`, `deathLoss`, `levelFor`, `clamp`, `POLICY`, `award`, `recordDamage`, `rewardDamage`, `revive`, `die`
+- Data audit: Vectors pin single-pet 10%, two-pet 60%+60% used cap, overkill clamp by recorded HP, zero damage, rewardDamage skip at distance 2501 consuming share while 2500 does not, rewardDamage skip for an ownerShare pet consuming share, level penalty diff 6 multiplying pet EXP/SP and npc max HP zero guard. recordDamage summon/non-pet-source guards and ownerShare exclusion at record time are not vector-pinned.
+- Gap status: `open` - Native has no pet damage map, pet combat domain or rewardDamage path (G-05, issue #322); the L2Solo damage-share model also differs from Lisvus damage-over-total-HP distribution and is an L2Solo reference policy, not a C4 proof.
+- Issue: [#322](https://github.com/TON14/L2Solo/issues/322)
+- Cross domains: D3
+- Plan: Implement pet damage recording and rewardDamage as a pure function with the C4Spec model/vectors before wiring pet combat; verify recordDamage HP timing from combat call sites and record the model divergence in the gap report.
+
+##### `pet.level_penalty` - Pet damage-share level penalty table
+
+- Rule mapping: registry rule `pet.level_penalty`
+- Area: Pet and servitor reward shares
+- In scope: yes
+- Formula: penalty = diff > 8 ? 0 : diff > 5 ? 1 - diff/10 : 1, where diff = petLevel - mobLevel
+- Model: C4Spec/Pet.lean levelPenalty if-ladder with proofs for diff <= 5 -> 1, diff 6/7/8/9/20 and negative diff values; vectors cross-check real PetRules.levelPenalty.
+- C4 authority: L2Solo pre-cutover JS PetRules.levelPenalty approximation at commit b7df731ac > Lisvus/C4 level-gap reference divergence (not a C4 proof)
+- Semantic owner: D1 owns pet/servitor reward formulas; missing hot pet/summon domain is D3 / issue #322; row owner: cov-d1d8
+- Public citations: `l2solo-js-pet-rules`, `l2solo-js-pet-runtime`, `l2solo-js-pet-stats-data`, `l2solo-js-npc-died`, `lisvus-pet-instance`, `lisvus-pcstat`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Pet.lean`; status `proven`; theorems `C4Spec.Proofs.Pet.levelPenalty_diff_le_five`, `C4Spec.Proofs.Pet.levelPenalty_45_40`, `C4Spec.Proofs.Pet.levelPenalty_46_40`, `C4Spec.Proofs.Pet.levelPenalty_47_40`, `C4Spec.Proofs.Pet.levelPenalty_48_40`, `C4Spec.Proofs.Pet.levelPenalty_49_40`, `C4Spec.Proofs.Pet.levelPenalty_70_40`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/pet-rewards.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/summon.rs::SummonState`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Pets/PetRules.js`, `src/GameServer/Pets/PetRuntime.js`, `src/GameServer/Actor/Generics/NpcDied.js`; symbols `TYPES`, `ownerShare`, `levelPenalty`, `deathLoss`, `levelFor`, `clamp`, `POLICY`, `award`, `recordDamage`, `rewardDamage`, `revive`, `die`
+- Data audit: Vectors pin diffs -10/0/5/6/7/8/9/20: 40-40=1, 46-40=0.4, 47-40=0.3, 48-40=0.2, 49-40=0, 30-40=1, 1-80=1, 80-1=0; cross-checked against real PetRules.levelPenalty.
+- Gap status: `open` - Pure formula pinned and cross-checked; runtime pet damage-share award does not exist (G-05, issue #322). The table is L2Solo-specific and not claimed as C4-canonical.
+- Issue: [#322](https://github.com/TON14/L2Solo/issues/322)
+- Cross domains: D3
+- Plan: Keep the table as the L2Solo pet-share policy or align pet/servitor rewards with C4 summon penalty/level rules when the pet domain lands (#322); re-check the divergence record at that time.
+
+##### `pet.xp_rates_and_caps` - Pet EXP/SP rate scaling, caps, level scan and award preconditions
+
+- Rule mapping: registry rule `pet.xp_rates_and_caps`
+- Area: Pet and servitor reward shares
+- In scope: yes
+- Formula: expAfter = min(stats(npcId,81).exp - 1, exp + max(0, round(exp * expRate))); spAfter = min(2147483647, sp + max(0, round(sp * spRate))); level = max{lv <= 80 : stats(npcId,lv).exp <= expAfter}; gainCondition = !evolving && !dead && !expired && ownerOwnsPet && !ownerMounted
+- Model: C4Spec/Pet.lean petAwardExp/petAwardSp cap model plus data-driven level scan vectors (12077/12780/12564 boundaries) and preconditions; f64 rounding and c4-stats table pinned by vectors.
+- C4 authority: Pre-cutover L2Solo JS PetRules/PetRuntime/NpcDied at commit b7df731ac > native l2-cold-world-core rewards/party queues (no hot pet/summon reward domain yet); C4/Lisvus L2PetInstance/PcStat owner-share and death rules are reference cross-checks
+- Semantic owner: D1 owns pet/servitor reward formulas; missing hot pet/summon domain is D3 / issue #322; row owner: cov-d1d8
+- Public citations: `l2solo-js-pet-rules`, `l2solo-js-pet-runtime`, `l2solo-js-pet-stats-data`, `l2solo-js-npc-died`, `lisvus-pet-instance`, `lisvus-pcstat`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Pet.lean`; status `proven`; theorems `C4Spec.Proofs.Pet.maxLevel_eq`, `C4Spec.Proofs.Pet.corpseMs_eq`, `C4Spec.Proofs.Pet.petAwardExp_le_cap`, `C4Spec.Proofs.Pet.petAwardExp_cap_zero`, `C4Spec.Proofs.Pet.petAwardExp_ge_exp`, `C4Spec.Proofs.Pet.petAwardSp_le_cap`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/pet-rewards.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/summon.rs::SummonState`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Pets/PetRules.js`, `src/GameServer/Pets/PetRuntime.js`, `src/GameServer/Actor/Generics/NpcDied.js`, `data/Pets/c4-stats.json`; symbols `TYPES`, `ownerShare`, `levelPenalty`, `deathLoss`, `levelFor`, `clamp`, `POLICY`, `award`, `recordDamage`, `rewardDamage`, `revive`, `die`
+- Data audit: c4-stats audit: 972 rows, 12 pet npc ids, each with levels 1..81 (81 = max-exp sentinel); vectors pin maxExp = stats(npcId,81).exp - 1 with sentinel checks for 12077/12780/12564, level boundaries 12077 636/635/798 and 12780 125000/125001, SP clamp at 2147483647, rate scaling 2x/3x, half-tie 5*0.5 -> 3, zero/negative rate no-loss; level scan cross-checked against real PetRules.levelFor.
+- Gap status: `open` - Native has no pet exp/sp/level model, pet control items or pet state (SummonState is servitor-only; G-05, issue #322). The pure formula and data caps are pinned; runtime award preconditions (evolving/dead/expired/owner-mounted) are reference conditions not yet reachable natively.
+- Issue: [#322](https://github.com/TON14/L2Solo/issues/322)
+- Cross domains: D3, D2
+- Plan: Implement pet award in the hot pet/summon domain using the C4Spec caps/level model and vectors; persist pet exp/sp/level in control-item pet state; test caps, level boundaries and preconditions (#322).
+
+##### `pet.death_loss` - Pet death EXP loss and revive restoration (with C4 zone exemption)
+
+- Rule mapping: registry rule `pet.death_loss`
+- Area: Pet and servitor reward shares
+- In scope: yes
+- Formula: zoneExempt = pvpZone || siegeZone; loss = zoneExempt ? 0 : round(delta(level) * (6.5 - 0.07*level) / 100); lostExp = min(expBefore, loss); expAfter = expBefore - lostExp; reviveRestored = round(lostExp * clamp(recovery,0,100) / 100); expAfterRevive = expAfter + reviveRestored
+- Model: C4Spec/Pet.lean deathLoss/expAfterDeathLoss/reviveRestored model with proofs for zero delta, level-1 delta 636 -> 41, loss >= current EXP clamp, zero recovery, recovery 100 identity and zero lost EXP; 80-level audit for 12077 plus 12780/12564 samples and C4 zone exemption pinned by vectors; corpseMs=1200000 is a model constant (expiry timer not vector-pinned).
+- C4 authority: C4/Lisvus L2PetInstance.deathPenalty/restoreExp zone-guarded death loss > pre-cutover L2Solo JS PetRules.deathLoss/PetRuntime.die (which applies loss unconditionally)
+- Semantic owner: D1 owns pet/servitor reward formulas; missing hot pet/summon domain is D3 / issue #322; row owner: cov-d1d8
+- Public citations: `l2solo-js-pet-rules`, `l2solo-js-pet-runtime`, `l2solo-js-pet-stats-data`, `l2solo-js-npc-died`, `lisvus-pet-instance`, `lisvus-pcstat`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Pet.lean`; status `proven`; theorems `C4Spec.Proofs.Pet.deathLoss_zero_delta`, `C4Spec.Proofs.Pet.deathLoss_level1_636`, `C4Spec.Proofs.Pet.expAfterDeathLoss_zero_when_lost_ge`, `C4Spec.Proofs.Pet.expAfterDeathLoss_sub`, `C4Spec.Proofs.Pet.reviveRestored_zero_recovery`, `C4Spec.Proofs.Pet.reviveRestored_100`, `C4Spec.Proofs.Pet.reviveRestored_zero_lost`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/pet-death-loss.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/summon.rs::SummonState`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Pets/PetRules.js`, `src/GameServer/Pets/PetRuntime.js`, `src/GameServer/Actor/Generics/NpcDied.js`, `data/Pets/c4-stats.json`; symbols `TYPES`, `ownerShare`, `levelPenalty`, `deathLoss`, `levelFor`, `clamp`, `POLICY`, `award`, `recordDamage`, `rewardDamage`, `revive`, `die`
+- Data audit: Vectors audit all levels 1..80 for npc 12077 (data delta from c4-stats) plus levels 1/2/20/40/79/80 for 12780 and 12564, loss > current EXP clamp, revive 0/50/100/33.3/-10/150 and C4 PvP/Siege zone exemptions; deathLoss/levelFor cross-checked against real PetRules and 12077 level-1 delta 636 -> 41. The 20-minute corpse window is a model constant and is not vector-pinned.
+- Gap status: `open` - Native has no pet death/lostExp/revive path (G-05/G-08, issue #322); 2179 pet resurrection remains rejected by the hot skill runtime (resurrect.pet, issue #295). Pre-cutover JS applies pet death loss unconditionally while C4/Lisvus exempts PvP/Siege zones (R9); canonical vectors encode the C4 zone exemption and note the JS divergence.
+- Issue: [#322](https://github.com/TON14/L2Solo/issues/322)
+- Cross domains: D3, D2
+- Plan: Implement pet death/revive with the C4 zone exemption in the hot pet/summon domain when it exists (#322); reuse C4Spec/Pet death-loss and revive models; wire 2179 pet resurrection (#295) with runtime tests for zone exemption, 20-minute expiry and rounding ties.
+
+##### `pet.reward_pipeline` - Kill reward ordering with pet damage shares, owner shares and servitor penalty
+
+- Rule mapping: registry rule `pet.reward_pipeline`
+- Area: Pet and servitor reward shares
+- In scope: yes
+- Formula: gap = MobExperience.rewards(baseExp, baseSp, rewardLevel, npcLevel); overhit = resolveOverhit(context, gap.exp); petDamage = rewardDamage(overhit.adjustedExp, gap.sp); shares = sharesForLevels(participants, overhit.adjustedExp * remaining, gap.sp * remaining); owner: (exp*(1-share)*(1-servitorPenalty), sp*(1-share)) -> experienceReward; pet: (exp*share, sp*share) -> pet award
+- Model: C4Spec/Pet.lean composition of owner-share split, damage-share remaining factor and party base factors with the existing Rewards/Party models; end-to-end pipeline vectors cross-check gap/overhit/shares against real MobExperience/OverhitReward/PartyRewardMath.
+- C4 authority: Pre-cutover L2Solo JS PetRules/PetRuntime/NpcDied at commit b7df731ac > native l2-cold-world-core rewards/party queues (no hot pet/summon reward domain yet); C4/Lisvus L2PetInstance/PcStat owner-share and death rules are reference cross-checks
+- Semantic owner: D1 owns pet/servitor reward formulas; missing hot pet/summon domain is D3 / issue #322; row owner: cov-d1d8
+- Public citations: `l2solo-js-pet-rules`, `l2solo-js-pet-runtime`, `l2solo-js-pet-stats-data`, `l2solo-js-npc-died`, `lisvus-pet-instance`, `lisvus-pcstat`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Pet.lean`; status `proven`; theorems `C4Spec.Proofs.Pet.petOwnerAwardExpBase_zero`, `C4Spec.Proofs.Pet.petOwnerAwardExpBase_one`, `C4Spec.Proofs.Pet.ownerAwardExpBase_zero_share`, `C4Spec.Proofs.Pet.ownerAwardExpBase_full_share`, `C4Spec.Proofs.Pet.ownerAwardExpBase_no_penalty`, `C4Spec.Proofs.Pet.damageShareStep_used_le_one`, `C4Spec.Proofs.Pet.remainingShare_eq_of_le_one`, `C4Spec.Proofs.Pet.remainingShare_zero_of_ge_one`, `C4Spec.Proofs.Pet.partyBaseExp_zero_remaining`, `C4Spec.Proofs.Pet.partyBaseExp_one_remaining`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/pet-rewards.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards`, `crates/l2-cold-world-core/src/rewards.rs::scale_kill_reward`; runtime: `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Generics/NpcDied.js`, `src/GameServer/Pets/PetRuntime.js`, `src/GameServer/Pets/PetRules.js`, `src/GameServer/Actor/Generics/ExperienceReward.js`; symbols `npcDied`, `rewardDamage`, `award`, `experienceReward`, `ownerShare`, `levelPenalty`
+- Data audit: Vectors pin pipeline ordering for solo no-pet control, solo damage pet (100/1000 share -> pet 100, player 900), owner-share 0.1 baby (pet 100, owner 900), party2 owner-share split (1300 -> owner 1170 + pet 130), servitor penalty 0.3 (owner EXP 700, SP 100), overhit 250 + damage pet (adjusted 1250 -> pet 125, player 1125/90) and rate/expMul 3/2/0.22; gap/overhit/shares cross-checked against real modules.
+- Gap status: `open` - Native player pipeline (kill/party/overhit/shares/rates/cap/karma) is wired, but pet damage shares, owner shares, servitor penalty and pet awards are absent from NpcDied-equivalent paths (G-05, issue #322); servitor_exp_penalty_pct has no runtime call site and SummonState lacks the summon skill id. Pet reward ordering is documented here as the reference pipeline for a future pet/servitor slice.
+- Issue: [#322](https://github.com/TON14/L2Solo/issues/322)
+- Cross domains: D3, D5
+- Plan: Implement the pet/servitor stages as a pure pipeline function with the C4Spec model/vectors before wiring: record/reward pet damage, split owner share, apply servitor EXP penalty, award pet rates/caps, then feed remaining shares into the existing player pipeline; coordinate D3 hot pet/summon domain (#322, #293).
+
+##### `event.seven_signs_festival_kill` - Seven Signs Festival run NPC kill override and offerings
+
+- Rule mapping: registry rule `event.seven_signs_festival_kill`
+- Area: Event, rate and preset scaling
+- In scope: yes
+- Formula: if !run || tag.counted || !session.actor: no tag/score change; else tag.counted = true; tag.respawn = now + tag.delay; eligible = round.admitted && tag.start == round.start && now < round.end && actor in round.members && distance <= 1300; if eligible: score += offerings (Primary 1, Secondary 2, Chest 5); else score unchanged; tagged NPCs never get normal rewards; no active run -> no mutation
+- Model: Reference transcription of NpcRewards/Festival kill override via vectors: untagged normal rewards; tagged no normal rewards; early-return no-mutation cases (no run, already counted, no session actor); counted+respawn set before eligibility; ineligible tagged kills counted with no offerings/score; distance 1300 admitted vs 1301 rejected; offerings 1/2/5 and score increment; no Lean model.
+- C4 authority: Pre-cutover L2Solo JS NpcRewards/Festival festivalRun override at commit b7df731ac; C4 Seven Signs festival is the public reference for the event structure
+- Semantic owner: D1 owns festival kill reward override and festival death quartering semantics; Seven Signs runtime/scheduling is D6/events (#333); row owner: cov-d1d8
+- Public citations: `l2solo-js-npc-rewards`, `l2solo-js-festival`, `l2solo-js-seven-signs`, `l2solo-js-death-experience`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/event-festival.json`
+- Rust implementation: runtime: `crates/l2-server/src/game_server/seven_signs.rs::SevenSignsState`, `crates/l2-server/src/game_server/kill_rewards.rs::on_npc_killed`, `crates/l2-server/src/game_server/death.rs::on_player_died`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/World/Generics/NpcRewards.js`, `src/GameServer/Events/SevenSigns/Festival.js`, `src/GameServer/Events/SevenSigns/index.js`; symbols `npcRewards`, `festivalRun`, `kill`, `admit`, `room`
+- Data audit: Vectors pin untagged normal rewards; tagged no normal rewards; early returns (no active run, already counted, no session actor) without tag mutation; ineligible tagged kills consuming the tag (counted=true, respawn=now+delay) with no offerings/score for round-not-admitted, start mismatch, now == end, non-member and distance 1301 (distance 1300 admitted); eligible kills with offerings Primary 1 / Secondary 2 / Chest 5, respawn=now+delay and score increment. CrossCheck asserts ineligible tagged kills consume the tag and eligible kills count.
+- Gap status: `open` - Native Seven Signs runtime only implements cycle/status/dialog and records; festival rooms/waves, festivalRun NPC tags, the reward override and festival death quartering context are absent (issue 333; death context also 295). Normal NPC reward path does not special-case festival NPCs. Spoil Festival (skill 302) is a separate spoil feature and not this rule.
+- Issue: [#333](https://github.com/TON14/L2Solo/issues/333)
+- Cross domains: D6, D5
+- Plan: When Seven Signs festival run/runtime is ported (#333), add the festivalRun tag and route Tagged NPC deaths to a Festival.kill handler that skips normal EXP/SP/drops and adds offerings; wire the festival death context so death.quarter_penalty applies; keep Spoil Festival separate and add runtime tests for eligibility/offerings.
 
 
 ### D2 - Economy / inventory / trade / items
@@ -2004,7 +2370,7 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 | `D3.weapons-armor-sa` | - | Weapons, armor and Special Abilities | open-gap | yes | not-modeled | none | - | planned | lead | - |
 | `D3.enchant-upgrade` | - | Enchant and upgrade rules | open-gap | yes | not-modeled | none | - | planned | lead | [#321](https://github.com/TON14/L2Solo/issues/321) |
 | `D3.pvp-damage` | - | PvP damage | open-gap | yes | not-modeled | none | - | partial | lead | - |
-| `npc.strong_type_max_hp` | `npc.strong_type_max_hp` | Strong Type NPC combat max HP | tested-only | yes | proven | none | 1 | closed | m4-npc | [#316](https://github.com/TON14/L2Solo/issues/316) |
+| `npc.strong_type_max_hp` | `npc.strong_type_max_hp` | Strong Type NPC combat max HP | tested-only | yes | proven | none | 1 | closed | m4-npc | - |
 | `D3.bitfields-requirements` | - | Bitfields, requirements and bv_decide candidates | open-gap | yes | not-modeled | none | - | planned | lead | - |
 | `damage.target_modifiers` | `damage.target_modifiers` | Physical, magic, blow and overhit damage | tested-only | yes | not-modeled | none | 1 | partial | m4-target | [#330](https://github.com/TON14/L2Solo/issues/330) |
 | `pvp.damage_multiplier` | `pvp.damage_multiplier` | PvP damage | tested-only | yes | not-modeled | none | 1 | partial | m4-target | [#330](https://github.com/TON14/L2Solo/issues/330) |
@@ -2383,8 +2749,8 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Rust implementation: pureCore: `crates/l2-cold-world-core/src/rng.rs::js_round`; runtime: `crates/l2-server/src/data_loader.rs::NpcTemplate::effective_max_hp`, `crates/l2-server/src/data_loader.rs::apply_npc_strong_type_max_hp_muls`, `crates/l2-server/src/game_server/npc_world.rs::spawn_instance_from_blueprint`, `crates/l2-server/src/game_server/living_world.rs::build_spots`, `crates/l2-server/src/game_server/combat.rs::apply_damage_to_npc`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Npc/Npc.js`, `src/GameServer/Npc/NpcSkills.js`, `src/GameServer/Effects/EffectStats.js`, `src/GameServer/Bot/Population/ColdCombatProfile.js`, `src/GameServer/WorldDataNative.js`, `data/Npcs/Skills/c4_mobius_monsters.json`, `data/Npcs/Skills/c4_fields_of_silence_and_whispers.json`, `data/Npcs/Skills/c4_legacy_monsters.json`, `data/Pets/c4-quest-npcs.json`, `data/KnowledgeBase/skills.json`; symbols `fetchMaxHp`, `effectAdjusted`, `multiplier`, `add`, `maxHpMultiplierFor`, `templateMaxHpMultiplierFor`, `adjustedNpcStat`, `ensureNpcCold`
 - Data audit: Full audit in oracle-vectors/npc-strong-type-hp.json: 588 Strong Type NPCs (584 catalog templates + 4 quest NPCs 919/920/921/5189), 7 maxHpMul skills (4303=2, 4304=3, 4305=4, 4306=5, 4307=6, 4310=9, 4311=0.5), multiplier distribution 2x 222, 4x 149, 0.5x 95, 5x 54, 3x 41, 6x 24, 9x 3, 0 passive maxHpAdd bindings (audit scans raw NPC bindings plus the raw skill-rule table; skill 211 is the only maxHpAdd skill and is unbound); examples 794 1593->3186, 798 1870->3740, 5165-5167 3054->27486, 784 1279->639.5->640, 783 1220->610, 919 541->270.5->271, 5189 2245->1122.5->1123 and Gremlin 5198 1.0x control 62.
-- Gap status: `closed` - Hot spawn/respawn HP, the live max-HP snapshot read by StatusUpdate/vitals consumers (NpcInfo carries no HP slot) and overhit target_max_hp now use max(1, round_half_up(base * maxHpMul + 0)); cold bot spots scale max HP, the reward EXP coefficient (tmpl.exp, a level^2 coefficient; the pre-existing cold-bot level^2 approximation remains issue 302) and SP. Reward scaling was fixed in PR #434. C4Spec proves the exact rational rounding/clamp model; f64/f32 and skill lookup stay tested-only. Native production cold bots do not consume NpcColdRecord/progression_for_fight; see knownDivergences.
-- Issue: [#316](https://github.com/TON14/L2Solo/issues/316)
+- Gap status: `closed` - Hot spawn/respawn HP, the live max-HP snapshot read by StatusUpdate/vitals consumers (NpcInfo carries no HP slot) and overhit target_max_hp now use max(1, round_half_up(base * maxHpMul + 0)); cold bot spots scale max HP, the reward EXP coefficient (tmpl.exp, a level^2 coefficient; the pre-existing cold-bot level^2 approximation remains issue 302) and SP. Reward scaling was fixed in PR #434; the Strong Type max HP fix issue 316 is closed. C4Spec proves the exact rational rounding/clamp model; f64/f32 and skill lookup stay tested-only. Native production cold bots do not consume NpcColdRecord/progression_for_fight; see knownDivergences.
+- Issue: none
 - Cross domains: D1, D4, D7
 
 ##### `D3.bitfields-requirements` - Bitfields, requirements and bv_decide candidates
@@ -5194,10 +5560,10 @@ Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical
 
 | Area | Rows |
 | --- | --- |
-| C4 tables and schemas | `D8.c4-tables-schemas` |
+| C4 tables and schemas | `data.c4_table_schema` |
 | Authority order and reference divergences | `D8.authority-divergences` |
-| f64 mathematical models and rounding semantics | `D8.f64-models` |
-| RNG bounds and roll semantics | `D8.rng-roll-semantics` |
+| f64 mathematical models and rounding semantics | `math.f64_rounding` |
+| RNG bounds and roll semantics | `rng.roll_semantics` |
 | Citations, privacy and forbidden-token hygiene | `D8.citations-privacy-hygiene` |
 | Coverage matrix, metrics and registry schema | `D8.coverage-matrix-metrics` |
 | Out-of-scope: network protocols and packet bytes | `D8.oos-network-protocols` |
@@ -5211,103 +5577,41 @@ Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical
 
 | Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `D8.c4-tables-schemas` | - | C4 tables and schemas | open-gap | yes | not-modeled | none | - | planned | lead | - |
-| `D8.authority-divergences` | - | Authority order and reference divergences | open-gap | yes | not-modeled | none | - | planned | lead | - |
-| `D8.f64-models` | - | f64 mathematical models and rounding semantics | open-gap | yes | not-modeled | none | - | planned | lead | - |
-| `D8.rng-roll-semantics` | - | RNG bounds and roll semantics | open-gap | yes | not-modeled | none | - | planned | lead | - |
-| `D8.citations-privacy-hygiene` | - | Citations, privacy and forbidden-token hygiene | data-verified | yes | not-applicable | not-applicable | - | closed | coverage | - |
-| `D8.coverage-matrix-metrics` | - | Coverage matrix, metrics and registry schema | data-verified | yes | not-applicable | not-applicable | - | closed | coverage | - |
+| `D8.authority-divergences` | - | Authority order and reference divergences | data-verified | yes | not-applicable | not-applicable | - | partial | cov-d1d8 | [#335](https://github.com/TON14/L2Solo/issues/335) |
+| `D8.citations-privacy-hygiene` | - | Citations, privacy and forbidden-token hygiene | data-verified | yes | not-applicable | not-applicable | - | closed | cov-d1d8 | - |
+| `D8.coverage-matrix-metrics` | - | Coverage matrix, metrics and registry schema | data-verified | yes | not-applicable | not-applicable | - | closed | cov-d1d8 | - |
 | `D8.oos-network-protocols` | - | Out-of-scope: network protocols and packet bytes | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | lead | - |
 | `D8.oos-sqlite-persistence` | - | Out-of-scope: SQLite and persistence implementation | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | lead | - |
 | `D8.oos-event-loop` | - | Out-of-scope: event loop, timers and scheduler | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | lead | - |
 | `D8.oos-ui-localization` | - | Out-of-scope: UI, HTML and localization | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | lead | - |
 | `D8.oos-anticheat-security` | - | Out-of-scope: anticheat and security | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | lead | - |
 | `D8.oos-performance` | - | Out-of-scope: performance as such | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | lead | - |
+| `math.f64_rounding` | `math.f64_rounding` | f64 mathematical models and rounding semantics | tested-only | yes | proven | none | 1 | partial | cov-d1d8 | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `rng.roll_semantics` | `rng.roll_semantics` | RNG bounds and roll semantics | tested-only | yes | proven | none | 1 | closed | cov-d1d8 | - |
+| `data.c4_table_schema` | `data.c4_table_schema` | C4 tables and schemas | data-verified | yes | not-modeled | none | 1 | partial | cov-d1d8 | [#288](https://github.com/TON14/L2Solo/issues/288) |
 
 #### Row details
 
-##### `D8.c4-tables-schemas` - C4 tables and schemas
-
-- Rule mapping: planned area or boundary (no registry rule yet)
-- Area: C4 tables and schemas
-- In scope: yes
-- Formula: TBD: schema invariants and hash-anchored citations for experience, NPC, item, skill, drop, shop and spawn tables
-- Model: Planned: table/schema invariant inventory; the experience table is already covered by exp.experience_table.
-- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-world-data + verification/c4; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
-- Lean: status `not-modeled`
-- Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: Discovery target: l2-world-data loaders and the tables consumed by rule models.
-- JS reference: Not applicable: table/schema inventory over C4 data and public references; JS paths are recorded per rule row.
-- Data audit: Planned: table/schema inventory with hash anchors.
-- Gap status: `planned`
-- Issue: none
-- Cross domains: D1, D7
-- Plan: Inventory all C4 tables consumed by rules with schema invariants and hash-anchored public citations; cross-link exp.experience_table and D7 data audits.
-
-##### `D8.authority-divergences` - Authority order and reference divergences
+##### `D8.authority-divergences` - Authority order and reference divergences catalog
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Authority order and reference divergences
 - In scope: yes
-- Formula: Not a numeric formula: canonical choice and accepted divergence record per rule
-- Model: Planned: structured reference-divergence catalog (authority order, canonical source, divergent emulator behavior).
+- Formula: Not a numeric formula: structured catalog of per-rule canonical choices, emulator disagreements and the 12-entry open/decided cross-cutting decision register generated from rule-registry.json.
+- Model: Structured reference-divergence catalog + decision register; authority order from README/registry; each entry links its rule, canonical oracle vectors and citations.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: lead (C4 reference authority review); row owner: lead
-- Public citations: none - No single citation for the divergence catalog yet; public references are cited inside gap-report and registry entries; add catalog citations in the divergence round.
-- Lean: status `not-modeled`
-- Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Semantic owner: lead (C4 reference authority review); row owner: cov-d1d8
+- Public citations: `l2solo-js-death-experience`, `lisvus-pc-death`, `l2solo-js-pvp-rules`, `l2solo-js-progression-rates`, `l2solo-js-party-math`, `lisvus-rates-properties`
+- Lean: status `not-applicable`
+- Refinement: status `not-applicable`
+- Oracle vectors: none - Not applicable: divergence catalog over registry metadata and public references, not numeric oracle vectors.
 - Rust implementation: Not applicable: reference-divergence catalog over public sources and registry metadata.
 - JS reference: Not applicable: reference-divergence catalog over public sources; JS paths are recorded per rule row.
-- Data audit: Partially covered: gap-report.md and rule-registry knownDivergences; no structured divergence catalog yet.
-- Gap status: `planned`
-- Issue: none
-- Plan: Make reference divergences machine-tracked: lift knownDivergences and reference-divergence entries from gap-report and registry into structured catalog rows with citations and the accepted canonical choice; keep gap-report.md in sync.
-
-##### `D8.f64-models` - f64 mathematical models and rounding semantics
-
-- Rule mapping: planned area or boundary (no registry rule yet)
-- Area: f64 mathematical models and rounding semantics
-- In scope: yes
-- Formula: TBD: error-bound/rounding models for f64 rules (level-gap powf, overhit ratio, party weights/cutoff, quest/resurrect scaling)
-- Model: Planned: exact-rational or interval/error-bound models usable by Lean; f64 rules stay tested-only until proven.
-- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: lean-infra + lead (C4 mathematical models); row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
-- Lean: status `not-modeled`
-- Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: Applies to f64 paths in l2-cold-world-core rewards, l2-party-core shares and l2-c4-rules-core resurrect.
-- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Progression/MobExperience.js, src/GameServer/Progression/OverhitReward.js, src/GameServer/Actor/PartyRewardMath.js, src/GameServer/Quest/QuestStep.js, src/GameServer/Formulas.js
-- Data audit: Not applicable to model design; existing oracle vectors pin f64 expected values within 1e-9 relative tolerance.
-- Gap status: `planned`
-- Issue: none
-- Cross domains: D1, D3
-- Plan: Define error-bound/rounding models for the f64 rules currently classified tested-only; determine exact-rational or interval models usable by Lean and keep tested-only until proven.
-
-##### `D8.rng-roll-semantics` - RNG bounds and roll semantics
-
-- Rule mapping: planned area or boundary (no registry rule yet)
-- Area: RNG bounds and roll semantics
-- In scope: yes
-- Formula: TBD: uniform range bounds (inclusive/exclusive), roll composition, RNG consumption order and seeded replay semantics
-- Model: Planned: rule-level probability bounds and consumption invariants; separate from RNG implementation/scheduling (out of scope).
-- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: lead (determinism/RNG rules); row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
-- Lean: status `not-modeled`
-- Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: Discovery target: deterministic RNG consumers in l2-hot-combat-core and l2-server drop/combat paths.
-- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Combat/HitRules.js, src/GameServer/Actor/Generics/NpcDied.js, src/GameServer/World/Generics/SpawnItem.js, src/GameServer/Npc/SpoilSweep.js
-- Data audit: Planned: audit roll ranges from C4/Lisvus/Mobius data and pre-cutover JS.
-- Gap status: `planned`
-- Issue: none
-- Cross domains: D4
-- Plan: Model RNG-bound and roll semantics (uniform ranges, inclusive/exclusive bounds, consumption order, seeded replay) and distinguish implementation/scheduling concerns (out of scope) from rule-level probability invariants.
+- Data audit: reference-divergences.json is generated/checked by gen-crosscutting-catalog.mjs from rule-registry knownDivergences plus the 12-entry decision register (264 entries across 117 rules); gap-report.md records emulator disagreements and public citations. Evidence: `verification/c4/reference-divergences.json`, `verification/c4/gen-crosscutting-catalog.mjs`, `verification/c4/gap-report.md`
+- Gap status: `partial` - Catalog covers all rule knownDivergences and the 12-entry decision register. Open decisions are tracked in their owning issues: issue 335 (quest reward/RaidBossBalance canonical decisions; this row links the decision register), 342 (NPC-killer drop), 322/295 (pet/restart/mass-pet), 332 (PvP/flag), 287 (f64 model) and 292 (clan SP).
+- Issue: [#335](https://github.com/TON14/L2Solo/issues/335)
+- Cross domains: D1, D2, D3, D4, D6, D7
+- Plan: Keep reference-divergences.json in sync when rule knownDivergences or the decision register change; resolve open decisions in the linked issues and update canonical choices here.
 
 ##### `D8.citations-privacy-hygiene` - Citations, privacy and forbidden-token hygiene
 
@@ -5317,15 +5621,15 @@ Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical
 - Formula: Not a numeric formula: public https citations, hash anchors and forbidden-token hygiene
 - Model: Process control: check-citations.py validates citation closure, public https URLs, hash metadata and scans verification/c4 for forbidden tokens; check-coverage.py scans matrix files with the same patterns.
 - C4 authority: No C4 numeric authority; public-reference hygiene, coverage metrics and checking policy for the C4 reference model.
-- Semantic owner: verification/c4 tooling (coverage/checkers); row owner: coverage
+- Semantic owner: verification/c4 tooling (coverage/checkers); row owner: cov-d1d8
 - Public citations: none - No C4 citation applies: this is a verification/process control; evidence is recorded in dataEvidence.
 - Lean: status `not-applicable`
 - Refinement: status `not-applicable`
 - Oracle vectors: none - Not applicable: checker/process evidence, no oracle vectors.
 - Rust implementation: Not applicable: verification tooling (Python checkers).
 - JS reference: Not applicable: verification tooling.
-- Data audit: Verified by verification/c4/check-citations.py --check (citation closure, public https URLs, hash metadata, forbidden-token scan across verification/c4) and verification/c4/check-coverage.py --check (forbidden-token scan of matrix files). Evidence: `verification/c4/check-citations.py`, `verification/c4/check-coverage.py`
-- Gap status: `closed`
+- Data audit: Verified by verification/c4/check-citations.py --check (citation closure, public https URLs, hash metadata, forbidden-token scan across verification/c4 including reference-divergences.json, table-schema-inventory.json and gen-crosscutting-catalog.mjs) and verification/c4/check-coverage.py --check (forbidden-token scan of matrix files). Evidence: `verification/c4/check-citations.py`, `verification/c4/check-coverage.py`, `verification/c4/gen-crosscutting-catalog.mjs`
+- Gap status: `closed` - Catalog, inventory and oracle vectors must pass the public-citation/forbidden-token checks; verified closed on this branch.
 - Issue: none
 
 ##### `D8.coverage-matrix-metrics` - Coverage matrix, metrics and registry schema
@@ -5336,15 +5640,15 @@ Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical
 - Formula: Not a numeric formula: row/domain/status counts and closure checks
 - Model: Process control: check-coverage.py validates 0 unmapped rows, 8 domains, registry/matrix rule closure, status consistency, citation/vector/Lean closure and JSON/MD sync; metrics are rendered in coverage-matrix.md.
 - C4 authority: No C4 numeric authority; public-reference hygiene, coverage metrics and checking policy for the C4 reference model.
-- Semantic owner: verification/c4 tooling (coverage/checkers); row owner: coverage
+- Semantic owner: verification/c4 tooling (coverage/checkers); row owner: cov-d1d8
 - Public citations: none - No C4 citation applies: this is a verification/process control; evidence is recorded in dataEvidence.
 - Lean: status `not-applicable`
 - Refinement: status `not-applicable`
 - Oracle vectors: none - Not applicable: checker/process evidence, no oracle vectors.
 - Rust implementation: Not applicable: verification tooling (Python checkers).
 - JS reference: Not applicable: verification tooling.
-- Data audit: Verified by verification/c4/check-coverage.py --check: 0 unmapped rows, all 8 domains, registry/matrix rule closure, status consistency, citation/vector/Lean closure and MD sync; summary metrics rendered in coverage-matrix.md. Evidence: `verification/c4/check-coverage.py`, `verification/c4/coverage-matrix.json`
-- Gap status: `closed`
+- Data audit: Verified by verification/c4/check-coverage.py --check: 258 rows (199 registry rules, 63 open-gap rows, 26 data-verified rows, 10 out-of-scope boundaries, 28 modeled-invariant rows), 8 domains, 0 unmapped, 194 rows cite 45 open issues (all open), registry/citation/vector/Lean closure, status consistency and MD sync; current counts are rendered in coverage-matrix.md and README.md. Evidence: `verification/c4/check-coverage.py`, `verification/c4/coverage-matrix.json`, `verification/c4/coverage-matrix.md`
+- Gap status: `closed` - Coverage metrics and closure checks were refreshed after the stacked D2/D6/D7 and D1+D8 coverage-completion and review-fix passes; all 194 rows citing issues reference open issues (no closed issue links); see coverage-matrix.md and README.md for rendered counts.
 - Issue: none
 
 ##### `D8.oos-network-protocols` - Network protocols and packet bytes
@@ -5460,3 +5764,66 @@ Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical
 - Data audit: Not applicable: out-of-scope boundary.
 - Gap status: `not-applicable`
 - Issue: none
+
+##### `math.f64_rounding` - ECMAScript Math.round/floor/ceil semantics used by C4 f64 rule models
+
+- Rule mapping: registry rule `math.f64_rounding`
+- Area: f64 mathematical models and rounding semantics
+- In scope: yes
+- Formula: jsRound(x) = floor(x + 1/2) (ties toward +infinity); jsFloor(x) = floor(x); jsCeil(x) = -floor(-x); roundHalfUp(x) = floor(x + 1/2)
+- Model: C4Spec/Rounding.lean jsRound/jsFloor/jsCeil model: exact-rational half-tie direction, intCast/fractional/monotonic/bound proofs; Node Math.* vectors pin f64 values, -0 and NaN/+-Infinity.
+- C4 authority: ECMAScript Math.round/floor/ceil semantics > pre-cutover L2Solo JS Math.* usage at commit b7df731ac > native js_round
+- Semantic owner: l2-cold-world-core rng/rewards helpers + all f64 reward rule paths; row owner: cov-d1d8
+- Public citations: `ecma262-math-round`, `l2solo-rust-cold-world-core-rng`, `l2solo-js-formulas`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Rounding.lean`; status `proven`; theorems `C4Spec.Proofs.Rounding.jsRound_half_tie_pos`, `C4Spec.Proofs.Rounding.jsRound_half_tie_neg`, `C4Spec.Proofs.Rounding.jsRound_below_half`, `C4Spec.Proofs.Rounding.jsRound_above_half`, `C4Spec.Proofs.Rounding.jsRound_zero`, `C4Spec.Proofs.Rounding.jsRound_neg_half`, `C4Spec.Proofs.Rounding.jsRound_intCast`, `C4Spec.Proofs.Rounding.jsRound_spec`, `C4Spec.Proofs.Rounding.jsRound_mono`, `C4Spec.Proofs.Rounding.jsFloor_intCast`, `C4Spec.Proofs.Rounding.jsFloor_fractional`, `C4Spec.Proofs.Rounding.jsFloor_le`, `C4Spec.Proofs.Rounding.jsFloor_lt_add_one`, `C4Spec.Proofs.Rounding.jsFloor_mono`, `C4Spec.Proofs.Rounding.jsCeil_intCast`, `C4Spec.Proofs.Rounding.jsCeil_ge`, `C4Spec.Proofs.Rounding.jsCeil_lt_add_one`, `C4Spec.Proofs.Rounding.jsCeil_fractional`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/f64-rounding-semantics.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/rng.rs::js_round`; runtime: `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`, `crates/l2-server/src/game_server/death.rs::on_player_died`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/ProgressionRates.js`, `src/GameServer/Progression/MobExperience.js`; symbols `hitChance`, `calcAcquiredExp`, `groupRate`, `rewards`
+- Data audit: Vectors cover Math.round ties (0.5,1.5,2.5,3.5,-0.5,-1.5,-2.5,-3.5), near-half f64 values (0.49999999999999994, -0.5000000000000001, 2.4999999999999996, 2.5000000000000004), negatives, large integers, -0 cases (round(-0.5), round(-1e-9), ceil(-0.5), ceil(-0.5000000000000001), ceil(-1e-9)) and NaN/Infinity/-Infinity for round/floor/ceil; all expected values are generated by the Node runtime. Lean models exact-rational ties; -0 is recorded as a vector flag only.
+- Gap status: `partial` - The exact rational rounding model is proven and f64 boundary values are pinned by Node reference vectors; bit-level f64 arithmetic and error-bound/interval models for powf/product order remain tested-only (per README f64 policy) and are tracked with the phase-2 verification expansion (#287). Native js_round implements ties-toward-+infinity; JS -0 is not represented in the Lean rational model.
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Cross domains: D1, D2, D3
+- Plan: Extend the D8 f64 model with interval/error-bound lemmas for the remaining f64 rule families (level-gap powf, party weights/cutoff, quest/resurrect scaling) while keeping runtime rules tested-only; keep js_round and Node reference vectors as the executable boundary contract.
+
+##### `rng.roll_semantics` - RNG unit-interval bounds, roll boundary conventions and weighted/remainder draws
+
+- Rule mapping: registry rule `rng.roll_semantics`
+- Area: RNG bounds and roll semantics
+- In scope: yes
+- Formula: u in [0,1) on 53-bit grid; strictHit = u < chance; inclusiveHit = u <= chance; groupHit = chance > 0 && u*100 <= chance; critical = u*1000 < rate; weightedPick = first positive-weight item with u*total < prefix sum, else last positive-weight item; remainder = u*100 < remainderPct
+- Model: C4Spec/Rng.lean sampleUnit/rollStrict/rollInclusive/rollGroup/rollCritical/clampChance/rawHitChance/hitChance/weightedPick model with boundary, monotonicity, clamp and weighted-tie proofs; hit/critical/weighted-drop vectors cross-checked against real Formulas/ProgressionRates. The model is the rule-level unit-interval/boundary contract; seeded RNG state and scheduling are out of scope.
+- C4 authority: ECMAScript unit-interval roll conventions and C4 reference probability rules > pre-cutover L2Solo JS at commit b7df731ac > native SplitMix64 53-bit next_f64
+- Semantic owner: l2-cold-world-core rng/hit_rules + l2-hot-combat-core CombatRng + rule-level drop/PK consumers; row owner: cov-d1d8
+- Public citations: `l2solo-js-progression-rates`, `l2solo-js-hit-rules`, `l2solo-js-pk-drop-policy`, `l2solo-js-formulas`, `l2solo-rust-cold-world-core-rng`, `l2solo-rust-cold-world-core-hit-rules`, `l2solo-rust-hot-combat-core`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Rng.lean`; status `proven`; theorems `C4Spec.Proofs.Rng.sampleUnit_nonneg`, `C4Spec.Proofs.Rng.sampleUnit_zero`, `C4Spec.Proofs.Rng.sampleUnit_lt_one`, `C4Spec.Proofs.Rng.rollStrict_tie`, `C4Spec.Proofs.Rng.rollInclusive_tie`, `C4Spec.Proofs.Rng.rollStrict_zero_chance`, `C4Spec.Proofs.Rng.rollStrict_one_chance`, `C4Spec.Proofs.Rng.rollInclusive_zero_chance`, `C4Spec.Proofs.Rng.rollStrict_mono_chance`, `C4Spec.Proofs.Rng.rollInclusive_mono_chance`, `C4Spec.Proofs.Rng.rollGroup_zero`, `C4Spec.Proofs.Rng.rollGroup_100`, `C4Spec.Proofs.Rng.rollGroup_boundary_hit`, `C4Spec.Proofs.Rng.rollGroup_boundary_miss`, `C4Spec.Proofs.Rng.rollCritical_tie`, `C4Spec.Proofs.Rng.rollCritical_below`, `C4Spec.Proofs.Rng.rollCritical_zero`, `C4Spec.Proofs.Rng.clampChance_bounds`, `C4Spec.Proofs.Rng.clampChance_in_range`, `C4Spec.Proofs.Rng.hitChance_bounds`, `C4Spec.Proofs.Rng.hitChance_mid`, `C4Spec.Proofs.Rng.hitChance_low_clamp`, `C4Spec.Proofs.Rng.hitChance_high_clamp`, `C4Spec.Proofs.Rng.weightedPick_tie_next`, `C4Spec.Proofs.Rng.weightedPick_first`, `C4Spec.Proofs.Rng.weightedPick_zero_weight_skipped`, `C4Spec.Proofs.Rng.weightedPick_last_positive_fallback`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/rng-roll-semantics.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/rng.rs::ColdRng`, `crates/l2-cold-world-core/src/rng.rs::FastRng`, `crates/l2-cold-world-core/src/hit_rules.rs::hit_succeeds`, `crates/l2-cold-world-core/src/hit_rules.rs::roll_critical`, `crates/l2-hot-combat-core/src/lib.rs::CombatRng`, `crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit`; runtime: `crates/l2-server/src/game_server/kill_rewards.rs::on_npc_killed`, `crates/l2-server/src/game_server/death.rs::apply_pk_death_drop`, `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/ProgressionRates.js`, `src/GameServer/Combat/HitRules.js`, `src/GameServer/PkDropPolicy.js`, `src/GameServer/Formulas.js`; symbols `rollGroup`, `selectDropItem`, `rollDropAmount`, `melee`, `hitChance`, `rollCritical`, `enabled`
+- Data audit: Vectors pin strict/inclusive ties (u=chance: strict misses, inclusive hits), zero/one boundaries, group 100/50/zero/minimum-chance boundaries, cold vs hot hit chance including the z-diff modifier (all hit vectors cross-checked against real Formulas.hitChance), weighted ties/zero weights/fallback (cross-checked against real ProgressionRates.selectDropItem), remainder strict boundary and critical tie (cross-checked against real Formulas.rollCritical).
+- Gap status: `closed` - Rule-level unit-interval bounds, strict/inclusive tie conventions, group/hit/crit clamps, weighted selection tie/fallback and remainder boundaries are modeled and cross-checked against real Formulas and ProgressionRates. Seeded RNG implementation (SplitMix64 state) and scheduling/interleaving across unrelated systems are implementation concerns outside the rule-level model; per-pipeline draw order is pinned by the drop/spoil/PK-drop/restart vectors. Both conventions coexist and are pinned separately: cold hit_succeeds uses strict u < chance; hot melee resolve_melee_hit uses inclusive chance >= u.
+- Issue: none
+- Cross domains: D1, D2, D3, D4
+- Plan: Extend the D8 model only for additional rule-level probability invariants if new RNG-consuming rules are registered; keep seeded replay and scheduling out of scope per the D8 row plan; keep per-pipeline draw counts pinned with each rule vector file.
+
+##### `data.c4_table_schema` - C4 reference table schema invariants and hash-anchored inventory
+
+- Rule mapping: registry rule `data.c4_table_schema`
+- Area: C4 tables and schemas
+- In scope: yes
+- Formula: table schema invariants: experience strictly increasing length 80 with cap threshold at index 78; pet stats 12 x 81 rows with level-81 sentinel; active skills unique ids and pinned powers; skill tree 89 classes / 510 ids / 1,638 entries / 0 unresolved definitions; D2 baseline 195 source files / 9 expected sections
+- Model: Data-verified schema-invariant vectors over the real reference tables plus table-schema-inventory.json (hash anchors, consumers, invariants); existing D2 data audit covers item/recipe/reward/shop tables.
+- C4 authority: C4 public rule data and pre-cutover L2Solo data tables (experience/skills/pets/tree/NPC) at commit b7df731ac > native loaders
+- Semantic owner: verification/c4 data audit + l2-world-data/data loaders (table consumers); row owner: cov-d1d8
+- Public citations: `l2solo-js-experience-data`, `l2solo-js-active-skills-data`, `l2solo-js-pet-stats-data`, `l2solo-data-skills-tree`, `l2solo-js-npc-skills-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/c4-table-schema.json`
+- Rust implementation: none
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `data/Templates/Experience/experience.json`, `data/Skills/Active/active.json`, `data/Skills/Tree/tree.json`, `data/Pets/c4-stats.json`; symbols `experience`, `levels`, `pLevel`, `rows`
+- Data audit: c4-table-schema.json pins experience (80 strictly increasing thresholds, 1511275834/2099275834/4200000000), pet stats (972 rows, 12 ids x levels 1..81, sentinels 639402879/10000001/44612271), active skills (648 unique ids; 1016/1254/2014/2049/2062/2167/2179 powers and item ids), skill tree (89 classes, 510 ids, 1,638 entries, 0 missing definitions) and the D2 audit baseline (195 source files, 9 sections). Exhaustive item/recipe/reward/shop/NPC audits remain in data-audit/d2-baseline.json and the D2/D6/D7/D1+D8 oracle vector files; table-schema-inventory.json anchors 14 tables and records recipes.csv 782 rows. Evidence: `verification/c4/table-schema-inventory.json`, `verification/c4/data-audit/d2-baseline.json`
+- Gap status: `partial` - The inventory and vectors verify the tables consumed by the D1/D8 rule models (14 tables incl. recipes.csv 782 rows; 5 linked audits) and link the existing D2 data audit (195 source files, 9 sections) and NPC/item/reward audits. A single exhaustive schema checker across every D2-D7/D8 data file is not claimed; residual data coverage is tracked by the D2 data audit/recipe closure (issue 318) and the phase-2 data/content coverage (issue 288).
+- Issue: [#288](https://github.com/TON14/L2Solo/issues/288)
+- Cross domains: D1, D2, D7
+- Plan: Extend table-schema-inventory.json and c4-table-schema.json when new C4 tables become rule inputs; keep item/recipe/reward/shop/NPC audits authoritative in verification/c4/data-audit and D2/D7 vectors.

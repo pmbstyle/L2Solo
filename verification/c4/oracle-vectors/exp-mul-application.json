@@ -1,0 +1,382 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "exp.exp_mul_application"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "pre_cutover_js_transcribed"
+    ],
+    "citationIds": [
+      "l2solo-js-effect-stats",
+      "l2solo-js-experience-reward",
+      "l2solo-js-quest-step",
+      "lisvus-attackable"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "kill-expmul-1",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "kill",
+        "shareExp": 100,
+        "shareSp": 64,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "expMulAlt": 0.22
+      },
+      "expected": {
+        "exp": 100,
+        "sp": 64,
+        "expWithAlt": 22,
+        "spWithAlt": 64,
+        "spUnaffectedByExpMul": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "kill-expertise-022",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "kill",
+        "shareExp": 100,
+        "shareSp": 64,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 0.22,
+        "expMulAlt": 1
+      },
+      "expected": {
+        "exp": 22,
+        "sp": 64,
+        "expWithAlt": 100,
+        "spWithAlt": 64,
+        "spUnaffectedByExpMul": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "kill-half-tie-01",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "kill",
+        "shareExp": 5,
+        "shareSp": 5,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 0.1,
+        "expMulAlt": 1
+      },
+      "expected": {
+        "exp": 1,
+        "sp": 5,
+        "expWithAlt": 5,
+        "spWithAlt": 5,
+        "spUnaffectedByExpMul": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "kill-rate-order",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "kill",
+        "shareExp": 11,
+        "shareSp": 10,
+        "expRate": 0.5,
+        "spRate": 0.5,
+        "expMul": 0.5,
+        "expMulAlt": 1
+      },
+      "expected": {
+        "exp": 3,
+        "sp": 5,
+        "expWithAlt": 6,
+        "spWithAlt": 5,
+        "spUnaffectedByExpMul": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "kill-zero-expmul",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "kill",
+        "shareExp": 100,
+        "shareSp": 64,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 0,
+        "expMulAlt": 1
+      },
+      "expected": {
+        "exp": 0,
+        "sp": 64,
+        "expWithAlt": 100,
+        "spWithAlt": 64,
+        "spUnaffectedByExpMul": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "kill-zero-rates",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "kill",
+        "shareExp": 100,
+        "shareSp": 64,
+        "expRate": 0,
+        "spRate": 0,
+        "expMul": 1,
+        "expMulAlt": 0.22
+      },
+      "expected": {
+        "exp": 0,
+        "sp": 0,
+        "expWithAlt": 0,
+        "spWithAlt": 0,
+        "spUnaffectedByExpMul": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "kill-fractional",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "kill",
+        "shareExp": 33,
+        "shareSp": 27,
+        "expRate": 1.5,
+        "spRate": 2,
+        "expMul": 0.22,
+        "expMulAlt": 1
+      },
+      "expected": {
+        "exp": 11,
+        "sp": 54,
+        "expWithAlt": 50,
+        "spWithAlt": 54,
+        "spUnaffectedByExpMul": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "kill-sp-rate-different",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "kill",
+        "shareExp": 100,
+        "shareSp": 64,
+        "expRate": 3,
+        "spRate": 5,
+        "expMul": 0.22,
+        "expMulAlt": 1
+      },
+      "expected": {
+        "exp": 66,
+        "sp": 320,
+        "expWithAlt": 300,
+        "spWithAlt": 320,
+        "spUnaffectedByExpMul": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "quest-expertise-022",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "quest",
+        "stepExp": 1000,
+        "stepSp": 500,
+        "questExpRate": 3,
+        "questSpRate": 3,
+        "expMul": 0.22,
+        "expMulAlt": 1
+      },
+      "expected": {
+        "exp": 660,
+        "sp": 1500,
+        "expWithAlt": 3000,
+        "spWithAlt": 1500,
+        "spUnaffectedByExpMul": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "quest-zero-expmul",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "quest",
+        "stepExp": 1000,
+        "stepSp": 500,
+        "questExpRate": 3,
+        "questSpRate": 3,
+        "expMul": 0,
+        "expMulAlt": 1
+      },
+      "expected": {
+        "exp": 0,
+        "sp": 1500,
+        "expWithAlt": 3000,
+        "spWithAlt": 1500,
+        "spUnaffectedByExpMul": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "quest-half-tie",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "quest",
+        "stepExp": 5,
+        "stepSp": 5,
+        "questExpRate": 0.1,
+        "questSpRate": 0.1,
+        "expMul": 1,
+        "expMulAlt": 0.22
+      },
+      "expected": {
+        "exp": 1,
+        "sp": 1,
+        "expWithAlt": 0,
+        "spWithAlt": 1,
+        "spUnaffectedByExpMul": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "quest-fractional-mul",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "quest",
+        "stepExp": 33,
+        "stepSp": 27,
+        "questExpRate": 1.5,
+        "questSpRate": 2,
+        "expMul": 1.5,
+        "expMulAlt": 1
+      },
+      "expected": {
+        "exp": 74,
+        "sp": 54,
+        "expWithAlt": 50,
+        "spWithAlt": 54,
+        "spUnaffectedByExpMul": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    }
+  ]
+}

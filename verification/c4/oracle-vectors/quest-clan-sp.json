@@ -1,0 +1,693 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "quest.clan_sp_reward"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "pre_cutover_js_transcribed",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-clan-alliance-repository",
+      "l2solo-js-clan-alliance-service",
+      "l2solo-js-clan-ambition-service",
+      "l2solo-js-clan-bypass",
+      "l2solo-js-progression-rates",
+      "l2solo-js-quest-service",
+      "lisvus-rates-properties"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "constants",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "ClanAllianceRules.SP_REWARD / ClanAmbitionRules.SP_REWARD"
+      },
+      "expected": {
+        "q501AllianceSpReward": 120000,
+        "q503AmbitionSpReward": 250000,
+        "q503AppliesTo": "round",
+        "q501AppliesTo": "floor",
+        "expAwarded": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q501-rate1-sp0",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 501,
+        "questSpRate": 1,
+        "spBefore": 0,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "reward": 120000,
+        "spAfter": 120000,
+        "expGranted": 0,
+        "expMulApplied": false,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q501-rate1-sp5000",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 501,
+        "questSpRate": 1,
+        "spBefore": 5000,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "reward": 120000,
+        "spAfter": 125000,
+        "expGranted": 0,
+        "expMulApplied": false,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q501-rate1.5-sp1000",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 501,
+        "questSpRate": 1.5,
+        "spBefore": 1000,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "reward": 180000,
+        "spAfter": 181000,
+        "expGranted": 0,
+        "expMulApplied": false,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q501-rate3-sp0",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 501,
+        "questSpRate": 3,
+        "spBefore": 0,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "reward": 360000,
+        "spAfter": 360000,
+        "expGranted": 0,
+        "expMulApplied": false,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q501-rate10-sp0",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 501,
+        "questSpRate": 10,
+        "spBefore": 0,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "reward": 1200000,
+        "spAfter": 1200000,
+        "expGranted": 0,
+        "expMulApplied": false,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q501-rate0.5-sp200",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 501,
+        "questSpRate": 0.5,
+        "spBefore": 200,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "reward": 60000,
+        "spAfter": 60200,
+        "expGranted": 0,
+        "expMulApplied": false,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q501-rate0-sp0",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 501,
+        "questSpRate": 0,
+        "spBefore": 0,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "reward": 0,
+        "spAfter": 0,
+        "expGranted": 0,
+        "expMulApplied": false,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q501-rate1.25-sp123",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 501,
+        "questSpRate": 1.25,
+        "spBefore": 123,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "reward": 150000,
+        "spAfter": 150123,
+        "expGranted": 0,
+        "expMulApplied": false,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q503-rate1-sp0",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 503,
+        "questSpRate": 1,
+        "spBefore": 0
+      },
+      "expected": {
+        "reward": 250000,
+        "spAfter": 250000,
+        "expGranted": 0,
+        "expMulApplied": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q503-rate1.5-sp1000",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 503,
+        "questSpRate": 1.5,
+        "spBefore": 1000
+      },
+      "expected": {
+        "reward": 375000,
+        "spAfter": 376000,
+        "expGranted": 0,
+        "expMulApplied": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q503-rate2.5-sp0",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 503,
+        "questSpRate": 2.5,
+        "spBefore": 0
+      },
+      "expected": {
+        "reward": 625000,
+        "spAfter": 625000,
+        "expGranted": 0,
+        "expMulApplied": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q503-rate3-sp0",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 503,
+        "questSpRate": 3,
+        "spBefore": 0
+      },
+      "expected": {
+        "reward": 750000,
+        "spAfter": 750000,
+        "expGranted": 0,
+        "expMulApplied": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q503-rate10-sp0",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 503,
+        "questSpRate": 10,
+        "spBefore": 0
+      },
+      "expected": {
+        "reward": 2500000,
+        "spAfter": 2500000,
+        "expGranted": 0,
+        "expMulApplied": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q503-rate0.5-sp200",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 503,
+        "questSpRate": 0.5,
+        "spBefore": 200
+      },
+      "expected": {
+        "reward": 125000,
+        "spAfter": 125200,
+        "expGranted": 0,
+        "expMulApplied": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q503-rate0-sp0",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 503,
+        "questSpRate": 0,
+        "spBefore": 0
+      },
+      "expected": {
+        "reward": 0,
+        "spAfter": 0,
+        "expGranted": 0,
+        "expMulApplied": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q503-rate1.25-sp123",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 503,
+        "questSpRate": 1.25,
+        "spBefore": 123
+      },
+      "expected": {
+        "reward": 312500,
+        "spAfter": 312623,
+        "expGranted": 0,
+        "expMulApplied": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    }
+  ]
+}

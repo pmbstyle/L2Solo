@@ -1,0 +1,654 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "quest.kill_credit"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-declarative-quest",
+      "l2solo-js-npc-died",
+      "l2solo-js-quest-service",
+      "l2solo-js-quest-step",
+      "lisvus-attackable",
+      "lisvus-party"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "ordinary-kill-credits-killer",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "recipient",
+        "id": "ordinary-kill-credits-killer",
+        "ownerId": 0,
+        "participants": [],
+        "killer": {
+          "id": 11,
+          "dead": false,
+          "leaving": false
+        },
+        "npcZ": 0
+      },
+      "expected": {
+        "recipient": 11
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "quest-spawn-owner-participant",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "recipient",
+        "id": "quest-spawn-owner-participant",
+        "ownerId": 11,
+        "participants": [
+          {
+            "id": 11,
+            "z": 100,
+            "leaving": false
+          }
+        ],
+        "killer": {
+          "id": 22,
+          "dead": false,
+          "leaving": false
+        },
+        "npcZ": 0
+      },
+      "expected": {
+        "recipient": 11
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "quest-spawn-owner-above-height",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "recipient",
+        "id": "quest-spawn-owner-above-height",
+        "ownerId": 11,
+        "participants": [
+          {
+            "id": 11,
+            "z": 401,
+            "leaving": false
+          }
+        ],
+        "killer": {
+          "id": 22,
+          "dead": false,
+          "leaving": false
+        },
+        "npcZ": 0
+      },
+      "expected": {
+        "recipient": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "quest-spawn-owner-at-height",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "recipient",
+        "id": "quest-spawn-owner-at-height",
+        "ownerId": 11,
+        "participants": [
+          {
+            "id": 11,
+            "z": -400,
+            "leaving": false
+          }
+        ],
+        "killer": {
+          "id": 22,
+          "dead": false,
+          "leaving": false
+        },
+        "npcZ": 0
+      },
+      "expected": {
+        "recipient": 11
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "quest-spawn-killer-is-owner",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "recipient",
+        "id": "quest-spawn-killer-is-owner",
+        "ownerId": 11,
+        "participants": [],
+        "killer": {
+          "id": 11,
+          "dead": false,
+          "leaving": false
+        },
+        "npcZ": 0
+      },
+      "expected": {
+        "recipient": 11
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "quest-spawn-killer-owner-dead-null",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "recipient",
+        "id": "quest-spawn-killer-owner-dead-null",
+        "ownerId": 11,
+        "participants": [],
+        "killer": {
+          "id": 11,
+          "dead": true,
+          "leaving": false
+        },
+        "npcZ": 0
+      },
+      "expected": {
+        "recipient": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "quest-spawn-owner-absent-and-killer-not-owner",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "kind": "recipient",
+        "id": "quest-spawn-owner-absent-and-killer-not-owner",
+        "ownerId": 11,
+        "participants": [],
+        "killer": {
+          "id": 22,
+          "dead": false,
+          "leaving": false
+        },
+        "npcZ": 0
+      },
+      "expected": {
+        "recipient": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "member-eligible-boundary",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "member",
+        "id": "member-eligible-boundary",
+        "alive": true,
+        "inWorld": true,
+        "leaving": false,
+        "distance": 2500,
+        "z": 400,
+        "npcZ": 0,
+        "isBot": false
+      },
+      "expected": {
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "member-out-of-range",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "member",
+        "id": "member-out-of-range",
+        "alive": true,
+        "inWorld": true,
+        "leaving": false,
+        "distance": 2501,
+        "z": 0,
+        "npcZ": 0,
+        "isBot": false
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "member-out-of-height",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "member",
+        "id": "member-out-of-height",
+        "alive": true,
+        "inWorld": true,
+        "leaving": false,
+        "distance": 10,
+        "z": 401,
+        "npcZ": 0,
+        "isBot": false
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "member-dead",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "member",
+        "id": "member-dead",
+        "alive": false,
+        "inWorld": true,
+        "leaving": false,
+        "distance": 10,
+        "z": 0,
+        "npcZ": 0,
+        "isBot": false
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "member-leaving",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "member",
+        "id": "member-leaving",
+        "alive": true,
+        "inWorld": true,
+        "leaving": true,
+        "distance": 10,
+        "z": 0,
+        "npcZ": 0,
+        "isBot": false
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "member-bot-excluded",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "member",
+        "id": "member-bot-excluded",
+        "alive": true,
+        "inWorld": true,
+        "leaving": false,
+        "distance": 10,
+        "z": 0,
+        "npcZ": 0,
+        "isBot": true
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "delivery-rewarded-filter",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "delivery",
+        "id": "delivery-rewarded-filter",
+        "npcZ": 0,
+        "quests": [
+          {
+            "id": "Q258",
+            "partyKillCredit": false
+          },
+          {
+            "id": "Q303",
+            "partyKillCredit": true
+          }
+        ],
+        "members": [
+          {
+            "id": 1,
+            "alive": true,
+            "inWorld": true,
+            "leaving": false,
+            "isBot": false,
+            "distance": 100,
+            "z": 0,
+            "exp": 10,
+            "sp": 0
+          },
+          {
+            "id": 2,
+            "alive": true,
+            "inWorld": true,
+            "leaving": false,
+            "isBot": false,
+            "distance": 100,
+            "z": 0,
+            "exp": 0,
+            "sp": 5
+          },
+          {
+            "id": 3,
+            "alive": true,
+            "inWorld": true,
+            "leaving": false,
+            "isBot": false,
+            "distance": 100,
+            "z": 0,
+            "exp": 0,
+            "sp": 0
+          },
+          {
+            "id": 4,
+            "alive": true,
+            "inWorld": true,
+            "leaving": false,
+            "isBot": true,
+            "distance": 100,
+            "z": 0,
+            "exp": 10,
+            "sp": 10
+          },
+          {
+            "id": 5,
+            "alive": true,
+            "inWorld": true,
+            "leaving": false,
+            "isBot": false,
+            "distance": 2501,
+            "z": 0,
+            "exp": 10,
+            "sp": 10
+          },
+          {
+            "id": 6,
+            "alive": false,
+            "inWorld": true,
+            "leaving": false,
+            "isBot": false,
+            "distance": 100,
+            "z": 0,
+            "exp": 10,
+            "sp": 10
+          }
+        ]
+      },
+      "expected": {
+        "rewardedIds": [
+          1,
+          2
+        ],
+        "deliveries": {
+          "1": {
+            "eligible": true,
+            "rewarded": true,
+            "quests": [
+              "Q258",
+              "Q303"
+            ]
+          },
+          "2": {
+            "eligible": true,
+            "rewarded": true,
+            "quests": [
+              "Q258",
+              "Q303"
+            ]
+          },
+          "3": {
+            "eligible": true,
+            "rewarded": false,
+            "quests": [
+              "Q258"
+            ]
+          },
+          "4": {
+            "eligible": false,
+            "quests": []
+          },
+          "5": {
+            "eligible": false,
+            "quests": []
+          },
+          "6": {
+            "eligible": false,
+            "quests": []
+          }
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    },
+    {
+      "id": "delivery-zero-rate-kill",
+      "ruleId": "quest.kill_credit",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "delivery",
+        "id": "delivery-zero-rate-kill",
+        "npcZ": 0,
+        "quests": [
+          {
+            "id": "Q258",
+            "partyKillCredit": false
+          },
+          {
+            "id": "Q303",
+            "partyKillCredit": true
+          }
+        ],
+        "members": [
+          {
+            "id": 1,
+            "alive": true,
+            "inWorld": true,
+            "leaving": false,
+            "isBot": false,
+            "distance": 100,
+            "z": 0,
+            "exp": 0,
+            "sp": 0
+          },
+          {
+            "id": 2,
+            "alive": true,
+            "inWorld": true,
+            "leaving": false,
+            "isBot": false,
+            "distance": 100,
+            "z": 0,
+            "exp": 0,
+            "sp": 0
+          }
+        ]
+      },
+      "expected": {
+        "rewardedIds": [],
+        "deliveries": {
+          "1": {
+            "eligible": true,
+            "rewarded": false,
+            "quests": [
+              "Q258"
+            ]
+          },
+          "2": {
+            "eligible": true,
+            "rewarded": false,
+            "quests": [
+              "Q258"
+            ]
+          }
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-step",
+          "l2solo-js-declarative-quest",
+          "lisvus-attackable",
+          "lisvus-party"
+        ]
+      }
+    }
+  ]
+}

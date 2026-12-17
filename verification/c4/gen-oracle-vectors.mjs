@@ -1705,6 +1705,271 @@ const ACTIVE_SKILL_NAMES = (() => {
   return map;
 })();
 
+// ---- D1+D8 coverage additions: reference helpers (data + independent formulas) ----
+function pinnedDataJson(rel) {
+  const pinned = gitShow(rel);
+  if (pinned !== null) return JSON.parse(pinned);
+  return readRepoJson(rel);
+}
+const SKILL_TREE = pinnedDataJson('data/Skills/Tree/tree.json');
+const PASSIVE_SKILLS = pinnedDataJson('data/Skills/Passive/passive.json');
+const SWITCH_SKILLS = pinnedDataJson('data/Skills/Switch/switch.json');
+const SKILL_DEF_LEVELS = (() => {
+  const defs = new Map();
+  for (const arr of [ACTIVE_SKILLS, PASSIVE_SKILLS, SWITCH_SKILLS]) {
+    for (const row of arr) {
+      const id = Number(row.selfId);
+      if (!defs.has(id)) defs.set(id, (row.levels || []).map((lv) => Number(lv.level)).filter((n) => Number.isFinite(n)));
+    }
+  }
+  return defs;
+})();
+const ALL_SKILL_ROWS = [...ACTIVE_SKILLS, ...PASSIVE_SKILLS, ...SWITCH_SKILLS];
+function skillRow(selfId) { return ALL_SKILL_ROWS.find((row) => Number(row.selfId) === Number(selfId)); }
+function refResolveSkillLevel(skillId, requested) {
+  const levels = SKILL_DEF_LEVELS.get(Number(skillId)) || [];
+  const eligible = levels.filter((lv) => lv <= requested);
+  return eligible.length ? Math.max(...eligible) : null;
+}
+function treeForClass(classId) { return SKILL_TREE.find((c) => Number(c.classId) === Number(classId)); }
+function refLevelUpAwards(classId, level) {
+  const tree = treeForClass(classId);
+  if (!tree) return [];
+  const out = [];
+  for (const entry of tree.skills) {
+    const eligible = (entry.levels || []).filter((row) => Number(row.pLevel) <= level);
+    if (!eligible.length) continue;
+    const requested = Number(eligible[eligible.length - 1].level);
+    const resolved = refResolveSkillLevel(entry.selfId, requested);
+    if (resolved === null) continue;
+    out.push({ selfId: Number(entry.selfId), requested, resolved });
+  }
+  return out;
+}
+function refLevelUpUpsert(classId, level, owned) {
+  const ownedMap = new Map((owned || []).map(([id, lv]) => [Number(id), Number(lv)]));
+  const upserts = [];
+  for (const award of refLevelUpAwards(classId, level)) {
+    const stored = ownedMap.get(award.selfId) || 0;
+    if (stored >= award.resolved) continue;
+    upserts.push({ selfId: award.selfId, level: award.resolved });
+    ownedMap.set(award.selfId, award.resolved);
+  }
+  return upserts;
+}
+function refTreeSkillSelection(classId, level, skillIds) {
+  const tree = treeForClass(classId);
+  const out = {};
+  for (const sid of skillIds) {
+    const entry = tree ? tree.skills.find((s) => Number(s.selfId) === Number(sid)) : undefined;
+    if (!entry) { out[String(sid)] = null; continue; }
+    const eligible = (entry.levels || []).filter((row) => Number(row.pLevel) <= level);
+    if (!eligible.length) { out[String(sid)] = null; continue; }
+    const row = eligible[eligible.length - 1];
+    const requested = Number(row.level);
+    out[String(sid)] = { pLevel: Number(row.pLevel), requested, resolved: refResolveSkillLevel(sid, requested) };
+  }
+  return out;
+}
+function classSampleSkillIds(classId) {
+  const tree = treeForClass(classId);
+  if (!tree) return [];
+  const ids = tree.skills.map((s) => Number(s.selfId));
+  return [...new Set([...ids.slice(0, 4), ...ids.slice(-2)])];
+}
+function refKillExp(shareExp, expRate, expMul) { return Math.max(0, Math.round(shareExp * expRate * expMul)); }
+function refKillSp(shareSp, spRate) { return Math.max(0, Math.round(shareSp * spRate)); }
+function refQuestExp(stepExp, questExpRate, expMul) { return Math.max(0, Math.round(stepExp * questExpRate * expMul)); }
+function refQuestSp(stepSp, questSpRate) { return Math.max(0, Math.round(stepSp * questSpRate)); }
+const CLAN_ALLIANCE_SP_REWARD = 120000;
+const CLAN_AMBITION_SP_REWARD = 250000;
+function refGiveSp(sp, power) {
+  const amount = Math.round(Number(power) || 0);
+  return { amount, spAfter: sp + amount };
+}
+function refClanAllianceSp(sp, questSpRate) {
+  const reward = Math.max(0, Math.floor(CLAN_ALLIANCE_SP_REWARD * questSpRate));
+  return { reward, spAfter: sp + reward };
+}
+function refClanAmbitionSp(sp, questSpRate) {
+  const reward = Math.round(CLAN_AMBITION_SP_REWARD * questSpRate);
+  return { reward, spAfter: sp + reward };
+}
+const PARTY_REWARD_RADIUS_REF = 2500;
+const PARTY_QUEST_HEIGHT_REF = 400;
+function refKillEligibility(input) {
+  const killer = input.killer || { level: 1, alive: true, inWorld: true, distance: 0 };
+  const killerOk = killer.alive !== false && killer.inWorld !== false && Number(killer.distance ?? 0) <= PARTY_REWARD_RADIUS_REF;
+  const party = (input.party || []).map((p, index) => ({
+    index, level: Math.max(1, Number(p.level || 1)), alive: p.alive !== false, inWorld: p.inWorld !== false,
+    distance: Number(p.distance ?? 0), isBot: p.isBot === true,
+  }));
+  const eligibleParty = party.filter((p) => p.alive && p.inWorld && p.distance <= PARTY_REWARD_RADIUS_REF);
+  const eligible = input.attackable !== false && killerOk;
+  if (!eligible) return { eligible: false, killerEligible: false, eligiblePartyIndexes: [], rewardLevel: null, gapExp: 0, gapSp: 0 };
+  const rewardLevel = Math.max(Math.max(1, Number(killer.level || 1)), ...eligibleParty.map((p) => p.level));
+  const gap = refMobRewards(Number(input.baseExp || 0), Number(input.baseSp || 0), rewardLevel, Number(input.npcLevel || 1));
+  return { eligible: true, killerEligible: true, eligiblePartyIndexes: eligibleParty.map((p) => p.index), rewardLevel, gapExp: gap.exp, gapSp: gap.sp };
+}
+function refPartyScope(input) {
+  const partyLevels = input.partyLevels || [];
+  const channelExtraLevels = input.channelExtraLevels || [];
+  const shares = refSharesForLevels(partyLevels, Number(input.exp || 0), Number(input.sp || 0));
+  return {
+    partySize: partyLevels.length,
+    bonus: refPartyBonus(partyLevels.length),
+    validIndexes: refValidMemberIndexes(partyLevels),
+    shares,
+    channelMembersIgnored: channelExtraLevels.length,
+  };
+}
+function refQuestRecipient(input) {
+  const ownerId = Number(input.ownerId || 0);
+  const killer = input.killer || { id: 0, dead: false, leaving: false };
+  if (!ownerId) return killer.id;
+  const owner = (input.participants || []).find((p) => Number(p.id) === ownerId && p.leaving !== true && Math.abs(Number(p.z ?? 0) - Number(input.npcZ ?? 0)) <= PARTY_QUEST_HEIGHT_REF);
+  if (owner) return ownerId;
+  return Number(killer.id) === ownerId && killer.dead !== true && killer.leaving !== true ? killer.id : null;
+}
+function refPartyKillCreditDelivery(input) {
+  const isEligible = (member) => member.alive !== false && member.inWorld !== false && member.leaving !== true && member.isBot !== true
+    && Number(member.distance ?? 0) <= PARTY_REWARD_RADIUS_REF
+    && Math.abs(Number(member.z ?? 0) - Number(input.npcZ ?? 0)) <= PARTY_QUEST_HEIGHT_REF;
+  // The JS rewarded set is built from the EXP/SP reward list, so only eligible party members can be rewarded.
+  const rewarded = new Set((input.members || []).filter((m) => isEligible(m) && (Number(m.exp || 0) > 0 || Number(m.sp || 0) > 0)).map((m) => m.id));
+  const deliveries = {};
+  for (const member of input.members || []) {
+    if (!isEligible(member)) { deliveries[member.id] = { eligible: false, quests: [] }; continue; }
+    const quests = (input.quests || []).filter((q) => rewarded.has(member.id) || !q.partyKillCredit).map((q) => q.id);
+    deliveries[member.id] = { eligible: true, rewarded: rewarded.has(member.id), quests };
+  }
+  return { rewardedIds: [...rewarded], deliveries };
+}
+function refBeginnerPolicy(policy, flag) {
+  if (policy === 'always') return true;
+  if (flag === 1) return true;
+  if (flag === 0) return false;
+  return policy === 'grant';
+}
+function refBeginnerPlan(policy, flag, received, threshold, mage) {
+  if (!refBeginnerPolicy(policy, flag)) return null;
+  if (received >= threshold) return null;
+  return { itemId: mage ? 5790 : 5789, amount: 1, received: received + 1 };
+}
+function refBeginnerFlagForNewCharacter(policy, existingCount) {
+  if (policy === 'always') return 1;
+  return existingCount === 0 ? 1 : 0;
+}
+function petTypeRow(npcId) {
+  const control = { 12077: 2375, 12311: 3500, 12312: 3501, 12313: 3502, 12526: 4422, 12527: 4423, 12528: 4424, 12780: 6648, 12782: 6649, 12781: 6650, 12564: 4425 };
+  return Object.entries(control).find(([, itemId]) => {
+    const npc = { 2375: 12077, 3500: 12311, 3501: 12312, 3502: 12313, 4422: 12526, 4423: 12527, 4424: 12528, 6648: 12780, 6649: 12782, 6650: 12781, 4425: 12564 }[itemId];
+    return npc === Number(npcId);
+  })?.[1];
+}
+const PET_OWNER_SHARE = { 12780: 0.1, 12782: 0.1, 12781: 0.1, 12564: 1 };
+function refPetOwnerShare(npcId) { return PET_OWNER_SHARE[Number(npcId)] || 0; }
+function refPetLevelPenalty(petLevel, mobLevel) {
+  const diff = Number(petLevel) - Number(mobLevel);
+  return diff > 8 ? 0 : diff > 5 ? 1 - diff / 10 : 1;
+}
+function refPetStats(npcId, level) { return PET_STATS.rows.find((row) => row.npcId === Number(npcId) && row.level === Number(level)); }
+function refPetDeathLoss(npcId, level) {
+  return Math.round((refPetStats(npcId, level + 1).exp - refPetStats(npcId, level).exp) * (6.5 - 0.07 * level) / 100);
+}
+function refPetOwnerSplit(input) {
+  const exp = Number(input.exp || 0), sp = Number(input.sp || 0);
+  const share = Number(input.share || 0), penalty = Number(input.servitorPenalty || 0);
+  const petAwardable = input.petAlive !== false && input.petExpired !== true && input.ownerMounted !== true;
+  const effectiveShare = petAwardable ? share : 0;
+  return {
+    effectiveShare,
+    petExpBase: exp * effectiveShare,
+    petSpBase: sp * effectiveShare,
+    ownerExpBase: exp * (1 - effectiveShare) * (1 - penalty),
+    ownerSpBase: sp * (1 - effectiveShare),
+  };
+}
+function refPetDamagePipeline(input) {
+  const maxHp = Number(input.npcMaxHp || 0);
+  const adjustedExp = Number(input.adjustedExp || 0), baseSp = Number(input.baseSp || 0);
+  let used = 0;
+  const awards = [];
+  for (const entry of input.pets || []) {
+    const damage = Math.max(0, Math.min(Number(entry.damage || 0), Number(entry.recordedHp ?? maxHp)));
+    const rawShare = maxHp > 0 ? damage / maxHp : 0;
+    const share = Math.min(1 - used, rawShare);
+    used += share;
+    const ownerShare = refPetOwnerShare(entry.npcId);
+    const skipped = Number(entry.distance ?? 0) > 2500 || ownerShare > 0;
+    if (skipped) { awards.push({ npcId: entry.npcId, share, consumed: true, awarded: false, exp: 0, sp: 0 }); continue; }
+    const penalty = refPetLevelPenalty(entry.petLevel, input.mobLevel);
+    const petExpBase = adjustedExp * share * penalty;
+    const petSpBase = baseSp * share * penalty;
+    awards.push({ npcId: entry.npcId, share, consumed: true, awarded: true, exp: Math.round(petExpBase), sp: Math.round(petSpBase), expBase: petExpBase, spBase: petSpBase });
+  }
+  const remaining = Math.max(0, 1 - used);
+  return { used, remaining, partyExpBase: adjustedExp * remaining, partySpBase: baseSp * remaining, awards };
+}
+function refFestivalKill(input) {
+  const tag = input.festivalRun || null;
+  const run = input.run || null;
+  // Untagged NPCs use normal rewards. Festival.kill early-returns without mutating the
+  // tag when there is no active run, the tag is already counted, or the session has no actor.
+  if (!tag) return { handledByFestival: false, normalRewards: true, offeringsAdded: 0, counted: false, respawnMs: null, scoreAfter: null };
+  if (!run || tag.counted === true || input.actorPresent === false) {
+    return { handledByFestival: true, normalRewards: false, offeringsAdded: 0, counted: tag.counted === true, respawnMs: tag.respawn ?? null, scoreAfter: input.scoreBefore ?? null };
+  }
+  // Pre-cutover Festival.kill marks the tag counted and sets respawn BEFORE the eligibility checks.
+  const respawnMs = Number(input.now) + Number(tag.delay || 0);
+  const round = run.rounds ? run.rounds[tag.key] : null;
+  const eligible = !!round && round.admitted === true && round.start === tag.start && Number(input.now) < round.end
+    && (round.members || []).includes(Number(input.actorId))
+    && Number(input.distance ?? Infinity) <= 1300;
+  if (!eligible) {
+    return { handledByFestival: true, normalRewards: false, offeringsAdded: 0, counted: true, respawnMs, scoreAfter: round ? Number(round.score || 0) : (input.scoreBefore ?? null) };
+  }
+  return { handledByFestival: true, normalRewards: false, offeringsAdded: Number(tag.offerings || 0), counted: true, respawnMs, scoreAfter: Number(round.score || 0) + Number(tag.offerings || 0) };
+}
+function jsRoundRat(x) { // exact JS Math.round on a rational [num, den] using BigInt (ties toward +infinity)
+  const [num, den] = x;
+  const q = num / den;
+  const r = num % den;
+  const floorQ = r !== 0n && (r < 0n) !== (den < 0n) ? q - 1n : q;
+  const twoR = 2n * r;
+  const absDen = den < 0n ? -den : den;
+  const rem = ((r % den) + den) % den;
+  return 2n * rem >= absDen ? floorQ + 1n : floorQ;
+}
+function jsFloorRat(x) {
+  const [num, den] = x;
+  const q = num / den;
+  const r = num % den;
+  return r !== 0n && (r < 0n) !== (den < 0n) ? q - 1n : q;
+}
+function jsCeilRat(x) {
+  const [num, den] = x;
+  const q = num / den;
+  const r = num % den;
+  return r !== 0n && (r < 0n) === (den < 0n) ? q + 1n : q;
+}
+const RNG_GRID = 9007199254740992;
+function refRollStrict(u, chance) { return u < chance; }
+function refRollInclusive(u, chance) { return u <= chance; }
+function refHitChanceRef(accuracy, evasion) {
+  const raw = (80 + 2 * (accuracy - evasion)) / 100;
+  return Math.min(0.98, Math.max(0.2, raw));
+}
+function refWeightedPick(weights, roll) {
+  const positive = weights.map((w, index) => ({ index, weight: w })).filter((e) => e.weight > 0);
+  let acc = 0;
+  for (const entry of positive) {
+    if (roll < acc + entry.weight) return entry.index;
+    acc += entry.weight;
+  }
+  return positive.length ? positive[positive.length - 1].index : null;
+}
+
 function buildExpAcquired() {
   const vectors = [];
   const cases = [
@@ -7233,6 +7498,641 @@ function assertClose(actual, expected, label) {
   }
   if (actual !== expected) throw new Error(label + ": expected " + String(expected) + " got " + String(actual));
 }
+// ---- D1+D8 coverage builders ----
+function refQuestCas(input) {
+  const cur = { status: input.current.status, revision: Number(input.current.revision || 0), variables: input.current.variables || {} };
+  const exp = { status: input.expected.status, revision: Number(input.expected.revision || 0), variables: input.expected.variables || {} };
+  const same = cur.status === exp.status && cur.revision === exp.revision && JSON.stringify(cur.variables) === JSON.stringify(exp.variables);
+  if (!same) return { applied: false, state: cur };
+  return { applied: true, state: { status: input.nextStatus, revision: cur.revision + 1, variables: input.nextVariables || {} } };
+}
+function refQuestExit(current, repeatable) {
+  const base = { status: current.status, revision: Number(current.revision || 0), variables: current.variables || {} };
+  return repeatable ? { applied: true, state: { ...base, status: 'created', variables: {} } } : { applied: true, state: { ...base, status: 'completed' } };
+}
+function refQuestItem(input) {
+  if (input.kind === 'give') {
+    const rows = input.stackable ? 1 : Number(input.amount);
+    const perRow = input.stackable ? Number(input.amount) : 1;
+    return { rows, perRowAmount: perRow, total: rows * perRow };
+  }
+  if (input.kind === 'take') {
+    const ok = Number(input.take) <= Number(input.held);
+    return { ok, remaining: ok ? Number(input.held) - Number(input.take) : null };
+  }
+  if (input.kind === 'trial') {
+    // Pre-cutover Database.applyQuestStep: only the owning trial may take its wielded quest weapon.
+    const trialWeapon = { 212: 3027, 218: 3026, 224: 3028, 229: 3029 };
+    const eligible = input.equipped ? trialWeapon[Number(input.questId)] === Number(input.selfId) : true;
+    return { eligible };
+  }
+  if (input.kind === 'capacity') return { admits: Number(input.needed) <= Number(input.freeSlots) };
+  if (input.kind === 'quest-drop') return { authored: Number(input.authored), objectiveQuantity: Number(input.authored) * 1, questDropRate: 1 };
+  throw new Error('unknown quest item kind ' + input.kind);
+}
+function refPetXpAward(input) {
+  const npcId = Number(input.npcId);
+  const maxExp = refPetStats(npcId, 81).exp - 1;
+  const expGain = Math.max(0, Math.round(Number(input.exp) * Number(input.expRate)));
+  const spGain = Math.max(0, Math.round(Number(input.sp) * Number(input.spRate)));
+  const expAfter = Math.min(maxExp, Number(input.exp) + expGain);
+  const spAfter = Math.min(2147483647, Number(input.sp) + spGain);
+  return { expGain, spGain, expAfter, spAfter, level: refPetLevelFor(npcId, expAfter), maxExp };
+}
+function refPetDeath(input) {
+  const npcId = Number(input.npcId);
+  const level = Number(input.level);
+  const zoneExempt = input.pvpZone === true || input.siegeZone === true;
+  const loss = zoneExempt ? 0 : refPetDeathLoss(npcId, level);
+  const lostExp = Math.min(Number(input.expBefore), loss);
+  const expAfter = Number(input.expBefore) - lostExp;
+  const levelAfter = refPetLevelFor(npcId, expAfter);
+  const recovery = Math.max(0, Math.min(100, Number(input.recovery ?? 0)));
+  const restored = Math.round(lostExp * recovery / 100);
+  const expAfterRevive = expAfter + restored;
+  return { zoneExempt, deathLoss: loss, lostExp, expAfter, levelAfter, recovery, restored, expAfterRevive, levelAfterRevive: refPetLevelFor(npcId, expAfterRevive) };
+}
+function refPetRewardPipeline(input) {
+  const participants = input.participants || [];
+  const rewardLevel = Math.max(...participants.map((l) => Math.max(1, Number(l || 1))), Math.max(1, Number(input.killerLevel || 1)));
+  const gap = refMobRewards(Number(input.baseExp || 0), Number(input.baseSp || 0), rewardLevel, Number(input.npcLevel || 1));
+  const oh = refResolveOverhit(input.overhit || {}, gap.exp);
+  const petDamage = refPetDamagePipeline({ npcMaxHp: input.npcMaxHp, mobLevel: input.npcLevel, adjustedExp: oh.adjustedExp, baseSp: gap.sp, pets: input.pets || [] });
+  const shares = refSharesForLevels(participants, petDamage.partyExpBase, petDamage.partySpBase);
+  const expRate = Number(input.expRate ?? 1), spRate = Number(input.spRate ?? 1), expMul = Number(input.expMul ?? 1);
+  const memberAwards = shares.map((share) => {
+    const member = (input.members || []).find((m) => m.index === share.index) || {};
+    const ownerShare = member.ownerShare || 0;
+    const servitorPenalty = member.servitorPenalty || 0;
+    const playerExp = refKillExp(share.exp * (1 - ownerShare) * (1 - servitorPenalty), expRate, expMul);
+    const playerSp = refKillSp(share.sp * (1 - ownerShare), spRate);
+    const petExpGain = ownerShare > 0 ? Math.max(0, Math.round(share.exp * ownerShare * expRate)) : 0;
+    const petSpGain = ownerShare > 0 ? Math.max(0, Math.round(share.sp * ownerShare * spRate)) : 0;
+    return { index: share.index, shareExp: share.exp, shareSp: share.sp, ownerShare, servitorPenalty, playerExp, playerSp, petExpGain, petSpGain };
+  });
+  return { rewardLevel, gapExp: gap.exp, gapSp: gap.sp, overhit: oh, petDamage, shares, memberAwards };
+}
+function refNpcDeathDrop(input) {
+  const rolls = input.rolls || [];
+  let cursor = 0;
+  const draw = () => Number(rolls[cursor++] ?? 0);
+  const base = { branch: 'none', dropRollHit: false, dropped: [], rngDraws: 0, playerDropLimit: Number(input.playerDropLimit ?? 3) };
+  if (input.gm === true || input.mutualClanWar === true || input.pvpZonePlayableKiller === true) return base;
+  if (input.killerKind === 'none') return base;
+  if (input.killerKind === 'player') return { ...base, branch: 'karma' };
+  if (input.killerKind !== 'npc') return base;
+  if (Number(input.level ?? 1) <= 4 || input.festival === true || input.luckyVsRaid === true) return base;
+  const dropChancePct = Number(input.playerRateDrop ?? 5);
+  const hit = draw() < dropChancePct / 100;
+  let rngDraws = 1;
+  if (!hit) return { ...base, branch: 'npc_non_karma', dropRollHit: false, rngDraws };
+  const limit = Number(input.playerDropLimit ?? 3);
+  const dropped = [];
+  for (const candidate of input.candidates || []) {
+    if (dropped.length >= limit) break;
+    if (candidate.eligible === false) continue;
+    const chancePct = candidate.equipped ? (candidate.isWeapon ? 5 : 25) : 70;
+    const roll = draw();
+    rngDraws += 1;
+    if (roll < chancePct / 100) dropped.push(Number(candidate.itemId));
+  }
+  return { branch: 'npc_non_karma', dropRollHit: true, dropped, rngDraws, playerDropLimit: limit };
+}
+function buildProgressionLevelUp() {
+  const citations = ['l2solo-js-level-up','l2solo-js-skillset','l2solo-data-skills-tree','l2solo-js-active-skills-data','lisvus-playablestat'];
+  const vectors = [];
+  const samples = [
+    { classId: 0, levels: [1, 5, 10, 20, 40, 78] },
+    { classId: 10, levels: [1, 10, 20, 40, 78] },
+    { classId: 44, levels: [20, 40, 78] },
+    { classId: 118, levels: [40, 78] },
+  ];
+  for (const { classId, levels } of samples) {
+    const skillIds = classSampleSkillIds(classId);
+    for (const level of levels) {
+      const expected = { skills: refTreeSkillSelection(classId, level, skillIds), awardCount: refLevelUpAwards(classId, level).length };
+      vectors.push(vec('progression.level_up_skills', 'class-' + classId + '-level-' + level, { classId, targetLevel: level, skillIds }, expected, 'integer', citations, 'reference_formula_checked_against_data'));
+    }
+  }
+  const owned = [[3, 9], [16, 2], [56, 1]];
+  vectors.push(vec('progression.level_up_skills', 'no-downgrade-owned-higher', { classId: 0, targetLevel: 10, owned, skillIds: owned.map(([id]) => id) },
+    { upserts: refLevelUpUpsert(0, 10, owned).filter((u) => owned.some(([id]) => id === u.selfId)) }, 'integer', citations, 'reference_formula'));
+  const jumpSkillIds = classSampleSkillIds(0).slice(0, 3);
+  vectors.push(vec('progression.level_up_skills', 'multi-level-jump-final-level-once', { classId: 0, jumpFrom: 5, targetLevel: 40, skillIds: jumpSkillIds },
+    { atJumpFrom: refTreeSkillSelection(0, 5, jumpSkillIds), atTarget: refTreeSkillSelection(0, 40, jumpSkillIds), totalAwardsAtTarget: refLevelUpAwards(0, 40).length, totalAwardsAtJumpFrom: refLevelUpAwards(0, 5).length }, 'integer', citations, 'reference_formula'));
+  const absentSkill = [...SKILL_DEF_LEVELS.keys()].find((id) => !treeForClass(0).skills.some((s) => Number(s.selfId) === id));
+  vectors.push(vec('progression.level_up_skills', 'non-tree-skill-not-awarded', { classId: 0, targetLevel: 78, skillIds: [absentSkill] },
+    { skills: { [String(absentSkill)]: null }, awardCount: refLevelUpAwards(0, 78).length }, 'integer', citations, 'reference_formula'));
+  vectors.push(vec('progression.level_up_skills', 'level-1-initial-awards', { classId: 0, targetLevel: 1, skillIds: classSampleSkillIds(0) },
+    { skills: refTreeSkillSelection(0, 1, classSampleSkillIds(0)), awardCount: refLevelUpAwards(0, 1).length }, 'integer', citations, 'reference_formula'));
+  vectors.push(vec('progression.level_up_skills', 'unknown-class-no-awards', { classId: 9999, targetLevel: 78, skillIds: [3, 16] },
+    { skills: refTreeSkillSelection(9999, 78, [3, 16]), awardCount: 0 }, 'integer', citations, 'reference_formula'));
+  const treeSkillIds = new Set(); let entryCount = 0;
+  for (const c of SKILL_TREE) for (const s of c.skills) { treeSkillIds.add(Number(s.selfId)); entryCount += 1; }
+  const missingDefs = [...treeSkillIds].filter((id) => !SKILL_DEF_LEVELS.has(id)).sort((a, b) => a - b);
+  vectors.push(vec('progression.level_up_skills', 'tree-data-coverage', { source: 'data/Skills/Tree/tree.json' },
+    { classes: SKILL_TREE.length, distinctSkillIds: treeSkillIds.size, entries: entryCount, missingDefinitions: missingDefs }, 'integer', citations, 'reference_data_comparison'));
+  addFile('progression-level-up.json', makeFile(['progression.level_up_skills'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula', 'reference_data_comparison'], citationIds: [] }, vectors));
+}
+function buildExpKillEligibility() {
+  const citations = ['l2solo-js-npc-died','l2solo-js-mob-experience','l2solo-js-party-math','l2solo-js-experience-reward','lisvus-attackable','lisvus-party'];
+  const cases = [
+    { id: 'solo-in-range-boundary', attackable: true, killer: { level: 40, alive: true, inWorld: true, distance: 2500 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
+    { id: 'solo-out-of-range', attackable: true, killer: { level: 40, alive: true, inWorld: true, distance: 2501 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
+    { id: 'non-attackable-npc', attackable: false, killer: { level: 40, alive: true, inWorld: true, distance: 10 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
+    { id: 'dead-killer', attackable: true, killer: { level: 40, alive: false, inWorld: true, distance: 10 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
+    { id: 'killer-not-in-world', attackable: true, killer: { level: 40, alive: true, inWorld: false, distance: 10 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
+    { id: 'party-filter-mixed', attackable: true, killer: { level: 30, alive: true, inWorld: true, distance: 100 }, baseExp: 2000, baseSp: 200, npcLevel: 30,
+      party: [ { level: 40, alive: true, inWorld: true, distance: 2500 }, { level: 35, alive: true, inWorld: true, distance: 2501 }, { level: 20, alive: false, inWorld: true, distance: 10 }, { level: 25, alive: true, inWorld: false, distance: 10 } ] },
+    { id: 'party-reward-level-killer-highest', attackable: true, killer: { level: 50, alive: true, inWorld: true, distance: 100 }, baseExp: 3000, baseSp: 300, npcLevel: 45,
+      party: [ { level: 40, alive: true, inWorld: true, distance: 100 }, { level: 45, alive: true, inWorld: true, distance: 100 } ] },
+    { id: 'party-dead-killer-nothing', attackable: true, killer: { level: 50, alive: false, inWorld: true, distance: 100 }, baseExp: 3000, baseSp: 300, npcLevel: 45,
+      party: [ { level: 40, alive: true, inWorld: true, distance: 100 } ] },
+    { id: 'owner-resolved-killer-level', attackable: true, killer: { level: 42, alive: true, inWorld: true, distance: 50 }, baseExp: 1500, baseSp: 150, npcLevel: 42, party: [], note: 'killer input is the owner after runtime resolution (kill_rewards::resolve_player_killer); resolution itself is runtime-tested, not vector-pinned' },
+  ];
+  const vectors = cases.map((c) => vec('exp.kill_reward_eligibility', c.id, c, refKillEligibility(c), 'integer+f64', citations, 'reference_formula'));
+  addFile('exp-kill-eligibility.json', makeFile(['exp.kill_reward_eligibility'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula'], citationIds: [] }, vectors));
+}
+function buildExpMulApplication() {
+  const citations = ['l2solo-js-experience-reward','l2solo-js-quest-step','l2solo-js-effect-stats','lisvus-attackable'];
+  const vectors = [];
+  const pushKill = (id, i) => {
+    const expected = {
+      exp: refKillExp(i.shareExp, i.expRate, i.expMul), sp: refKillSp(i.shareSp, i.spRate),
+      expWithAlt: refKillExp(i.shareExp, i.expRate, i.expMulAlt), spWithAlt: refKillSp(i.shareSp, i.spRate),
+      spUnaffectedByExpMul: true,
+    };
+    vectors.push(vec('exp.exp_mul_application', id, { mode: 'kill', ...i }, expected, 'f64+integer', citations, 'reference_formula'));
+  };
+  const pushQuest = (id, i) => {
+    const expected = {
+      exp: refQuestExp(i.stepExp, i.questExpRate, i.expMul), sp: refQuestSp(i.stepSp, i.questSpRate),
+      expWithAlt: refQuestExp(i.stepExp, i.questExpRate, i.expMulAlt), spWithAlt: refQuestSp(i.stepSp, i.questSpRate),
+      spUnaffectedByExpMul: true,
+    };
+    vectors.push(vec('exp.exp_mul_application', id, { mode: 'quest', ...i }, expected, 'f64+integer', citations, 'reference_formula'));
+  };
+  pushKill('kill-expmul-1', { shareExp: 100, shareSp: 64, expRate: 1, spRate: 1, expMul: 1, expMulAlt: 0.22 });
+  pushKill('kill-expertise-022', { shareExp: 100, shareSp: 64, expRate: 1, spRate: 1, expMul: 0.22, expMulAlt: 1 });
+  pushKill('kill-half-tie-01', { shareExp: 5, shareSp: 5, expRate: 1, spRate: 1, expMul: 0.1, expMulAlt: 1 });
+  pushKill('kill-rate-order', { shareExp: 11, shareSp: 10, expRate: 0.5, spRate: 0.5, expMul: 0.5, expMulAlt: 1 });
+  pushKill('kill-zero-expmul', { shareExp: 100, shareSp: 64, expRate: 1, spRate: 1, expMul: 0, expMulAlt: 1 });
+  pushKill('kill-zero-rates', { shareExp: 100, shareSp: 64, expRate: 0, spRate: 0, expMul: 1, expMulAlt: 0.22 });
+  pushKill('kill-fractional', { shareExp: 33, shareSp: 27, expRate: 1.5, spRate: 2, expMul: 0.22, expMulAlt: 1 });
+  pushKill('kill-sp-rate-different', { shareExp: 100, shareSp: 64, expRate: 3, spRate: 5, expMul: 0.22, expMulAlt: 1 });
+  pushQuest('quest-expertise-022', { stepExp: 1000, stepSp: 500, questExpRate: 3, questSpRate: 3, expMul: 0.22, expMulAlt: 1 });
+  pushQuest('quest-zero-expmul', { stepExp: 1000, stepSp: 500, questExpRate: 3, questSpRate: 3, expMul: 0, expMulAlt: 1 });
+  pushQuest('quest-half-tie', { stepExp: 5, stepSp: 5, questExpRate: 0.1, questSpRate: 0.1, expMul: 1, expMulAlt: 0.22 });
+  pushQuest('quest-fractional-mul', { stepExp: 33, stepSp: 27, questExpRate: 1.5, questSpRate: 2, expMul: 1.5, expMulAlt: 1 });
+  addFile('exp-mul-application.json', makeFile(['exp.exp_mul_application'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula', 'pre_cutover_js_transcribed'], citationIds: [] }, vectors));
+}
+function buildSpGiveSp() {
+  const citations = ['l2solo-js-c4-skill-effects','l2solo-js-active-skills-data','l2solo-js-skill-exec','l2solo-js-backpack'];
+  const vectors = [];
+  const row = skillRow(2167);
+  vectors.push(vec('sp.give_sp_skill', 'data-skill-2167-powers', { skillId: 2167 },
+    { name: row.template.name, levels: row.levels.map((lv) => ({ level: lv.level, power: lv.power })), powers: row.levels.map((lv) => lv.power) }, 'integer', citations, 'reference_data_comparison'));
+  const cases = [
+    { id: 'level1-sp0', sp: 0, skillLevel: 1, power: 500 },
+    { id: 'level2-sp12345', sp: 12345, skillLevel: 2, power: 5000 },
+    { id: 'level3-sp100000', sp: 100000, skillLevel: 3, power: 100000 },
+    { id: 'level3-sp-near-i32-max', sp: 2147483647, skillLevel: 3, power: 100000 },
+    { id: 'fractional-power-rounds-up', sp: 10, power: 12.5 },
+    { id: 'missing-power-zero', sp: 10, power: null },
+    { id: 'non-numeric-power-zero', sp: 10, power: 'abc' },
+    { id: 'negative-power-subtracts', sp: 100, power: -5 },
+  ];
+  for (const c of cases) {
+    const power = c.power;
+    vectors.push(vec('sp.give_sp_skill', c.id, { sp: c.sp, skillLevel: c.skillLevel ?? null, power },
+      refGiveSp(c.sp, power), 'integer', citations, 'reference_formula'));
+  }
+  addFile('sp-give-sp.json', makeFile(['sp.give_sp_skill'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula', 'reference_data_comparison'], citationIds: [] }, vectors));
+}
+function buildPartyScope() {
+  const citations = ['l2solo-js-npc-died','l2solo-js-party-math','lisvus-attackable','lisvus-party'];
+  const cases = [
+    { id: 'party-only-2', partyLevels: [20, 20], channelExtraLevels: [], exp: 1000, sp: 100, commandChannel: false },
+    { id: 'party-2-with-channel-4-ignored', partyLevels: [20, 20], channelExtraLevels: [60, 60, 60, 60], exp: 1000, sp: 100, commandChannel: true },
+    { id: 'cutoff-party-only-with-channel-levels', partyLevels: [40, 10, 10], channelExtraLevels: [40, 40], exp: 900, sp: 90, commandChannel: true },
+    { id: 'nine-member-party', partyLevels: [20, 20, 20, 20, 20, 20, 20, 20, 20], channelExtraLevels: [], exp: 9000, sp: 900, commandChannel: false },
+    { id: 'ten-member-clamp-bonus', partyLevels: [20, 20, 20, 20, 20, 20, 20, 20, 20, 20], channelExtraLevels: [], exp: 9000, sp: 900, commandChannel: false, note: 'party roster is capped at 9 in the runtime; the 10th entry is not a command-channel share' },
+    { id: 'raid-boss-uses-party-pipeline', partyLevels: [30, 30, 30, 30], channelExtraLevels: [], exp: 4000, sp: 400, commandChannel: false, npcKind: 'raid_boss' },
+  ];
+  const vectors = cases.map((c) => vec('party.group_scope', c.id, c, { ...refPartyScope(c), npcKind: c.npcKind || 'ordinary', commandChannel: c.commandChannel === true, raidBossUsesPartyBonus: true },
+    'integer+f64', citations, 'reference_formula'));
+  addFile('party-scope.json', makeFile(['party.group_scope'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula'], citationIds: [] }, vectors));
+}
+
+function buildNpcDeathDrop() {
+  const citations = ['lisvus-pc-death','lisvus-rates-properties','lisvus-pvp-properties','l2solo-js-pk-drop-policy','l2solo-js-die'];
+  const vectors = [];
+  vectors.push(vec('death.npc_kill_item_drop', 'lisvus-config-defaults', { source: 'Lisvus Rates.properties' },
+    { playerRateDropPct: 5, playerRateDropItemPct: 70, playerRateDropEquipPct: 25, playerRateDropEquipWeaponPct: 5, playerDropLimit: 3, minLevelExclusive: 4 },
+    'integer', citations, 'lisvus_reference_transcribed'));
+  const guardCases = [
+    { id: 'npc-killer-normal', killerKind: 'npc', level: 20, rolls: [0.01] },
+    { id: 'npc-killer-level-4-exempt', killerKind: 'npc', level: 4 },
+    { id: 'npc-killer-level-5-eligible', killerKind: 'npc', level: 5, rolls: [0.01] },
+    { id: 'npc-killer-mutual-war-exempt', killerKind: 'npc', level: 20, mutualClanWar: true },
+    { id: 'npc-killer-festival-exempt', killerKind: 'npc', level: 20, festival: true },
+    { id: 'npc-killer-lucky-raid-exempt', killerKind: 'npc', level: 20, luckyVsRaid: true },
+    { id: 'npc-killer-gm-exempt', killerKind: 'npc', level: 20, gm: true },
+    { id: 'npc-killer-pvp-zone-playable-exempt', killerKind: 'npc', level: 20, pvpZonePlayableKiller: true },
+    { id: 'player-killer-karma-branch', killerKind: 'player', level: 20 },
+    { id: 'no-killer-none', killerKind: 'none', level: 20 },
+  ];
+  for (const c of guardCases) {
+    const out = refNpcDeathDrop(c);
+    vectors.push(vec('death.npc_kill_item_drop', c.id, c, { branch: out.branch, dropRollHit: out.dropRollHit, dropped: out.dropped, rngDraws: out.rngDraws, playerDropLimit: out.playerDropLimit },
+      'boolean+integer', citations, 'lisvus_reference_transcribed'));
+  }
+  const planCases = [
+    { id: 'drop-roll-miss', killerKind: 'npc', level: 20, rolls: [0.7], candidates: [{ itemId: 100, eligible: true }] },
+    { id: 'drop-roll-hit-one-unequipped', killerKind: 'npc', level: 20, rolls: [0.01, 0.1], candidates: [{ itemId: 100, eligible: true, equipped: false }] },
+    { id: 'unequipped-item-roll-miss-at-70', killerKind: 'npc', level: 20, rolls: [0.01, 0.7], candidates: [{ itemId: 100, eligible: true, equipped: false }] },
+    { id: 'equipped-armor-25', killerKind: 'npc', level: 20, rolls: [0.01, 0.2], candidates: [{ itemId: 101, eligible: true, equipped: true, isWeapon: false }] },
+    { id: 'equipped-weapon-5', killerKind: 'npc', level: 20, rolls: [0.01, 0.04], candidates: [{ itemId: 102, eligible: true, equipped: true, isWeapon: true }] },
+    { id: 'equipped-weapon-5-miss', killerKind: 'npc', level: 20, rolls: [0.01, 0.05], candidates: [{ itemId: 102, eligible: true, equipped: true, isWeapon: true }] },
+    { id: 'limit-3-stops-rolling', killerKind: 'npc', level: 20, rolls: [0.01, 0.1, 0.1, 0.1, 0.1, 0.1], candidates: [{ itemId: 201, eligible: true }, { itemId: 202, eligible: true }, { itemId: 203, eligible: true }, { itemId: 204, eligible: true }, { itemId: 205, eligible: true }] },
+    { id: 'ineligible-items-skip-roll', killerKind: 'npc', level: 20, rolls: [0.01, 0.1], candidates: [{ itemId: 57, eligible: false }, { itemId: 100, eligible: true }] },
+  ];
+  for (const c of planCases) {
+    const out = refNpcDeathDrop(c);
+    vectors.push(vec('death.npc_kill_item_drop', c.id, c, { branch: out.branch, dropRollHit: out.dropRollHit, dropped: out.dropped, rngDraws: out.rngDraws, playerDropLimit: out.playerDropLimit },
+      'boolean+integer', citations, 'lisvus_reference_transcribed'));
+  }
+  addFile('npc-death-drop.json', makeFile(['death.npc_kill_item_drop'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['lisvus_reference_transcribed'], citationIds: [] }, vectors));
+}
+function buildQuestState() {
+  const citations = ['l2solo-js-quest-state','l2solo-js-quest-step','l2solo-js-quest-service','l2solo-js-database','l2solo-rust-quest-declarative'];
+  const vectors = [];
+  const casCases = [
+    { id: 'cas-start-match', current: { status: 'created', revision: 0, variables: {} }, expected: { status: 'created', revision: 0, variables: {} }, nextStatus: 'started', nextVariables: { cond: '1', revision: '1' } },
+    { id: 'cas-revision-bumps-3-to-4', current: { status: 'started', revision: 3, variables: { cond: '1', revision: '3' } }, expected: { status: 'started', revision: 3, variables: { cond: '1', revision: '3' } }, nextStatus: 'started', nextVariables: { cond: '2', revision: '4' } },
+    { id: 'cas-state-mismatch-no-write', current: { status: 'started', revision: 1, variables: { cond: '1', revision: '1' } }, expected: { status: 'created', revision: 0, variables: {} }, nextStatus: 'started', nextVariables: { cond: '2', revision: '2' } },
+    { id: 'cas-variables-mismatch-no-write', current: { status: 'started', revision: 2, variables: { cond: '2', revision: '2' } }, expected: { status: 'started', revision: 2, variables: { cond: '1', revision: '2' } }, nextStatus: 'completed', nextVariables: { cond: '3', revision: '3' } },
+    { id: 'cas-revision-mismatch-no-write', current: { status: 'started', revision: 2, variables: { cond: '1', revision: '2' } }, expected: { status: 'started', revision: 1, variables: { cond: '1', revision: '1' } }, nextStatus: 'started', nextVariables: { cond: '2', revision: '2' } },
+    { id: 'cas-complete-match', current: { status: 'started', revision: 4, variables: { cond: '5', revision: '4' } }, expected: { status: 'started', revision: 4, variables: { cond: '5', revision: '4' } }, nextStatus: 'completed', nextVariables: { cond: '6', revision: '5' } },
+  ];
+  for (const c of casCases) vectors.push(vec('quest.state_machine', c.id, { kind: 'cas', ...c }, refQuestCas(c), 'boolean+integer', citations, 'reference_formula'));
+  const exitCases = [
+    { id: 'exit-repeatable-resets', current: { status: 'started', revision: 2, variables: { cond: '3', revision: '2' } }, repeatable: true },
+    { id: 'exit-nonrepeatable-completes', current: { status: 'started', revision: 2, variables: { cond: '5', revision: '2' } }, repeatable: false },
+    { id: 'exit-nonrepeatable-keeps-receipt', current: { status: 'started', revision: 0, variables: { newbieShotsReceived: '1', cond: '2' } }, repeatable: false },
+  ];
+  for (const c of exitCases) vectors.push(vec('quest.state_machine', c.id, { kind: 'exit', ...c }, refQuestExit(c.current, c.repeatable), 'boolean', citations, 'pre_cutover_js_transcribed'));
+  vectors.push(vec('quest.state_machine', 'abort-resets-state-keeps-receipt', { kind: 'cas', current: { status: 'started', revision: 2, variables: { cond: '4', newbieShotsReceived: '1', revision: '2' } }, expected: { status: 'started', revision: 2, variables: { cond: '4', newbieShotsReceived: '1', revision: '2' } }, nextStatus: 'created', nextVariables: { newbieShotsReceived: '1', revision: '3' } },
+    refQuestCas({ current: { status: 'started', revision: 2, variables: { cond: '4', newbieShotsReceived: '1', revision: '2' } }, expected: { status: 'started', revision: 2, variables: { cond: '4', newbieShotsReceived: '1', revision: '2' } }, nextStatus: 'created', nextVariables: { newbieShotsReceived: '1', revision: '3' } }), 'boolean', citations, 'pre_cutover_js_transcribed'));
+  vectors.push(vec('quest.state_machine', 'completed-cannot-restart', { kind: 'completed', status: 'completed' }, { canStart: false }, 'boolean', citations, 'reference_formula'));
+  vectors.push(vec('quest.state_machine', 'started-can-continue', { kind: 'completed', status: 'started' }, { canStart: true }, 'boolean', citations, 'reference_formula'));
+  vectors.push(vec('quest.state_machine', 'stale-character-save-dropped', { kind: 'stale', loadedActorId: 1, sessionActorId: 2, questId: 258, state: 'started', variables: { cond: '1' } }, { saved: false }, 'boolean', citations, 'pre_cutover_js_transcribed'));
+  vectors.push(vec('quest.state_machine', 'same-character-save-written', { kind: 'stale', loadedActorId: 1, sessionActorId: 1, questId: 258, state: 'started', variables: { cond: '1' } }, { saved: true }, 'boolean', citations, 'pre_cutover_js_transcribed'));
+  const itemCases = [
+    { kind: 'give', stackable: true, amount: 5 },
+    { kind: 'give', stackable: false, amount: 5 },
+    { kind: 'give', stackable: true, amount: 1 },
+    { kind: 'take', held: 10, take: 4 },
+    { kind: 'take', held: 4, take: 4 },
+    { kind: 'take', held: 3, take: 4 },
+    { kind: 'trial', equipped: false, selfId: 10, questId: 212 },
+    { kind: 'trial', equipped: true, selfId: 10, questId: 212 },
+    { kind: 'trial', equipped: true, selfId: 3027, questId: 212 },
+    { kind: 'trial', equipped: true, selfId: 3026, questId: 218 },
+    { kind: 'trial', equipped: true, selfId: 3027, questId: 218 },
+    { kind: 'trial', equipped: true, selfId: 3026, questId: 212 },
+    { kind: 'trial', equipped: false, selfId: 3027, questId: 212 },
+    { kind: 'capacity', freeSlots: 2, needed: 3 },
+    { kind: 'capacity', freeSlots: 3, needed: 3 },
+    { kind: 'quest-drop', authored: 7 },
+  ];
+  for (const c of itemCases) {
+    const id = 'item-' + c.kind + '-' + JSON.stringify(c).replace(/[^a-zA-Z0-9]+/g, '-');
+    vectors.push(vec('quest.item_rewards', id, c, refQuestItem(c), 'integer+boolean', citations, 'reference_formula'));
+  }
+  addFile('quest-state.json', makeFile(['quest.state_machine', 'quest.item_rewards'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula', 'pre_cutover_js_transcribed'], citationIds: [] }, vectors));
+}
+function buildQuestKillCredit() {
+  const citations = ['l2solo-js-npc-died','l2solo-js-quest-service','l2solo-js-quest-step','l2solo-js-declarative-quest','lisvus-attackable','lisvus-party'];
+  const vectors = [];
+  const recipientCases = [
+    { id: 'ordinary-kill-credits-killer', ownerId: 0, participants: [], killer: { id: 11, dead: false, leaving: false }, npcZ: 0 },
+    { id: 'quest-spawn-owner-participant', ownerId: 11, participants: [{ id: 11, z: 100, leaving: false }], killer: { id: 22, dead: false, leaving: false }, npcZ: 0 },
+    { id: 'quest-spawn-owner-above-height', ownerId: 11, participants: [{ id: 11, z: 401, leaving: false }], killer: { id: 22, dead: false, leaving: false }, npcZ: 0 },
+    { id: 'quest-spawn-owner-at-height', ownerId: 11, participants: [{ id: 11, z: -400, leaving: false }], killer: { id: 22, dead: false, leaving: false }, npcZ: 0 },
+    { id: 'quest-spawn-killer-is-owner', ownerId: 11, participants: [], killer: { id: 11, dead: false, leaving: false }, npcZ: 0 },
+    { id: 'quest-spawn-killer-owner-dead-null', ownerId: 11, participants: [], killer: { id: 11, dead: true, leaving: false }, npcZ: 0 },
+    { id: 'quest-spawn-owner-absent-and-killer-not-owner', ownerId: 11, participants: [], killer: { id: 22, dead: false, leaving: false }, npcZ: 0 },
+  ];
+  for (const c of recipientCases) vectors.push(vec('quest.kill_credit', c.id, { kind: 'recipient', ...c }, { recipient: refQuestRecipient(c) }, 'integer+boolean', citations, 'reference_formula'));
+  const memberCases = [
+    { id: 'member-eligible-boundary', alive: true, inWorld: true, leaving: false, distance: 2500, z: 400, npcZ: 0, isBot: false },
+    { id: 'member-out-of-range', alive: true, inWorld: true, leaving: false, distance: 2501, z: 0, npcZ: 0, isBot: false },
+    { id: 'member-out-of-height', alive: true, inWorld: true, leaving: false, distance: 10, z: 401, npcZ: 0, isBot: false },
+    { id: 'member-dead', alive: false, inWorld: true, leaving: false, distance: 10, z: 0, npcZ: 0, isBot: false },
+    { id: 'member-leaving', alive: true, inWorld: true, leaving: true, distance: 10, z: 0, npcZ: 0, isBot: false },
+    { id: 'member-bot-excluded', alive: true, inWorld: true, leaving: false, distance: 10, z: 0, npcZ: 0, isBot: true },
+  ];
+  const eligibility = (c) => c.alive && c.inWorld && !c.leaving && !c.isBot && c.distance <= 2500 && Math.abs(c.z - c.npcZ) <= 400;
+  for (const c of memberCases) vectors.push(vec('quest.kill_credit', c.id, { kind: 'member', ...c }, { eligible: eligibility(c) }, 'boolean', citations, 'reference_formula'));
+  const deliveryCases = [
+    { id: 'delivery-rewarded-filter', npcZ: 0, quests: [{ id: 'Q258', partyKillCredit: false }, { id: 'Q303', partyKillCredit: true }], members: [
+      { id: 1, alive: true, inWorld: true, leaving: false, isBot: false, distance: 100, z: 0, exp: 10, sp: 0 },
+      { id: 2, alive: true, inWorld: true, leaving: false, isBot: false, distance: 100, z: 0, exp: 0, sp: 5 },
+      { id: 3, alive: true, inWorld: true, leaving: false, isBot: false, distance: 100, z: 0, exp: 0, sp: 0 },
+      { id: 4, alive: true, inWorld: true, leaving: false, isBot: true, distance: 100, z: 0, exp: 10, sp: 10 },
+      { id: 5, alive: true, inWorld: true, leaving: false, isBot: false, distance: 2501, z: 0, exp: 10, sp: 10 },
+      { id: 6, alive: false, inWorld: true, leaving: false, isBot: false, distance: 100, z: 0, exp: 10, sp: 10 },
+    ] },
+    { id: 'delivery-zero-rate-kill', npcZ: 0, quests: [{ id: 'Q258', partyKillCredit: false }, { id: 'Q303', partyKillCredit: true }], members: [
+      { id: 1, alive: true, inWorld: true, leaving: false, isBot: false, distance: 100, z: 0, exp: 0, sp: 0 },
+      { id: 2, alive: true, inWorld: true, leaving: false, isBot: false, distance: 100, z: 0, exp: 0, sp: 0 },
+    ] },
+  ];
+  for (const c of deliveryCases) vectors.push(vec('quest.kill_credit', c.id, { kind: 'delivery', ...c }, refPartyKillCreditDelivery(c), 'boolean+integer', citations, 'reference_formula'));
+  addFile('quest-kill-credit.json', makeFile(['quest.kill_credit'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula'], citationIds: [] }, vectors));
+}
+function buildQuestBeginnerPolicy() {
+  const citations = ['l2solo-js-beginner-reward','l2solo-js-quest-native','l2solo-js-quest-step','l2solo-rust-quest-beginner','l2solo-rust-quest-declarative'];
+  const vectors = [];
+  for (const policy of ['strict', 'grant', 'always']) for (const [flagName, flag] of [['eligible', 1], ['notEligible', 0], ['unknown', -1]]) {
+    vectors.push(vec('quest.beginner_reward_policy', 'eligibility-' + policy + '-' + flagName, { kind: 'policy', policy, flag, flagName },
+      { eligible: refBeginnerPolicy(policy, flag) }, 'boolean', citations, 'reference_formula'));
+  }
+  const planCases = [
+    { policy: 'strict', flag: 1, received: 0, threshold: 3, mage: false },
+    { policy: 'strict', flag: 1, received: 2, threshold: 3, mage: true },
+    { policy: 'strict', flag: 1, received: 3, threshold: 3, mage: false },
+    { policy: 'strict', flag: 0, received: 0, threshold: 3, mage: false },
+    { policy: 'strict', flag: -1, received: 0, threshold: 3, mage: false },
+    { policy: 'grant', flag: -1, received: 1, threshold: 3, mage: false },
+    { policy: 'grant', flag: 0, received: 0, threshold: 3, mage: false },
+    { policy: 'always', flag: 0, received: 0, threshold: 3, mage: true },
+    { policy: 'always', flag: 0, received: 4, threshold: 3, mage: true },
+  ];
+  for (const c of planCases) {
+    const key = [c.policy, c.flag, c.received, c.threshold, c.mage].join('-');
+    vectors.push(vec('quest.beginner_reward_policy', 'plan-' + key, { kind: 'plan', ...c }, { plan: refBeginnerPlan(c.policy, c.flag, c.received, c.threshold, c.mage) }, 'integer+boolean', citations, 'reference_formula'));
+  }
+  for (const policy of ['strict', 'grant', 'always']) for (const existing of [0, 1, 5]) {
+    vectors.push(vec('quest.beginner_reward_policy', 'new-char-flag-' + policy + '-' + existing, { kind: 'flag', policy, existingCount: existing },
+      { flag: refBeginnerFlagForNewCharacter(policy, existing) }, 'integer', citations, 'reference_formula'));
+  }
+  addFile('quest-beginner-policy.json', makeFile(['quest.beginner_reward_policy'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula'], citationIds: [] }, vectors));
+}
+function buildQuestClanSp() {
+  const citations = ['l2solo-js-clan-alliance-service','l2solo-js-clan-ambition-service','l2solo-js-clan-alliance-repository','l2solo-js-clan-bypass','l2solo-js-progression-rates','l2solo-js-quest-service','lisvus-rates-properties'];
+  const vectors = [];
+  vectors.push(vec('quest.clan_sp_reward', 'constants', { source: 'ClanAllianceRules.SP_REWARD / ClanAmbitionRules.SP_REWARD' },
+    { q501AllianceSpReward: CLAN_ALLIANCE_SP_REWARD, q503AmbitionSpReward: CLAN_AMBITION_SP_REWARD, q503AppliesTo: 'round', q501AppliesTo: 'floor', expAwarded: 0 }, 'integer', citations, 'reference_data_comparison'));
+  for (const [rate, sp] of [[1, 0], [1, 5000], [1.5, 1000], [3, 0], [10, 0], [0.5, 200], [0, 0], [1.25, 123]]) {
+    const out = refClanAllianceSp(sp, rate);
+    vectors.push(vec('quest.clan_sp_reward', 'q501-rate' + rate + '-sp' + sp, { questId: 501, questSpRate: rate, spBefore: sp, takes: [[3873, 1]], gives: [[3874, 1]] },
+      { ...out, expGranted: 0, expMulApplied: false, takes: [[3873, 1]], gives: [[3874, 1]] }, 'integer+f64', citations, 'pre_cutover_js_transcribed'));
+  }
+  for (const [rate, sp] of [[1, 0], [1.5, 1000], [2.5, 0], [3, 0], [10, 0], [0.5, 200], [0, 0], [1.25, 123]]) {
+    const out = refClanAmbitionSp(sp, rate);
+    vectors.push(vec('quest.clan_sp_reward', 'q503-rate' + rate + '-sp' + sp, { questId: 503, questSpRate: rate, spBefore: sp },
+      { ...out, expGranted: 0, expMulApplied: false }, 'integer+f64', citations, 'pre_cutover_js_transcribed'));
+  }
+  addFile('quest-clan-sp.json', makeFile(['quest.clan_sp_reward'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula', 'pre_cutover_js_transcribed', 'reference_data_comparison'], citationIds: [] }, vectors));
+}
+
+function buildPetRewards() {
+  const citations = ['l2solo-js-pet-rules','l2solo-js-pet-runtime','l2solo-js-pet-stats-data','l2solo-js-npc-died','l2solo-js-c4-rules-native','lisvus-pet-instance','lisvus-pcstat'];
+  const vectors = [];
+  const control = { 12077: 2375, 12311: 3500, 12312: 3501, 12313: 3502, 12526: 4422, 12527: 4423, 12528: 4424, 12780: 6648, 12782: 6649, 12781: 6650, 12564: 4425, 12621: null };
+  for (const npcId of [12780, 12782, 12781, 12564, 12077, 12311, 12312, 12313, 12526, 12527, 12528, 12621]) {
+    vectors.push(vec('pet.owner_share', 'owner-share-npc-' + npcId, { npcId, controlItemId: control[npcId] },
+      { ownerShare: refPetOwnerShare(npcId), controlItemId: control[npcId] }, 'f64', citations, 'reference_data_comparison'));
+  }
+  const splitCases = [
+    { id: 'baby-owner-share-01', exp: 1000, sp: 100, share: 0.1, servitorPenalty: 0, petAlive: true, petExpired: false, ownerMounted: false },
+    { id: 'sin-eater-share-1', exp: 1000, sp: 100, share: 1, servitorPenalty: 0, petAlive: true, petExpired: false, ownerMounted: false },
+    { id: 'share-0-owner-full', exp: 1000, sp: 100, share: 0, servitorPenalty: 0, petAlive: true, petExpired: false, ownerMounted: false },
+    { id: 'dead-pet-share-0', exp: 1000, sp: 100, share: 0.1, servitorPenalty: 0, petAlive: false, petExpired: false, ownerMounted: false },
+    { id: 'expired-pet-share-0', exp: 1000, sp: 100, share: 0.1, servitorPenalty: 0, petAlive: true, petExpired: true, ownerMounted: false },
+    { id: 'mounted-owner-share-0', exp: 1000, sp: 100, share: 0.1, servitorPenalty: 0, petAlive: true, petExpired: false, ownerMounted: true },
+    { id: 'baby-with-servitor-penalty', exp: 1000, sp: 100, share: 0.1, servitorPenalty: 0.15, petAlive: true, petExpired: false, ownerMounted: false },
+    { id: 'rounding-odd-values', exp: 33, sp: 11, share: 0.1, servitorPenalty: 0, petAlive: true, petExpired: false, ownerMounted: false },
+  ];
+  for (const c of splitCases) vectors.push(vec('pet.owner_share', 'split-' + c.id, c, refPetOwnerSplit(c), 'f64', citations, 'reference_formula'));
+  const damageCases = [
+    { id: 'single-pet-10pct', npcMaxHp: 1000, mobLevel: 40, adjustedExp: 1000, baseSp: 100, pets: [{ npcId: 12077, petLevel: 40, damage: 100, distance: 100 }] },
+    { id: 'two-pets-cap-used-at-1', npcMaxHp: 1000, mobLevel: 40, adjustedExp: 1000, baseSp: 100, pets: [{ npcId: 12077, petLevel: 40, damage: 600, distance: 100 }, { npcId: 12077, petLevel: 40, damage: 600, distance: 100 }] },
+    { id: 'overkill-clamped-by-recorded-hp', npcMaxHp: 1000, mobLevel: 40, adjustedExp: 1000, baseSp: 100, pets: [{ npcId: 12077, petLevel: 40, damage: 5000, recordedHp: 200, distance: 100 }] },
+    { id: 'zero-damage-not-recorded', npcMaxHp: 1000, mobLevel: 40, adjustedExp: 1000, baseSp: 100, pets: [{ npcId: 12077, petLevel: 40, damage: 0, distance: 100 }] },
+    { id: 'skipped-distance-consumes-share', npcMaxHp: 1000, mobLevel: 40, adjustedExp: 1000, baseSp: 100, pets: [{ npcId: 12077, petLevel: 40, damage: 400, distance: 2501 }, { npcId: 12077, petLevel: 40, damage: 300, distance: 2500 }] },
+    { id: 'owner-share-pet-skipped-consumes', npcMaxHp: 1000, mobLevel: 40, adjustedExp: 1000, baseSp: 100, pets: [{ npcId: 12780, petLevel: 40, damage: 400, distance: 100 }, { npcId: 12077, petLevel: 40, damage: 300, distance: 100 }] },
+    { id: 'level-penalty-diff-6', npcMaxHp: 1000, mobLevel: 40, adjustedExp: 1000, baseSp: 100, pets: [{ npcId: 12077, petLevel: 46, damage: 100, distance: 100 }] },
+    { id: 'npc-max-hp-zero-guard', npcMaxHp: 0, mobLevel: 40, adjustedExp: 1000, baseSp: 100, pets: [{ npcId: 12077, petLevel: 40, damage: 100, distance: 100 }] },
+  ];
+  for (const c of damageCases) vectors.push(vec('pet.damage_share', 'damage-' + c.id, c, refPetDamagePipeline(c), 'f64+integer', citations, 'reference_formula'));
+  const penaltyCases = [[40, 40], [46, 40], [47, 40], [48, 40], [49, 40], [45, 40], [30, 40], [1, 80], [80, 1]];
+  for (const [petLevel, mobLevel] of penaltyCases) vectors.push(vec('pet.level_penalty', 'penalty-' + petLevel + '-' + mobLevel, { petLevel, mobLevel },
+    { diff: petLevel - mobLevel, penalty: refPetLevelPenalty(petLevel, mobLevel) }, 'f64', citations, 'reference_formula_checked_against_js'));
+  const xpCases = [
+    { id: '12077-zero-gain', npcId: 12077, exp: 0, sp: 0, expRate: 1, spRate: 1 },
+    { id: '12077-normal-gain', npcId: 12077, exp: 600, sp: 100, expRate: 1, spRate: 1 },
+    { id: '12077-cap-max-exp', npcId: 12077, exp: 639402800, sp: 0, expRate: 1, spRate: 1 },
+    { id: '12077-sp-cap', npcId: 12077, exp: 0, sp: 2147483000, expRate: 1, spRate: 10 },
+    { id: '12077-half-tie', npcId: 12077, exp: 5, sp: 0, expRate: 0.5, spRate: 1 },
+    { id: '12077-zero-rate', npcId: 12077, exp: 600, sp: 100, expRate: 0, spRate: 0 },
+    { id: '12077-negative-rate-no-loss', npcId: 12077, exp: 600, sp: 100, expRate: -1, spRate: -1 },
+    { id: '12077-level2-boundary', npcId: 12077, exp: 636, sp: 0, expRate: 1, spRate: 1 },
+    { id: '12077-level1-just-below', npcId: 12077, exp: 635, sp: 0, expRate: 1, spRate: 1 },
+    { id: '12077-level3-boundary', npcId: 12077, exp: 798, sp: 0, expRate: 1, spRate: 1 },
+    { id: '12780-level1-just-below', npcId: 12780, exp: 125000, sp: 0, expRate: 1, spRate: 1 },
+    { id: '12780-level2-boundary', npcId: 12780, exp: 125001, sp: 0, expRate: 1, spRate: 1 },
+    { id: '12564-rate-scaling', npcId: 12564, exp: 100000, sp: 500, expRate: 2, spRate: 3 },
+  ];
+  for (const c of xpCases) vectors.push(vec('pet.xp_rates_and_caps', 'xp-' + c.id, c, refPetXpAward(c), 'f64+integer', citations, 'reference_formula_checked_against_data'));
+  const pipelineCases = [
+    { id: 'solo-no-pets', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 1, spRate: 1, expMul: 1 },
+    { id: 'solo-damage-pet', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [{ npcId: 12077, petLevel: 40, damage: 100, distance: 100 }], overhit: { overHitEligible: false }, expRate: 1, spRate: 1, expMul: 1 },
+    { id: 'solo-owner-share-baby', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0.1, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 1, spRate: 1, expMul: 1 },
+    { id: 'party2-one-owner-share', npcLevel: 40, baseExp: 2000, baseSp: 200, killerLevel: 40, participants: [40, 40], members: [{ index: 0, ownerShare: 0.1, servitorPenalty: 0 }, { index: 1, ownerShare: 0, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 1, spRate: 1, expMul: 1 },
+    { id: 'solo-servitor-penalty', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0, servitorPenalty: 0.3 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 1, spRate: 1, expMul: 1 },
+    { id: 'solo-overhit-damage-pet', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [{ npcId: 12077, petLevel: 40, damage: 100, distance: 100 }], overhit: { overHitEligible: true, overhitDamage: 250, targetMaxHp: 1000 }, expRate: 1, spRate: 1, expMul: 1 },
+    { id: 'solo-rates-and-expmul', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0.1, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 3, spRate: 2, expMul: 0.22 },
+  ];
+  for (const c of pipelineCases) vectors.push(vec('pet.reward_pipeline', 'pipeline-' + c.id, c, refPetRewardPipeline(c), 'f64+integer', citations, 'pre_cutover_js_transcribed'));
+  addFile('pet-rewards.json', makeFile(['pet.owner_share','pet.damage_share','pet.level_penalty','pet.xp_rates_and_caps','pet.reward_pipeline'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula','reference_formula_checked_against_js','reference_formula_checked_against_data','pre_cutover_js_transcribed'], citationIds: [] }, vectors));
+}
+function buildPetDeathLoss() {
+  const citations = ['l2solo-js-pet-rules','l2solo-js-pet-runtime','l2solo-js-pet-stats-data','lisvus-pet-instance','l2solo-js-c4-skill-effects'];
+  const vectors = [];
+  for (let level = 1; level <= 80; level += 1) {
+    const expBefore = refPetStats(12077, level).exp + 5000;
+    const c = { npcId: 12077, level, expBefore, recovery: 100, pvpZone: false, siegeZone: false };
+    vectors.push(vec('pet.death_loss', 'audit-12077-level-' + level, c, refPetDeath(c), 'f64+integer', citations, 'reference_formula_checked_against_data'));
+  }
+  for (const npcId of [12780, 12564]) for (const level of [1, 2, 20, 40, 79, 80]) {
+    const c = { npcId, level, expBefore: refPetStats(npcId, level).exp + 5000, recovery: 50, pvpZone: false, siegeZone: false };
+    vectors.push(vec('pet.death_loss', 'sample-' + npcId + '-level-' + level, c, refPetDeath(c), 'f64+integer', citations, 'reference_formula_checked_against_data'));
+  }
+  const specialCases = [
+    { id: 'loss-exceeds-current-exp', npcId: 12077, level: 2, expBefore: 10, recovery: 50, pvpZone: false, siegeZone: false },
+    { id: 'revive-0', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 0, pvpZone: false, siegeZone: false },
+    { id: 'revive-50', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 50, pvpZone: false, siegeZone: false },
+    { id: 'revive-100', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 100, pvpZone: false, siegeZone: false },
+    { id: 'revive-negative-clamped', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: -10, pvpZone: false, siegeZone: false },
+    { id: 'revive-over-100-clamped', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 150, pvpZone: false, siegeZone: false },
+    { id: 'revive-fractional', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 33.3, pvpZone: false, siegeZone: false },
+    { id: 'c4-pvp-zone-exempt', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 100, pvpZone: true, siegeZone: false },
+    { id: 'c4-siege-zone-exempt', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 100, pvpZone: false, siegeZone: true },
+  ];
+  for (const c of specialCases) vectors.push(vec('pet.death_loss', c.id, c, { ...refPetDeath(c), referenceDivergence: 'pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones' }, 'f64+integer', citations, 'reference_formula_checked_against_data'));
+  addFile('pet-death-loss.json', makeFile(['pet.death_loss'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula','reference_formula_checked_against_data'], citationIds: [] }, vectors));
+}
+function buildEventFestival() {
+  const citations = ['l2solo-js-npc-rewards','l2solo-js-festival','l2solo-js-seven-signs','l2solo-js-death-experience'];
+  // Festival.kill early-returns without mutation when there is no active run, the tag is
+  // already counted or the session has no actor; otherwise it sets tag.counted + tag.respawn
+  // BEFORE the eligibility checks, so ineligible tagged kills still consume the tag.
+  const baseRun = (roundOverrides = {}) => ({ rounds: { '1-0': { admitted: true, start: 1000, end: 2000, members: [7, 8], score: 3, ...roundOverrides } } });
+  const baseTag = { key: '1-0', start: 1000, delay: 60000, offerings: 1, counted: false };
+  const cases = [
+    { id: 'untagged-npc-normal-rewards', festivalRun: null, run: null, actorId: 7, now: 1500, distance: 10 },
+    { id: 'primary-offering-1', festivalRun: { ...baseTag, offerings: 1 }, run: baseRun(), actorId: 7, now: 1500, distance: 10, scoreBefore: 3 },
+    { id: 'secondary-offering-2', festivalRun: { ...baseTag, offerings: 2 }, run: baseRun(), actorId: 7, now: 1500, distance: 10, scoreBefore: 3 },
+    { id: 'chest-offering-5', festivalRun: { ...baseTag, offerings: 5 }, run: baseRun(), actorId: 7, now: 1500, distance: 10, scoreBefore: 3 },
+    { id: 'already-counted', festivalRun: { ...baseTag, counted: true, respawn: 5000 }, run: baseRun(), actorId: 7, now: 1500, distance: 10, scoreBefore: 3 },
+    { id: 'no-active-run', festivalRun: baseTag, run: null, actorId: 7, now: 1500, distance: 10 },
+    { id: 'no-session-actor', festivalRun: baseTag, run: baseRun(), actorId: 7, actorPresent: false, now: 1500, distance: 10, scoreBefore: 3 },
+    { id: 'round-not-admitted', festivalRun: baseTag, run: baseRun({ admitted: false }), actorId: 7, now: 1500, distance: 10, scoreBefore: 3 },
+    { id: 'start-mismatch', festivalRun: { ...baseTag, start: 999 }, run: baseRun(), actorId: 7, now: 1500, distance: 10, scoreBefore: 3 },
+    { id: 'after-end', festivalRun: baseTag, run: baseRun(), actorId: 7, now: 2000, distance: 10, scoreBefore: 3 },
+    { id: 'actor-not-member', festivalRun: baseTag, run: baseRun(), actorId: 9, now: 1500, distance: 10, scoreBefore: 3 },
+    { id: 'distance-1300-allowed', festivalRun: baseTag, run: baseRun(), actorId: 7, now: 1500, distance: 1300, scoreBefore: 3 },
+    { id: 'distance-1301-rejected', festivalRun: baseTag, run: baseRun(), actorId: 7, now: 1500, distance: 1301, scoreBefore: 3 },
+  ];
+  const vectors = cases.map((c) => vec('event.seven_signs_festival_kill', c.id, c, refFestivalKill(c), 'boolean+integer', citations, 'pre_cutover_js_transcribed'));
+  addFile('event-festival.json', makeFile(['event.seven_signs_festival_kill'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['pre_cutover_js_transcribed'], citationIds: [] }, vectors));
+}
+function buildF64Rounding() {
+  const citations = ['ecma262-math-round','l2solo-rust-cold-world-core-rng','l2solo-js-formulas'];
+  const vectors = [];
+  const values = [0, 1, -1, 0.5, 1.5, 2.5, 3.5, -0.5, -1.5, -2.5, -3.5, 0.49999999999999994, -0.5000000000000001, 2.4999999999999996, 2.5000000000000004, 1e-9, -1e-9, 49.5, 50.5, 9007199254740991, -9007199254740991, 4503599627370495.5];
+  const ops = { round: Math.round, floor: Math.floor, ceil: Math.ceil };
+  for (const op of Object.keys(ops)) {
+    for (const x of values) {
+      const value = ops[op](x);
+      const negativeZero = Object.is(value, -0);
+      vectors.push(vec('math.f64_rounding', op + '-' + String(x), { op, x }, { value: negativeZero ? 0 : value, negativeZero }, 'f64', citations, 'reference_runtime_node'));
+    }
+  }
+  for (const op of Object.keys(ops)) {
+    for (const special of ['NaN', 'Infinity', '-Infinity']) {
+      const x = special === 'NaN' ? NaN : special === 'Infinity' ? Infinity : -Infinity;
+      const value = ops[op](x);
+      vectors.push(vec('math.f64_rounding', op + '-' + special, { op, special }, { special: Number.isNaN(value) ? 'NaN' : value === Infinity ? 'Infinity' : '-Infinity', value: null }, 'f64', citations, 'reference_runtime_node'));
+    }
+  }
+  addFile('f64-rounding-semantics.json', makeFile(['math.f64_rounding'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_runtime_node', 'exact_rational_model'], citationIds: [] }, vectors));
+}
+function buildRngRollSemantics() {
+  const citations = ['l2solo-js-progression-rates','l2solo-js-hit-rules','l2solo-js-pk-drop-policy','l2solo-js-formulas','l2solo-rust-cold-world-core-rng','l2solo-rust-cold-world-core-hit-rules','l2solo-rust-hot-combat-core'];
+  const vectors = [];
+  const rollCases = [
+    { id: 'strict-tie-miss', u: 0.5, chance: 0.5, inclusive: false },
+    { id: 'inclusive-tie-hit', u: 0.5, chance: 0.5, inclusive: true },
+    { id: 'strict-zero-zero-miss', u: 0, chance: 0, inclusive: false },
+    { id: 'inclusive-zero-zero-hit', u: 0, chance: 0, inclusive: true },
+    { id: 'strict-below-hit', u: 0.25, chance: 0.5, inclusive: false },
+    { id: 'strict-above-miss', u: 0.75, chance: 0.5, inclusive: false },
+    { id: 'strict-one-chance-hit', u: 0.9999999999999999, chance: 1, inclusive: false },
+    { id: 'inclusive-one-chance-hit', u: 0.9999999999999999, chance: 1, inclusive: true },
+  ];
+  for (const c of rollCases) vectors.push(vec('rng.roll_semantics', 'roll-' + c.id, { kind: 'roll', ...c }, { hit: c.inclusive ? c.u <= c.chance : c.u < c.chance }, 'boolean+f64', citations, 'reference_formula'));
+  const groupCases = [
+    { id: 'group-100-boundary-hit', overall: 100, rate: 1, minimumChance: 0, roll: 1 },
+    { id: 'group-100-boundary-miss', overall: 100, rate: 1, minimumChance: 0, roll: 1.0000001 },
+    { id: 'group-50-half-hit', overall: 50, rate: 1, minimumChance: 0, roll: 0.5 },
+    { id: 'group-50-half-miss', overall: 50, rate: 1, minimumChance: 0, roll: 0.5000001 },
+    { id: 'group-zero-chance-never-hits', overall: 0, rate: 1, minimumChance: 0, roll: 0 },
+    { id: 'group-minimum-chance-floor', overall: 0, rate: 1, minimumChance: 0.0001, roll: 0.0000009 },
+    { id: 'group-minimum-chance-miss', overall: 0, rate: 1, minimumChance: 0.0001, roll: 0.000001 },
+    { id: 'group-clamp-100', overall: 200, rate: 1, minimumChance: 0, roll: 0.999 },
+  ];
+  for (const c of groupCases) {
+    const chance = Math.min(100, Math.max(c.minimumChance, Math.max(0, c.overall) * c.rate));
+    const hit = chance > 0 && c.roll * 100 <= chance;
+    vectors.push(vec('rng.roll_semantics', 'group-' + c.id, { kind: 'group', ...c }, { chance, hit }, 'boolean+f64', citations, 'reference_formula'));
+  }
+  const hitCases = [
+    { id: 'hit-cold-tie-miss', accuracy: 50, evasion: 50, roll: 0.8, mode: 'cold' },
+    { id: 'hit-hot-tie-hit', accuracy: 50, evasion: 50, roll: 0.8, mode: 'hot' },
+    { id: 'hit-cold-below-hit', accuracy: 50, evasion: 50, roll: 0.799999, mode: 'cold' },
+    { id: 'hit-low-clamp', accuracy: 0, evasion: 100, roll: 0.2, mode: 'cold' },
+    { id: 'hit-high-clamp', accuracy: 100, evasion: 0, roll: 0.98, mode: 'hot' },
+    { id: 'hit-z-diff-modifier', accuracy: 20, evasion: 20, roll: 0.9, mode: 'hot', context: { behind: true, front: false, night: false }, zDiff: 60 },
+  ];
+  for (const c of hitCases) {
+    const context = c.context || { behind: false, front: true, night: false };
+    const chance = refHitChance(c.accuracy, c.evasion, context, c.zDiff || 0).chance;
+    const hit = c.mode === 'cold' ? c.roll < chance : chance >= c.roll;
+    vectors.push(vec('rng.roll_semantics', c.id, { kind: 'hit', ...c, context, zDiff: c.zDiff || 0 }, { chance, hit }, 'boolean+f64', citations, c.id === 'hit-z-diff-modifier' ? 'reference_formula_checked_against_js' : 'reference_formula'));
+  }
+  const weightedCases = [
+    { id: 'weighted-first', weights: [1, 1], roll: 0 },
+    { id: 'weighted-tie-selects-next', weights: [1, 1], roll: 1 },
+    { id: 'weighted-last-before-total', weights: [1, 1], roll: 1.999 },
+    { id: 'weighted-zero-skipped', weights: [0, 2], roll: 0.5 },
+    { id: 'weighted-zero-between', weights: [1, 0, 2], roll: 1 },
+    { id: 'weighted-fallback-last-positive', weights: [1, 1], roll: 5 },
+    { id: 'weighted-all-zero-no-selection', weights: [0, 0], roll: 0 },
+  ];
+  for (const c of weightedCases) {
+    const total = c.weights.reduce((a, b) => a + b, 0);
+    vectors.push(vec('rng.roll_semantics', 'weighted-' + c.id, { kind: 'weighted', ...c }, { selectedIndex: refWeightedPick(c.weights, c.roll), total }, 'integer+f64', citations, 'reference_formula'));
+  }
+  const remainderCases = [
+    { id: 'remainder-hit', remainder: 50, roll: 0.499 },
+    { id: 'remainder-tie-miss', remainder: 50, roll: 0.5 },
+    { id: 'remainder-zero-miss', remainder: 0, roll: 0 },
+    { id: 'remainder-100-hit', remainder: 100, roll: 0.999999 },
+  ];
+  for (const c of remainderCases) vectors.push(vec('rng.roll_semantics', 'remainder-' + c.id, { kind: 'remainder', ...c }, { bonus: c.roll * 100 < c.remainder }, 'boolean+f64', citations, 'reference_formula'));
+  const critCases = [
+    { id: 'crit-below', ratePermille: 500, roll: 0.499 },
+    { id: 'crit-tie-miss', ratePermille: 500, roll: 0.5 },
+    { id: 'crit-zero', ratePermille: 0, roll: 0 },
+    { id: 'crit-max', ratePermille: 1000, roll: 0.999 },
+  ];
+  for (const c of critCases) vectors.push(vec('rng.roll_semantics', 'crit-' + c.id, { kind: 'crit', ...c }, { critical: c.roll * 1000 < c.ratePermille }, 'boolean+f64', citations, 'reference_formula_checked_against_js'));
+  addFile('rng-roll-semantics.json', makeFile(['rng.roll_semantics'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula','reference_formula_checked_against_js'], citationIds: [] }, vectors));
+}
+function buildC4TableSchema() {
+  const citations = ['l2solo-js-experience-data','l2solo-js-active-skills-data','l2solo-js-pet-stats-data','l2solo-data-skills-tree','l2solo-js-npc-skills-data'];
+  const vectors = [];
+  const expSrc = pinnedDataJson('data/Templates/Experience/experience.json');
+  vectors.push(vec('data.c4_table_schema', 'experience-table', { table: 'data/Templates/Experience/experience.json' },
+    { length: expSrc.length, first: expSrc[0], last: expSrc[expSrc.length - 1], strictlyIncreasing: expSrc.every((v, i) => i === 0 || v > expSrc[i - 1]), c4CapThreshold: expSrc[78], c4MaxAllowedExp: expSrc[78] - 1, level78StartThreshold: expSrc[77] },
+    'integer+boolean', citations, 'reference_data_comparison'));
+  const petNpcIds = [...new Set(PET_STATS.rows.map((r) => r.npcId))].sort((a, b) => a - b);
+  const petCounts = Object.fromEntries(petNpcIds.map((id) => [id, PET_STATS.rows.filter((r) => r.npcId === id).length]));
+  const petRanges = petNpcIds.every((id) => { const rows = PET_STATS.rows.filter((r) => r.npcId === id).map((r) => r.level).sort((a, b) => a - b); return rows[0] === 1 && rows[rows.length - 1] === 81 && rows.length === 81; });
+  vectors.push(vec('data.c4_table_schema', 'pet-stats-table', { table: 'data/Pets/c4-stats.json' },
+    { rows: PET_STATS.rows.length, npcIds: petNpcIds, rowsPerNpc: petCounts, levels1to81: petRanges, maxExpSentinel: { 12077: refPetStats(12077, 81).exp, 12780: refPetStats(12780, 81).exp, 12564: refPetStats(12564, 81).exp } },
+    'integer+boolean', citations, 'reference_data_comparison'));
+  const activeIds = ACTIVE_SKILLS.map((s) => Number(s.selfId));
+  const activePowers = (id) => skillRow(id).levels.map((lv) => lv.power);
+  vectors.push(vec('data.c4_table_schema', 'active-skills-table', { table: 'data/Skills/Active/active.json' },
+    { count: ACTIVE_SKILLS.length, uniqueIds: new Set(activeIds).size, skill1016Powers: activePowers(1016), skill1254Powers: activePowers(1254), skill2014: skillRow(2014).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2049: skillRow(2049).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2062: skillRow(2062).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2167: skillRow(2167).levels.map((lv) => ({ level: lv.level, power: lv.power })), skill2179: skillRow(2179).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })) },
+    'integer', citations, 'reference_data_comparison'));
+  const treeIds = new Set(); let treeEntries = 0; let pMin = Infinity, pMax = -Infinity;
+  for (const c of SKILL_TREE) for (const s of c.skills) { treeIds.add(Number(s.selfId)); treeEntries += 1; for (const row of s.levels || []) { pMin = Math.min(pMin, Number(row.pLevel)); pMax = Math.max(pMax, Number(row.pLevel)); } }
+  vectors.push(vec('data.c4_table_schema', 'skill-tree-table', { table: 'data/Skills/Tree/tree.json' },
+    { classes: SKILL_TREE.length, distinctSkillIds: treeIds.size, entries: treeEntries, missingDefinitions: [...treeIds].filter((id) => !SKILL_DEF_LEVELS.has(id)).length, pLevelMin: pMin, pLevelMax: pMax },
+    'integer', citations, 'reference_data_comparison'));
+  const baseline = readRepoJson('verification/c4/data-audit/d2-baseline.json');
+  vectors.push(vec('data.c4_table_schema', 'data-audit-baseline', { manifest: 'verification/c4/data-audit/d2-baseline.json' },
+    { baselineId: baseline.baselineId, sourceFiles: Object.keys(baseline.sourceFiles || {}).length, sections: Object.keys(baseline.expected || {}).length },
+    'integer', citations, 'reference_data_comparison'));
+  addFile('c4-table-schema.json', makeFile(['data.c4_table_schema'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_data_comparison'], citationIds: [] }, vectors));
+}
+
 function crossCheck() {
   const realMob = loadPreCutover("src/GameServer/Progression/MobExperience.js");
   const realParty = loadPreCutover("src/GameServer/Actor/PartyRewardMath.js");
@@ -8745,6 +9645,268 @@ function crossCheck() {
   assertClose(realGrandBossRules.isEncounterNpc({ selfId: 12002 }), true, 'GrandBossRules.isEncounterNpc minion');
   const gremlinControl = readRepoJson('data/Npcs/npcs.json').find((row) => Number(row.selfId) === 5198);
   assertClose(realRaidBalance.isRaidEntityTemplate(gremlinControl), false, 'RaidBossBalance gremlin control');
+  // ---- D1+D8 coverage cross-checks (task-62) ----
+  {
+    const lvlFile = JSON.parse(files.get('oracle-vectors/progression-level-up.json'));
+    for (const v of lvlFile.vectors) {
+      if (v.id === 'tree-data-coverage') {
+        const ids = new Set(); let entries = 0;
+        for (const c of SKILL_TREE) for (const s of c.skills) { ids.add(Number(s.selfId)); entries += 1; }
+        assertClose({ classes: SKILL_TREE.length, distinctSkillIds: ids.size, entries, missingDefinitions: [...ids].filter((id) => !SKILL_DEF_LEVELS.has(id)).sort((a, b) => a - b) }, v.expected, 'levelup tree data ' + v.id);
+      } else if (v.id === 'multi-level-jump-final-level-once') {
+        assertClose({ atJumpFrom: refTreeSkillSelection(0, v.inputs.jumpFrom, v.inputs.skillIds), atTarget: refTreeSkillSelection(0, v.inputs.targetLevel, v.inputs.skillIds), totalAwardsAtTarget: refLevelUpAwards(0, v.inputs.targetLevel).length, totalAwardsAtJumpFrom: refLevelUpAwards(0, v.inputs.jumpFrom).length }, v.expected, 'levelup jump ' + v.id);
+      } else if (v.inputs.owned) {
+        assertClose({ upserts: refLevelUpUpsert(v.inputs.classId, v.inputs.targetLevel, v.inputs.owned).filter((u) => v.inputs.owned.some(([id]) => id === u.selfId)) }, v.expected, 'levelup upsert ' + v.id);
+      } else {
+        assertClose({ skills: refTreeSkillSelection(v.inputs.classId, v.inputs.targetLevel, v.inputs.skillIds), awardCount: refLevelUpAwards(v.inputs.classId, v.inputs.targetLevel).length }, v.expected, 'levelup ' + v.id);
+      }
+    }
+    const eligFile = JSON.parse(files.get('oracle-vectors/exp-kill-eligibility.json'));
+    for (const v of eligFile.vectors) {
+      const ref = refKillEligibility(v.inputs);
+      assertClose(ref, v.expected, 'eligibility ' + v.id);
+      if (v.expected.eligible) {
+        const gap = realMob.rewards(v.inputs.baseExp, v.inputs.baseSp, v.expected.rewardLevel, v.inputs.npcLevel);
+        assertClose({ gapExp: gap.exp, gapSp: gap.sp }, { gapExp: v.expected.gapExp, gapSp: v.expected.gapSp }, 'eligibility gap ' + v.id);
+      }
+    }
+    const expMulFile = JSON.parse(files.get('oracle-vectors/exp-mul-application.json'));
+    for (const v of expMulFile.vectors) {
+      const i = v.inputs;
+      const expected = i.mode === 'kill'
+        ? { exp: refKillExp(i.shareExp, i.expRate, i.expMul), sp: refKillSp(i.shareSp, i.spRate), expWithAlt: refKillExp(i.shareExp, i.expRate, i.expMulAlt), spWithAlt: refKillSp(i.shareSp, i.spRate), spUnaffectedByExpMul: true }
+        : { exp: refQuestExp(i.stepExp, i.questExpRate, i.expMul), sp: refQuestSp(i.stepSp, i.questSpRate), expWithAlt: refQuestExp(i.stepExp, i.questExpRate, i.expMulAlt), spWithAlt: refQuestSp(i.stepSp, i.questSpRate), spUnaffectedByExpMul: true };
+      assertClose(expected, v.expected, 'expMul ' + v.id);
+      if (v.expected.sp !== v.expected.spWithAlt) throw new Error('expMul SP must not change: ' + v.id);
+    }
+    const spFile = JSON.parse(files.get('oracle-vectors/sp-give-sp.json'));
+    for (const v of spFile.vectors) {
+      if (v.id === 'data-skill-2167-powers') {
+        const row = skillRow(2167);
+        assertClose({ name: row.template.name, levels: row.levels.map((lv) => ({ level: lv.level, power: lv.power })), powers: row.levels.map((lv) => lv.power) }, v.expected, 'giveSp data ' + v.id);
+      } else {
+        assertClose(refGiveSp(v.inputs.sp, v.inputs.power), v.expected, 'giveSp ' + v.id);
+      }
+    }
+    const scopeFile = JSON.parse(files.get('oracle-vectors/party-scope.json'));
+    for (const v of scopeFile.vectors) {
+      const ref = refPartyScope(v.inputs);
+      assertClose(ref, { partySize: v.expected.partySize, bonus: v.expected.bonus, validIndexes: v.expected.validIndexes, shares: v.expected.shares, channelMembersIgnored: v.expected.channelMembersIgnored }, 'party scope ref ' + v.id);
+      assertClose(realParty.partyBonus(v.inputs.partyLevels.length), v.expected.bonus, 'party scope bonus JS ' + v.id);
+      assertClose(realParty.validMemberIndexes(v.inputs.partyLevels), v.expected.validIndexes, 'party scope cutoff JS ' + v.id);
+      assertClose(realParty.sharesForLevels(v.inputs.partyLevels, v.inputs.exp, v.inputs.sp), v.expected.shares, 'party scope shares JS ' + v.id);
+      if (v.expected.channelMembersIgnored !== (v.inputs.channelExtraLevels || []).length) throw new Error('party scope channel count ' + v.id);
+    }
+    const dropFile = JSON.parse(files.get('oracle-vectors/npc-death-drop.json'));
+    for (const v of dropFile.vectors) {
+      if (v.id === 'lisvus-config-defaults') { assertClose({ playerRateDropPct: 5, playerRateDropItemPct: 70, playerRateDropEquipPct: 25, playerRateDropEquipWeaponPct: 5, playerDropLimit: 3, minLevelExclusive: 4 }, v.expected, 'npc drop config'); continue; }
+      const out = refNpcDeathDrop({ ...v.inputs });
+      const shape = (o) => ({ branch: o.branch, dropRollHit: o.dropRollHit, dropped: o.dropped, rngDraws: o.rngDraws });
+      const expected = shape(v.expected);
+      assertClose(shape(out), expected, 'npc drop ref ' + v.id);
+      assertClose(v.expected.playerDropLimit, v.inputs.playerDropLimit ?? 3, 'npc drop limit ' + v.id);
+      if (v.inputs.rolls) {
+        assertClose(v.inputs.killerKind, 'npc', 'npc drop plan killer ' + v.id);
+        assertClose(Number(v.inputs.level) >= 5, true, 'npc drop plan level ' + v.id);
+        assertClose(v.expected.branch, 'npc_non_karma', 'npc drop plan branch ' + v.id);
+        // Independent plan replay over the explicit roll list (drop roll then per-candidate rolls).
+        const rolls = v.inputs.rolls;
+        const dropChance = Number(v.inputs.playerRateDrop ?? 5);
+        const limit = Number(v.inputs.playerDropLimit ?? 3);
+        const hit = rolls[0] < dropChance / 100;
+        let cursor = 1;
+        const dropped = [];
+        if (hit) {
+          for (const candidate of v.inputs.candidates || []) {
+            if (dropped.length >= limit) break;
+            if (candidate.eligible === false) continue;
+            const chancePct = candidate.equipped ? (candidate.isWeapon ? 5 : 25) : 70;
+            if (rolls[cursor++] < chancePct / 100) dropped.push(Number(candidate.itemId));
+          }
+        }
+        assertClose({ branch: 'npc_non_karma', dropRollHit: hit, dropped, rngDraws: cursor }, expected, 'npc drop plan independent ' + v.id);
+      }
+    }
+    const questStateFile = JSON.parse(files.get('oracle-vectors/quest-state.json'));
+    const qsDb = { calls: [], setCharacterQuest: (...args) => { qsDb.calls.push(args); return Promise.resolve(); } };
+    const realQuestState = loadPreCutover('src/GameServer/Quest/QuestState.js', { invoke: (name) => (name === 'Database' ? qsDb : {}) });
+    if (!realQuestState) throw new Error('QuestState.js replay unavailable');
+    for (const v of questStateFile.vectors) {
+      if (v.ruleId === 'quest.state_machine' && v.inputs.kind === 'exit') {
+        qsDb.calls.length = 0;
+        const session = { actor: { fetchId: () => 1 }, dataSendToMe: () => {} };
+        const qs = new realQuestState(session, { id: 258 }, { state: v.inputs.current.status, variables: v.inputs.current.variables });
+        qs.exit(v.inputs.repeatable);
+        assertClose({ status: qs.state, variables: qs.variables }, { status: v.expected.state.status, variables: v.expected.state.variables }, 'quest exit JS ' + v.id);
+        assertClose(qsDb.calls.length, 1, 'quest exit save calls ' + v.id);
+      } else if (v.ruleId === 'quest.state_machine' && v.inputs.kind === 'stale') {
+        qsDb.calls.length = 0;
+        const session = { actor: { fetchId: () => v.inputs.loadedActorId }, dataSendToMe: () => {} };
+        const qs = new realQuestState(session, { id: v.inputs.questId }, { state: v.inputs.state, variables: v.inputs.variables });
+        session.actor = { fetchId: () => v.inputs.sessionActorId };
+        qs.save();
+        assertClose(qsDb.calls.length === 1, v.expected.saved, 'quest stale save JS ' + v.id);
+        if (v.expected.saved) assertClose({ actor: qsDb.calls[0][0], quest: qsDb.calls[0][1], state: qsDb.calls[0][2], variables: qsDb.calls[0][3] }, { actor: v.inputs.sessionActorId, quest: v.inputs.questId, state: v.inputs.state, variables: v.inputs.variables }, 'quest save args ' + v.id);
+      } else if (v.ruleId === 'quest.state_machine' && v.inputs.kind === 'cas') {
+        assertClose(refQuestCas(v.inputs), v.expected, 'quest cas ' + v.id);
+      } else if (v.ruleId === 'quest.state_machine' && v.inputs.kind === 'completed') {
+        assertClose(v.inputs.status !== 'completed', v.expected.canStart, 'quest canStart ' + v.id);
+      } else if (v.ruleId === 'quest.item_rewards') {
+        assertClose(refQuestItem(v.inputs), v.expected, 'quest item ' + v.id);
+        if (v.inputs.kind === 'trial') {
+          // Independent per-quest trial mapping replay (Database.applyQuestStep).
+          const trialMap = { 212: 3027, 218: 3026, 224: 3028, 229: 3029 };
+          const eligible = v.inputs.equipped ? trialMap[Number(v.inputs.questId)] === Number(v.inputs.selfId) : true;
+          assertClose({ eligible }, v.expected, 'quest trial independent ' + v.id);
+        }
+      }
+    }
+    const creditFile = JSON.parse(files.get('oracle-vectors/quest-kill-credit.json'));
+    for (const v of creditFile.vectors) {
+      if (v.inputs.kind === 'recipient') assertClose({ recipient: refQuestRecipient(v.inputs) }, v.expected, 'quest credit recipient ' + v.id);
+      else if (v.inputs.kind === 'delivery') {
+        assertClose(refPartyKillCreditDelivery(v.inputs), v.expected, 'quest credit delivery ' + v.id);
+        assertClose(v.expected.rewardedIds.every((cid) => v.expected.deliveries[cid]?.eligible === true), true, 'quest credit rewardedIds eligible ' + v.id);
+      }
+      else if (v.inputs.kind === 'member') {
+        const c = v.inputs;
+        const eligible = c.alive && c.inWorld && !c.leaving && !c.isBot && c.distance <= 2500 && Math.abs(c.z - c.npcZ) <= 400;
+        assertClose({ eligible }, v.expected, 'quest credit member ' + v.id);
+      }
+    }
+    const beginnerFile = JSON.parse(files.get('oracle-vectors/quest-beginner-policy.json'));
+    for (const v of beginnerFile.vectors) {
+      const i = v.inputs;
+      if (i.kind === 'policy') assertClose({ eligible: refBeginnerPolicy(i.policy, i.flag) }, v.expected, 'beginner policy ' + v.id);
+      else if (i.kind === 'plan') assertClose({ plan: refBeginnerPlan(i.policy, i.flag, i.received, i.threshold, i.mage) }, v.expected, 'beginner plan ' + v.id);
+      else if (i.kind === 'flag') assertClose({ flag: refBeginnerFlagForNewCharacter(i.policy, i.existingCount) }, v.expected, 'beginner flag ' + v.id);
+    }
+    const clanSpFile = JSON.parse(files.get('oracle-vectors/quest-clan-sp.json'));
+    const clanSrc = fs.readFileSync(path.join(REPO_ROOT, 'crates/l2-clan-core/src/clan_rules_ext.rs'), 'utf8');
+    const allianceConst = Number((clanSrc.match(/ALLIANCE_SP_REWARD:\s*u32\s*=\s*([0-9_]+)/) || [])[1].replace(/_/g, ''));
+    const ambitionConst = Number((clanSrc.match(/AMBITION_SP_REWARD:\s*u32\s*=\s*([0-9_]+)/) || [])[1].replace(/_/g, ''));
+    for (const v of clanSpFile.vectors) {
+      if (v.id === 'constants') { assertClose({ q501AllianceSpReward: allianceConst, q503AmbitionSpReward: ambitionConst }, { q501AllianceSpReward: v.expected.q501AllianceSpReward, q503AmbitionSpReward: v.expected.q503AmbitionSpReward }, 'clan sp native constants'); }
+      else if (v.inputs.questId === 501) { const out = refClanAllianceSp(v.inputs.spBefore, v.inputs.questSpRate); assertClose({ reward: out.reward, spAfter: out.spAfter, expGranted: 0, expMulApplied: false, takes: v.inputs.takes, gives: v.inputs.gives }, v.expected, 'q501 sp ' + v.id); }
+      else if (v.inputs.questId === 503) { const out = refClanAmbitionSp(v.inputs.spBefore, v.inputs.questSpRate); assertClose({ reward: out.reward, spAfter: out.spAfter, expGranted: 0, expMulApplied: false }, v.expected, 'q503 sp ' + v.id); }
+    }
+    const petRewardsFile = JSON.parse(files.get('oracle-vectors/pet-rewards.json'));
+    const ownerShareByControl = { 2375: 0, 3500: 0, 3501: 0, 3502: 0, 4422: 0, 4423: 0, 4424: 0, 6648: 0.1, 6649: 0.1, 6650: 0.1, 4425: 1 };
+    for (const v of petRewardsFile.vectors) {
+      if (v.ruleId === 'pet.owner_share' && v.id.startsWith('owner-share-')) {
+        const expectedShare = v.inputs.controlItemId === null ? 0 : (realPetRules.TYPES[v.inputs.controlItemId]?.ownerShare || 0);
+        assertClose(expectedShare, v.expected.ownerShare, 'pet owner share JS ' + v.id);
+        if (v.inputs.controlItemId !== null) assertClose(ownerShareByControl[v.inputs.controlItemId], v.expected.ownerShare, 'pet owner share control map ' + v.id);
+      } else if (v.ruleId === 'pet.owner_share') {
+        assertClose(refPetOwnerSplit(v.inputs), v.expected, 'pet owner split ' + v.id);
+      } else if (v.ruleId === 'pet.damage_share') {
+        assertClose(refPetDamagePipeline(v.inputs), v.expected, 'pet damage ' + v.id);
+      } else if (v.ruleId === 'pet.level_penalty') {
+        assertClose(realPetRules.levelPenalty(v.inputs.petLevel, v.inputs.mobLevel), v.expected.penalty, 'pet level penalty JS ' + v.id);
+      } else if (v.ruleId === 'pet.xp_rates_and_caps') {
+        assertClose(refPetXpAward(v.inputs), v.expected, 'pet xp ' + v.id);
+        assertClose(realPetRules.levelFor(v.inputs.npcId, v.expected.expAfter), v.expected.level, 'pet xp levelFor JS ' + v.id);
+        assertClose(realPetRules.stats(v.inputs.npcId, 81).exp - 1, v.expected.maxExp, 'pet xp maxExp JS ' + v.id);
+      } else if (v.ruleId === 'pet.reward_pipeline') {
+        const ref = refPetRewardPipeline(v.inputs);
+        assertClose(ref, v.expected, 'pet pipeline ref ' + v.id);
+        const gap = realMob.rewards(v.inputs.baseExp, v.inputs.baseSp, ref.rewardLevel, v.inputs.npcLevel);
+        assertClose({ exp: gap.exp, sp: gap.sp }, { exp: ref.gapExp, sp: ref.gapSp }, 'pet pipeline gap JS ' + v.id);
+        const oh = realOverhit.resolveContext(v.inputs.overhit || {}, gap.exp);
+        assertClose({ eligible: oh.eligible, adjustedExp: oh.adjustedExp }, { eligible: ref.overhit.eligible, adjustedExp: ref.overhit.adjustedExp }, 'pet pipeline overhit JS ' + v.id);
+        const shares = realParty.sharesForLevels(v.inputs.participants, ref.petDamage.partyExpBase, ref.petDamage.partySpBase);
+        assertClose(shares, ref.shares, 'pet pipeline shares JS ' + v.id);
+      }
+    }
+    const petDeathFile = JSON.parse(files.get('oracle-vectors/pet-death-loss.json'));
+    for (const v of petDeathFile.vectors) {
+      const ref = refPetDeath(v.inputs);
+      assertClose(ref, { zoneExempt: v.expected.zoneExempt, deathLoss: v.expected.deathLoss, lostExp: v.expected.lostExp, expAfter: v.expected.expAfter, levelAfter: v.expected.levelAfter, recovery: v.expected.recovery, restored: v.expected.restored, expAfterRevive: v.expected.expAfterRevive, levelAfterRevive: v.expected.levelAfterRevive }, 'pet death ref ' + v.id);
+      const jsLoss = v.expected.zoneExempt ? 0 : realPetRules.deathLoss(v.inputs.npcId, v.inputs.level);
+      assertClose(jsLoss, v.expected.deathLoss, 'pet death loss JS ' + v.id);
+      assertClose(realPetRules.levelFor(v.inputs.npcId, v.expected.expAfter), v.expected.levelAfter, 'pet death levelAfter JS ' + v.id);
+      assertClose(realPetRules.levelFor(v.inputs.npcId, v.expected.expAfterRevive), v.expected.levelAfterRevive, 'pet death revive level JS ' + v.id);
+    }
+    const festivalFile = JSON.parse(files.get('oracle-vectors/event-festival.json'));
+    for (const v of festivalFile.vectors) {
+      assertClose(refFestivalKill(v.inputs), v.expected, 'festival ' + v.id);
+      const tag = v.inputs.festivalRun;
+      const lateTag = tag && v.inputs.run && tag.counted !== true && v.inputs.actorPresent !== false;
+      if (lateTag && v.expected.offeringsAdded === 0) {
+        assertClose(v.expected.counted, true, 'festival ineligible consumed tag ' + v.id);
+        assertClose(v.expected.respawnMs, v.inputs.now + tag.delay, 'festival ineligible respawn ' + v.id);
+      }
+      if (lateTag && v.expected.offeringsAdded > 0) {
+        assertClose(v.expected.counted, true, 'festival eligible counted ' + v.id);
+        assertClose(v.expected.respawnMs, v.inputs.now + tag.delay, 'festival eligible respawn ' + v.id);
+      }
+      if (!lateTag) {
+        assertClose(v.expected.counted, tag ? tag.counted === true : false, 'festival early-return counted ' + v.id);
+        assertClose(v.expected.respawnMs, tag ? (tag.respawn ?? null) : null, 'festival early-return respawn ' + v.id);
+      }
+    }
+    const roundingFile = JSON.parse(files.get('oracle-vectors/f64-rounding-semantics.json'));
+    const jsOps = { round: Math.round, floor: Math.floor, ceil: Math.ceil };
+    for (const v of roundingFile.vectors) {
+      if (v.inputs.special !== undefined) {
+        const x = v.inputs.special === 'NaN' ? NaN : v.inputs.special === 'Infinity' ? Infinity : -Infinity;
+        const value = jsOps[v.inputs.op](x);
+        assertClose({ special: Number.isNaN(value) ? 'NaN' : value === Infinity ? 'Infinity' : '-Infinity', value: null }, v.expected, 'rounding special ' + v.id);
+      } else {
+        const value = jsOps[v.inputs.op](v.inputs.x);
+        const negativeZero = Object.is(value, -0);
+        assertClose({ value: negativeZero ? 0 : value, negativeZero }, v.expected, 'rounding ' + v.id);
+      }
+    }
+    const rngFile = JSON.parse(files.get('oracle-vectors/rng-roll-semantics.json'));
+    for (const v of rngFile.vectors) {
+      const i = v.inputs;
+      if (i.kind === 'roll') assertClose({ hit: i.inclusive ? i.u <= i.chance : i.u < i.chance }, v.expected, 'rng roll ' + v.id);
+      else if (i.kind === 'group') {
+        const chance = Math.min(100, Math.max(i.minimumChance, Math.max(0, i.overall) * i.rate));
+        assertClose({ chance, hit: chance > 0 && i.roll * 100 <= chance }, v.expected, 'rng group ' + v.id);
+      } else if (i.kind === 'hit') {
+        const js = realFormulas.hitChance(i.accuracy, i.evasion, i.context, i.zDiff);
+        assertClose(js, v.expected.chance, 'rng hit chance JS ' + v.id);
+        assertClose(i.mode === 'cold' ? i.roll < js : js >= i.roll, v.expected.hit, 'rng hit roll ' + v.id);
+      } else if (i.kind === 'weighted') {
+        assertClose(refWeightedPick(i.weights, i.roll), v.expected.selectedIndex, 'rng weighted ref ' + v.id);
+        const total = i.weights.reduce((a, b) => a + b, 0);
+        if (total > 0) {
+          const items = i.weights.map((w, index) => ({ selfId: 5000 + index, chance: w }));
+          const group = { overall: 100, items };
+          const selected = realRates.selectDropItem(group, 1, () => i.roll / total);
+          const selectedIndex = selected === null ? null : items.indexOf(selected);
+          assertClose(selectedIndex, v.expected.selectedIndex, 'rng weighted JS ' + v.id);
+        }
+      } else if (i.kind === 'remainder') assertClose(i.roll * 100 < i.remainder, v.expected.bonus, 'rng remainder ' + v.id);
+      else if (i.kind === 'crit') {
+        const critical = realFormulas.rollCritical(i.ratePermille, () => i.roll);
+        assertClose(critical, v.expected.critical, 'rng crit JS ' + v.id);
+      }
+    }
+    const tableFile = JSON.parse(files.get('oracle-vectors/c4-table-schema.json'));
+    for (const v of tableFile.vectors) {
+      if (v.id === 'experience-table') {
+        assertClose({ length: C4_TABLE.length, first: C4_TABLE[0], last: C4_TABLE[C4_TABLE.length - 1], strictlyIncreasing: C4_TABLE.every((x, idx) => idx === 0 || x > C4_TABLE[idx - 1]), c4CapThreshold: C4_TABLE[78], c4MaxAllowedExp: C4_TABLE[78] - 1, level78StartThreshold: C4_TABLE[77] }, v.expected, 'table exp ' + v.id);
+      } else if (v.id === 'pet-stats-table') {
+        const ids = [...new Set(PET_STATS.rows.map((r) => r.npcId))].sort((a, b) => a - b);
+        const counts = Object.fromEntries(ids.map((id) => [id, PET_STATS.rows.filter((r) => r.npcId === id).length]));
+        const levelsOk = ids.every((id) => { const rows = PET_STATS.rows.filter((r) => r.npcId === id).map((r) => r.level).sort((a, b) => a - b); return rows[0] === 1 && rows[rows.length - 1] === 81 && rows.length === 81; });
+        assertClose({ rows: PET_STATS.rows.length, npcIds: ids, rowsPerNpc: counts, levels1to81: levelsOk, maxExpSentinel: { 12077: refPetStats(12077, 81).exp, 12780: refPetStats(12780, 81).exp, 12564: refPetStats(12564, 81).exp } }, v.expected, 'table pets ' + v.id);
+      } else if (v.id === 'active-skills-table') {
+        const activePowers = (id) => skillRow(id).levels.map((lv) => lv.power);
+        assertClose({ count: ACTIVE_SKILLS.length, uniqueIds: new Set(ACTIVE_SKILLS.map((s) => Number(s.selfId))).size, skill1016Powers: activePowers(1016), skill1254Powers: activePowers(1254), skill2014: skillRow(2014).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2049: skillRow(2049).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2062: skillRow(2062).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })), skill2167: skillRow(2167).levels.map((lv) => ({ level: lv.level, power: lv.power })), skill2179: skillRow(2179).levels.map((lv) => ({ power: lv.power, itemId: lv.itemId })) }, v.expected, 'table active ' + v.id);
+      } else if (v.id === 'skill-tree-table') {
+        const ids = new Set(); let entries = 0; let pMin = Infinity, pMax = -Infinity;
+        for (const c of SKILL_TREE) for (const s of c.skills) { ids.add(Number(s.selfId)); entries += 1; for (const row of s.levels || []) { pMin = Math.min(pMin, Number(row.pLevel)); pMax = Math.max(pMax, Number(row.pLevel)); } }
+        assertClose({ classes: SKILL_TREE.length, distinctSkillIds: ids.size, entries, missingDefinitions: [...ids].filter((id) => !SKILL_DEF_LEVELS.has(id)).length, pLevelMin: pMin, pLevelMax: pMax }, v.expected, 'table tree ' + v.id);
+      } else if (v.id === 'data-audit-baseline') {
+        const baseline = readRepoJson('verification/c4/data-audit/d2-baseline.json');
+        assertClose({ baselineId: baseline.baselineId, sourceFiles: Object.keys(baseline.sourceFiles || {}).length, sections: Object.keys(baseline.expected || {}).length }, v.expected, 'table baseline ' + v.id);
+      }
+    }
+  }
 }
 
 function validateGeneratedFiles() {
@@ -8881,6 +10043,22 @@ buildCraft();
 buildEnchantRules();
 buildStore();
 buildDropInstances();
+buildProgressionLevelUp();
+buildExpKillEligibility();
+buildExpMulApplication();
+buildSpGiveSp();
+buildPartyScope();
+buildNpcDeathDrop();
+buildQuestState();
+buildQuestKillCredit();
+buildQuestBeginnerPolicy();
+buildQuestClanSp();
+buildPetRewards();
+buildPetDeathLoss();
+buildEventFestival();
+buildF64Rounding();
+buildRngRollSemantics();
+buildC4TableSchema();
 
 validateGeneratedFiles();
 crossCheck();

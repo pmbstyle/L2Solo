@@ -1,0 +1,639 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "event.seven_signs_festival_kill"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "pre_cutover_js_transcribed"
+    ],
+    "citationIds": [
+      "l2solo-js-death-experience",
+      "l2solo-js-festival",
+      "l2solo-js-npc-rewards",
+      "l2solo-js-seven-signs"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "untagged-npc-normal-rewards",
+      "ruleId": "event.seven_signs_festival_kill",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "untagged-npc-normal-rewards",
+        "festivalRun": null,
+        "run": null,
+        "actorId": 7,
+        "now": 1500,
+        "distance": 10
+      },
+      "expected": {
+        "handledByFestival": false,
+        "normalRewards": true,
+        "offeringsAdded": 0,
+        "counted": false,
+        "respawnMs": null,
+        "scoreAfter": null
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-festival",
+          "l2solo-js-seven-signs",
+          "l2solo-js-death-experience"
+        ]
+      }
+    },
+    {
+      "id": "primary-offering-1",
+      "ruleId": "event.seven_signs_festival_kill",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "primary-offering-1",
+        "festivalRun": {
+          "key": "1-0",
+          "start": 1000,
+          "delay": 60000,
+          "offerings": 1,
+          "counted": false
+        },
+        "run": {
+          "rounds": {
+            "1-0": {
+              "admitted": true,
+              "start": 1000,
+              "end": 2000,
+              "members": [
+                7,
+                8
+              ],
+              "score": 3
+            }
+          }
+        },
+        "actorId": 7,
+        "now": 1500,
+        "distance": 10,
+        "scoreBefore": 3
+      },
+      "expected": {
+        "handledByFestival": true,
+        "normalRewards": false,
+        "offeringsAdded": 1,
+        "counted": true,
+        "respawnMs": 61500,
+        "scoreAfter": 4
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-festival",
+          "l2solo-js-seven-signs",
+          "l2solo-js-death-experience"
+        ]
+      }
+    },
+    {
+      "id": "secondary-offering-2",
+      "ruleId": "event.seven_signs_festival_kill",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "secondary-offering-2",
+        "festivalRun": {
+          "key": "1-0",
+          "start": 1000,
+          "delay": 60000,
+          "offerings": 2,
+          "counted": false
+        },
+        "run": {
+          "rounds": {
+            "1-0": {
+              "admitted": true,
+              "start": 1000,
+              "end": 2000,
+              "members": [
+                7,
+                8
+              ],
+              "score": 3
+            }
+          }
+        },
+        "actorId": 7,
+        "now": 1500,
+        "distance": 10,
+        "scoreBefore": 3
+      },
+      "expected": {
+        "handledByFestival": true,
+        "normalRewards": false,
+        "offeringsAdded": 2,
+        "counted": true,
+        "respawnMs": 61500,
+        "scoreAfter": 5
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-festival",
+          "l2solo-js-seven-signs",
+          "l2solo-js-death-experience"
+        ]
+      }
+    },
+    {
+      "id": "chest-offering-5",
+      "ruleId": "event.seven_signs_festival_kill",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "chest-offering-5",
+        "festivalRun": {
+          "key": "1-0",
+          "start": 1000,
+          "delay": 60000,
+          "offerings": 5,
+          "counted": false
+        },
+        "run": {
+          "rounds": {
+            "1-0": {
+              "admitted": true,
+              "start": 1000,
+              "end": 2000,
+              "members": [
+                7,
+                8
+              ],
+              "score": 3
+            }
+          }
+        },
+        "actorId": 7,
+        "now": 1500,
+        "distance": 10,
+        "scoreBefore": 3
+      },
+      "expected": {
+        "handledByFestival": true,
+        "normalRewards": false,
+        "offeringsAdded": 5,
+        "counted": true,
+        "respawnMs": 61500,
+        "scoreAfter": 8
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-festival",
+          "l2solo-js-seven-signs",
+          "l2solo-js-death-experience"
+        ]
+      }
+    },
+    {
+      "id": "already-counted",
+      "ruleId": "event.seven_signs_festival_kill",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "already-counted",
+        "festivalRun": {
+          "key": "1-0",
+          "start": 1000,
+          "delay": 60000,
+          "offerings": 1,
+          "counted": true,
+          "respawn": 5000
+        },
+        "run": {
+          "rounds": {
+            "1-0": {
+              "admitted": true,
+              "start": 1000,
+              "end": 2000,
+              "members": [
+                7,
+                8
+              ],
+              "score": 3
+            }
+          }
+        },
+        "actorId": 7,
+        "now": 1500,
+        "distance": 10,
+        "scoreBefore": 3
+      },
+      "expected": {
+        "handledByFestival": true,
+        "normalRewards": false,
+        "offeringsAdded": 0,
+        "counted": true,
+        "respawnMs": 5000,
+        "scoreAfter": 3
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-festival",
+          "l2solo-js-seven-signs",
+          "l2solo-js-death-experience"
+        ]
+      }
+    },
+    {
+      "id": "no-active-run",
+      "ruleId": "event.seven_signs_festival_kill",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "no-active-run",
+        "festivalRun": {
+          "key": "1-0",
+          "start": 1000,
+          "delay": 60000,
+          "offerings": 1,
+          "counted": false
+        },
+        "run": null,
+        "actorId": 7,
+        "now": 1500,
+        "distance": 10
+      },
+      "expected": {
+        "handledByFestival": true,
+        "normalRewards": false,
+        "offeringsAdded": 0,
+        "counted": false,
+        "respawnMs": null,
+        "scoreAfter": null
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-festival",
+          "l2solo-js-seven-signs",
+          "l2solo-js-death-experience"
+        ]
+      }
+    },
+    {
+      "id": "no-session-actor",
+      "ruleId": "event.seven_signs_festival_kill",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "no-session-actor",
+        "festivalRun": {
+          "key": "1-0",
+          "start": 1000,
+          "delay": 60000,
+          "offerings": 1,
+          "counted": false
+        },
+        "run": {
+          "rounds": {
+            "1-0": {
+              "admitted": true,
+              "start": 1000,
+              "end": 2000,
+              "members": [
+                7,
+                8
+              ],
+              "score": 3
+            }
+          }
+        },
+        "actorId": 7,
+        "actorPresent": false,
+        "now": 1500,
+        "distance": 10,
+        "scoreBefore": 3
+      },
+      "expected": {
+        "handledByFestival": true,
+        "normalRewards": false,
+        "offeringsAdded": 0,
+        "counted": false,
+        "respawnMs": null,
+        "scoreAfter": 3
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-festival",
+          "l2solo-js-seven-signs",
+          "l2solo-js-death-experience"
+        ]
+      }
+    },
+    {
+      "id": "round-not-admitted",
+      "ruleId": "event.seven_signs_festival_kill",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "round-not-admitted",
+        "festivalRun": {
+          "key": "1-0",
+          "start": 1000,
+          "delay": 60000,
+          "offerings": 1,
+          "counted": false
+        },
+        "run": {
+          "rounds": {
+            "1-0": {
+              "admitted": false,
+              "start": 1000,
+              "end": 2000,
+              "members": [
+                7,
+                8
+              ],
+              "score": 3
+            }
+          }
+        },
+        "actorId": 7,
+        "now": 1500,
+        "distance": 10,
+        "scoreBefore": 3
+      },
+      "expected": {
+        "handledByFestival": true,
+        "normalRewards": false,
+        "offeringsAdded": 0,
+        "counted": true,
+        "respawnMs": 61500,
+        "scoreAfter": 3
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-festival",
+          "l2solo-js-seven-signs",
+          "l2solo-js-death-experience"
+        ]
+      }
+    },
+    {
+      "id": "start-mismatch",
+      "ruleId": "event.seven_signs_festival_kill",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "start-mismatch",
+        "festivalRun": {
+          "key": "1-0",
+          "start": 999,
+          "delay": 60000,
+          "offerings": 1,
+          "counted": false
+        },
+        "run": {
+          "rounds": {
+            "1-0": {
+              "admitted": true,
+              "start": 1000,
+              "end": 2000,
+              "members": [
+                7,
+                8
+              ],
+              "score": 3
+            }
+          }
+        },
+        "actorId": 7,
+        "now": 1500,
+        "distance": 10,
+        "scoreBefore": 3
+      },
+      "expected": {
+        "handledByFestival": true,
+        "normalRewards": false,
+        "offeringsAdded": 0,
+        "counted": true,
+        "respawnMs": 61500,
+        "scoreAfter": 3
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-festival",
+          "l2solo-js-seven-signs",
+          "l2solo-js-death-experience"
+        ]
+      }
+    },
+    {
+      "id": "after-end",
+      "ruleId": "event.seven_signs_festival_kill",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "after-end",
+        "festivalRun": {
+          "key": "1-0",
+          "start": 1000,
+          "delay": 60000,
+          "offerings": 1,
+          "counted": false
+        },
+        "run": {
+          "rounds": {
+            "1-0": {
+              "admitted": true,
+              "start": 1000,
+              "end": 2000,
+              "members": [
+                7,
+                8
+              ],
+              "score": 3
+            }
+          }
+        },
+        "actorId": 7,
+        "now": 2000,
+        "distance": 10,
+        "scoreBefore": 3
+      },
+      "expected": {
+        "handledByFestival": true,
+        "normalRewards": false,
+        "offeringsAdded": 0,
+        "counted": true,
+        "respawnMs": 62000,
+        "scoreAfter": 3
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-festival",
+          "l2solo-js-seven-signs",
+          "l2solo-js-death-experience"
+        ]
+      }
+    },
+    {
+      "id": "actor-not-member",
+      "ruleId": "event.seven_signs_festival_kill",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "actor-not-member",
+        "festivalRun": {
+          "key": "1-0",
+          "start": 1000,
+          "delay": 60000,
+          "offerings": 1,
+          "counted": false
+        },
+        "run": {
+          "rounds": {
+            "1-0": {
+              "admitted": true,
+              "start": 1000,
+              "end": 2000,
+              "members": [
+                7,
+                8
+              ],
+              "score": 3
+            }
+          }
+        },
+        "actorId": 9,
+        "now": 1500,
+        "distance": 10,
+        "scoreBefore": 3
+      },
+      "expected": {
+        "handledByFestival": true,
+        "normalRewards": false,
+        "offeringsAdded": 0,
+        "counted": true,
+        "respawnMs": 61500,
+        "scoreAfter": 3
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-festival",
+          "l2solo-js-seven-signs",
+          "l2solo-js-death-experience"
+        ]
+      }
+    },
+    {
+      "id": "distance-1300-allowed",
+      "ruleId": "event.seven_signs_festival_kill",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "distance-1300-allowed",
+        "festivalRun": {
+          "key": "1-0",
+          "start": 1000,
+          "delay": 60000,
+          "offerings": 1,
+          "counted": false
+        },
+        "run": {
+          "rounds": {
+            "1-0": {
+              "admitted": true,
+              "start": 1000,
+              "end": 2000,
+              "members": [
+                7,
+                8
+              ],
+              "score": 3
+            }
+          }
+        },
+        "actorId": 7,
+        "now": 1500,
+        "distance": 1300,
+        "scoreBefore": 3
+      },
+      "expected": {
+        "handledByFestival": true,
+        "normalRewards": false,
+        "offeringsAdded": 1,
+        "counted": true,
+        "respawnMs": 61500,
+        "scoreAfter": 4
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-festival",
+          "l2solo-js-seven-signs",
+          "l2solo-js-death-experience"
+        ]
+      }
+    },
+    {
+      "id": "distance-1301-rejected",
+      "ruleId": "event.seven_signs_festival_kill",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "distance-1301-rejected",
+        "festivalRun": {
+          "key": "1-0",
+          "start": 1000,
+          "delay": 60000,
+          "offerings": 1,
+          "counted": false
+        },
+        "run": {
+          "rounds": {
+            "1-0": {
+              "admitted": true,
+              "start": 1000,
+              "end": 2000,
+              "members": [
+                7,
+                8
+              ],
+              "score": 3
+            }
+          }
+        },
+        "actorId": 7,
+        "now": 1500,
+        "distance": 1301,
+        "scoreBefore": 3
+      },
+      "expected": {
+        "handledByFestival": true,
+        "normalRewards": false,
+        "offeringsAdded": 0,
+        "counted": true,
+        "respawnMs": 61500,
+        "scoreAfter": 3
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-npc-rewards",
+          "l2solo-js-festival",
+          "l2solo-js-seven-signs",
+          "l2solo-js-death-experience"
+        ]
+      }
+    }
+  ]
+}

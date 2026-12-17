@@ -584,10 +584,12 @@
         "npcDied",
         "rewardParticipants",
         "partyRewardShares",
-        "validPartyMembers"
+        "validPartyMembers",
+        "questRecipient",
+        "withinQuestHeight"
       ],
       "contentSha256": "cf08342f5f889da1eae6f155e171a2d06052e9a59aebdfbc958a69aa3953a7f3",
-      "notes": "Pre-cutover JS kill reward ordering, SystemMessage 361 and party split."
+      "notes": "Pre-cutover JS kill reward ordering, SystemMessage 361, party split, pet reward hooks, quest recipient selection and rewarded-set construction."
     },
     "l2solo-js-formulas": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Formulas.js",
@@ -621,10 +623,12 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Quest/QuestStep.js",
       "symbols": [
-        "apply"
+        "apply",
+        "heldItems",
+        "abandon"
       ],
       "contentSha256": "48f4bbbbf7c467353e040172fcb75a5db8c3518779d7384ff57a53b058969146",
-      "notes": "Pre-cutover JS quest reward scaling."
+      "notes": "Pre-cutover JS quest reward scaling and atomic step: gives/takes/experience/beginner/pk/removeRecipes with CAS state/variables, unequipped-only takes and abandon reset."
     },
     "l2solo-js-progression-rates": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ProgressionRates.js",
@@ -915,10 +919,15 @@
       "path": "src/GameServer/Quest/QuestService.js",
       "symbols": [
         "questRates",
-        "rewardAdena"
+        "rewardAdena",
+        "onKill",
+        "onPartyKill",
+        "isEligiblePartyMember",
+        "deliverKill",
+        "awardKillProgress"
       ],
       "contentSha256": "e1c76040d490ed4dc5a3d816bd9fe2aed00bb2d467384f261072ae10d8fd645e",
-      "notes": "Pre-cutover JS scripted quest reward path; rewardAdena floors authored Adena by the questAdena profile rate."
+      "notes": "Pre-cutover JS QuestService: scripted reward Adena floor, kill/party-kill delivery, eligible party member height check, rewarded-set partyKillCredit filter and quest-spawn owner recipient handling."
     },
     "l2solo-js-quest-native": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/QuestNative.js",
@@ -1232,10 +1241,11 @@
       "symbols": [
         "npcRewards",
         "awardDrop",
-        "spawnGroundDrop"
+        "spawnGroundDrop",
+        "festivalRun"
       ],
       "contentSha256": "60fa53251a76322d5df7b61cef304acb05524c32aa09fdcacfe3d0ba9d52430a",
-      "notes": "Pre-cutover JS NPC normal-drop chain: rewardContext passes dropLastAttackerLevel and dropAttackerLevels into rewardGroupRoll, then selectDropItem -> rollDropAmount -> awardDrop/spawnGroundDrop."
+      "notes": "Pre-cutover JS NPC normal-drop chain; festivalRun NPCs return Festival.kill instead of normal rewards; drop/reward context and ground-drop scatter."
     },
     "l2solo-js-spoil-sweep": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/SpoilSweep.js",
@@ -1814,10 +1824,15 @@
       "path": "src/GameServer/Pets/PetRuntime.js",
       "symbols": [
         "revive",
-        "die"
+        "die",
+        "award",
+        "recordDamage",
+        "rewardDamage",
+        "create",
+        "start"
       ],
       "contentSha256": "f6b69e351b40c08eb16c9fcd2e130d6a0198d3c75798d8861edf239b49a56752",
-      "notes": "Pre-cutover JS pet revive: restores round(lostExp * clamp(recovery,0,100)/100) EXP, recomputes pet level, clears dead/lostExp and restores HP/MP."
+      "notes": "Pre-cutover JS pet runtime: pet level scan from c4-stats exp table; death loss and 20-minute corpse window; revive round(lostExp * clamp(recovery,0,100)/100); ownerShare awards, damage-share recording/rewarding and remaining-share return; 2500 reward radius."
     },
     "l2solo-js-pet-rules": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Pets/PetRules.js",
@@ -1829,10 +1844,14 @@
         "deathLoss",
         "levelFor",
         "clamp",
-        "POLICY"
+        "POLICY",
+        "TYPES",
+        "stats",
+        "levelPenalty",
+        "ownerShare"
       ],
       "contentSha256": "5faa964bf6646a25800d8c7458e3b875fc9cbbe8713322cf1640de4fc8ee71f4",
-      "notes": "Pre-cutover JS pet rules: pet level scan from c4-stats exp table, 20-minute corpse window and death-loss formula."
+      "notes": "Pre-cutover JS pet rules: pet level scan from c4-stats exp table, 20-minute corpse window, death-loss formula, ownerShare table (Baby Buffalo/Cougar/Kookaburra 0.1, Sin Eater 1) and damage-share level penalty."
     },
     "l2solo-js-summon-control": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/SummonControl.js",
@@ -1858,10 +1877,11 @@
         "skill 2014 power 0",
         "skill 2049 power 100",
         "skill 2062 power 100 item 3959",
-        "skill 2179 power 100 item 6387"
+        "skill 2179 power 100 item 6387",
+        "skill 2167 powers 500/5000/100000"
       ],
       "contentSha256": "8eacb73ea05ed8f9a363f480bf4dceb2008f6530249a20eced79c55e3bf5b31c",
-      "notes": "Pre-cutover L2Solo active-skill data: resurrection base powers, hit/reuse times and item consumption levels."
+      "notes": "Pre-cutover L2Solo active-skill data: resurrection base powers, hit/reuse times, item consumption levels and Scroll of SP 2167 powers."
     },
     "l2solo-js-pet-stats-data": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Pets/c4-stats.json",
@@ -2969,13 +2989,13 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/World/Generics/NpcBypasses/Clan.js",
       "symbols": [
-        "levelUp",
         "spendLevelCost",
+        "levelUp",
         "levelInfo",
         "dissolveConfirm"
       ],
       "contentSha256": "d2bdbb9060494371d58f38f680ffd4946ef349c00760bc45d393d3af7ef6298b",
-      "notes": "Pre-cutover clan manager bypass: creation, level-up cost spending, level info and dissolve confirmation."
+      "notes": "Pre-cutover clan manager bypass: creation, level-up cost spending (leader SP, Q501 LEVEL_REQUIREMENTS[3].sp), level info and dissolve confirmation."
     },
     "l2solo-js-clan-level-sp": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanLevelSpRepository.js",
@@ -3514,10 +3534,17 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Quest/QuestState.js",
       "symbols": [
-        "QuestState"
+        "QuestState",
+        "exit",
+        "setState",
+        "set",
+        "save",
+        "CREATED",
+        "STARTED",
+        "COMPLETED"
       ],
       "contentSha256": "bfea333234cd4e84ce9dfdaceaa53a66a15b81739c93ad78850f5d1799e35e94",
-      "notes": "Pre-cutover quest state machine (created/started/completed, variables, quest items, radar/spawn helpers)."
+      "notes": "Pre-cutover quest state machine (created/started/completed, variables, quest items, radar/spawn helpers); variables map with revision; repeatable exit resets to created and clears variables; non-repeatable exit marks completed; a state loaded for a previous character never saves into the new one."
     },
     "l2solo-js-scripted-quest": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/ScriptedQuest.js",
@@ -4212,9 +4239,199 @@
         "quest"
       ],
       "notes": "Mobius C4 Q303 reference: 1,000 Adena + 2,000 EXP."
+    },
+    "l2solo-js-level-up": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/LevelUp.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Generics/LevelUp.js",
+      "symbols": [
+        "levelUp",
+        "awardSkills",
+        "skillsList",
+        "refreshSkills",
+        "socialAction"
+      ],
+      "contentSha256": "a217b02a0ebbfc62f3768598953674baec937ab788f578f5e90db856785976bf",
+      "notes": "Pre-cutover JS level-up sequence: sets level, recalculates stats/vitals, awards class skills through Skillset.awardSkills, refreshes skills/shortcuts/ExStorage and sends SocialAction 15 / ConsoleText 96 / UserInfo."
+    },
+    "l2solo-js-skillset": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Skillset.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Skillset.js",
+      "symbols": [
+        "awardSkills",
+        "createOrUpdateSkill",
+        "populate"
+      ],
+      "contentSha256": "e7305585c7060ccaeb8b5d7cd9128e5f4b4544d872b1a35af735dbb9d97e769c",
+      "notes": "Pre-cutover JS skill award: for each class-tree entry selects the highest tree row with pLevel <= target, resolves the highest defined skill level <= requested and upserts only when the resolved level is higher (never downgrades)."
+    },
+    "l2solo-data-skills-tree": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Skills/Tree/tree.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Skills/Tree/tree.json",
+      "symbols": [
+        "classId",
+        "skills",
+        "pLevel",
+        "level"
+      ],
+      "contentSha256": "0f1b0e81ba65b94dc2a3dffd375bc023158b5f75f47b2d6d0b5caa81b42c20ec",
+      "notes": "Pre-cutover class skill trees: 89 class trees, 510 distinct skill ids, each entry has level/pLevel/sp rows."
+    },
+    "l2solo-js-beginner-reward": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/BeginnerReward.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Quest/BeginnerReward.js",
+      "symbols": [
+        "policy",
+        "isEligible",
+        "isMage",
+        "plan",
+        "flagForNewCharacter",
+        "SOULSHOT",
+        "SPIRITSHOT",
+        "ELIGIBLE",
+        "NOT_ELIGIBLE",
+        "UNKNOWN"
+      ],
+      "contentSha256": "795455c93a2e679dcfca0e05056d1ac0d0d71f9d3dc223f78be1c2d9ec1aaf2c",
+      "notes": "Pre-cutover JS beginner reward policy: strict/grant/always eligibility, mage/Orc shot selection, receipt counter and new-character flag assignment."
+    },
+    "l2solo-js-clan-alliance-service": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanAllianceService.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/ClanAllianceService.js",
+      "symbols": [
+        "finish",
+        "rewardSp",
+        "transitionClanAlliance"
+      ],
+      "contentSha256": "a10a3afef34d1514a4256d6e21a6976948626a670c085cad99a9d31faee2e2ed",
+      "notes": "Pre-cutover JS Q501 clan alliance service: finish computes rewardSp = Rules.SP_REWARD * questSpRate and hands it to the repository transition."
+    },
+    "l2solo-js-clan-ambition-service": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanAmbitionService.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/ClanAmbitionService.js",
+      "symbols": [
+        "apply",
+        "rewardSp",
+        "SP_REWARD"
+      ],
+      "contentSha256": "98a0b1bf15dec5d8e2195dea65430223ebe97ac32f678e6cff977217d8f2ab8e",
+      "notes": "Pre-cutover JS Q503 clan ambition service: finish computes rewardSp = Math.round(Rules.SP_REWARD * quests().questRates().questSp), adds it to actor SP, persists and emits ConsoleText 95 / status update."
+    },
+    "l2solo-js-clan-alliance-repository": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanAllianceRepository.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/ClanAllianceRepository.js",
+      "symbols": [
+        "transitionClanAlliance",
+        "rewardSp"
+      ],
+      "contentSha256": "4f781ad454eeabe6cf43b2d51b69c9be1f570ca3c28a155a3bb354f457f73c62",
+      "notes": "Pre-cutover JS Q501 quarantine transaction: finish adds Math.max(0, Math.floor(rewardSp)) to character SP (additive floor) and returns the resulting SP."
+    },
+    "l2solo-js-festival": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/Festival.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Events/SevenSigns/Festival.js",
+      "symbols": [
+        "kill",
+        "room",
+        "windowFor",
+        "admit",
+        "sync"
+      ],
+      "contentSha256": "0402b05adbb03948c9fb8bab1237be6c687b04029982ad68ce3a7ddcee3d6387",
+      "notes": "Pre-cutover JS Seven Signs Festival: festivalRun NPC deaths route to Festival.kill instead of normal rewards; kill requires an active admitted round, matching start, now before end, member participation and distance <= 1300 from the room, marks counted and adds offerings (Primary 1, Secondary 2, Chest 5) to the round score."
+    },
+    "l2solo-rust-cold-world-core-rng": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-cold-world-core/src/rng.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-cold-world-core/src/rng.rs",
+      "symbols": [
+        "ColdRng",
+        "next_f64",
+        "FastRng",
+        "SliceRng",
+        "js_round"
+      ],
+      "contentSha256": "12c40e6ae5c822a88805223b353ec216c3010d296b9c141d8978108c197a9806",
+      "notes": "Pre-cutover Rust cold-world RNG: next_f64 is a 53-bit SplitMix64 sample divided by 2^53 in [0, 1); js_round implements ECMAScript Math.round (ties toward +infinity)."
+    },
+    "l2solo-rust-cold-world-core-hit-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-cold-world-core/src/hit_rules.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-cold-world-core/src/hit_rules.rs",
+      "symbols": [
+        "hit_chance",
+        "hit_succeeds",
+        "roll_critical"
+      ],
+      "contentSha256": "7f6b1da083079c9cae391f335817e4269e318971e4cf4d546982f099e4115f48",
+      "notes": "Pre-cutover Rust cold hit rules: hit_succeeds uses rng < hit_chance (strict) and roll_critical uses rate > rng * 1000; hit_chance is clamped to [200, 980] per mille."
+    },
+    "l2solo-rust-hot-combat-core": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-hot-combat-core/src/lib.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-hot-combat-core/src/lib.rs",
+      "symbols": [
+        "CombatRng",
+        "next_f64",
+        "resolve_melee_hit"
+      ],
+      "contentSha256": "eb6382d341c96bde321b01e539b8a9cc61b3f94834059744c2f16db113501237",
+      "notes": "Pre-cutover Rust hot combat RNG: SplitMix64 next_f64 in [0, 1); resolve_melee_hit uses the inclusive chance >= rng roll."
+    },
+    "ecma262-math-round": {
+      "url": "https://tc39.es/ecma262/multipage/numbers-and-dates.html#sec-math.round",
+      "kind": "public_language_spec",
+      "symbols": [
+        "Math.round",
+        "Math.floor",
+        "Math.ceil"
+      ],
+      "notes": "ECMAScript Math.round returns floor(x + 0.5) for finite numbers (half-way ties toward +infinity); Math.floor and Math.ceil are the floor and ceiling integer functions."
     }
   },
   "oracleVectorFiles": {
+    "oracle-vectors/c4-table-schema.json": {
+      "sha256": "69a3c7ee5111209112ebdff5193182d767eedbbddde16a557fa3bbbc3c799314",
+      "rules": [
+        "data.c4_table_schema"
+      ],
+      "citationIds": [
+        "l2solo-data-skills-tree",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-experience-data",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-pet-stats-data"
+      ]
+    },
     "oracle-vectors/clan-hall.json": {
       "sha256": "6ecc5e4ed1b1b419ed86ef384c8d9a5e39c600853341123a6cfab297c89dfc37",
       "rules": [
@@ -4513,6 +4730,18 @@
         "l2solo-rust-items-core-enchant"
       ]
     },
+    "oracle-vectors/event-festival.json": {
+      "sha256": "dce0e9a2747ebe545e6226064c468cdd9be6d1f2d978534dbad4174b4d49248f",
+      "rules": [
+        "event.seven_signs_festival_kill"
+      ],
+      "citationIds": [
+        "l2solo-js-death-experience",
+        "l2solo-js-festival",
+        "l2solo-js-npc-rewards",
+        "l2solo-js-seven-signs"
+      ]
+    },
     "oracle-vectors/exp-acquired.json": {
       "sha256": "4c804783abb94abd9133e2c484aed027b109d7fa2348a52a387dccbf8577f248",
       "rules": [
@@ -4528,6 +4757,20 @@
         "lisvus-npc-instance",
         "mobius-npc",
         "nodel2-formulas"
+      ]
+    },
+    "oracle-vectors/exp-kill-eligibility.json": {
+      "sha256": "c5ffbd9d3113e0c1e9209578bd00fc1b1f741ab24095dc37eea425f6515128de",
+      "rules": [
+        "exp.kill_reward_eligibility"
+      ],
+      "citationIds": [
+        "l2solo-js-experience-reward",
+        "l2solo-js-mob-experience",
+        "l2solo-js-npc-died",
+        "l2solo-js-party-math",
+        "lisvus-attackable",
+        "lisvus-party"
       ]
     },
     "oracle-vectors/exp-kill-pipeline.json": {
@@ -4554,6 +4797,18 @@
         "l2solo-js-mob-experience",
         "lisvus-attackable",
         "mobius-attackable"
+      ]
+    },
+    "oracle-vectors/exp-mul-application.json": {
+      "sha256": "37510f5b6aab02d7818ef2512570d0b52846e9eb61cea0848f0310854960bc99",
+      "rules": [
+        "exp.exp_mul_application"
+      ],
+      "citationIds": [
+        "l2solo-js-effect-stats",
+        "l2solo-js-experience-reward",
+        "l2solo-js-quest-step",
+        "lisvus-attackable"
       ]
     },
     "oracle-vectors/exp-overhit.json": {
@@ -4590,6 +4845,17 @@
         "l2solo-js-experience-data",
         "lisvus-experience",
         "mobius-experience-xml"
+      ]
+    },
+    "oracle-vectors/f64-rounding-semantics.json": {
+      "sha256": "4059d48a02e415be675a128fecc710da8f1b50717e2a65a017cc34bde8efecb2",
+      "rules": [
+        "math.f64_rounding"
+      ],
+      "citationIds": [
+        "ecma262-math-round",
+        "l2solo-js-formulas",
+        "l2solo-rust-cold-world-core-rng"
       ]
     },
     "oracle-vectors/hit-crit.json": {
@@ -4823,6 +5089,19 @@
         "l2solo-rust-data-loader"
       ]
     },
+    "oracle-vectors/npc-death-drop.json": {
+      "sha256": "6c91a0c7af330c3ef8469191e1ecd4fecccc8e73130894056808232e6e9be19a",
+      "rules": [
+        "death.npc_kill_item_drop"
+      ],
+      "citationIds": [
+        "l2solo-js-die",
+        "l2solo-js-pk-drop-policy",
+        "lisvus-pc-death",
+        "lisvus-pvp-properties",
+        "lisvus-rates-properties"
+      ]
+    },
     "oracle-vectors/npc-strong-type-hp.json": {
       "sha256": "6d7379779fedb55b3f0af3c591c19fc95beabfb56406b6a23e5ed003753404b5",
       "rules": [
@@ -4881,6 +5160,50 @@
         "l2solo-rust-quest-second-prof"
       ]
     },
+    "oracle-vectors/party-scope.json": {
+      "sha256": "0bff7f1b4a5c24530eba1593a7e9bc5ffa25b2ed98f56d2729375f3e78c786e8",
+      "rules": [
+        "party.group_scope"
+      ],
+      "citationIds": [
+        "l2solo-js-npc-died",
+        "l2solo-js-party-math",
+        "lisvus-attackable",
+        "lisvus-party"
+      ]
+    },
+    "oracle-vectors/pet-death-loss.json": {
+      "sha256": "71330df84dc5039ba330653a0a14f50536949599427e87f3fdd14ce037f81941",
+      "rules": [
+        "pet.death_loss"
+      ],
+      "citationIds": [
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-pet-rules",
+        "l2solo-js-pet-runtime",
+        "l2solo-js-pet-stats-data",
+        "lisvus-pet-instance"
+      ]
+    },
+    "oracle-vectors/pet-rewards.json": {
+      "sha256": "73d8c4053c32bfdf23c67a302d588a142822e587dc358969d6245f400c00896c",
+      "rules": [
+        "pet.owner_share",
+        "pet.damage_share",
+        "pet.level_penalty",
+        "pet.xp_rates_and_caps",
+        "pet.reward_pipeline"
+      ],
+      "citationIds": [
+        "l2solo-js-c4-rules-native",
+        "l2solo-js-npc-died",
+        "l2solo-js-pet-rules",
+        "l2solo-js-pet-runtime",
+        "l2solo-js-pet-stats-data",
+        "lisvus-pcstat",
+        "lisvus-pet-instance"
+      ]
+    },
     "oracle-vectors/pk-item-drop.json": {
       "sha256": "768ae34228e019a6173fcf0eed85e9b84c3c439e940fe5fa6ac0d94ced6413fe",
       "rules": [
@@ -4915,6 +5238,19 @@
         "mobius-player"
       ]
     },
+    "oracle-vectors/progression-level-up.json": {
+      "sha256": "c979ed9ee7674725f46fd7658140eb4ae1e0a71f04b61983128a16be31ca222f",
+      "rules": [
+        "progression.level_up_skills"
+      ],
+      "citationIds": [
+        "l2solo-data-skills-tree",
+        "l2solo-js-active-skills-data",
+        "l2solo-js-level-up",
+        "l2solo-js-skillset",
+        "lisvus-playablestat"
+      ]
+    },
     "oracle-vectors/pvp-kill-tally.json": {
       "sha256": "de17a84cd9e3684721c62bdf5b687a947e497b22c3500fe202ff712593de4cfd",
       "rules": [
@@ -4942,6 +5278,34 @@
         "l2solo-rust-quest-beginner",
         "l2solo-rust-quest-declarative",
         "l2solo-rust-quest-low-level",
+        "lisvus-rates-properties"
+      ]
+    },
+    "oracle-vectors/quest-beginner-policy.json": {
+      "sha256": "0f22231ad720d2e53f0d6bf0f677c5c0c39cfddd03db6a817690c9c5b37e3d18",
+      "rules": [
+        "quest.beginner_reward_policy"
+      ],
+      "citationIds": [
+        "l2solo-js-beginner-reward",
+        "l2solo-js-quest-native",
+        "l2solo-js-quest-step",
+        "l2solo-rust-quest-beginner",
+        "l2solo-rust-quest-declarative"
+      ]
+    },
+    "oracle-vectors/quest-clan-sp.json": {
+      "sha256": "d14e1daf43a9cd80e6e2f104c454980c1a85d306021fbcdca21fa2d536fc8aae",
+      "rules": [
+        "quest.clan_sp_reward"
+      ],
+      "citationIds": [
+        "l2solo-js-clan-alliance-repository",
+        "l2solo-js-clan-alliance-service",
+        "l2solo-js-clan-ambition-service",
+        "l2solo-js-clan-bypass",
+        "l2solo-js-progression-rates",
+        "l2solo-js-quest-service",
         "lisvus-rates-properties"
       ]
     },
@@ -5002,6 +5366,20 @@
         "l2solo-rust-quest-low-level"
       ]
     },
+    "oracle-vectors/quest-kill-credit.json": {
+      "sha256": "5ea0e82ccfbdd6aa74984c69015a3d0f6909383e84399a827df38348bf88bc2d",
+      "rules": [
+        "quest.kill_credit"
+      ],
+      "citationIds": [
+        "l2solo-js-declarative-quest",
+        "l2solo-js-npc-died",
+        "l2solo-js-quest-service",
+        "l2solo-js-quest-step",
+        "lisvus-attackable",
+        "lisvus-party"
+      ]
+    },
     "oracle-vectors/quest-reward-scaling.json": {
       "sha256": "301ba7325dabb45e73023e66be39a69463ee345d76a1fd6be4fa5308380c23d1",
       "rules": [
@@ -5049,6 +5427,20 @@
         "l2solo-rust-quest-beginner",
         "l2solo-rust-quest-declarative",
         "l2solo-rust-quest-low-level"
+      ]
+    },
+    "oracle-vectors/quest-state.json": {
+      "sha256": "4d2db2ab0009f854304254e69bbb18887412de8a53f309a023ce567ed16a09a5",
+      "rules": [
+        "quest.state_machine",
+        "quest.item_rewards"
+      ],
+      "citationIds": [
+        "l2solo-js-database",
+        "l2solo-js-quest-service",
+        "l2solo-js-quest-state",
+        "l2solo-js-quest-step",
+        "l2solo-rust-quest-declarative"
       ]
     },
     "oracle-vectors/rates-profile.json": {
@@ -5131,6 +5523,21 @@
         "lisvus-basestats-xml",
         "lisvus-formulas-resurrect",
         "mobius-formulas"
+      ]
+    },
+    "oracle-vectors/rng-roll-semantics.json": {
+      "sha256": "b06d62efe986cb63b2fab4e2b2e711eb5cc3e35b127a7ae1fd28ed1d28ad5344",
+      "rules": [
+        "rng.roll_semantics"
+      ],
+      "citationIds": [
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-pk-drop-policy",
+        "l2solo-js-progression-rates",
+        "l2solo-rust-cold-world-core-hit-rules",
+        "l2solo-rust-cold-world-core-rng",
+        "l2solo-rust-hot-combat-core"
       ]
     },
     "oracle-vectors/servitor-exp-penalty.json": {
@@ -5281,6 +5688,18 @@
         "l2solo-js-siege-rules",
         "l2solo-js-siege-runtime",
         "l2solo-rust-economy-verified"
+      ]
+    },
+    "oracle-vectors/sp-give-sp.json": {
+      "sha256": "f258a4f124773bfb536f271d98351a77cac64feabc0edbf36cc1c7dba2e0307b",
+      "rules": [
+        "sp.give_sp_skill"
+      ],
+      "citationIds": [
+        "l2solo-js-active-skills-data",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-skill-exec"
       ]
     },
     "oracle-vectors/spoil.json": {

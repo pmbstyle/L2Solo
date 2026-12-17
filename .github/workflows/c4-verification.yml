@@ -29,6 +29,8 @@ on:
       - 'data/Npcs/*.json'
       - 'data/Npcs/Rewards/**'
       - 'data/Pets/c4-quest-npcs.json'
+      - 'data/Pets/c4-stats.json'
+      - 'data/Skills/**'
       - 'data/RaidBoss/c4_grand_bosses.json'
       - 'crates/l2-items-core/src/npc_shop_buy_lists_data.rs'
       - 'crates/l2-items-core/src/recipe_items.rs'
@@ -67,6 +69,9 @@ jobs:
 
       - name: Oracle vector generator drift check
         run: node verification/c4/gen-oracle-vectors.mjs --check
+
+      - name: D8 cross-cutting catalog and table-schema inventory drift check
+        run: node verification/c4/gen-crosscutting-catalog.mjs --check
 
       - name: Citation and vector hash drift check
         run: python3 verification/c4/check-citations.py --check
