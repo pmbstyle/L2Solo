@@ -1,4 +1,5 @@
 import C4Spec.Proofs.WorldRules
+import C4Spec.Proofs.SkillReq
 import C4Spec.Proofs.WeaponAbilities
 import C4Spec.Proofs.Skills
 import C4Spec.Proofs.Regen
@@ -1961,3 +1962,27 @@ import C4Spec.Proofs.Pet
 #print axioms C4Spec.Proofs.Skills.hotOutcome_stalled_once
 #print axioms C4Spec.Proofs.Skills.hotOutcome_manahot
 #print axioms C4Spec.Proofs.Skills.hotOutcome_ticksFired
+#print axioms C4Spec.Proofs.SkillReq.weaponMask_gating_known
+#print axioms C4Spec.Proofs.SkillReq.weapons_allowed_zero_passes
+#print axioms C4Spec.Proofs.SkillReq.requirements_pass
+#print axioms C4Spec.Proofs.SkillReq.hpCost_first
+#print axioms C4Spec.Proofs.SkillReq.items_precede_weapon
+#print axioms C4Spec.Proofs.SkillReq.requirements_known
+#print axioms C4Spec.Proofs.SkillReq.failure_messages_known
+#print axioms C4Spec.Proofs.SkillReq.addCharge_known
+#print axioms C4Spec.Proofs.SkillReq.addCharge_le_cap
+#print axioms C4Spec.Proofs.SkillReq.addCharge_uncapped
+#print axioms C4Spec.Proofs.SkillReq.addCharge_increases
+#print axioms C4Spec.Proofs.SkillReq.consumeCharge_known
+#print axioms C4Spec.Proofs.SkillReq.consumeCharge_fail_preserves
+#print axioms C4Spec.Proofs.SkillReq.consumeCharge_conservation
+#print axioms C4Spec.Proofs.SkillReq.charge_expire_death_clear
+#print axioms C4Spec.Proofs.SkillReq.charge_stack_uncapped_monotone
+#print axioms C4Spec.Proofs.SkillReq.shouldConsumeSkillItems_known
+#print axioms C4Spec.Proofs.SkillReq.reagentConsumed_known
+#print axioms C4Spec.Proofs.SkillReq.reagentConsumed_le_owned
+#print axioms C4Spec.Proofs.SkillReq.reagentConsumed_zero_on_fail
+#print axioms C4Spec.Proofs.SkillReq.reagentConsumed_nonconsuming
+#print axioms C4Spec.Proofs.SkillReq.createItem_known
+#print axioms C4Spec.Proofs.SkillReq.createItemResult_allowed_iff
+#print axioms C4Spec.Proofs.SkillReq.createItemResult_conservation
