@@ -173,11 +173,11 @@
   ],
   "counts": {
     "rules": 316,
-    "rulesWithDivergences": 219,
-    "divergences": 400,
+    "rulesWithDivergences": 220,
+    "divergences": 401,
     "byClassification": {
       "f64_tested_only": 26,
-      "reference_divergence": 84,
+      "reference_divergence": 85,
       "implementation_bug": 16,
       "runtime_gap": 31,
       "implementation_detail": 1,
@@ -4735,6 +4735,26 @@
       ],
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/218"
+    },
+    {
+      "id": "quest.definition_integrity#1",
+      "ruleId": "quest.definition_integrity",
+      "domain": "D7",
+      "classification": "reference_divergence",
+      "severity": "low",
+      "summary": "Legacy oracle vector validate-deliver-no-takes (oracle-vectors/quest-declarative.json) expects valid=false for a Deliver stage with empty takes and no deliveries field. Pre-cutover JS at b7df731 delegates validate to the same Rust has_deliveries_field code (declarative.rs:513-520), so Rust accepts the no-deliveries-field case; the rule formula and Lean model follow Rust (definitionValid_deliver_no_field_empty_takes) and the vector is retained as a legacy reference outlier (not used as a model counterexample).",
+      "citations": [
+        "l2solo-rust-quest-declarative",
+        "l2solo-rust-quest-low-level",
+        "l2solo-rust-quest-beginner",
+        "l2solo-js-declarative-quest",
+        "l2solo-js-quest-registry"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/quest-declarative.json"
+      ],
+      "gapStatus": "closed",
+      "issue": null
     },
     {
       "id": "progression.level_up_skills#1",
