@@ -112,4 +112,305 @@ def questSpawnOwnedBy (ownerActor questActor : Nat) (ownerQuest questId : Nat) :
 /-- Declarative reward Adena floor from D1: `floor(authored * rate)` (non-negative). -/
 def rewardAdena (authored : Nat) (rate : Rat) : Nat := questAdenaReward authored rate
 
+/-! ## Talk selection (quest.talk_selection) -/
+
+/-- One candidate quest at an NPC talk. -/
+structure TalkCand where
+  id : Nat
+  started : Bool
+  completed : Bool
+  npcBound : Bool
+  startNpc : Bool
+  canTalk : Bool
+  deriving DecidableEq, Repr
+
+/-- `talkQuests` candidate filter: NPC bound to the quest, state started or
+completed or NPC is a start NPC, and the family `canTalk` hook admits it. -/
+def talkEligible (c : TalkCand) : Bool :=
+  c.npcBound && (c.started || c.completed || c.startNpc) && c.canTalk
+
+def talkCandidates (cands : List TalkCand) : List TalkCand :=
+  cands.filter talkEligible
+
+/-- First started talk candidate. -/
+def pickStarted : List TalkCand → Option TalkCand
+  | [] => none
+  | c :: cs => if c.started then some c else pickStarted cs
+
+/-- First non-completed talk candidate. -/
+def pickNonCompleted : List TalkCand → Option TalkCand
+  | [] => none
+  | c :: cs => if !c.completed then some c else pickNonCompleted cs
+
+/-- First candidate in registry order. -/
+def pickFirst : List TalkCand → Option TalkCand
+  | [] => none
+  | c :: _ => some c
+
+/-- `questForNpc` selection: started quest first, else first non-completed
+quest, else the first candidate. -/
+def selectTalk (cands : List TalkCand) : Option TalkCand :=
+  match pickStarted (talkCandidates cands) with
+  | some c => some c
+  | none =>
+    match pickNonCompleted (talkCandidates cands) with
+    | some c => some c
+    | none => pickFirst (talkCandidates cands)
+
+/-- Number of not-started, not-completed talk candidates (the available-quest
+alternatives count). -/
+def nonCompletedCount (cands : List TalkCand) : Nat :=
+  ((talkCandidates cands).filter (fun c => !c.started && !c.completed)).length
+
+/-- The `Available quests` alternatives page is shown when the selected quest
+is not started and more than one non-completed candidate is available. -/
+def alternativesShown (cands : List TalkCand) : Bool :=
+  match selectTalk cands with
+  | none => false
+  | some c => !c.started && decide (1 < nonCompletedCount cands)
+
+/-- Observable talk outcome; `stateAdvanced` is always false (talk selection
+is read-only and never advances quest state). -/
+structure TalkResult where
+  selected : Option Nat
+  alternativesShown : Bool
+  stateAdvanced : Bool
+  deriving DecidableEq, Repr
+
+def talkResult (cands : List TalkCand) : TalkResult :=
+  { selected := (selectTalk cands).map (fun c => c.id),
+    alternativesShown := alternativesShown cands,
+    stateAdvanced := false }
+
+/-- `hasTalk` is read-only: true iff at least one candidate exists. -/
+def hasTalk (cands : List TalkCand) : Bool :=
+  decide (0 < (talkCandidates cands).length)
+
+/-- Convenience constructor for talk test vectors. -/
+def mkTalk (id : Nat) (started completed npcBound startNpc canTalk : Bool) : TalkCand :=
+  { id := id, started := started, completed := completed, npcBound := npcBound,
+    startNpc := startNpc, canTalk := canTalk }
+
+/-! ## Bypass/event gating (quest.bypass_event_gating) -/
+
+/-- Inputs to `QuestService.onEvent` gating for bypass `quest <id> <event>`. -/
+structure BypassContext where
+  npcInQuest : Bool
+  eventPermitted : Bool
+  showTalkCandidate : Bool
+  personalAllowed : Bool
+  spawnOwned : Bool
+  deriving DecidableEq, Repr
+
+/-- Full pre-cutover gate: the NPC is bound to the quest, the event is
+permitted for that NPC, `show_quest` has a talk candidate at the NPC,
+`personalNpcs` allows it, and a quest spawn belongs to the actor/quest. -/
+def bypassEventAllowed (c : BypassContext) : Bool :=
+  c.npcInQuest && c.eventPermitted && c.showTalkCandidate && c.personalAllowed &&
+    c.spawnOwned
+
+/-- Native current gate without the full `talkQuests`/personal/spawn checks
+(documented D7-G7 divergence for `show_quest` at a non-start NPC). -/
+def nativeBypassAllowed (c : BypassContext) : Bool :=
+  c.npcInQuest && c.eventPermitted && c.personalAllowed && c.spawnOwned
+
+/-- `start` additionally requires the start eligibility predicate. -/
+def bypassStartAllowed (c : BypassContext) (identity prerequisite : Bool) : Bool :=
+  bypassEventAllowed c && canStart .created identity prerequisite
+
+/-! ## Client journal condition (quest.client_journal_condition) -/
+
+/-- One persisted started quest considered for the `QuestList` packet. -/
+structure JournalQuest where
+  status : QStatus
+  registered : Bool
+  clientJournal : Bool
+  clientCondition : Option Nat
+  condVar : Nat
+  deriving DecidableEq, Repr
+
+/-- A quest is listed only when started, with a registered handler and
+`clientJournal` not false. -/
+def journalVisible (q : JournalQuest) : Bool :=
+  decide (q.status = .started) && q.registered && q.clientJournal
+
+/-- Reported condition: the per-family `clientCondition(state)` when present,
+else the numeric `cond` variable. -/
+def journalCondition (q : JournalQuest) : Nat :=
+  q.clientCondition.getD q.condVar
+
+/-! ## Abort cleanup (quest.abort_cleanup) -/
+
+/-- A receipt variable key is `reward:*` (first seven characters). -/
+def isRewardKey (k : String) : Bool :=
+  k.toList.take 7 == ['r', 'e', 'w', 'a', 'r', 'd', ':']
+
+/-- Non-empty reward receipt variables are retained across abort. -/
+def isKeptVar (kv : String × String) : Bool :=
+  isRewardKey kv.1 && decide (kv.2 ≠ "")
+
+/-- Abort-relevant quest state. -/
+structure AbortState where
+  status : QStatus
+  heldUnequipped : List (Nat × Nat)
+  equippedHeld : List (Nat × Nat)
+  vars : List (String × String)
+  completions : Nat
+  cashouts : Nat
+  deriving DecidableEq, Repr
+
+/-- Observable abort result. -/
+structure AbortResult where
+  ok : Bool
+  actionFailed : Bool
+  missing : Bool
+  taken : List (Nat × Nat)
+  state : AbortState
+  keptVars : List (String × String)
+  keptCompletions : Nat
+  keptCashouts : Nat
+  questListSent : Bool
+  deriving DecidableEq, Repr
+
+/-- `QuestAbort` semantics: missing/not-started quests take nothing; a CAS
+failure sends `ActionFailed` and changes nothing; a successful abort takes all
+unequipped held quest items, keeps non-empty reward receipts plus counters when
+the family has a custom `onAbort` (fallback clears both), resets status to
+`created`, retains equipped items and answers with a fresh `QuestList`. -/
+def abortStep (present started casOk hasCustomOnAbort : Bool) (s : AbortState) : AbortResult :=
+  if present then
+    if started then
+      if casOk then
+        let keptVars := if hasCustomOnAbort then s.vars.filter isKeptVar else []
+        let keptCompletions := if hasCustomOnAbort then s.completions else 0
+        let keptCashouts := if hasCustomOnAbort then s.cashouts else 0
+        { ok := true, actionFailed := false, missing := false,
+          taken := s.heldUnequipped,
+          state := { status := .created, heldUnequipped := [],
+                     equippedHeld := s.equippedHeld, vars := keptVars,
+                     completions := keptCompletions, cashouts := keptCashouts },
+          keptVars := keptVars, keptCompletions := keptCompletions,
+          keptCashouts := keptCashouts, questListSent := true }
+      else
+        { ok := false, actionFailed := true, missing := false, taken := [],
+          state := s, keptVars := s.vars, keptCompletions := s.completions,
+          keptCashouts := s.cashouts, questListSent := false }
+    else
+      { ok := false, actionFailed := false, missing := false, taken := [],
+        state := s, keptVars := s.vars, keptCompletions := s.completions,
+        keptCashouts := s.cashouts, questListSent := true }
+  else
+    { ok := false, actionFailed := false, missing := true, taken := [],
+      state := s, keptVars := s.vars, keptCompletions := s.completions,
+      keptCashouts := s.cashouts, questListSent := true }
+
+/-! ## Quest-spawn ownership lifetime (quest.quest_spawn_ownership) -/
+
+/-- A dynamic quest spawn owned by an actor and quest. -/
+structure QuestSpawn where
+  ownerActor : Nat
+  ownerQuest : Nat
+  despawnDelay : Option Nat
+  radarArmed : Bool
+  persisted : Bool
+  deriving DecidableEq, Repr
+
+/-- A quest spawn despawns once its delay elapsed. -/
+def spawnDespawned (s : QuestSpawn) (elapsed : Nat) : Bool :=
+  match s.despawnDelay with
+  | none => false
+  | some d => decide (d ≤ elapsed)
+
+/-- Visibility: quest spawns (never static respawns) are visible only to the
+owning actor's matching quest and not after despawn. -/
+def spawnVisible (s : QuestSpawn) (actor quest : Nat) (staticRespawn : Bool)
+    (elapsed : Nat) : Bool :=
+  !staticRespawn && questSpawnOwnedBy s.ownerActor actor s.ownerQuest quest &&
+    !spawnDespawned s elapsed
+
+/-- Make a non-persisted quest spawn. -/
+def makeQuestSpawn (ownerActor ownerQuest : Nat) (delay : Option Nat) : QuestSpawn :=
+  { ownerActor := ownerActor, ownerQuest := ownerQuest, despawnDelay := delay,
+    radarArmed := false, persisted := false }
+
+/-- Radar arming entry: armed but session-local (never persisted). -/
+def radarEntry : QuestSpawn :=
+  { ownerActor := 0, ownerQuest := 0, despawnDelay := none,
+    radarArmed := true, persisted := false }
+
+/-! ## Declarative requirements (quest.declarative_requirements) -/
+
+/-- Race restriction: no restriction, or the character race matches. -/
+def raceAllowed (race : Nat) (allowedRace : Option Nat) : Bool :=
+  match allowedRace with
+  | none => true
+  | some r => decide (race = r)
+
+/-- Class restriction: no restriction, or the class id is in the allowed list. -/
+def classAllowed (classId : Nat) (allowedClasses : Option (List Nat)) : Bool :=
+  match allowedClasses with
+  | none => true
+  | some cs => decide (classId ∈ cs)
+
+/-- Start identity: level gate plus race/class restrictions. -/
+def identityOk (level minLevel race classId : Nat) (allowedRace : Option Nat)
+    (allowedClasses : Option (List Nat)) : Bool :=
+  decide (minLevel ≤ level) && raceAllowed race allowedRace && classAllowed classId allowedClasses
+
+/-- Prerequisite items: no required item, or at least one `required_any` id is
+held. -/
+def prerequisiteOk (requiredAny heldIds : List Nat) : Bool :=
+  decide (requiredAny = []) || requiredAny.any (fun id => decide (id ∈ heldIds))
+
+/-- Declarative start gate (same predicate as `canStart`). -/
+def questStartAllowed (status : QStatus) (identity prerequisite : Bool) : Bool :=
+  canStart status identity prerequisite
+
+/-- Talk visibility: started or completed, or identity passes (prerequisite
+items are not required to open the talk page). -/
+def canTalkAt (status : QStatus) (identity : Bool) : Bool :=
+  decide (status = .started) || decide (status = .completed) || identity
+
+/-! ## Declarative cashout/choice helpers (cashout bonus and reward choice) -/
+
+/-- Bonus threshold: at least one unit paid and the qualifying count reaches
+`bonusAt`. -/
+def bonusThresholdMet (anyHeld : Bool) (totalHeld bonusAt : Nat) : Bool :=
+  anyHeld && decide (bonusAt ≤ totalHeld)
+
+/-- Cashout Adena with the bonus threshold applied to the unit-price sum. -/
+def cashoutWithBonus (unitSum bonus bonusAt totalHeld : Nat) (anyHeld : Bool) : Nat :=
+  unitSum + (if bonusThresholdMet anyHeld totalHeld bonusAt then bonus else 0)
+
+/-- Item bonus condition: primary count and optional `andItem` count thresholds. -/
+def itemBonusApplies (count threshold andCount andThreshold : Nat) : Bool :=
+  decide (threshold ≤ count ∧ andThreshold ≤ andCount)
+
+/-- Owned-item bonus: paid when the item is present in the starting inventory. -/
+def ownedBonus (ownedCount bonus : Nat) : Nat :=
+  if 0 < ownedCount then bonus else 0
+
+/-- Hand-in extra: an extra Adena reward per hand-in row that consumes at least
+one held item, consuming `min(held, amount)`. -/
+def handInExtraCount (heldAmount extraAmount : Nat) : Nat :=
+  if heldAmount = 0 then 0 else min heldAmount extraAmount
+
+/-- Authored EXP precedence in reward choice: non-zero authored EXP overrides
+the branch EXP; zero authored EXP falls back to the branch value. -/
+def authoredExp (authored branch : Nat) : Nat :=
+  if authored ≠ 0 then authored else branch
+
+/-- Authored SP precedence in reward choice. -/
+def authoredSp (authored branch : Nat) : Nat :=
+  if authored ≠ 0 then authored else branch
+
+/-- Look up an owned count by item id. -/
+def ownedCountOf (owned : List (Nat × Nat)) (id : Nat) : Nat :=
+  owned.foldr (fun p acc => if p.1 = id then p.2 else acc) 0
+
+/-- Per-item Adena: `owned count * unit price` summed over the price list. -/
+def perItemAdena (owned : List (Nat × Nat)) : List (Nat × Nat) → Nat
+  | [] => 0
+  | (id, unit) :: rest => ownedCountOf owned id * unit + perItemAdena owned rest
+
 end C4Spec.QuestRuntime
