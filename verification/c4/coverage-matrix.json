@@ -4719,7 +4719,7 @@
       },
       "dataAudit": "geodata-codec-step.json vectors cover complex raw values 0xFFF8/0x8000/0x7FF0/0x0000/0x000F/0x1235, flat int16, multilayer nearest/tie/above/below, missing region, unknown block and blocked-cell nswe-0 fallback (developer virtual obstacles are an out-of-scope boundary), plus the public geodata release manifest audit (141 regions + excluded 15_21, 714,003,094 bytes, sha256 in scripts/geodata-release.json). Geodata .l2j files are gitignored/external; no per-region block-type census was run in this worktree.",
       "gapStatus": "partial",
-      "gapNotes": "Codec matches the pinned JS bit-shift for all 65,536 16-bit complex values in the existing l2-geodata-verified test. Full type dispatch/nearest-layer/fallback are tested-only; unknown block index handling differs on malformed data. Recorded no-issue decision (D4-C11): no standalone issue; no runtime change needed.",
+      "gapNotes": "Codec matches the pinned JS bit-shift for all 65,536 16-bit complex values in the existing l2-geodata-verified test. Full flat/word/block/region-block dispatch, nearest-layer selection (min squared distance, earliest tie), empty/fallback and unknown-block handling are proved for the modelled codec (decodeFlat/decodeWord/decodeBlock/decodeRegionBlock, nearestFrom/nearestZ; general specs + known values). Runtime malformed-geodata handling and the native decode path remain tested-only/vector-pinned; unknown block index handling differs on malformed data. Recorded no-issue decision (D4-C11): no standalone issue; no runtime change needed.",
       "owner": "m5-coverage",
       "issue": null,
       "crossDomains": [
@@ -5057,7 +5057,7 @@
       },
       "dataAudit": "geodata-codec-step.json heuristic vectors (8 pairs incl. symmetry, negative, 64/65 boundaries); l2-geodata-core chunked-vs-one-shot and missing-region tests cover the search.",
       "gapStatus": "closed",
-      "gapNotes": "Implementation invariant, not a C4 rule; the A* vertical heuristic is ceil(|endZ - cz| / 64) * 16 and is used only for priority ordering. Promoted theorem is a sanity bound, not a C4 proof of pathfinding; server thins siege-attacker paths to at most 32 waypoints. Closed within the C4 scope as an implementation-invariant model; hot geodata LOS/path callers and barrier wiring remain tracked by issues 296/357 (relatedIssues).",
+      "gapNotes": "Implementation invariant, not a C4 rule; the A* vertical heuristic is ceil(|endZ - cz| / 64) * 16 and is used only for priority ordering. The exact closed form is proved for all integer inputs (astarHeuristic_closed_form) with multiple-of-16/symmetry/zero-iff/monotonicity; A* callers and geodata LOS/path wiring remain tracked by issues 296/357 (relatedIssues). Closed within the C4 scope as an implementation-invariant model.",
       "owner": "m5-coverage",
       "issue": null,
       "crossDomains": [
@@ -5850,7 +5850,7 @@
       "title": "Castle siege battlefield/grounds/HQ containment and participant sides",
       "inScope": true,
       "formula": "contains_area(p,area): bounds inclusive; if points empty -> true; else odd ray-cast; side(owner,clan,originalOwner,isAttackerReg,isDefenderReg,isFormerOwner,battleActive): clan==0 -> none; clan==owner -> defender; attacker-reg or former -> attacker; defender-reg -> (!battleActive || originalOwner==owner) ? defender : attacker; else none; active participant = activeSiege && side!=null && inside battlefield && !(side==attacker && attackerOwnsOtherCastle)",
-      "model": "Siege battlefield: inclusive AABB and optional polygon containment proved by general iffs (box3Contains_iff, siegeAreaContains_iff), and the full siege-side matrix (clan 0 none; owner defender; attacker registration/former owner attacker; defender registration idle/own-original-owner defender vs active-battle-other-owner attacker; non-participant none) plus siegeParticipant iff proved over C4Spec/Geodata.lean.",
+      "model": "Siege battlefield in C4Spec/Geodata.lean: exact-rational inclusive AABB and odd-even polygon containment (box3Contains_iff, siegeAreaContains_iff) and the full siege-side matrix (clan 0 none; owner defender; attacker registration/former owner attacker; defender registration idle/own-original-owner defender vs active-battle-other-owner attacker; non-participant none) plus siegeParticipant iff. Native rules::contains_area evaluates polygon containment in f64 with f64 actor coordinates, so edge/near-boundary parity is not claimed (target C; limit).",
       "c4Authority": "C4/Lisvus castle/siege zones (typed C4 castle catalog from public Lisvus datapack fdc7e33a) > pre-cutover Siege/Rules.js/CastleSiege.js",
       "semanticOwner": "l2-siege-core rules/catalog + l2-spatial-core ZoneArea + l2-server siege.rs",
       "publicCitations": [
@@ -5879,9 +5879,9 @@
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
-      "classification": "proven",
+      "classification": "tested-only",
       "oracleVectors": [
         "oracle-vectors/zones-water.json"
       ],
@@ -5924,14 +5924,13 @@
       },
       "dataAudit": "zones-water.json: Dion battlefield bounds/polygon containment cases (center, outside X/Z, polygon edge, near-corner), 8 side cases (owner, attacker registration, former owner, defender idle, defender battle with original owner equal, defender battle with another owner, no registration, zero clan), 6 active-participant cases and 7-castle audit; existing l2-spatial-core zone_area_polygon_containment and l2-siege-core side tests.",
       "gapStatus": "partial",
-      "gapNotes": "Partial: containment/side helpers exist and feed siege relation/participant helpers, but player clan wars, siege registration/capture and ownership are unwired (#334); death-context siege flags are unwired (#295); no dedicated l2-server active_siege_participant test or live multi-client siege D4 CI. D6 owns siege runtime.",
+      "gapNotes": "Partial: containment/side helpers exist and feed siege relation/participant helpers, but player clan wars, siege registration/capture and ownership are unwired (#334); death-context siege flags are unwired (#295); no dedicated l2-server active_siege_participant test or live multi-client siege D4 CI. D6 owns siege runtime. Polygon containment is exact-rational in Lean while native rules::contains_area uses f64, so exact edge parity is vector/runtime-pinned (no f64-exactness claim).",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "crossDomains": [
         "D1",
         "D6"
-      ],
-      "provenScope": "full"
+      ]
     },
     {
       "rowId": "zone.water_underwater",
@@ -6014,7 +6013,7 @@
       "title": "Giran Arena cuboid zone (L2Solo extension; C4/Lisvus arenaZones 11010)",
       "inScope": true,
       "formula": "isInside(x,y,z): finite x/y/z && 72496<=x<=73472 && 142272<=y<=143248 && -3800<=z<=-3600; restart=(73890,142656,-3778); npc=(73579,142709,-3768)",
-      "model": "Giran Arena cuboid: general AABB containment iff, exact bounds (72496..73472, 142272..143248, -3800..-3600), corner/outside cases and restart/NPC coordinates; runtime arena zone registration/duel interaction is covered by arena.* rules.",
+      "model": "Giran Arena cuboid: exact bounds (72496..73472, 142272..143248, -3800..-3600), corner/outside cases and restart/NPC coordinates proved in C4Spec/WorldRules.lean; the general AABB predicate iff (aabbContains_iff) and arena bound iff (aabbContains_giranArena_iff) are owned by arena.giran_zone (cross-referenced). Runtime arena zone registration/duel interaction is covered by arena.* rules.",
       "c4Authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
       "semanticOwner": "l2-world-data arena zone data (future) + D5 arena extension",
       "publicCitations": [
@@ -6033,9 +6032,7 @@
         "C4Spec.Proofs.WorldRules.giranArena_outside_x",
         "C4Spec.Proofs.WorldRules.giranArena_outside_z",
         "C4Spec.Proofs.WorldRules.giranArena_restart_value",
-        "C4Spec.Proofs.WorldRules.giranArena_npc_value",
-        "C4Spec.Proofs.WorldRules.aabbContains_iff",
-        "C4Spec.Proofs.WorldRules.aabbContains_giranArena_iff"
+        "C4Spec.Proofs.WorldRules.giranArena_npc_value"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -6064,7 +6061,7 @@
       },
       "dataAudit": "zones-water.json: 9 bounds/corner/outside/restart/manager cases replayed against GiranArena.isInside, arena-bounds audit (bounds/restart/NPC/manager 8225/giran_arena_manager spawn), and 7-castle/Lisvus arenaZones ids 11010-11013 audit.",
       "gapStatus": "open",
-      "gapNotes": "Open gap (#332): no native arena zone/restart data or loader; ZoneIndex holds town/peace zones only; Arena Manager 8225 spawns as an inert citizen. Data/geometry is complete and replicated; product decision needed on porting Giran Arena or keeping it an extension.",
+      "gapNotes": "Open gap (#332): no native arena zone/restart data or loader; ZoneIndex holds town/peace zones only; Arena Manager 8225 spawns as an inert citizen. Data/geometry is complete and replicated; product decision needed on porting Giran Arena or keeping it an extension. Shared predicate: aabbContains_iff is claimed by arena.giran_zone; this rule claims the arena bounds/known values and aabbContains_giranArena_iff. Shared predicate: general aabbContains_iff/aabbContains_giranArena_iff are claimed by arena.giran_zone; this rule claims the arena bounds/known values.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "crossDomains": [
@@ -6128,7 +6125,7 @@
       "title": "1 Hz auto-aggro detection: range, Z, silent, raid, siege guard, festival and grace",
       "inScope": true,
       "formula": "eligible = hostile && !townGuard && !dead && !inCombat && aggroEligibleAt<=now; range = siegeGuard ? effectiveAtkRange (3-D) : aggroRange (2-D, |dz|<=400); festival member-only, range=1200 if now>=swarmAt; silent skip unless raidBoss || (siegeGuard && horizontalSq<=250^2); geodata LOS when loaded",
-      "model": "Full aggro engagement predicate proved by general iff theorems: aggroEngages_iff decomposes hostility, town-guard exclusion, alive/combat/grace, range pass and LOS; aggroEngagesAt_iff folds the spawn-grace time gate; rangeAllowsNormal_iff/rangeAllowsSiegeGuard_iff/silentAllows_iff give the 2-D |dz|<=400 and 3-D siege-guard branches and the silent/raid-boss/250-unit rule; aggroRangePass_member_gate and effectiveAggroRange_member cover the festival member-only 1200 range. Numeric distance and candidate-order vectors remain replay-pinned.",
+      "model": "Full aggro engagement predicate proved by general iff theorems: aggroEngages_iff decomposes hostility, town-guard exclusion, alive/combat/grace, range pass and LOS; aggroEngagesAt_iff folds the spawn-grace time gate; rangeAllowsNormal_iff/rangeAllowsSiegeGuard_iff/silentAllows_iff give the 2-D |dz|<=400 and 3-D siege-guard branches and the silent/raid-boss/250-unit rule. Festival member-only 1200 range is owned by aggro.festival_swarm (cross-referenced). Numeric distance and candidate-order vectors remain replay-pinned.",
       "c4Authority": "C4/Lisvus L2AttackableAI aggro (10 s grace, 1 Hz think, silent/raid/siege rules, npc.sql aggro) > pre-cutover NpcAggro/NpcAggroRange/TownGuard",
       "semanticOwner": "l2-hot-world-core sweep_aggro + l2-server tick_npc_aggro",
       "publicCitations": [
@@ -6151,17 +6148,11 @@
         "C4Spec.Proofs.WorldRules.aggroRangePass_silent_guard_inside_250_seen",
         "C4Spec.Proofs.WorldRules.aggroRangePass_raid_boss_sees_silent",
         "C4Spec.Proofs.WorldRules.aggroEngages_requires_los",
-        "C4Spec.Proofs.WorldRules.aggroRangePass_festival_nonmember_false",
-        "C4Spec.Proofs.WorldRules.aggroRangePass_festival_swarm_1200",
         "C4Spec.Proofs.WorldRules.aggroEngages_iff",
         "C4Spec.Proofs.WorldRules.aggroEngagesAt_iff",
         "C4Spec.Proofs.WorldRules.rangeAllowsNormal_iff",
         "C4Spec.Proofs.WorldRules.rangeAllowsSiegeGuard_iff",
         "C4Spec.Proofs.WorldRules.silentAllows_iff",
-        "C4Spec.Proofs.WorldRules.effectiveAggroRange_eq",
-        "C4Spec.Proofs.WorldRules.effectiveAggroRange_festival",
-        "C4Spec.Proofs.WorldRules.effectiveAggroRange_member",
-        "C4Spec.Proofs.WorldRules.aggroRangePass_member_gate",
         "C4Spec.Proofs.WorldRules.spawnGraceEligible_iff",
         "C4Spec.Proofs.WorldRules.spawnGraceEligible_boot"
       ],
@@ -6209,7 +6200,7 @@
       },
       "dataAudit": "aggro-detection.json: 22 detection cases (range -1/exact/+1, Z +/-400/401, silent normal/raid/siege guard inside/outside 250, siege guard 3-D, town guard, dead/combat/grace/no-LOS, festival member/nonmember/swarm 1200/1201), replayed against NpcAggro.canEngage; aggro-range table audit (1,140 entries, fallback 500, 400 Z, 1200 scan, 250 silent guard, 1000 guard, 10 s grace).",
       "gapStatus": "partial",
-      "gapNotes": "Confirmed gaps (#296): hot sweep resolves only session players (hot bots and player-owned summons skipped); geodata LOS hard-coded clear; FLAG_SIEGE_GUARD never set by runtime so the 3-D siege-guard branch and canGuardAttack are dead; festival membership/swarm range absent. Other constants (scan 1200, Z 400, 250 silent, 1000 guard, 500 fallback, 10 s grace) match reference.",
+      "gapNotes": "Confirmed gaps (#296): hot sweep resolves only session players (hot bots and player-owned summons skipped); geodata LOS hard-coded clear; FLAG_SIEGE_GUARD never set by runtime so the 3-D siege-guard branch and canGuardAttack are dead; festival membership/swarm range absent. Other constants (scan 1200, Z 400, 250 silent, 1000 guard, 500 fallback, 10 s grace) match reference. Festival member/range claims live in aggro.festival_swarm; this rule claims the core engagement/range/silent/grace predicate evidence.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "crossDomains": [
@@ -6375,7 +6366,7 @@
       "title": "Town-guard classification and 1000-unit red-name engagement",
       "inScope": true,
       "formula": "isTownGuard = kind=='Guard' || name=='Guard' || /^(Gludio|Dion|Giran|Oren|Aden|Goddard|Rune|Innadril|Heine)\b.*\b(Guard|Knight|Wizard|Cleric)\b/i, but false when siegeType=='guard'; canEngage = isTownGuard && karma>0 && !dead && !inCombat && distSq<=1000^2 && LOS (2-D distance, no Z gate)",
-      "model": "Town-guard classification modelled structurally (siege-guard override; kind Guard; bare Guard or city-prefixed guard name) with general iff (guardNameNested_iff, isTownGuardModel_iff), full engagement predicate iff (townGuardEngages_iff, townGuardCanEngage_iff: town guard, not siege guard, positive karma, alive, idle, LOS, dist^2<=1000^2) and known classification/engagement cases.",
+      "model": "Town-guard classification modelled structurally: (city, role) abstraction of the guard-name regex with bare-Guard and city-prefixed Guard/Knight/Wizard/Cleric forms, plus NPC kind Guard and the siege-guard override; general iffs guardNameNested_iff/isTownGuardModel_iff and full engagement predicate iffs townGuardEngages_iff/townGuardCanEngage_iff (town guard, not siege guard, positive karma, alive, idle, LOS, dist^2<=1000^2), with known classification/engagement cases. Guard rows in npcs.json are not exhaustively classified (limit).",
       "c4Authority": "C4/Lisvus town guards / L2GuardInstance karma engagement > pre-cutover TownGuard.js",
       "semanticOwner": "l2-server tick_npc_aggro guard loop + npc_world is_town_guard",
       "publicCitations": [
@@ -6438,7 +6429,7 @@
       },
       "dataAudit": "aggro-detection.json + karma-pk.json: 10 classification cases (kind, exact/name regex, town names, Guardian negative, siegeType guard) and 11 engagement cases (karma 0/1/240, distance 999/1000/1001, no Z gate, dead/combat/no-LOS, siege guard); replayed against TownGuard.isTownGuard/canEngage. Guard rows in npcs.json are not exhaustively classified yet.",
       "gapStatus": "partial",
-      "gapNotes": "Partial (#296): no geodata LOS; no siegeType guard exclusion (NpcTemplate has no siege type yet); red-name sweep only sees player sessions (karma bots not guard targets); classification heuristic vs loaded NPC rows not data-audited. No Z gate matches reference.",
+      "gapNotes": "Partial (#296): no geodata LOS; no siegeType guard exclusion (NpcTemplate has no siege type yet); red-name sweep only sees player sessions (karma bots not guard targets); classification heuristic vs loaded NPC rows not exhaustively data-audited (structured (city, role) abstraction + 6 known classification cases + engagement vectors). No Z gate matches reference.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "crossDomains": [
@@ -6455,7 +6446,7 @@
       "title": "NPC hate table semantics: damage hate, engage point, most-hated, retarget/reduce/remove",
       "inScope": true,
       "formula": "fromDamage = max(0, Number(damage)||0); add = hate + aggro + (aggro===0 ? 1 : 0); mostHated = max hate>0 with earliest tie; addDamageHate/ reduceAggro/ removeAggroTarget/ enterCombatState(skipAggro)/ fetchCombatTarget",
-      "model": "NpcHate table model: damage-to-hate conversion, add/reduce/remove/enter-combat transitions, hateOf filtering/map specs, and mostHated selection proved by complete spec (none iff, positive, membership, maximality, earliest-tie head/lower rules, known values).",
+      "model": "NpcHate table model (hate-only): damage-to-hate conversion, add/reduce/remove/enter-combat hate transitions, hateOf filtering/map specs, mostHated selection proved by complete spec (none iff, positive, membership, maximality, earliest-tie head/lower rules) and fetchCombatTarget/purge specs. Abstractions: the JS entry damage accumulator and the JS isConfusionTarget debuff/attackable preconditions are not modeled (confusion is an explicit input); see gapNotes.",
       "c4Authority": "C4/Lisvus L2Attackable hate/aggro table and L2AttackableAI target switching > pre-cutover NpcHate.js + Npc.js",
       "semanticOwner": "future l2-hot-world-core/world-rules hate table + l2-server NpcCombatState",
       "publicCitations": [
@@ -6547,7 +6538,7 @@
       },
       "dataAudit": "aggro-hate.json: 5 fromDamage, 4 add, 5 mostHated and 8 transition vectors (switch higher/tie, engage +1/skipAggro, reduce single/all, remove retarget/end) replayed against NpcHate.fromDamage/add/mostHated.",
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (#352): hot NpcCombatState stores only target_id; no damage/hate accumulation, retarget by hate, reduce/remove or getHating; first target sticks until invalid/1500/timeout. Cold fight_loop has two-side pet/owner hate only. P0 because C4 combat and aggro skills depend on it.",
+      "gapNotes": "Confirmed gap (#352): hot NpcCombatState stores only target_id; no damage/hate accumulation, retarget by hate, reduce/remove or getHating; first target sticks until invalid/1500/timeout. Cold fight_loop has two-side pet/owner hate only. P0 because C4 combat and aggro skills depend on it. Model scope: hate-only entries (JS entry.damage accumulator omitted) and fetchCombatTarget's confusion input is an explicit caller-supplied active target (JS isConfusionTarget also requires the confusion debuff and both actors attackable); hate transitions and mostHated selection are fully specified.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "crossDomains": [
@@ -6564,7 +6555,7 @@
       "title": "NPC aggro/combat target validity matrix",
       "inScope": true,
       "formula": "valid = !self && alive && !fakeDead && online && !stale && !nonGuardSiegeType && !passiveGrandBoss(12002) && (confusionNpc || siegeGuardAllowed || playable/bot/summon); canEngage follows attackable/townGuard/summon and excludes siege types other than guard",
-      "model": "Target validity matrix proved by every blocking condition (zero id, self, passive, dead, fake death, offline, stale, NPC, siege-guard/guard-attack gate), true-of-playable sufficiency, known cases, targetCanEngage/canEngageCombat full iffs and purge/fetch target specs.",
+      "model": "Target validity matrix proved as a full general iff (0<id, (not siegeGuard or canGuardAttack), not self, not passive Grand Boss, not non-guard siege type, alive state, and confusionNpc or playable/bot/summon or siege-guard flag target) plus every blocking-condition lemma, true-of-playable/confusion/guard/flag sufficiency, known cases, targetCanEngage/canEngageCombat full iffs and purge/fetch target specs.",
       "c4Authority": "C4/Lisvus L2AttackableAI / L2Attackable target validity and passive grand-boss rules > pre-cutover Npc.js isValidAggroTarget/canEngageCombat/fetchCombatTarget",
       "semanticOwner": "l2-server hot NPC combat target validation",
       "publicCitations": [
@@ -6588,6 +6579,10 @@
         "C4Spec.Proofs.Aggro.targetValid_false_of_npc",
         "C4Spec.Proofs.Aggro.targetValid_false_of_siegeGuard_denied",
         "C4Spec.Proofs.Aggro.targetValid_true_of_playable",
+        "C4Spec.Proofs.Aggro.targetValid_iff",
+        "C4Spec.Proofs.Aggro.targetValid_true_of_confusion",
+        "C4Spec.Proofs.Aggro.targetValid_true_of_flag",
+        "C4Spec.Proofs.Aggro.targetValid_true_of_playable_guard",
         "C4Spec.Proofs.Aggro.targetValid_known",
         "C4Spec.Proofs.Aggro.targetCanEngage_iff",
         "C4Spec.Proofs.Aggro.targetCanEngage_confusion_false",
@@ -6635,7 +6630,7 @@
       },
       "dataAudit": "aggro-hate.json: 15 validity vectors (player/hot bot/summon/NPC/confusion NPC/flag; dead/fake-dead/offline/stale; self; passive 12002; non-guard siege type; siege guard allowed/denied/flag).",
       "gapStatus": "partial",
-      "gapNotes": "Partial (#352/#296): hot NPCs cannot target player-owned summons or hot bots (target must be a char_to_conn player); no passive grand boss 12002 exclusion; no confusion-target path; non-guard siege-type exclusion absent; no canGuardAttack or siege flag targeting.",
+      "gapNotes": "Partial (#352/#296): hot NPCs cannot target player-owned summons or hot bots (target must be a char_to_conn player); no passive grand boss 12002 exclusion; no confusion-target path; non-guard siege-type exclusion absent; no canGuardAttack or siege flag targeting. General targetValid_iff covers the positive flag/confusion and playable-under-allowed-siege-guard cases (plus full targetCanEngage/canEngageCombat iffs).",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "crossDomains": [
@@ -6653,7 +6648,7 @@
       "title": "Seven Signs festival swarm membership and 1200-unit range",
       "inScope": true,
       "formula": "if festivalRun: member(actor) required; range = 1200 when now>=swarmAt else normal; then normal range/Z/silent/LOS rules",
-      "model": "Seven Signs festival rule: non-members never engage (aggroRangePass_member_gate), members get the 1200 aggro range when festivalActive && festivalSwarm (effectiveAggroRange_member/festival), with component range/silent/LOS lemmas from aggro.detection; runtime festival run state and swarmAt wiring are the recorded boundary.",
+      "model": "Seven Signs festival rule: non-members never engage (aggroRangePass_member_gate), members get the 1200 aggro range when festivalActive && festivalSwarm (effectiveAggroRange_eq/_festival/_member), with component range/silent/LOS lemmas owned by aggro.detection (cross-referenced). Runtime festival run state and swarmAt wiring are the recorded boundary.",
       "c4Authority": "C4 Seven Signs festival rules > pre-cutover NpcAggro.engages festivalRun + Events/SevenSigns/Festival.js; C4 schedule/run state is D6",
       "semanticOwner": "l2-server aggro + D6 Seven Signs festival run state",
       "publicCitations": [
@@ -6715,7 +6710,7 @@
       },
       "dataAudit": "aggro-detection.json: 4 festival vectors (member before swarm, nonmember after swarm, member at 1200/1201) replayed through NpcAggro.canEngage; no native festival-run runtime data.",
       "gapStatus": "open",
-      "gapNotes": "Open (#333): no native festivalRun state or membership/swarm logic; Seven Signs runtime lacks festival contribution/flag/access, and D1 death festival context is unwired. Rule model is complete for the aggro consumer; runtime depends on D6.",
+      "gapNotes": "Open (#333): no native festivalRun state or membership/swarm logic; Seven Signs runtime lacks festival contribution/flag/access, and D1 death festival context is unwired. Rule model is complete for the aggro consumer; runtime depends on D6. Festival range/member claims are owned here; the remaining aggro predicate evidence lives in aggro.detection.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "crossDomains": [
@@ -7668,7 +7663,7 @@
       "title": "C4 regional town restart destination for RestartPoint(0)",
       "inScope": true,
       "formula": "cell = '((x>>15)+20)_((y>>15)+18)'; group = dungeonOverride(cell and z < -3790) else respawnZone(x,y) else CELL_TO_GROUP[cell]; town = TOWNS[group] else nearest XY town (strict <, earlier wins ties); dest = (TOWNS[town.respawnTown || town].locX + 50, locY, locZ)",
-      "model": "Town restart destination: nearest-town fallback by squared 2-D distance with earliest tie (general none/tie/strict/known theorems), plus existing gatekeeper-offset/destination specs; town coordinate table and f64 parity are oracle-vector pinned.",
+      "model": "Town restart destination: nearest-town fallback by squared 2-D distance with earliest tie (nearestTownFrom none/ties/strict/known), gatekeeper offset/destination specs (gatekeeperOffset_known, gatekeeperDestination_spec/known); town coordinate table data and f64 evaluation are vector/data pinned. Chaotic point selection is owned by restart.chaotic_point (cross-referenced).",
       "c4Authority": "C4/Lisvus restart points (RequestRestartPoint) > pre-cutover L2Solo JS TownRespawn/restart-point data > C4 public reference emulators",
       "semanticOwner": "l2-world-data restart tables/pure rules + l2-server RestartPoint(0) handler",
       "publicCitations": [
@@ -7727,7 +7722,7 @@
       },
       "dataAudit": "restart-destination.json audits all 16 towns/coordinates, the 121-cell resolved CELL_TO_GROUP map (including the reference duplicate 19_16 -> rune_town last write), 3 respawn-zone polygons and vertex-adjacent boundary points, the cell 21_25 dungeon override at -3791/-3790/0/none, the Floran->Dion override, 2 exact XY ties (Dwarven wins over Orc and Rune), 10 nearest-town fallbacks and the (50, 0) gatekeeper offset. crossCheck compares the resolved TownRespawn.regionIndex.cells map (the raw REGION_GROUPS source object is not exported), towns, respawn zones, dungeon overrides and every destination against real TownRespawn.js; the audit vector regionGroupsNote records that regionGroups is the resolved map, not the raw source lists. restart_lookup_coord rounds the native f32 snapshot before lookup; its fractional boundary (32767.4 -> cell 20_18, 32767.5 -> cell 21_18) is unit-tested in restart.rs and pinned in the Rust oracle consumer.",
       "gapStatus": "partial",
-      "gapNotes": "RestartPoint(0) town destination is fixed and wired via TownRespawn.restartCoords: map cell -> dungeon override -> respawn-zone polygon -> region group -> nearest town -> Floran->Dion -> (50, 0). The hot f32 snapshot is rounded via restart_lookup_coord before the cell lookup (JS actor positions are integers; fractional-boundary caveat documented and unit-tested). Locations 1/2/3, Die flags, recovery EXP, arena and escape destinations remain issue 295/323; the 512-unit ValidatePosition clamp is unrelated to restart. f64 nearest distance and polygon ray casting remain tested-only; tables are audited against the resolved reference JS map.",
+      "gapNotes": "RestartPoint(0) town destination is fixed and wired via TownRespawn.restartCoords: map cell -> dungeon override -> respawn-zone polygon -> region group -> nearest town -> Floran->Dion -> (50, 0). The hot f32 snapshot is rounded via restart_lookup_coord before the cell lookup (JS actor positions are integers; fractional-boundary caveat documented and unit-tested). Locations 1/2/3, Die flags, recovery EXP, arena and escape destinations remain issue 295/323; the 512-unit ValidatePosition clamp is unrelated to restart. f64 nearest distance and polygon ray casting remain tested-only; tables are audited against the resolved reference JS map. nearestTownFrom_* general selection/tie claims are owned here; restart.chaotic_point claims the chaotic index/table evidence and cross-references the nearest-town fallback.",
       "owner": "m5-world",
       "issue": "https://github.com/TON14/L2Solo/issues/323",
       "crossDomains": [
@@ -7743,7 +7738,7 @@
       "title": "Chaotic PK restart point selection by region group and karma",
       "inScope": true,
       "formula": "karma > 0 -> points = CHAOTIC_RESPAWNS[regionGroup(x,y,z)]; if points empty -> town destination; index = min(len(points)-1, floor(roll * len(points))); dest = points[index]; karma <= 0 -> town destination",
-      "model": "Chaotic restart point: nearest-town selection by squared 2-D distance with earliest-tie rule, none/ties/strict selection/known theorems plus existing chaotic-index/gatekeeper-offset/destination specs; town table data and f64 parity are oracle-vector pinned.",
+      "model": "Chaotic restart point: chaotic selection condition/table index evidence and known values (closesTowns_known, usesChaotic_*, chaoticIndex_lt_count/known); the nearest-town fallback (nearestTownFrom_*) is owned by restart.town_destination and cross-referenced. Town table data and f64 parity are oracle-vector pinned.",
       "c4Authority": "C4/Lisvus restartPoints isChaotic data and RequestRestartPoint > pre-cutover L2Solo JS TownRespawn/Karma > C4 public reference emulators",
       "semanticOwner": "l2-world-data restart tables/pure rules + l2-server RestartPoint(0) chaotic branch",
       "publicCitations": [
@@ -7761,11 +7756,7 @@
         "C4Spec.Proofs.Restart.usesChaotic_karma_negative",
         "C4Spec.Proofs.Restart.usesChaotic_no_points",
         "C4Spec.Proofs.Restart.chaoticIndex_lt_count",
-        "C4Spec.Proofs.Restart.chaoticIndex_known_values",
-        "C4Spec.Proofs.Restart.nearestTownFrom_none_iff",
-        "C4Spec.Proofs.Restart.nearestTownFrom_tie_keeps_earlier",
-        "C4Spec.Proofs.Restart.nearestTownFrom_strict_head",
-        "C4Spec.Proofs.Restart.nearestTownFrom_known"
+        "C4Spec.Proofs.Restart.chaoticIndex_known_values"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -7803,7 +7794,7 @@
       },
       "dataAudit": "restart-destination.json audits all 16 chaotic groups and all 235 points in table order, one representative point per group at rolls 0 / 0.5 / 0.999999, karma 0/-5 (town), karma 1/240 (chaotic) and an unmapped-cell karma fallback; crossCheck compares CHAOTIC_RESPAWNS and each selection against real TownRespawn.js.",
       "gapStatus": "closed",
-      "gapNotes": "Karma > 0 selects the regional chaotic point and karma <= 0 the regional town gatekeeper; the RNG draw is consumed only when the chaotic table is non-empty, matching JS getChaoticRespawnCoords/restartCoords. Group tables (16 groups, 235 points) are fully audited. Karma semantics outside restart (town closure, teleporter refusal, scrolls) remain D1/D3b cross-links, not part of this rule. The open primary issue 323 tracks the RestartPoint(0) starter-spawn sibling residual carried by restart.town_destination/restart.revive_state; this rule's own chaotic/town-gatekeeper selection is closed.",
+      "gapNotes": "Karma > 0 selects the regional chaotic point and karma <= 0 the regional town gatekeeper; the RNG draw is consumed only when the chaotic table is non-empty, matching JS getChaoticRespawnCoords/restartCoords. Group tables (16 groups, 235 points) are fully audited. Karma semantics outside restart (town closure, teleporter refusal, scrolls) remain D1/D3b cross-links, not part of this rule. The open primary issue 323 tracks the RestartPoint(0) starter-spawn sibling residual carried by restart.town_destination/restart.revive_state; this rule's own chaotic/town-gatekeeper selection is closed. nearestTownFrom_* claims live in restart.town_destination; this rule claims the chaotic index/selection evidence.",
       "owner": "m5-world",
       "issue": "https://github.com/TON14/L2Solo/issues/323",
       "crossDomains": [
@@ -7818,7 +7809,7 @@
       "title": "Town restart revive state: 70% max HP, delay-0 SocialAction 9 and restart_to_town recovery",
       "inScope": true,
       "formula": "hp = max(1, round(maxHp * 0.7)); socialAction = 9 after Revive; recoveryReason = restart_to_town; no EXP restore for town recovery",
-      "model": "Town revive state: respawnHp = max(1,(maxHp*7+5)/10) proved >=1, <=maxHp for maxHp>=1, monotone, with known values; exact SocialAction 9, restart_to_town reason, no EXP restore and full townReviveState field/known specs.",
+      "model": "Town revive state in C4Spec/Restart.lean: respawnHp = max(1, floor((maxHp*7+5)/10)) = exact-rational round-half-up of maxHp*7/10, plus SocialAction 9, restart_to_town recovery reason, no EXP restore and full townReviveState field/known specs. The runtime evaluates Math.round(maxHp*0.7) in IEEE-754 f64; 36 of maxHp=1..2000 differ at binary half boundaries (45->32 model vs 31 runtime, 85->60/59, 165->116/115, 175->123/122, 325->228/227; see limit and counterexample vectors).",
       "c4Authority": "C4/Lisvus doRevive (70% HP) and RequestRestartPoint > pre-cutover L2Solo JS RestartPoint/Revive/Formulas > C4 public reference emulators",
       "semanticOwner": "l2-server RestartPoint revive path + l2-world-data respawn HP helper",
       "publicCitations": [
@@ -7833,6 +7824,7 @@
         "C4Spec.Proofs.Restart.respawnHp_le_self",
         "C4Spec.Proofs.Restart.respawnHp_mono",
         "C4Spec.Proofs.Restart.respawnHp_known",
+        "C4Spec.Proofs.Restart.respawnHp_half_boundary_model_values",
         "C4Spec.Proofs.Restart.reviveSocialActionId_eq",
         "C4Spec.Proofs.Restart.townRecoveryReason_eq",
         "C4Spec.Proofs.Restart.townRestoreExpPercent_eq",
@@ -7841,9 +7833,9 @@
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
-      "classification": "proven",
+      "classification": "tested-only",
       "oracleVectors": [
         "oracle-vectors/restart-destination.json"
       ],
@@ -7871,15 +7863,14 @@
           "respawnHp"
         ]
       },
-      "dataAudit": "restart-destination.json pins HP for maxHp 1/5/10/15/100/101/1000 (including .5 ties) and cross-checks Formulas.respawnHp; Rust unit and live tests pin the Revive -> SocialAction 9 -> UserInfo -> TeleportTo order and the restart_to_town pending record. The Rust oracle consumer additionally asserts finite parity between l2_world_data::restart::respawn_hp and the stacked l2_cold_world_core::resurrect::respawn_hp used at runtime.",
+      "dataAudit": "restart-destination.json pins HP for maxHp 1/5/10/15/100/101/1000 plus f64 half-boundary counterexamples 45/85/165/175/325 (runtime 31/59/115/122/227 vs rational half-up 32/60/116/123/228) and cross-checks Formulas.respawnHp; the 36 mismatches in 1..2000 are documented in the restart.revive_state limit. Rust unit and live tests pin the Revive -> SocialAction 9 -> UserInfo -> TeleportTo order and the restart_to_town pending record; the Rust oracle consumer asserts finite parity between l2_world_data::restart::respawn_hp and the l2_cold_world_core::resurrect::respawn_hp runtime helper (both f64).",
       "gapStatus": "partial",
-      "gapNotes": "HP = max(1, round(maxHp * 0.7)), MP/CP retention, pending entitlement clear (restart_to_town, no EXP restore) and SocialAction 9 wire order are wired and tested. The post-restart UserInfo carries destination coordinates before TeleportTo while JS UserInfo carries the death position (pre-existing native ordering, recorded in knownDivergences; TeleportTo is authoritative). falling_until_ms is not reset by restart, matching JS actor.fallingUntil. Clan-hall/castle EXP recovery, finishRevive party/raid markers and arena/other destinations remain issue 295/323; f64 HP rounding is tested-only. The runtime reuses the stacked M2-3 l2_cold_world_core::resurrect::respawn_hp helper; the D4 restart::respawn_hp helper is kept as the oracle/rule helper and the oracle consumer asserts finite parity between the two.",
+      "gapNotes": "HP = max(1, round(maxHp * 0.7)) evaluated in f64 at runtime; the Lean model is the exact-rational half-up math model (target C), and the f64/table boundary is pinned by the counterexample vectors and oracle consumer, not claimed bit-exact. MP/CP retention, pending entitlement clear (restart_to_town, no EXP restore) and SocialAction 9 wire order are wired and tested. The post-restart UserInfo carries destination coordinates before TeleportTo while JS UserInfo carries the death position (pre-existing native ordering, recorded in knownDivergences; TeleportTo is authoritative). falling_until_ms is not reset by restart, matching JS actor.fallingUntil. Clan-hall/castle EXP recovery, finishRevive party/raid markers and arena/other destinations remain issue 295/323; runtime reuses the stacked M2-3 l2_cold_world_core::resurrect::respawn_hp helper; the D4 restart::respawn_hp helper is kept as the oracle/rule helper.",
       "owner": "m5-world",
       "issue": "https://github.com/TON14/L2Solo/issues/323",
       "crossDomains": [
         "D1"
-      ],
-      "provenScope": "full"
+      ]
     },
     {
       "rowId": "D4.npc-ai-boundaries",
@@ -8798,7 +8789,7 @@
       "title": "Viewer-dependent PvP relation bits and auto-attackable table",
       "inScope": true,
       "formula": "relation mask = bits above; autoAttackable: if null/self/ownPet -> false; else if monster -> true; else if sameParty||sameCC -> false; else if sameEvent -> !sameEventTeam; else if peace -> false; else if olympiad (playable attacker inOlympiadMode; not modeled, no runtime inputs) -> target inOlympiadMode && olympiadStart && same gameId; else if sameSiegeSide -> false; else if bothPvpZone -> true; else if sameClan||sameAlly -> false; else mutualWar||karma>0||pvpFlag>0; (non-playable L2SiegeGuardInstance attacker branch: active siege && target ZONE_SIEGE && target siegeState==1 && target siegeSide==castleId; not modeled, no runtime inputs)",
-      "model": "Relation/auto-attack state: full autoAttackable decision proved as general iff over all 17 inputs (null/self/pet, monster, party/command-channel, event team, peace zone, same siege side, both PvP zone, clan/ally, mutual war/karma/flag), plus relation-bit table collisions/known values and existing branch dominance/false/true lemmas.",
+      "model": "Relation/auto-attack state: autoAttackable decision proved as a general iff over the 16 modeled inputs (null/self/pet, monster, party/command-channel, event team, peace zone, same siege side, both PvP zone, clan/ally, mutual war/karma/flag), plus relation-bit table collisions/known values and existing branch dominance/false/true lemmas. The olympiad branch and the non-playable siege-guard attacker branch are not modeled (native has no runtime inputs; documented in limit).",
       "c4Authority": "C4/Lisvus RelationChanged bit constants + L2PcInstance.getRelation/isAutoAttackable (C4 wins over JS where they differ) > pre-cutover Response.relationFor/relationChanged",
       "semanticOwner": "l2-server clan.rs relation_mask_for_target + bot_visibility.rs relation_changed_from + l2-c4-protocol encode_relation_changed",
       "publicCitations": [
@@ -8839,9 +8830,9 @@
       ],
       "refinementModule": null,
       "refinementTheorems": [],
-      "leanStatus": "proven",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
-      "classification": "proven",
+      "classification": "tested-only",
       "oracleVectors": [
         "oracle-vectors/pvp-flags.json"
       ],
@@ -8884,15 +8875,14 @@
       },
       "dataAudit": "pvp-flags.json: 14 mask vectors (pvp/karma/clan/leader, party indices 0/1/2/3/8, siege attacker/ally/defender, one-sided/mutual war, non-clan) and 17 auto-attackable vectors (null/self/own pet/monster, same party/CC/event team/event different team, peace, same siege side, both PvP zone, same clan/ally, mutual war, karma, pvp flag, no cause); existing siege relation and bot relation tests.",
       "gapStatus": "partial",
-      "gapNotes": "Partial (#297/#332): player RelationChanged mask lacks clan-war bits and C4 party index bits; bot relation sets both war bits and auto=1 for a one-way declared war; JS omits war from autoAttackable; same party/CC/ally/clan auto exclusions are unexercised while player-vs-player is absent; olympiad, event and PvP-zone branches have no runtime inputs (olympiad and siege-guard auto branches documented only); Lisvus party-position bits collide with pvp/karma bits; L2Solo packets keep separate fields.",
+      "gapNotes": "Partial (#297/#332): player RelationChanged mask lacks clan-war bits and C4 party index bits; bot relation sets both war bits and auto=1 for a one-way declared war; JS omits war from autoAttackable; same party/CC/ally/clan auto exclusions are unexercised while player-vs-player is absent; olympiad, event and PvP-zone branches have no runtime inputs (olympiad and siege-guard auto branches documented only); Lisvus party-position bits collide with pvp/karma bits; L2Solo packets keep separate fields. Model scope: olympiad and non-playable L2SiegeGuardInstance attacker auto-attack branches are unmodeled (no native runtime inputs); the full iff covers the 16 modeled inputs only.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/297",
       "crossDomains": [
         "D3",
         "D4",
         "D6"
-      ],
-      "provenScope": "full"
+      ]
     },
     {
       "rowId": "pvp.zone_suppression",
@@ -9152,7 +9142,7 @@
       "title": "Town-guard engagement on karma > 0 (1000 units, LOS, siege-guard exclusion)",
       "inScope": true,
       "formula": "guardEngages = isTownGuard && !siegeGuard && karma>0 && alive && !inCombat && LOS && distSq<=1000^2 (2-D, no Z gate)",
-      "model": "Guard engagement: full guardEngages iff (is town guard, not siege guard, positive karma, alive, idle, LOS, dist^2<=1000^2) and gatekeeper refusal decision (refused iff chaotic, exact say text, ActionFailed, no Adena charged when refused, charge when calm) proved generally.",
+      "model": "Guard engagement for karma/gatekeeper guards: guardEngages is defined as C4Spec.WorldRules.townGuardEngages (shared predicate owned by aggro.town_guard; cross-referenced) with its general iff, plus gatekeeper decision specs (refused iff chaotic, exact say text, ActionFailed, no Adena when refused, charge when calm). Runtime guard/gatekeeper gaps remain issue 296.",
       "c4Authority": "C4/Lisvus L2PcInstance.setKarma guard activation + L2GuardInstance AI > pre-cutover TownGuard.js",
       "semanticOwner": "l2-server tick_npc_aggro guard loop + npc_world is_town_guard",
       "publicCitations": [
@@ -9165,10 +9155,6 @@
       ],
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.PvpParty.guardEngages_boundary",
-        "C4Spec.Proofs.PvpParty.guardEngages_requires_karma",
-        "C4Spec.Proofs.PvpParty.guardEngages_requires_los",
-        "C4Spec.Proofs.PvpParty.guardEngages_excludes_siege_guard",
         "C4Spec.Proofs.PvpParty.guardEngages_iff",
         "C4Spec.Proofs.PvpParty.gatekeeperDecision_refused_iff",
         "C4Spec.Proofs.PvpParty.gatekeeperDecision_text",
@@ -9215,7 +9201,7 @@
       },
       "dataAudit": "karma-pk.json: 9 guard engagement vectors (distance 999/1000/1001, karma 0, dead/in-combat/no-LOS, siege guard excluded, Guardian name negative) replayed against TownGuard; existing town_guards_engage_red_name_players_within_1000_units test; npcs.json guard rows not exhaustively audited.",
       "gapStatus": "partial",
-      "gapNotes": "Partial (#296): no geodata LOS; no siegeType guard exclusion (NpcTemplate has no siege type); red-name sweep only targets player sessions (karma bots excluded); guard-name classification vs loaded data not audited. Range/Z/karma/alive/combat match reference.",
+      "gapNotes": "Partial (#296): no geodata LOS; no siegeType guard exclusion (NpcTemplate has no siege type); red-name sweep only targets player sessions (karma bots excluded); guard-name classification vs loaded data not audited. Range/Z/karma/alive/combat match reference. guardEngages is an alias of C4Spec.WorldRules.townGuardEngages; classification/engagement boundary claims and the shared predicate are owned by aggro.town_guard, while gatekeeper decision specs are owned here.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "crossDomains": [
@@ -9232,7 +9218,7 @@
       "title": "Karma access restrictions: gatekeeper refusal and C4 AltKarma defaults",
       "inScope": true,
       "formula": "gatekeeperRefuses(karma)=karma>0; if refused -> Say2(kind=0, text='Go away, you're not welcome here.') then ActionFailed before Adena; AltKarma* defaults table above; peace-zone red targetability false by default",
-      "model": "Karma access restrictions: town reroute to Floran Village on positive karma (general iffs), meeting-route gate (calm or chaotic free non-scroll route to Floran), gatekeeper refusal and AltKarma defaults proved generally.",
+      "model": "Karma access restrictions: gatekeeper refusal iff (chaotic), exact refusal text, AltKarma defaults, closed-towns on positive karma, town reroute to Floran Village and meeting-route gate (calm or chaotic free non-scroll route to Floran) proved by general iffs. Bot town-travel known cases are in karma.town_travel_bot (cross-referenced).",
       "c4Authority": "C4/Lisvus AltSettings.properties AltKarma* defaults + gatekeeper handler > pre-cutover TeleporterKarmaRefusal.js/Karma.js",
       "semanticOwner": "l2-server teleport.rs gatekeeper refusal + interaction flows; bot travel policy is an extension",
       "publicCitations": [
@@ -9288,7 +9274,7 @@
       },
       "dataAudit": "karma-pk.json: 4 gatekeeper refusal vectors (karma 0/1/240/-5, message/order/Adena unchanged) replayed against TeleporterKarmaRefusal, alt-karma-defaults table audit (6 AltKarma keys), peace-zone red-targetability pair; existing gatekeeper_refuses_karma_and_insufficient_adena test.",
       "gapStatus": "partial",
-      "gapNotes": "Partial (#284): only gatekeeper refusal is implemented; AltKarma flags are hard-coded rather than configurable and shop/trade/warehouse with karma are not tested; AltKarmaPlayerCanBeKilledInPeaceZone=False is honoured implicitly by unconditional peace refusal; Scroll-of-Escape/teleport item path is D3b. Bot-town policy is a separate extension.",
+      "gapNotes": "Partial (#284): only gatekeeper refusal is implemented; AltKarma flags are hard-coded rather than configurable and shop/trade/warehouse with karma are not tested; AltKarmaPlayerCanBeKilledInPeaceZone=False is honoured implicitly by unconditional peace refusal; Scroll-of-Escape/teleport item path is D3b. Bot-town policy is a separate extension. General closesTowns/townFor/meetingRouteAllowed iffs are owned here; karma.town_travel_bot claims only the bot-policy known cases and cross-references these predicates.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/284",
       "crossDomains": [
@@ -9392,7 +9378,7 @@
       "title": "Chaotic bot town-travel policy (L2Solo extension)",
       "inScope": true,
       "formula": "closesTowns=karma>0; townFor=closesTowns?'Floran Village':town; meetingRouteAllowed=!closesTowns||(Floran && fee==0 && !scroll && (walk || meeting:<id>)); chaotic bot: no town trip, no scroll/gatekeeper",
-      "model": "Chaotic town-travel policy for bots: closesTowns on positive karma, Floran Village reroute, meeting-route gate (calm or chaotic free non-scroll route to Floran) proved by general iffs; route graph/teleporter data and bot travel scheduler are the boundary.",
+      "model": "Chaotic town-travel policy for bots: known cases for chaotic vs calm town destination and meeting routes; the general closed-towns, townFor/Floran and meeting-route predicate iffs are owned by karma.access_restrictions and cross-referenced. Route graph/teleporter data and the bot travel scheduler are the boundary.",
       "c4Authority": "No C4 authority (L2Solo bot/sim extension built on Karma.closesTowns/townFor/meetingRouteAllowed); C4 player rule is karma.access_restrictions",
       "semanticOwner": "l2-bot-travel-core cold_trip_safety (bot/sim extension) + D4/D5 route policy",
       "publicCitations": [
@@ -9403,15 +9389,10 @@
       ],
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.PvpParty.closesTowns_iff",
         "C4Spec.Proofs.PvpParty.townFor_chaotic",
         "C4Spec.Proofs.PvpParty.townFor_calm",
         "C4Spec.Proofs.PvpParty.meetingRouteAllowed_orc_chaotic",
-        "C4Spec.Proofs.PvpParty.meetingRouteAllowed_calm",
-        "C4Spec.Proofs.PvpParty.townFor_iff",
-        "C4Spec.Proofs.PvpParty.townFor_floran_iff",
-        "C4Spec.Proofs.PvpParty.meetingRouteAllowed_iff",
-        "C4Spec.Proofs.PvpParty.meetingRouteAllowed_chaotic_iff"
+        "C4Spec.Proofs.PvpParty.meetingRouteAllowed_calm"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -9457,7 +9438,7 @@
       },
       "dataAudit": "karma-pk.json: 6 bot-travel vectors (karma 0/1/240, Giran/Floran, walk/meeting/scroll) replayed against Karma.closesTowns/townFor/meetingRouteAllowed; existing cold_trip_safety karma/scroll tests.",
       "gapStatus": "partial",
-      "gapNotes": "Partial extension: cold bot travel implements town closure and Floran/walk policy; player-facing recall/escape dispatch is absent (#331) and gatekeeper refusal is separate. Bot economy market/travel is tracked in bot issues (#289/#291). Do not claim C4 player-rule coverage from this row.",
+      "gapNotes": "Partial extension: cold bot travel implements town closure and Floran/walk policy; player-facing recall/escape dispatch is absent (#331) and gatekeeper refusal is separate. Bot economy market/travel is tracked in bot issues (#289/#291). Do not claim C4 player-rule coverage from this row. General predicate iffs live in karma.access_restrictions; this rule claims the bot-policy known cases and cross-references them.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/289",
       "crossDomains": [
@@ -9563,7 +9544,7 @@
       "title": "Giran Arena zone, restart point and manager data (L2Solo extension)",
       "inScope": true,
       "formula": "isInside(x,y,z) = finite && 72496<=x<=73472 && 142272<=y<=143248 && -3800<=z<=-3600; RESTART=(73890,142656,-3778); NPC=(73579,142709,-3768); manager 8225",
-      "model": "Giran Arena zone: general AABB containment iff, exact cuboid bounds and restart/NPC coordinates, corner/outside known cases (same model used by zone.arena_giran); runtime arena zone registration is the boundary.",
+      "model": "Giran Arena zone: general inclusive AABB containment iff (aabbContains_iff) and the exact arena bound iff (aabbContains_giranArena_iff) proved in C4Spec/WorldRules.lean; the arena bounds/known/restart/NPC values are owned by zone.arena_giran (cross-referenced). Runtime arena zone registration/duel checks are integration-owned (limit).",
       "c4Authority": "Lisvus arenaZones.xml zone 11010 geometry > pre-cutover GiranArena.js; L2Solo extension (no C4 formal duel)",
       "semanticOwner": "D4 world-data arena zone data (future) + D5 arena extension",
       "publicCitations": [
@@ -9577,12 +9558,6 @@
       ],
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheorems": [
-        "C4Spec.Proofs.WorldRules.giranArena_corner_inside",
-        "C4Spec.Proofs.WorldRules.giranArena_upper_corner_inside",
-        "C4Spec.Proofs.WorldRules.giranArena_outside_x",
-        "C4Spec.Proofs.WorldRules.giranArena_outside_z",
-        "C4Spec.Proofs.WorldRules.giranArena_restart_value",
-        "C4Spec.Proofs.WorldRules.giranArena_npc_value",
         "C4Spec.Proofs.WorldRules.aabbContains_iff",
         "C4Spec.Proofs.WorldRules.aabbContains_giranArena_iff"
       ],
@@ -9616,7 +9591,7 @@
       },
       "dataAudit": "arena-duel.json: 12 vectors: 11 isInside cases (corners, inside/outside X/Y/Z, NaN, restart, manager) replayed against GiranArena.isInside plus arena-data audit (bounds/restart/NPC/manager 8225/giran_arena_manager spawn/Lisvus arenaZones 11010-11013) and GiranArena constants replay.",
       "gapStatus": "open",
-      "gapNotes": "Open (#332/#295): no arena zone/restart data in l2-world-data, no loader; ZoneIndex holds town/peace only; Arena Manager 8225 spawns as a normal citizen. No C4 formal duel exists in the pinned references; product decision required on porting Giran Arena vs keeping the extension boundary.",
+      "gapNotes": "Open (#332/#295): no arena zone/restart data in l2-world-data, no loader; ZoneIndex holds town/peace only; Arena Manager 8225 spawns as a normal citizen. No C4 formal duel exists in the pinned references; product decision required on porting Giran Arena vs keeping the extension boundary. Shared predicate: aabbContains_giranArena_iff is also claimed by zone.arena_giran (arena bounds/known values); this rule owns the general aabbContains_iff.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "crossDomains": [
@@ -9946,7 +9921,7 @@
       "title": "Party roster and request lifecycle invariants (max 9, leader, timeout, leave/oust/dismiss)",
       "inScope": true,
       "formula": "cap=9; invite = (inParty?isLeader:true) && online && !self && !inParty && !pending && size<9; pending timeout 15 s; leave: size<=2 -> disband; leader && size>=3 -> promote; else remove; oust: leader && !self && known; last-other -> disband; dismiss: leader; change_leader: leader && targetMember; logout clears pending invites",
-      "model": "Party membership invariants: invite eligibility and size bound (<9), leave disband/promote, oust disband/refusal, leader-change gate, dismissal, logout pending clear, 15 s invite expiry, and leave/oust outcome functions proved by general iffs and known cases.",
+      "model": "Party membership invariants: invite iff ((inParty ? isLeader : true) and online/not-self/not-inParty/not-pending/size<9; solo requester may start a party, matching party.rs), leave disband/promote, oust disband/refusal, leader-change gate, dismissal, logout pending clear, 15 s invite expiry, and leave/oust outcome functions proved by general iffs and known cases.",
       "c4Authority": "C4/Lisvus party request handlers and L2Party roster > native party implementation/tests (pre-cutover JS has no player-vs-player party state machine; bot-companion party is an extension)",
       "semanticOwner": "l2-party-core PartyRoster + l2-server party.rs/party registry + l2-c4-protocol game_requests",
       "publicCitations": [
@@ -9968,6 +9943,7 @@
         "C4Spec.Proofs.PvpParty.canInvite_full_false",
         "C4Spec.Proofs.PvpParty.canInvite_eight_true",
         "C4Spec.Proofs.PvpParty.canInvite_nonleader_false",
+        "C4Spec.Proofs.PvpParty.canInvite_solo_nonleader_true",
         "C4Spec.Proofs.PvpParty.canInvite_target_in_party_false",
         "C4Spec.Proofs.PvpParty.canInvite_target_pending_false",
         "C4Spec.Proofs.PvpParty.leaveDisbands_boundary",
@@ -10021,7 +9997,7 @@
       },
       "dataAudit": "party-state.json: 32 membership vectors (invite solo/leader/nonleader/full/self/in-party/pending/offline; accept valid/expired/requester-left; decline; leave 2/3-member leader/nonleader; oust nonleader/self/unknown/3-member/last-other; dismiss leader/nonleader; change-leader leader/nonleader/nonmember; 0x2d extension; timeout 14999/15000; logout; chat member/nonmember); existing roster 7 tests and live party TCP flow.",
       "gapStatus": "partial",
-      "gapNotes": "Partial (#358): no ChangePartyLeader 0xEE decoder/handler/roster operation; 0x2d is a native extension vs Lisvus no-op; distribution >4 unvalidated; no 9-member cap/timeout/logout vectors before this pass; docs row overstated leader-change packet verification. Bot-companion party (#291) is separate/out-of-scope.",
+      "gapNotes": "Partial (#358): no ChangePartyLeader 0xEE decoder/handler/roster operation; 0x2d is a native extension vs Lisvus no-op; distribution >4 unvalidated; no 9-member cap/timeout/logout vectors before this pass; docs row overstated leader-change packet verification. Bot-companion party (#291) is separate/out-of-scope. canInvite models the reference/native inParty ? isLeader : true partition (solo requester with isLeader=false is allowed; in-party non-leader refused); inParty is an explicit input.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/358",
       "crossDomains": [

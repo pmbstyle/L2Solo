@@ -100,7 +100,14 @@ party, same command channel, same clan/alliance, inside a peace zone or on the
 same siege side; true for a monster attacker, same-event different-team
 participants, both in a PvP zone, mutual clan war, positive karma or an active
 PvP flag. There is no separate siege-enemy cause (siege relationships are
-`RelationChanged` bits); a one-sided war is not a cause (mutual war only). -/
+`RelationChanged` bits); a one-sided war is not a cause (mutual war only).
+
+Model scope: this predicate covers the 16 modeled inputs. Two reference branches
+are not modeled because native has no runtime inputs for them: the olympiad
+branch (playable attacker inOlympiadMode -> target inOlympiadMode &&
+olympiadStart && same gameId) and the non-playable `L2SiegeGuardInstance`
+attacker branch (active siege && target ZONE_SIEGE && siegeState==1 &&
+side==castleId). See the `pvp.relation_state` limit. -/
 def autoAttackable (attackerNull attackerSelf attackerOwnPet attackerMonster sameParty
     sameCommandChannel sameEvent sameEventTeam peaceZone sameSiegeSide bothPvpZone
     sameClan sameAlly mutualWar karmaPos pvpFlag : Bool) : Bool :=
@@ -188,11 +195,13 @@ def karmaAfterAward (karma award : Nat) : Nat := min 2147483647 (karma + award)
 /-- No passive decay and no decrement on death: the counter is preserved. -/
 def karmaAfterDeath (karma : Nat) : Nat := karma
 
-/-- `TownGuard.canEngage` predicate (2-D distance, no Z gate, LOS required,
-siege guards excluded). -/
+/-- Shared town-guard engagement predicate: identical to
+`C4Spec.WorldRules.townGuardEngages` (the guard classification and engagement
+model is owned by the `aggro.town_guard` rule; this rule reuses it for the
+karma/gatekeeper guards). A town guard (not a siege guard) with positive karma,
+alive, not in combat, within 1000 units (2-D) and with line of sight. -/
 def guardEngages (isTownGuard siegeGuard karma alive inCombat los : Bool) (distSq : Int) : Bool :=
-  isTownGuard && !siegeGuard && karma && alive && !inCombat && los &&
-    decide (distSq ≤ 1000 * 1000)
+  townGuardEngages isTownGuard siegeGuard karma alive inCombat los distSq
 
 /-- C4 default `AltKarmaPlayerCanUseGK = False`: gatekeepers refuse karma > 0. -/
 def gatekeeperRefuses (karma : Nat) : Bool := chaotic karma
@@ -307,12 +316,16 @@ def automaticArenaBuff (passive notUsedInC4 selfTarget buffEffect effectOrHealPc
 /-- C4 party member limit (leader plus eight members). -/
 def maxPartyMembers : Nat := 9
 
-/-- Invitation eligibility: leader, online target, not self, not already in a
-party, not in a pending transaction, party not full. -/
-def canInvite (isLeader targetOnline targetSelf targetInParty targetPending : Bool)
+/-- Invite eligibility: an in-party requester (`inParty = true`) must be the
+leader, while a solo requester (`inParty = false`) may start a new party; the target
+must be online, not self, not already in a party and not in a pending
+transaction, and the party must have fewer than nine members. Matches native
+`party.rs` (`inParty ? isLeader : true`); the pre-cutover reference exposes the
+first argument as the partition function of the requester's party state. -/
+def canInvite (inParty isLeader targetOnline targetSelf targetInParty targetPending : Bool)
     (partySize : Nat) : Bool :=
-  isLeader && targetOnline && !targetSelf && !targetInParty && !targetPending &&
-    partySize < maxPartyMembers
+  (!inParty || isLeader) && targetOnline && !targetSelf && !targetInParty &&
+    !targetPending && partySize < maxPartyMembers
 
 /-- Leaving disbands when the party had at most two members (a non-leader
 leaves a two-member party; a leader leaving one or two members ends it). -/

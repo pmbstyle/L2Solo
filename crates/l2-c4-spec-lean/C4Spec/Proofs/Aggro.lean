@@ -711,6 +711,39 @@ theorem targetValid_true_of_playable (targetId : Nat) (kind : TargetKind) (state
   have h3' : decide (state = .alive) = true := decide_eq_true h3
   simp [h1', h2, h3', h4, h5]
 
+theorem targetValid_iff (targetId : Nat) (self : Bool) (kind : TargetKind)
+    (state : TargetState) (sg cga pgb ngs : Bool) :
+    targetValid targetId self kind state sg cga pgb ngs = true ↔
+      0 < targetId ∧ (sg = false ∨ cga = true) ∧ self = false ∧ pgb = false ∧
+        ngs = false ∧ state = .alive ∧
+        (kind.isConfusion = true ∨ kind.playableLike = true ∨
+          (sg = true ∧ kind = .flag)) := by
+  unfold targetValid
+  simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq]
+  grind
+
+theorem targetValid_true_of_confusion (targetId : Nat) (kind : TargetKind)
+    (state : TargetState) (sg cga pgb ngs : Bool) (h1 : 0 < targetId)
+    (h2 : kind.isConfusion = true) (h3 : sg = false ∨ cga = true)
+    (h4 : state = .alive) (h5 : pgb = false) (h6 : ngs = false) :
+    targetValid targetId false kind state sg cga pgb ngs = true := by
+  rw [targetValid_iff]
+  exact ⟨h1, h3, rfl, h5, h6, h4, Or.inl h2⟩
+
+theorem targetValid_true_of_flag (targetId : Nat) (cga : Bool) (h1 : 0 < targetId)
+    (h2 : cga = true) :
+    targetValid targetId false .flag .alive true cga false false = true := by
+  rw [targetValid_iff]
+  exact ⟨h1, Or.inr h2, rfl, rfl, rfl, rfl, Or.inr (Or.inr ⟨rfl, rfl⟩)⟩
+
+theorem targetValid_true_of_playable_guard (targetId : Nat) (kind : TargetKind)
+    (state : TargetState) (cga pgb ngs : Bool) (h1 : 0 < targetId)
+    (h2 : kind.playableLike = true) (h3 : cga = true) (h4 : state = .alive)
+    (h5 : pgb = false) (h6 : ngs = false) :
+    targetValid targetId false kind state true cga pgb ngs = true := by
+  rw [targetValid_iff]
+  exact ⟨h1, Or.inr h3, rfl, h5, h6, h4, Or.inr (Or.inl h2)⟩
+
 theorem targetValid_known :
     targetValid 5 false .player .alive false false false false = true ∧
       targetValid 5 false .hotBot .alive false false false false = true ∧

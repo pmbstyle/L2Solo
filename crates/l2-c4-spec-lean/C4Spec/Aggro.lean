@@ -49,7 +49,10 @@ def notifyClanGate (attackedClan : String) (radius : Int) (attackerDead : Bool) 
 
 /-! ## Hate table -/
 
-/-- One hate-table entry: target object id and accumulated hate. -/
+/-- One hate-table entry: target object id and accumulated hate. The JS entry
+also carries a `damage` accumulator (`entry.damage`) that this model does not
+track; only the hate value is modelled (hate-only abstraction, see
+`aggro.hate_table` model/gapNotes). -/
 structure HateEntry where
   target : Nat
   hate : Rat
@@ -97,7 +100,9 @@ def upsert : List HateEntry → Nat → (Rat → Rat) → List HateEntry
     else e :: upsert rest target f
 
 /-- `Npc.addDamageHate`: add the aggro value to the target's hate with the
-engage registration (`add`), creating the entry when absent. -/
+engage registration (`add`), creating the entry when absent. The JS function
+also increments the entry's `damage` accumulator; this hate-only model omits
+that field (recorded in `aggro.hate_table` model/gapNotes). -/
 def addDamageHate (t : List HateEntry) (target : Nat) (aggro : Option Rat) :
     List HateEntry :=
   upsert t target (fun old => addHate old (aggroValue aggro))
@@ -195,7 +200,10 @@ def targetCanEngage (targetId : Nat) (self : Bool) (kind : TargetKind) (state : 
 
 /-- `fetchCombatTarget`: the active confusion target wins; otherwise the most
 hated valid entry; otherwise the current target if still valid; otherwise
-`none`. -/
+`none`. The `confusion` parameter is an explicit caller-supplied active
+confusion target; JS `isConfusionTarget` additionally requires the confusion
+debuff and that both actors are attackable, preconditions abstracted here (see
+`aggro.hate_table` model/gapNotes). -/
 def fetchCombatTarget (t : List HateEntry) (valid : Nat → Bool)
     (confusion current : Option Nat) : Option Nat :=
   match confusion with

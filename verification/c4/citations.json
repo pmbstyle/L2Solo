@@ -7574,7 +7574,7 @@
       ]
     },
     "oracle-vectors/restart-destination.json": {
-      "sha256": "4e8ae5945090fd033b78df15ffe5889cc7c8e81b419ded8be8838beba61c6a4c",
+      "sha256": "10776573f7809c4f383c59e4e0bb269deee786be589662281e6a5822d9682086",
       "rules": [
         "restart.town_destination",
         "restart.chaotic_point",

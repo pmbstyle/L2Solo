@@ -47,7 +47,13 @@ def usesChaotic (karma : Int) (pointCount : Nat) : Bool :=
 
 /-! ## Town restart revive state (`RestartPoint(0)`) -/
 
-/-- `Formulas.respawnHp`: `max(1, round(maxHp * 0.7))` (round half up). -/
+/-- Exact-rational mathematical model of `Formulas.respawnHp`:
+`max(1, round-half-up(maxHp * 7 / 10))`, i.e. `max(1, floor((maxHp * 7 + 5) / 10))`.
+The runtime evaluates `Math.round(maxHp * 0.7)` in IEEE-754 f64; for 36 of
+`maxHp = 1..2000` (e.g. 45, 85, 165, 175, 325) the binary product falls just
+below the exact half and rounds down, so this rational half-up value is the
+math model (target C; the f64 boundary is pinned by counterexample vectors and
+the `restart.revive_state` limit). -/
 def respawnHp (maxHp : Nat) : Nat := max 1 ((maxHp * 7 + 5) / 10)
 
 /-- Delay-0 `SocialAction` id sent after Revive (stand-up). -/

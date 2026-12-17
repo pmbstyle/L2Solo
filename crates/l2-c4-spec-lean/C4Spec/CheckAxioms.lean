@@ -110,6 +110,10 @@ import C4Spec.Proofs.WorldRules
 #print axioms C4Spec.Proofs.Aggro.targetValid_false_of_npc
 #print axioms C4Spec.Proofs.Aggro.targetValid_false_of_siegeGuard_denied
 #print axioms C4Spec.Proofs.Aggro.targetValid_true_of_playable
+#print axioms C4Spec.Proofs.Aggro.targetValid_iff
+#print axioms C4Spec.Proofs.Aggro.targetValid_true_of_confusion
+#print axioms C4Spec.Proofs.Aggro.targetValid_true_of_flag
+#print axioms C4Spec.Proofs.Aggro.targetValid_true_of_playable_guard
 #print axioms C4Spec.Proofs.Aggro.targetValid_known
 #print axioms C4Spec.Proofs.Aggro.targetCanEngage_iff
 #print axioms C4Spec.Proofs.Aggro.targetCanEngage_confusion_false
@@ -1222,6 +1226,7 @@ import C4Spec.Proofs.WorldRules
 #print axioms C4Spec.Proofs.PvpParty.canInvite_full_false
 #print axioms C4Spec.Proofs.PvpParty.canInvite_eight_true
 #print axioms C4Spec.Proofs.PvpParty.canInvite_nonleader_false
+#print axioms C4Spec.Proofs.PvpParty.canInvite_solo_nonleader_true
 #print axioms C4Spec.Proofs.PvpParty.canInvite_target_in_party_false
 #print axioms C4Spec.Proofs.PvpParty.canInvite_target_pending_false
 #print axioms C4Spec.Proofs.PvpParty.leaveDisbands_boundary
@@ -1882,6 +1887,7 @@ import C4Spec.Proofs.WorldRules
 #print axioms C4Spec.Proofs.Restart.respawnHp_le_self
 #print axioms C4Spec.Proofs.Restart.respawnHp_mono
 #print axioms C4Spec.Proofs.Restart.respawnHp_known
+#print axioms C4Spec.Proofs.Restart.respawnHp_half_boundary_model_values
 #print axioms C4Spec.Proofs.Restart.reviveSocialActionId_eq
 #print axioms C4Spec.Proofs.Restart.townRecoveryReason_eq
 #print axioms C4Spec.Proofs.Restart.townRestoreExpPercent_eq

@@ -340,19 +340,22 @@ theorem automaticArenaBuff_exclusions :
 theorem maxPartyMembers_eq : maxPartyMembers = 9 := rfl
 
 theorem canInvite_full_false :
-    canInvite true true false false false 9 = false := by decide
+    canInvite true true true false false false 9 = false := by decide
 
 theorem canInvite_eight_true :
-    canInvite true true false false false 8 = true := by decide
+    canInvite true true true false false false 8 = true := by decide
 
 theorem canInvite_nonleader_false :
-    canInvite false true false false false 8 = false := by decide
+    canInvite true false true false false false 8 = false := by decide
+
+theorem canInvite_solo_nonleader_true :
+    canInvite false false true false false false 1 = true := by decide
 
 theorem canInvite_target_in_party_false :
-    canInvite true true false true false 8 = false := by decide
+    canInvite true true true false true false 8 = false := by decide
 
 theorem canInvite_target_pending_false :
-    canInvite true true false false true 8 = false := by decide
+    canInvite true true true false false true 8 = false := by decide
 
 theorem leaveDisbands_boundary :
     leaveDisbands 1 = true ∧ leaveDisbands 2 = true ∧ leaveDisbands 3 = false := by decide
@@ -654,7 +657,7 @@ theorem guardEngages_iff (itg sg k a ic los : Bool) (d : Int) :
     guardEngages itg sg k a ic los d = true ↔
       itg = true ∧ sg = false ∧ k = true ∧ a = true ∧ ic = false ∧ los = true ∧
         d ≤ 1000 * 1000 := by
-  unfold guardEngages
+  unfold guardEngages townGuardEngages
   simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
   grind
 
@@ -814,15 +817,16 @@ theorem automaticArenaBuff_iff (p n st b eh t se c po df bad dur has : Bool) :
   simp only [Bool.and_eq_true, Bool.not_eq_true']
   grind
 
-theorem canInvite_iff (il to ts tip tp : Bool) (n : Nat) :
-    canInvite il to ts tip tp n = true ↔
-      il = true ∧ to = true ∧ ts = false ∧ tip = false ∧ tp = false ∧ n < 9 := by
+theorem canInvite_iff (ip il to ts tip tp : Bool) (n : Nat) :
+    canInvite ip il to ts tip tp n = true ↔
+      (ip = false ∨ il = true) ∧ to = true ∧ ts = false ∧ tip = false ∧ tp = false ∧
+        n < 9 := by
   unfold canInvite maxPartyMembers
-  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
+  simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq]
   grind
 
-theorem canInvite_bounded (il to ts tip tp : Bool) (n : Nat)
-    (h : canInvite il to ts tip tp n = true) : n + 1 ≤ 9 := by
+theorem canInvite_bounded (ip il to ts tip tp : Bool) (n : Nat)
+    (h : canInvite ip il to ts tip tp n = true) : n + 1 ≤ 9 := by
   rw [canInvite_iff] at h
   omega
 
