@@ -6615,7 +6615,7 @@
         "U_HAVE_ALREADY_BEEN_AT_WAR_WITH_S1_CLAN_5_DAYS_MUST_PASS_BEFORE_YOU_CAN_DECLARE_WAR_AGAIN"
       ],
       "contentSha256": "9967eaae9b27205cd4d010fa865496df820674307b8c4347a33503a7189e6cc4",
-      "notes": "Mobius C4 client strings for 5-day clan-war re-declaration/refusal messages."
+      "notes": "Mobius C4 client strings 245/247/628: 5-day restrictions on declaring new clan wars after war end/refusal."
     },
     "l2hub-c4-skill-3075-magic-paralyze": {
       "url": "https://l2hub.info/c4/skills/3075-special-ability-magic-paralyze",
@@ -6703,7 +6703,7 @@
       "symbols": [
         "Trial of the Pilgrim"
       ],
-      "notes": "Q215 reward page (conflicts with patch-notes/emulator values)."
+      "notes": "Q215 pre-patch/legacy reward page (31,000 EXP / 3,700 SP); current C4 values are 77,382 EXP / 16,000 SP (l2elo/Mobius/patch notes)."
     },
     "l2hub-c4-quest-216": {
       "url": "https://l2hub.info/c4/quests/216-trial-of-the-guildsman",
@@ -6711,7 +6711,7 @@
       "symbols": [
         "Trial of the Guildsman"
       ],
-      "notes": "Q216 reward page (legacy branch conflict)."
+      "notes": "Q216 pre-patch/legacy reward page (32,000 EXP / 3,900 SP); current C4 values are 80,993 EXP / 12,250 SP (l2elo/l2-servera/Mobius/patch notes)."
     },
     "l2hub-c4-quest-402": {
       "url": "https://l2hub.info/c4/quests/402-path-to-knight",
@@ -6719,7 +6719,7 @@
       "symbols": [
         "Path to Knight"
       ],
-      "notes": "Q402 Path to Knight reward page."
+      "notes": "L2Hub Q402 guide lists a 2,260-7,260 SP range; the 2,260 lower bound is inconsistent with the explicit l2elo/Mobius formula (1,500 + 1,920 per extra coin) and is treated as an outlier."
     },
     "l2hub-c4-item-956": {
       "url": "https://l2hub.info/c4/items/scrl_of_ench_am_d",
@@ -6781,7 +6781,7 @@
     "l2elo-c4-quest-402": {
       "url": "https://l2elo.com/database/quests/402-path-to-a-human-knight",
       "kind": "public_guide",
-      "notes": "Public Q402 guide: 3,200 EXP + 1,500 SP for 3 coins +1,920 per extra coin."
+      "notes": "L2ELO Q402 guide: 3,200 EXP and SP 1,500 for three coins plus 1,920 SP per extra coin (7,260 SP for all six)."
     },
     "mobius-quest-q501": {
       "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/quests/Q00501_ProofOfClanAlliance/Q00501_ProofOfClanAlliance.java",
@@ -6867,6 +6867,128 @@
       ],
       "notes": "Mobius C4 Rnd.get(max) returns 0..max-1 (0..99 for get(100)), used by shield perfect-block boundary math.",
       "contentSha256": "66257a08754526c9621f4f4f5374d9e3df69f5a4535dbaa9606644a345af1a2b"
+    },
+    "l2elo-c4-quest-215": {
+      "url": "https://l2elo.com/database/quests/215-trial-of-the-pilgrim",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Trial of the Pilgrim"
+      ],
+      "notes": "L2ELO Q215 (RU) reward page: 77,382 EXP / 16,000 SP / Mark of Pilgrim; current C4 values."
+    },
+    "l2elo-c4-quest-216": {
+      "url": "https://l2elo.com/en/database/quests/216-trial-of-the-guildsman",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Trial of the Guildsman"
+      ],
+      "notes": "L2ELO Q216 (EN) reward page: 80,993 EXP / 12,250 SP / Mark of Guildsman; current C4 values."
+    },
+    "l2-servera-c4-quest-216": {
+      "url": "https://l2-servera.com/en/kategorii/quests/marks/mark-of-guildsman/",
+      "kind": "public_guide",
+      "symbols": [
+        "Trial of the Guildsman",
+        "80,993",
+        "12,250"
+      ],
+      "notes": "Public Q216 walkthrough: reward a stamp, 80,993 experience and 12,250 SP."
+    },
+    "lineage2wiki-c4-skill-4303-strong-type": {
+      "url": "https://lineage2wiki.org/c4/skill/4303/strong-type/",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Strong Type"
+      ],
+      "notes": "C4 skill 4303 Strong Type: monster whose HP is twice (2x) higher than normal."
+    },
+    "lineage2wiki-c4-skill-4304-strong-type": {
+      "url": "https://lineage2wiki.org/c4/skill/4304/strong-type/",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Strong Type"
+      ],
+      "notes": "C4 skill 4304 Strong Type: monster whose HP is 3 times higher than normal."
+    },
+    "lineage2wiki-c4-skill-4311-feeble-type": {
+      "url": "https://lineage2wiki.org/c4/skill/4311/feeble-type/",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Feeble Type"
+      ],
+      "notes": "C4 skill 4311 Feeble Type: monster whose HP is 1/2 of normal HP."
+    },
+    "l2get-c4-strong-type": {
+      "url": "https://l2get.com/en/knowledge-base/c4/skills/strong-type",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Strong Type"
+      ],
+      "notes": "L2Get C4 skill page for Strong Type 4303 (2x HP)."
+    },
+    "scionsofdestiny-c4-manor-sow": {
+      "url": "https://scionsofdestiny.estranky.cz/clanky/manor-sytsem.html",
+      "kind": "public_guide",
+      "symbols": [
+        "5%"
+      ],
+      "notes": "Czech C4 manor guide: each 1-level difference between seed and monster, and between monster and player, reduces sow success chance by 5%."
+    },
+    "mobius-sow-handler": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/handlers/skill/effects/Sow.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/scripts/handlers/skill/effects/Sow.java",
+      "symbols": [
+        "calcSuccess"
+      ],
+      "contentSha256": "af26e5460673bbcc80f32d75967eb183b90676b12ac3c035ae0c88cc57ea87a2",
+      "notes": "Mobius C4 Sow.calcSuccess: base 90 (alternative 20), -5 per target level outside seed +/-5, -5 per level beyond |player-target|-5, floor 1."
+    },
+    "l2get-c4-clan-hall-dion": {
+      "url": "https://l2get.com/en/knowledge-base/c4/locations/dion-castle-town",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Clan Hall",
+        "Weekly rent"
+      ],
+      "notes": "L2Get C4 Dion location page: grade C clan hall, auction base 8,000,000, security deposit 500,000, weekly rent 200,000."
+    },
+    "l2get-c4-clan-hall-gludio": {
+      "url": "https://l2get.com/en/knowledge-base/c4/locations/gludio-castle-town",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Clan Hall",
+        "Weekly rent"
+      ],
+      "notes": "L2Get C4 Gludio location page: grade B clan hall, auction base 20,000,000, security deposit 1,000,000, weekly rent 500,000."
+    },
+    "l2get-c4-clan-hall-giran": {
+      "url": "https://l2get.com/en/knowledge-base/c4/locations/giran-castle-town",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Clan Hall",
+        "Weekly rent"
+      ],
+      "notes": "L2Get C4 Giran location page: grade A clan hall, auction base 50,000,000, security deposit 1,500,000, weekly rent 1,000,000."
+    },
+    "gamechosis-c4-clan-wars": {
+      "url": "https://gamechosis.com/en/gamedb/lineage2/clans/clan-wars-and-sieges/",
+      "kind": "public_guide",
+      "symbols": [
+        "5 days"
+      ],
+      "notes": "Gamechosis C4 clan-wars guide: whatever the outcome, neither clan can declare new wars for 5 days."
+    },
+    "lineage2-c4-clan-guide": {
+      "url": "https://lineage2-c4.estranky.cz/clanky/www.lineage2-c4.klany.estranky.cz.html",
+      "kind": "public_guide",
+      "symbols": [
+        "1/4",
+        "15"
+      ],
+      "notes": "Czech C4 clan guide: declaration requires clan level 3 and 15 members (max 30 wars); death by an enemy-clan member loses 1/4 of normal EXP."
     }
   },
   "oracleVectorFiles": {

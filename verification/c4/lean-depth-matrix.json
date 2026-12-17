@@ -2637,7 +2637,7 @@
       "ruleId": "clan_war.period_and_cooldown",
       "domain": "D6",
       "shard": "D6",
-      "title": "Clan-war duration, phases and redeclaration cooldown (authority blocked)",
+      "title": "Clan-war duration, phases and redeclaration cooldown (5-day public C4 rule; enforcement open)",
       "currentLeanStatus": "proven-component",
       "currentClassification": "modeled-invariant",
       "currentRefinementStatus": "none",
@@ -2648,12 +2648,12 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: C4 automatic war duration/phases/redeclaration cooldown are unresolved (R-D6-3); pre-cutover JS never expires declarations and bot timers (6h/1h/15min) are simulation policy. `autoExpiry`, `durationMs` and `redeclareCooldownMs` are caller parameters; no canonical numeric timing is asserted.",
+      "justification": "B with explicit limit: the public Gamechosis C4 clan-wars guide and client strings 245/247/628 support a 5-day restriction on declaring new wars as the canonical C4 rule (DEC-15); a 24-hour internal default timeout and absent server-side 5-day check are recorded as an implementation difference, and the enforcement mechanism remains open. Pre-cutover JS never expires declarations and bot timers (6h/1h/15min) are simulation policy. `autoExpiry`, `durationMs` and `redeclareCooldownMs` stay caller parameters; the 5-day canonical cooldown is not yet encoded as a fixed constant.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
       "leanTheoremCount": 8,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Authority-blocked; parameterized timing policy only."
+      "limit": "Authority-limited: 5-day public C4 re-declaration rule recorded; enforcement mechanism and any finite war period remain open; parameterized timing policy only."
     },
     {
       "ruleId": "siege.registration_eligibility",
@@ -2863,7 +2863,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: bid eligibility/settle, floor(0.9) refund, weekly rent/repossession, two-week service reserve and settle/repossess transitions are proven; 27-hall catalog composition (grades/towns/auctioneers), SQLite/auction timers, door/teleport side effects, bid Adena debit from unreserved clan warehouse Adena, ineligible-bidder refunds, reserve/round ledger bookkeeping and owner-dissolve handler are runtime/vector-pinned (issue 334).",
+      "justification": "B with explicit limit: bid eligibility/settle, floor(0.9) refund, weekly rent/repossession, two-week service reserve and settle/repossess transitions are proven; 27-hall catalog composition (grades/towns/auctioneers), SQLite/auction timers, door/teleport side effects, bid Adena debit from unreserved clan warehouse Adena, ineligible-bidder refunds, reserve/round ledger bookkeeping and owner-dissolve handler are runtime/vector-pinned (issue 334). Public C4 DB resolves the per-hall rent schedule at data level (Dion/Gludio/Giran representative grades), while auction-round/deposit edge details remain open.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
       "leanTheoremCount": 52,
       "refinementModule": null,

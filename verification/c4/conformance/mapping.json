@@ -312,7 +312,7 @@
     "existingOracleFileLevelVectors": 692,
     "modelCorrections": {
       "decisions": 11,
-      "rulesWithDecision": 27,
+      "rulesWithDecision": 26,
       "pendingModelCorrection": [
         "death.exp_loss_brackets",
         "death.karma_item_drop",
@@ -332,16 +332,13 @@
         "clan_hall.auction_and_rent",
         "clan_war.period_and_cooldown",
         "drop.amount_roll",
-        "exp.strong_type_reward",
-        "manor.sow_chance",
-        "npc.strong_type_max_hp",
         "pet.death_loss",
         "pet.owner_share",
         "sa.weapon_procs",
         "shop.castle_tax",
         "warehouse.deposit_fee"
       ],
-      "openCount": 11,
+      "openCount": 8,
       "followUp": [
         "exp.exp_mul_application",
         "exp.overhit_bonus"
@@ -349,17 +346,19 @@
       "followUpCount": 2,
       "noChange": [
         "clan_war.declaration_requirements",
-        "manor.order_and_trade"
+        "exp.strong_type_reward",
+        "manor.order_and_trade",
+        "npc.strong_type_max_hp"
       ],
-      "noChangeCount": 2,
+      "noChangeCount": 4,
       "byStatus": {
-        "no change / open limitation": 2,
+        "no change (publicly resolved; model retained)": 2,
         "no model change": 2,
+        "no model change (5-day public C4 rule; enforcement open)": 1,
         "no model change (reference note only)": 1,
-        "no model change / rent open": 1,
-        "open (no silent resolution)": 8,
-        "open question / no model change": 1,
+        "no model change (rent schedule resolved at data level; edge details open)": 1,
         "parity follow-up / model wording check": 1,
+        "partially resolved (public); remaining items open": 7,
         "pending model correction": 12,
         "verify model/vector consistency (rounding/order open)": 1
       },
@@ -374,7 +373,7 @@
         "D-08": 5,
         "D-09": 1,
         "D-10": 2,
-        "D-11": 8
+        "D-11": 7
       }
     }
   },
@@ -1481,7 +1480,7 @@
           "D-10"
         ],
         "statuses": [
-          "no change / open limitation"
+          "no change (publicly resolved; model retained)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-10: Strong Type"
@@ -1703,10 +1702,10 @@
           "D-11"
         ],
         "statuses": [
-          "open (no silent resolution)"
+          "partially resolved (public); remaining items open"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-11: Remaining explicitly open items"
+        "summary": "D-11: Remaining explicitly open items (after public resolutions)"
       },
       "rustImpl": {
         "pureCore": [],
@@ -1803,10 +1802,10 @@
           "D-11"
         ],
         "statuses": [
-          "open (no silent resolution)"
+          "partially resolved (public); remaining items open"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-11: Remaining explicitly open items"
+        "summary": "D-11: Remaining explicitly open items (after public resolutions)"
       },
       "rustImpl": {
         "pureCore": [],
@@ -3470,10 +3469,10 @@
           "D-11"
         ],
         "statuses": [
-          "open (no silent resolution)"
+          "partially resolved (public); remaining items open"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-11: Remaining explicitly open items"
+        "summary": "D-11: Remaining explicitly open items (after public resolutions)"
       },
       "rustImpl": {
         "pureCore": [
@@ -4563,10 +4562,10 @@
           "D-11"
         ],
         "statuses": [
-          "open (no silent resolution)"
+          "partially resolved (public); remaining items open"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-11: Remaining explicitly open items"
+        "summary": "D-11: Remaining explicitly open items (after public resolutions)"
       },
       "rustImpl": {
         "pureCore": [
@@ -5238,10 +5237,10 @@
           "D-11"
         ],
         "statuses": [
-          "open (no silent resolution)"
+          "partially resolved (public); remaining items open"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-11: Remaining explicitly open items"
+        "summary": "D-11: Remaining explicitly open items (after public resolutions)"
       },
       "rustImpl": {
         "pureCore": [
@@ -7049,7 +7048,7 @@
           "D-10"
         ],
         "statuses": [
-          "no change / open limitation"
+          "no change (publicly resolved; model retained)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-10: Strong Type"
@@ -7533,10 +7532,10 @@
           "D-11"
         ],
         "statuses": [
-          "open (no silent resolution)"
+          "partially resolved (public); remaining items open"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-11: Remaining explicitly open items"
+        "summary": "D-11: Remaining explicitly open items (after public resolutions)"
       },
       "rustImpl": {
         "pureCore": [],
@@ -13224,11 +13223,11 @@
           "D-11"
         ],
         "statuses": [
-          "no model change / rent open",
-          "open (no silent resolution)"
+          "no model change (rent schedule resolved at data level; edge details open)",
+          "partially resolved (public); remaining items open"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-04: clan_hall.auction_and_rent; D-11: Remaining explicitly open items"
+        "summary": "D-04: clan_hall.auction_and_rent; D-11: Remaining explicitly open items (after public resolutions)"
       },
       "rustImpl": {
         "pureCore": [],
@@ -13415,7 +13414,7 @@
     {
       "ruleId": "clan_war.period_and_cooldown",
       "domain": "D6",
-      "title": "Clan-war duration, phases and redeclaration cooldown (authority blocked)",
+      "title": "Clan-war duration, phases and redeclaration cooldown (5-day public C4 rule; enforcement open)",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "open",
@@ -13429,7 +13428,7 @@
           "D-03"
         ],
         "statuses": [
-          "open question / no model change"
+          "no model change (5-day public C4 rule; enforcement open)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-03: clan_war.period_and_cooldown"
@@ -13871,14 +13870,10 @@
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [
-          "D-11"
-        ],
-        "statuses": [
-          "open (no silent resolution)"
-        ],
+        "decisionIds": [],
+        "statuses": [],
         "doNotTreatAsFinal": false,
-        "summary": "D-11: Remaining explicitly open items"
+        "summary": "no lead decision recorded"
       },
       "rustImpl": {
         "pureCore": [

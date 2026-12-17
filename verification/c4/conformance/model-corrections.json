@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "source": "Lead decisions 2026-12-17 (public summary; authoritative wording lives in verification/c4/reference-arbitration.md, rule-registry/divergences and the DEC register).",
-  "baselineNote": "Baseline conformance snapshot regenerated on post-PR #473 develop e19297e4f (PR #474 conformance bridge merged as e1864eb95; PR #473 reference arbitration merged as e19297e4f). A separate model-correction PR (v2.1) will update C4Spec/vectors/depth for D-01 and D-08; after it lands, rebase and regenerate mapping/report and reclassify affected rules.",
+  "baselineNote": "Snapshot refreshed after the Stage-0 public-resolution update (2026-12-17) on develop 279ae05ba: D-03/D-04/D-10/D-11 statuses updated and manor.sow_chance promoted to blocking (82 rules). A separate model-correction PR (v2.1) will update C4Spec/vectors/depth for D-01 and D-08; after it lands, rebase and regenerate mapping/report and reclassify affected rules.",
   "doNotTreatAsFinalNote": "Rules marked pending model correction MUST NOT be treated as final canonical models in conformance/clean-core decisions until the model-correction PR lands.",
   "decisions": [
     {
@@ -32,20 +32,20 @@
     {
       "id": "D-03",
       "topic": "clan_war.period_and_cooldown",
-      "status": "open question / no model change",
+      "status": "no model change (5-day public C4 rule; enforcement open)",
       "rules": [
         "clan_war.period_and_cooldown"
       ],
-      "summary": "24h default war timeout accepted; no server-enforced 5-day re-declaration cooldown found; the 5-day client-string restriction stays an open client-vs-server question. No model change unless timeout is later modelled."
+      "summary": "The public Gamechosis C4 clan-wars guide and client strings 245/247/628 (mobius-system-messages) support a 5-day restriction on declaring new wars after war end/refusal; canonical C4 rule = 5 days. Internal reference review observed a 24-hour default timeout and no server-enforced 5-day check, treated as an implementation difference with the enforcement mechanism open. No C4Spec/vector change."
     },
     {
       "id": "D-04",
       "topic": "clan_hall.auction_and_rent",
-      "status": "no model change / rent open",
+      "status": "no model change (rent schedule resolved at data level; edge details open)",
       "rules": [
         "clan_hall.auction_and_rent"
       ],
-      "summary": "Auction/rent policy accepted: 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid; rent/upkeep schedule remains open. No model change unless spec differs; keep open items explicit."
+      "summary": "Auction/rent policy accepted: 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid. Public C4 DB resolves the per-hall rent schedule at data level (grade C Dion 8,000,000/500,000/200,000; grade B Gludio 20,000,000/1,000,000/500,000; grade A Giran 50,000,000/1,500,000/1,000,000; per-hall data, not a formula). Remaining auction-round/deposit edge details stay open; runtime gap #349."
     },
     {
       "id": "D-05",
@@ -100,31 +100,58 @@
     {
       "id": "D-10",
       "topic": "Strong Type",
-      "status": "no change / open limitation",
+      "status": "no change (publicly resolved; model retained)",
       "rules": [
         "exp.strong_type_reward",
         "npc.strong_type_max_hp"
       ],
-      "summary": "No change to current public/emulator-backed Strong Type model; internal negative scan inconclusive. Record as open limitation in handoff; do not overturn public evidence."
+      "summary": "Strong Type publicly resolved: lineage2wiki C4 skill pages document 4303 = 2x HP, 4304 = 3x HP and Feeble Type 4311 = 1/2 HP; l2hub covers the 4302-4311 family and the l2get 4303 page confirms 2x HP. The public/emulator-backed model already matches; the internal naming-scan limitation is closed. No C4Spec/vector change.",
+      "doNotTreatAsFinal": false
     },
     {
       "id": "D-11",
-      "topic": "Remaining explicitly open items",
-      "status": "open (no silent resolution)",
+      "topic": "Remaining explicitly open items (after public resolutions)",
+      "status": "partially resolved (public); remaining items open",
       "rules": [
         "pet.death_loss",
         "pet.owner_share",
-        "manor.sow_chance",
         "sa.weapon_procs",
         "clan_hall.auction_and_rent",
         "shop.castle_tax",
         "drop.amount_roll",
         "warehouse.deposit_fee"
       ],
-      "summary": "Leave explicitly open, no silent resolution: pet.death_loss, pet.owner_share, manor.sow_chance, sa.weapon_procs, quest Q215/Q216/Q402-SP, clan-hall rent/upkeep schedule, shop-tax field mapping, drop-table cardinality, warehouse fee. Goal 5 follow-up issues/DEC; conformance marks untested/needs-evidence."
+      "summary": "Resolved publicly (2026-12-17): Q215/Q216/Q402 second-class quest rewards, Strong Type, manor.sow_chance per-level -5%, clan-hall rent schedule and the 5-day clan-war C4 rule. Remaining explicitly open (no silent resolution): pet.death_loss, pet.owner_share, sa.weapon_procs (Magic Paralyze duration), clan_hall.auction_and_rent edge details, shop.castle_tax field mapping, drop.amount_roll/drop-table cardinality, warehouse.deposit_fee runtime wiring, death.npc_kill_item_drop, progression.overcap_policy and servitor.exp_penalty policy. Goal 5 follow-up issues/DEC; conformance marks untested/needs-evidence.",
+      "doNotTreatAsFinal": false
     }
   ],
   "ruleIndex": {
+    "clan_hall.auction_and_rent": [
+      {
+        "id": "D-04",
+        "status": "no model change (rent schedule resolved at data level; edge details open)",
+        "doNotTreatAsFinal": false
+      },
+      {
+        "id": "D-11",
+        "status": "partially resolved (public); remaining items open",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "clan_war.declaration_requirements": [
+      {
+        "id": "D-02",
+        "status": "no model change (reference note only)",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "clan_war.period_and_cooldown": [
+      {
+        "id": "D-03",
+        "status": "no model change (5-day public C4 rule; enforcement open)",
+        "doNotTreatAsFinal": false
+      }
+    ],
     "death.exp_loss_brackets": [
       {
         "id": "D-01",
@@ -132,7 +159,7 @@
         "doNotTreatAsFinal": true
       }
     ],
-    "death.quarter_penalty": [
+    "death.karma_item_drop": [
       {
         "id": "D-01",
         "status": "pending model correction",
@@ -140,13 +167,6 @@
       }
     ],
     "death.level_interval_rounding": [
-      {
-        "id": "D-01",
-        "status": "pending model correction",
-        "doNotTreatAsFinal": true
-      }
-    ],
-    "death.penalty_context_derivation": [
       {
         "id": "D-01",
         "status": "pending model correction",
@@ -172,43 +192,24 @@
         "doNotTreatAsFinal": true
       }
     ],
-    "death.karma_item_drop": [
+    "death.penalty_context_derivation": [
       {
         "id": "D-01",
         "status": "pending model correction",
         "doNotTreatAsFinal": true
       }
     ],
-    "clan_war.declaration_requirements": [
+    "death.quarter_penalty": [
       {
-        "id": "D-02",
-        "status": "no model change (reference note only)",
-        "doNotTreatAsFinal": false
+        "id": "D-01",
+        "status": "pending model correction",
+        "doNotTreatAsFinal": true
       }
     ],
-    "clan_war.period_and_cooldown": [
-      {
-        "id": "D-03",
-        "status": "open question / no model change",
-        "doNotTreatAsFinal": false
-      }
-    ],
-    "clan_hall.auction_and_rent": [
-      {
-        "id": "D-04",
-        "status": "no model change / rent open",
-        "doNotTreatAsFinal": false
-      },
+    "drop.amount_roll": [
       {
         "id": "D-11",
-        "status": "open (no silent resolution)",
-        "doNotTreatAsFinal": false
-      }
-    ],
-    "manor.order_and_trade": [
-      {
-        "id": "D-05",
-        "status": "no model change",
+        "status": "partially resolved (public); remaining items open",
         "doNotTreatAsFinal": false
       }
     ],
@@ -219,14 +220,14 @@
         "doNotTreatAsFinal": false
       }
     ],
-    "exp.party_bonus_table": [
+    "exp.overhit_bonus": [
       {
-        "id": "D-08",
-        "status": "pending model correction",
-        "doNotTreatAsFinal": true
+        "id": "D-09",
+        "status": "verify model/vector consistency (rounding/order open)",
+        "doNotTreatAsFinal": false
       }
     ],
-    "exp.party_valid_cutoff": [
+    "exp.party_bonus_table": [
       {
         "id": "D-08",
         "status": "pending model correction",
@@ -240,11 +241,32 @@
         "doNotTreatAsFinal": true
       }
     ],
-    "party.reward_scope": [
+    "exp.party_valid_cutoff": [
       {
         "id": "D-08",
         "status": "pending model correction",
         "doNotTreatAsFinal": true
+      }
+    ],
+    "exp.strong_type_reward": [
+      {
+        "id": "D-10",
+        "status": "no change (publicly resolved; model retained)",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "manor.order_and_trade": [
+      {
+        "id": "D-05",
+        "status": "no model change",
+        "doNotTreatAsFinal": false
+      }
+    ],
+    "npc.strong_type_max_hp": [
+      {
+        "id": "D-10",
+        "status": "no change (publicly resolved; model retained)",
+        "doNotTreatAsFinal": false
       }
     ],
     "party.group_scope": [
@@ -254,73 +276,45 @@
         "doNotTreatAsFinal": true
       }
     ],
-    "exp.overhit_bonus": [
+    "party.reward_scope": [
       {
-        "id": "D-09",
-        "status": "verify model/vector consistency (rounding/order open)",
-        "doNotTreatAsFinal": false
-      }
-    ],
-    "exp.strong_type_reward": [
-      {
-        "id": "D-10",
-        "status": "no change / open limitation",
-        "doNotTreatAsFinal": false
-      }
-    ],
-    "npc.strong_type_max_hp": [
-      {
-        "id": "D-10",
-        "status": "no change / open limitation",
-        "doNotTreatAsFinal": false
+        "id": "D-08",
+        "status": "pending model correction",
+        "doNotTreatAsFinal": true
       }
     ],
     "pet.death_loss": [
       {
         "id": "D-11",
-        "status": "open (no silent resolution)",
+        "status": "partially resolved (public); remaining items open",
         "doNotTreatAsFinal": false
       }
     ],
     "pet.owner_share": [
       {
         "id": "D-11",
-        "status": "open (no silent resolution)",
-        "doNotTreatAsFinal": false
-      }
-    ],
-    "manor.sow_chance": [
-      {
-        "id": "D-11",
-        "status": "open (no silent resolution)",
+        "status": "partially resolved (public); remaining items open",
         "doNotTreatAsFinal": false
       }
     ],
     "sa.weapon_procs": [
       {
         "id": "D-11",
-        "status": "open (no silent resolution)",
+        "status": "partially resolved (public); remaining items open",
         "doNotTreatAsFinal": false
       }
     ],
     "shop.castle_tax": [
       {
         "id": "D-11",
-        "status": "open (no silent resolution)",
-        "doNotTreatAsFinal": false
-      }
-    ],
-    "drop.amount_roll": [
-      {
-        "id": "D-11",
-        "status": "open (no silent resolution)",
+        "status": "partially resolved (public); remaining items open",
         "doNotTreatAsFinal": false
       }
     ],
     "warehouse.deposit_fee": [
       {
         "id": "D-11",
-        "status": "open (no silent resolution)",
+        "status": "partially resolved (public); remaining items open",
         "doNotTreatAsFinal": false
       }
     ]

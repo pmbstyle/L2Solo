@@ -6,14 +6,14 @@
 
 | Input | SHA-256 | Bytes |
 | --- | --- | --- |
-| mapping.json | `d2c31a73b63cfc77d66e8c9d89d7dcbf4f039601d252ed095c128ae0744768d8` | 630,873 |
+| mapping.json | `b3f7f8526ddc3799645852b42a637b426c12a935bb7bbd9e6f5b1de0831bbce3` | 631,339 |
 | adapter-results.json | `df34ea759daa7ffff439d333db4fef6e66ccef0150ced17446829010262ab87f` | 370,776 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
-| blocking-rules.json | `b0759cc59c5f48e5b776a65258ce169652750475a079f7c0ebbdfd0e2022981e` | 3,618 |
-| handoff-notes.md | `8b2e7734c334202f0f46a26000ba7a41769d7d7a31ea1a459a3dfcfc3d3db42e` | 16,386 |
-| verification/c4/reference-divergences.json | `252a88f4677834a11c0b3b7de162701f9cb2a4660084e10703ba69b977fcef7c` | 342,247 |
+| blocking-rules.json | `a1b2f2d5b91e8449b3b91277d0d984669288384ec03155345dc67c95b5d40c6c` | 3,856 |
+| handoff-notes.md | `fa12e33237b775d1421c0f0b996ad69e42655d6a8ad52a9f8d7391433c89bf43` | 17,546 |
+| verification/c4/reference-divergences.json | `311c048ca577e636e2b34bbce1a1d1f540cdd3215559d7f92d3bd6b241d13b8f` | 346,414 |
 | divergence-crosswalk.json | `c15c11e54a76d15fee8dc503de90cc46f52d22606fa79b550e443811af39515e` | 6,581 |
-| model-corrections.json | `5d7a0747b6db55b01546b5ff5c515c767e5d64b9d804f75c17dae50e0e4461bc` | 11,188 |
+| model-corrections.json | `16a2c3640bda916a532b003e62f3e9e215b7b7bba547106bb5930fb3984e9854` | 12,322 |
 
 ## Overall summary
 
@@ -36,15 +36,15 @@
 | Unsupported vectors | 745 vector(s) across 73 rule(s); 26 all-unsupported adapter rule(s) (not executable) |
 | Uncovered rules | 28 (class `uncovered`); 106 rule(s) with no mapped executor |
 | Handoff priorities | P0 15, P1 42, P2 2, none 257 |
-| Model correction status | 11 decision(s); pending model correction: 12 rule(s) (D-01, D-08); follow-up: 2; open: 11 |
+| Model correction status | 11 decision(s); pending model correction: 12 rule(s) (D-01, D-08); follow-up: 2; open: 8 |
 | Pending model correction rules | `death.exp_loss_brackets`, `death.karma_item_drop`, `death.level_interval_rounding`, `death.lucky_protection`, `death.no_penalty_contexts`, `death.penalty_context_derivation`, `death.quarter_penalty`, `exp.party_bonus_table`, `exp.party_shares`, `exp.party_valid_cutoff`, `party.group_scope`, `party.reward_scope` |
-| Blocking gate | PASS - 81 blocking rule(s) configured; existing tests pass |
+| Blocking gate | PASS - 82 blocking rule(s) configured; existing tests pass |
 
 ## Advisory vs blocking groups
 
-**Advisory group (never fails CI).** All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow. Rules: 235 of 316.
+**Advisory group (never fails CI).** All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow. Rules: 234 of 316.
 
-**Blocking group (fails CI).** Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result. Rules: 81; existing test binaries: 6.
+**Blocking group (fails CI).** Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result. Rules: 82; existing test binaries: 6.
 
 Every rule starts advisory. A rule or cohesive group is promoted to `blocking-rules.json` only after its adapter and/or linked existing tests pass consistently; see `verification/c4/conformance/README.md` for the promotion policy.
 
@@ -89,6 +89,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `magic.success_rate` | pass | - |
 | `manor.harvest_chance_and_yield` | pass | - |
 | `manor.seed_catalog` | pass | - |
+| `manor.sow_chance` | pass | - |
 | `math.f64_rounding` | pass | - |
 | `progression.exp_cap_award` | pass | - |
 | `progression.level_resolution` | pass | - |
@@ -140,23 +141,23 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 
 - **Pending model correction — do not treat current model as final**: **12** rule(s) (D-01, D-08): `death.exp_loss_brackets`, `death.karma_item_drop`, `death.level_interval_rounding`, `death.lucky_protection`, `death.no_penalty_contexts`, `death.penalty_context_derivation`, `death.quarter_penalty`, `exp.party_bonus_table`, `exp.party_shares`, `exp.party_valid_cutoff`, `party.group_scope`, `party.reward_scope`.
 - Follow-up / model wording check (D-07, D-09): `exp.exp_mul_application`, `exp.overhit_bonus`.
-- Open limitation / question (D-03, D-04, D-10, D-11): `clan_hall.auction_and_rent`, `clan_war.period_and_cooldown`, `drop.amount_roll`, `exp.strong_type_reward`, `manor.sow_chance`, `npc.strong_type_max_hp`, `pet.death_loss`, `pet.owner_share`, `sa.weapon_procs`, `shop.castle_tax`, `warehouse.deposit_fee`.
+- Open limitation / question (D-03, D-04, D-11): `clan_hall.auction_and_rent`, `clan_war.period_and_cooldown`, `drop.amount_roll`, `pet.death_loss`, `pet.owner_share`, `sa.weapon_procs`, `shop.castle_tax`, `warehouse.deposit_fee`.
 
 | Decision | Topic | Status | Rules | Note |
 | --- | --- | --- | --- | --- |
 | D-01 | Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors) | pending model correction | death.exp_loss_brackets, death.quarter_penalty, death.level_interval_rounding, death.penalty_context_derivation, death.lucky_protection, death.no_penalty_contexts, death.karma_item_drop | Death penalty loss model is under correction: current 10/7/4 basis-point model and related death oracle vectors are provisional (replacement linear-taper family; same-clan/alliance 25% non-peace, peace cell 0, special-zone multiplier, event no-death-exp flag, Lucky<=4). PR #473 marks death.exp_loss_brackets and death.... |
 | D-02 | clan_war.declaration_requirements | no model change (reference note only) | clan_war.declaration_requirements | Accept level>=3 and >=15 members for normal/manual declarations; target threshold waived only when target already declared war on declarer; max 30 outgoing wars; admin switch can disable member check. No C4Spec/vector change. |
-| D-03 | clan_war.period_and_cooldown | open question / no model change | clan_war.period_and_cooldown | 24h default war timeout accepted; no server-enforced 5-day re-declaration cooldown found; the 5-day client-string restriction stays an open client-vs-server question. No model change unless timeout is later modelled. |
-| D-04 | clan_hall.auction_and_rent | no model change / rent open | clan_hall.auction_and_rent | Auction/rent policy accepted: 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid; rent/upkeep schedule remains open. No model change unless spec differs; keep open items explicit. |
+| D-03 | clan_war.period_and_cooldown | no model change (5-day public C4 rule; enforcement open) | clan_war.period_and_cooldown | The public Gamechosis C4 clan-wars guide and client strings 245/247/628 (mobius-system-messages) support a 5-day restriction on declaring new wars after war end/refusal; canonical C4 rule = 5 days. Internal reference review observed a 24-hour default timeout and no server-enforced 5-day check, treated as an implementa... |
+| D-04 | clan_hall.auction_and_rent | no model change (rent schedule resolved at data level; edge details open) | clan_hall.auction_and_rent | Auction/rent policy accepted: 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid. Public C4 DB resolves the per-hall rent schedule at data level (grade C Dion 8,000,000/500,000/200,000; grade B Gludio 20,000,000/1,000,000/500,000; g... |
 | D-05 | manor.order_and_trade | no model change | manor.order_and_trade | Direction accepted: seed sales credit treasury, crop procurement debits treasury, unspent reserve credited back, 5% commission on crop sale, 10% crop-count reduction in valuation/transfer; policy differences recorded. No model change unless spec differs. |
 | D-06 | death.lucky_protection | no model change | death.lucky_protection | Lucky protection at level<=4 (skill 194) accepted; keep current model; remove ambiguity. |
 | D-07 | exp.exp_mul_application (EXP-rate applies to EXP and SP) | parity follow-up / model wording check | exp.exp_mul_application | Accepted that EXP-rate/EXPSP multiplier applies to both EXP and SP; L2Solo EXP-only is a parity divergence. Check model wording; runtime parity is a clean-core follow-up (not edited here). |
 | D-08 | Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares) | pending model correction | exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares, party.reward_scope, party.group_scope | Party reward model is under correction: 9-member bonus table ending 1.72, range 1500 (3D strict), no marginal/sqLevel cutoff, members >=20 levels below top excluded from bonus count, level^2 shares; share truncation vs roundHalfUp remaining/rounding left as explicit open question. pending model correction - do not tre... |
 | D-09 | exp.overhit_bonus | verify model/vector consistency (rounding/order open) | exp.overhit_bonus | Formula family accepted (EXP-only multiplier 1 + min(0.25, overkill/maxHP), cap 1.25); rounding/order remains open/tracked. Check C4Spec/vector rounding consistency. |
-| D-10 | Strong Type | no change / open limitation | exp.strong_type_reward, npc.strong_type_max_hp | No change to current public/emulator-backed Strong Type model; internal negative scan inconclusive. Record as open limitation in handoff; do not overturn public evidence. |
-| D-11 | Remaining explicitly open items | open (no silent resolution) | pet.death_loss, pet.owner_share, manor.sow_chance, sa.weapon_procs, clan_hall.auction_and_rent, shop.castle_tax, drop.amount_roll, warehouse.deposit_fee | Leave explicitly open, no silent resolution: pet.death_loss, pet.owner_share, manor.sow_chance, sa.weapon_procs, quest Q215/Q216/Q402-SP, clan-hall rent/upkeep schedule, shop-tax field mapping, drop-table cardinality, warehouse fee. Goal 5 follow-up issues/DEC; conformance marks untested/needs-evidence. |
+| D-10 | Strong Type | no change (publicly resolved; model retained) | exp.strong_type_reward, npc.strong_type_max_hp | Strong Type publicly resolved: lineage2wiki C4 skill pages document 4303 = 2x HP, 4304 = 3x HP and Feeble Type 4311 = 1/2 HP; l2hub covers the 4302-4311 family and the l2get 4303 page confirms 2x HP. The public/emulator-backed model already matches; the internal naming-scan limitation is closed. No C4Spec/vector chang... |
+| D-11 | Remaining explicitly open items (after public resolutions) | partially resolved (public); remaining items open | pet.death_loss, pet.owner_share, sa.weapon_procs, clan_hall.auction_and_rent, shop.castle_tax, drop.amount_roll, warehouse.deposit_fee | Resolved publicly (2026-12-17): Q215/Q216/Q402 second-class quest rewards, Strong Type, manor.sow_chance per-level -5%, clan-hall rent schedule and the 5-day clan-war C4 rule. Remaining explicitly open (no silent resolution): pet.death_loss, pet.owner_share, sa.weapon_procs (Magic Paralyze duration), clan_hall.auction... |
 
-Baseline conformance snapshot regenerated on post-PR #473 develop e19297e4f (PR #474 conformance bridge merged as e1864eb95; PR #473 reference arbitration merged as e19297e4f). A separate model-correction PR (v2.1) will update C4Spec/vectors/depth for D-01 and D-08; after it lands, rebase and regenerate mapping/report and reclassify affected rules.
+Snapshot refreshed after the Stage-0 public-resolution update (2026-12-17) on develop 279ae05ba: D-03/D-04/D-10/D-11 statuses updated and manor.sow_chance promoted to blocking (82 rules). A separate model-correction PR (v2.1) will update C4Spec/vectors/depth for D-01 and D-08; after it lands, rebase and regenerate mapping/report and reclassify affected rules.
 
 ## Rules by conformance class
 
@@ -376,7 +377,7 @@ Vectors: **745** across **73** rule(s); **55** rule(s) have matching documented 
 | `regen.posture_residence` | 5 | partial (some vectors supported) | regen.posture_residence#1 | adapter limitation (not a mismatch); related documented divergence(s): regen.posture_residence#1 | - | regen.posture_residence: data-audit vector; regen.posture_residence: residence rate formula has no pure-core helper |
 | `skill.hot_mana_hot` | 5 | partial (some vectors supported) | skill.hot_mana_hot#1, skill.hot_mana_hot#2 | adapter limitation (not a mismatch); related documented divergence(s): skill.hot_mana_hot#1, skill.hot_mana_hot#2 | - | skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker) |
 | `clan_war.relation_bits` | 4 | all vectors unsupported (not executable) | - | all 4 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; no matching reference divergence | - | clan_war.relation_bits (outgoing=false, incoming=true): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declarati... |
-| `exp.strong_type_reward` | 4 | partial (some vectors supported) | exp.strong_type_reward#1, exp.strong_type_reward#2 | adapter limitation (not a mismatch); related documented divergence(s): exp.strong_type_reward#1, exp.strong_type_reward#2 | open limitation / question (D-10) | cross-reference NPC coefficient data audit; Lisvus/Mobius stored values are not in the permitted pure core |
+| `exp.strong_type_reward` | 4 | partial (some vectors supported) | exp.strong_type_reward#1, exp.strong_type_reward#2 | adapter limitation (not a mismatch); related documented divergence(s): exp.strong_type_reward#1, exp.strong_type_reward#2 | - | cross-reference NPC coefficient data audit; Lisvus/Mobius stored values are not in the permitted pure core |
 | `quest.item_rewards` | 4 | partial (some vectors supported) | quest.item_rewards#1 | adapter limitation (not a mismatch); related documented divergence(s): quest.item_rewards#1 | - | quest.item_rewards give: row expansion (stackable -> 1 row x amount, non-stackable -> amount unit rows) is implemented only in private l2-server apply_step_and_notify/persistence; QuestStepSpec store... |
 | `siege.death_and_restart` | 4 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | siege restart destination selection has no pure fn (runtime Siege restartOptions); death_no_penalty_reason covers only death vectors |
 | `item.data_bounds` | 3 | partial (some vectors supported) | item.data_bounds#1 | adapter limitation (not a mismatch); related documented divergence(s): item.data_bounds#1 | - | item.data_bounds: only recipe_bounds has a pure parser (parse_recipes_csv); item catalog / reward-group / stackable-flag audits require the l2-server data loader |
@@ -389,7 +390,7 @@ Vectors: **745** across **73** rule(s); **55** rule(s) have matching documented 
 | `geodata.barrier_garden_of_eva` | 1 | partial (some vectors supported) | geodata.barrier_garden_of_eva#1 | adapter limitation (not a mismatch); related documented divergence(s): geodata.barrier_garden_of_eva#1 | - | data-invariant door table audit vector (data/World/garden_of_eva_doors.json) |
 | `geodata.barrier_siege` | 1 | partial (some vectors supported) | geodata.barrier_siege#1 | adapter limitation (not a mismatch); related documented divergence(s): geodata.barrier_siege#1 | - | geodata.barrier_siege: data-invariant castle catalogue audit vector (data/World/c4_castle_services.json + l2-siege-core catalog); managedGroups/doorMasks are descriptive metadata, not pure-core output |
 | `karma.pk_state` | 1 | partial (some vectors supported) | karma.pk_state#1 | adapter limitation (not a mismatch); related documented divergence(s): karma.pk_state#1 | - | persistence/behaviour audit vector (characters pvp/pk/karma columns; no pure function) |
-| `npc.strong_type_max_hp` | 1 | partial (some vectors supported) | npc.strong_type_max_hp#1, npc.strong_type_max_hp#2, npc.strong_type_max_hp#3, npc.strong_type_max_hp#4, npc.strong_type_max_hp#5 | adapter limitation (not a mismatch); related documented divergence(s): npc.strong_type_max_hp#1, npc.strong_type_max_hp#2, npc.strong_type_max_hp#3, npc.strong_type_max_hp#4, npc.strong_type_max_hp#5 | open limitation / question (D-10) | npc.strong_type_max_hp: data-audit vector (no baseMaxHp) |
+| `npc.strong_type_max_hp` | 1 | partial (some vectors supported) | npc.strong_type_max_hp#1, npc.strong_type_max_hp#2, npc.strong_type_max_hp#3, npc.strong_type_max_hp#4, npc.strong_type_max_hp#5 | adapter limitation (not a mismatch); related documented divergence(s): npc.strong_type_max_hp#1, npc.strong_type_max_hp#2, npc.strong_type_max_hp#3, npc.strong_type_max_hp#4, npc.strong_type_max_hp#5 | - | npc.strong_type_max_hp: data-audit vector (no baseMaxHp) |
 | `party.distribution_mode` | 1 | partial (some vectors supported) | party.distribution_mode#1 | adapter limitation (not a mismatch); negative-clamp vector unsupported: max(0, raw) clamp is not in l2-party-core (runtime clamps before the call); adapter returns Unsupported; related documented div... | - | clamp max(0,raw) is applied in l2-server caller party.rs:804/915; PartyRoster::new stores raw; pure-core coverage gap (handoff) |
 | `party.reward_scope` | 1 | partial (some vectors supported) | party.reward_scope#1 | adapter limitation (not a mismatch); related documented divergence(s): party.reward_scope#1 | pending model correction — do not treat current model as final (D-08) | radius-constants audit vector: pure PARTY_REWARD_RADIUS/PARTY_QUEST_MAX_HEIGHT_DIFFERENCE are available, but lisvusAltPartyRange/AltPartyRange2 constants are not in l2-party-core |
 | `prototype.geodata_model` | 1 | all vectors unsupported (not executable) | prototype.geodata_model#1 | all 1 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): pr... | - | prototype.geodata_model: proof-inventory audit vector over crates/l2-geodata-lean/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven invento... |
@@ -499,7 +500,7 @@ _Showing first 20 of 42; full list in `handoff.md` / `conformance-report.json`._
 
 ## Blocking gate details
 
-- Status: **PASS**; configured rules: **81**; existing tests pass: **yes**.
+- Status: **PASS**; configured rules: **82**; existing tests pass: **yes**.
 - Existing test run complete: **yes**; failed tests: **0**.
 
 Violations: none.
