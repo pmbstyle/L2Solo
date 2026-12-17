@@ -3,8 +3,8 @@ name: C4 verification (reference spec, registry and refinement)
 # Independent path-filtered workflow for the clean-room C4 reference model:
 #   - l2-c4-spec-lean: hand-written Lean 4.36 spec (no Aeneas, no Mathlib)
 #   - l2-c4-refinement-lean: Aeneas bridge to the generated verified models
-#   - verification/c4: rule registry, public citations, oracle-vector drift and
-#     coverage matrix / registry schema drift
+#   - verification/c4: rule registry, public citations, oracle-vector drift,
+#     coverage matrix / registry schema drift and requirements-catalog closure
 #
 # Kept separate from pr-checks.yml (Cargo/JS) and lean-verification.yml
 # (Aeneas extraction drift of the original verified cores) so the new
@@ -76,7 +76,7 @@ jobs:
       - name: Citation and vector hash drift check
         run: python3 verification/c4/check-citations.py --check
 
-      - name: Coverage matrix and registry schema closure check
+      - name: Coverage matrix, registry schema and requirements catalog closure check
         run: python3 verification/c4/check-coverage.py --check
 
       - name: D2 item/recipe/reward/shop data-invariant baseline check
