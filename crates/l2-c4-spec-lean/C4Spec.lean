@@ -75,3 +75,6 @@ import C4Spec.Proofs.PvpParty
 
 import C4Spec.Effects
 import C4Spec.Proofs.Effects
+
+import C4Spec.Regen
+import C4Spec.Proofs.Regen
