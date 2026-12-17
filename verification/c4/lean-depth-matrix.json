@@ -23,21 +23,21 @@
         "proven-component",
         "modeled-invariant"
       ],
-      "summary": "Only invariants, properties or part of the function are proven; the limit is stated explicitly. Upgrade to A where tractable, otherwise record why B is the ceiling."
+      "summary": "Only invariants, properties or part of the function are proven; the ceiling is stated explicitly in limit. Upgrade to A where tractable, otherwise record why B is the ceiling."
     },
     "C": {
       "name": "math-model",
       "leanStatus": [
         "math-model"
       ],
-      "summary": "f64/continuous/RNG rule: exact-rational or abstract mathematical model with proven bounds, monotonicity, rounding, clamp and known-value properties. Bit-exact double/RNG behaviour stays tested-only under oracle vectors and is never claimed as proven."
+      "summary": "f64/continuous/RNG rule: exact-rational or abstract mathematical model with proven bounds, monotonicity, rounding, clamp and known-value properties. Bit-exact double/RNG behaviour stays tested-only under oracle vectors and is never claimed as proven; limit records what remains vector-pinned."
     },
     "D": {
       "name": "data-invariant",
       "leanStatus": [
         "data-invariant"
       ],
-      "summary": "Data/record/content rule: Lean schema or integrity predicates with proven invariants plus data-audit evidence; individual data rows are not formalized."
+      "summary": "Data/record/content rule: Lean schema or integrity predicates with proven invariants plus data-audit evidence; individual data rows are not formalized (recorded in limit)."
     },
     "E": {
       "name": "vector-only/out-of-scope",
@@ -50,15 +50,38 @@
   "formalizability": {
     "exact": "Deterministic integer/rational/state/predicate semantics; target A (full) or B (component with justification).",
     "f64-rational-rounding": "Floating-point, continuous or rounding arithmetic; target C (rational/abstract math model + invariants; f64 pinned by vectors).",
-    "rng-roll": "RNG-driven selection/roll rules; model roll semantics, ranges, caps and tie conventions (never the PRNG stream); target C (or B when the RNG is only a bounded parameter).",
+    "rng-roll": "RNG-driven selection/roll rules; model roll semantics, ranges, caps and tie conventions (never the PRNG stream); target C.",
     "data-schema": "Reference data, record or content integrity rules; target D (Lean predicate/schema + data-audit evidence).",
     "state-pipeline": "State-machine, context, interaction or pipeline semantics; target A (full) or B (component/parameterised model with explicit limit).",
-    "external-out-of-scope": "External scripts/schedules or unpinned authority boundary; target E with approvalRef, or B when a meaningful parameterised abstract model exists."
+    "external-out-of-scope": "External scripts/schedules or unpinned authority boundary; target E with approvalRef, or B with an explicit limit when a meaningful parameterised abstract model exists."
+  },
+  "targetMapping": {
+    "exact": [
+      "A",
+      "B"
+    ],
+    "f64-rational-rounding": [
+      "C"
+    ],
+    "rng-roll": [
+      "C"
+    ],
+    "data-schema": [
+      "D"
+    ],
+    "state-pipeline": [
+      "A",
+      "B"
+    ],
+    "external-out-of-scope": [
+      "E",
+      "B"
+    ]
   },
   "completion": {
     "totalRules": 316,
     "rulesNotModeled": 134,
-    "rulesBelowTarget": 309,
+    "rulesBelowTarget": 299,
     "rulesWithMissingEvidence": 0,
     "fullClosure": false
   },
@@ -72,9 +95,9 @@
       "E": 0
     },
     "byTargetLevel": {
-      "A": 206,
-      "B": 25,
-      "C": 58,
+      "A": 176,
+      "B": 34,
+      "C": 79,
       "D": 27,
       "E": 0
     },
@@ -90,9 +113,9 @@
           "E": 0
         },
         "target": {
-          "A": 48,
-          "B": 0,
-          "C": 3,
+          "A": 32,
+          "B": 3,
+          "C": 16,
           "D": 0,
           "E": 0
         }
@@ -108,9 +131,9 @@
           "E": 0
         },
         "target": {
-          "A": 33,
+          "A": 31,
           "B": 0,
-          "C": 4,
+          "C": 6,
           "D": 3,
           "E": 0
         }
@@ -126,9 +149,9 @@
           "E": 0
         },
         "target": {
-          "A": 23,
-          "B": 11,
-          "C": 37,
+          "A": 21,
+          "B": 10,
+          "C": 40,
           "D": 0,
           "E": 0
         }
@@ -144,9 +167,9 @@
           "E": 0
         },
         "target": {
-          "A": 30,
-          "B": 3,
-          "C": 10,
+          "A": 27,
+          "B": 5,
+          "C": 11,
           "D": 0,
           "E": 0
         }
@@ -198,9 +221,9 @@
           "E": 0
         },
         "target": {
-          "A": 2,
+          "A": 0,
           "B": 0,
-          "C": 0,
+          "C": 2,
           "D": 1,
           "E": 0
         }
@@ -216,8 +239,8 @@
           "E": 0
         },
         "target": {
-          "A": 19,
-          "B": 0,
+          "A": 14,
+          "B": 5,
           "C": 0,
           "D": 1,
           "E": 0
@@ -225,8 +248,8 @@
       }
     },
     "byFormalizability": {
-      "f64-rational-rounding": 65,
-      "exact": 128,
+      "f64-rational-rounding": 63,
+      "exact": 130,
       "state-pipeline": 80,
       "rng-roll": 16,
       "data-schema": 27
@@ -244,9 +267,9 @@
     },
     "notModeledByTarget": {
       "A": 39,
-      "C": 45,
+      "C": 46,
       "D": 27,
-      "B": 23
+      "B": 22
     }
   },
   "rules": [
@@ -262,14 +285,15 @@
       "issue": null,
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
       "leanTheoremCount": 3,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "exp.strong_type_reward",
@@ -283,14 +307,15 @@
       "issue": null,
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (1 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 1 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
       "leanTheoremCount": 1,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "exp.level_gap_factor",
@@ -304,14 +329,15 @@
       "issue": null,
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
       "leanTheoremCount": 4,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "exp.overhit_bonus",
@@ -325,14 +351,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/361",
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
       "leanTheoremCount": 5,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "exp.kill_pipeline_rounding",
@@ -346,14 +373,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (1 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 1 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
       "leanTheoremCount": 1,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "exp.party_bonus_table",
@@ -388,14 +416,15 @@
       "issue": null,
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Party.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Party.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
       "leanTheoremCount": 4,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "exp.party_shares",
@@ -409,14 +438,15 @@
       "issue": null,
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Party.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Party.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
       "leanTheoremCount": 3,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "death.exp_loss_brackets",
@@ -470,16 +500,17 @@
       "currentRefinementStatus": "partial",
       "currentGapStatus": "closed",
       "issue": null,
-      "formalizability": "f64-rational-rounding",
+      "formalizability": "exact",
       "currentLevel": "B",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Integer death-level interval selection and half-up rounding with refinement (death_exp_loss_refines partial); the rounding is integer/intervallic rather than continuous, so formalizability is exact and the target is full A.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
       "leanTheoremCount": 5,
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean",
-      "refinementTheoremCount": 1
+      "refinementTheoremCount": 1,
+      "limit": "Refinement remains partial for the interval-selection/context pipeline (l2-cold-world-core helper not Aeneas-extracted); runtime wiring tracked by issue 295."
     },
     {
       "ruleId": "death.lucky_protection",
@@ -563,7 +594,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "quest.reward_scaling",
@@ -577,14 +609,15 @@
       "issue": null,
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Quest.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Quest.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Quest.lean",
       "leanTheoremCount": 6,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "resurrect.restore_percent",
@@ -836,7 +869,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "rates.preset_normalization",
@@ -871,14 +905,15 @@
       "issue": null,
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (11 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Quest.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 11 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Quest.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Quest.lean",
       "leanTheoremCount": 11,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "karma.exp_wash",
@@ -955,14 +990,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/336",
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Drops.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Drops.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Drops.lean",
       "leanTheoremCount": 18,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "drop.group_rate",
@@ -1004,7 +1040,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "drop.item_selection",
@@ -1025,7 +1062,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "drop.amount_roll",
@@ -1046,7 +1084,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "spoil.chance_and_amount",
@@ -1228,14 +1267,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/320",
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (21 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Trade.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 21 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Trade.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Trade.lean",
       "leanTheoremCount": 21,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "shop.castle_tax",
@@ -1270,14 +1310,15 @@
       "issue": null,
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "Existing Lean evidence (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Npc.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Npc.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Npc.lean",
       "leanTheoremCount": 15,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "item.data_reference_integrity",
@@ -1298,7 +1339,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "craft.recipe_data",
@@ -1319,7 +1361,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "hit.night",
@@ -1340,7 +1383,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "crit.physical",
@@ -1361,7 +1405,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "crit.physical_skill",
@@ -1382,7 +1427,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "crit.magic",
@@ -1403,7 +1449,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "stats.effect_stat_keys",
@@ -1424,7 +1471,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "shot.item_grade_compatibility",
@@ -1480,14 +1528,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Existing Lean evidence (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Shots.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Shots.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Shots.lean",
       "leanTheoremCount": 5,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "restart.town_destination",
@@ -1508,7 +1557,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Restart.lean",
       "leanTheoremCount": 3,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "restart.chaotic_point",
@@ -1529,7 +1579,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Restart.lean",
       "leanTheoremCount": 8,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "restart.revive_state",
@@ -1571,7 +1622,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Movement.lean",
       "leanTheoremCount": 3,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "movement.fall_damage",
@@ -1585,14 +1637,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/324",
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing Lean evidence (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Movement.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Movement.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Movement.lean",
       "leanTheoremCount": 15,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "movement.underground_snap",
@@ -1613,7 +1666,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Movement.lean",
       "leanTheoremCount": 2,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "npc.grand_boss_overlay",
@@ -1634,7 +1688,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "damage.target_modifiers",
@@ -1655,7 +1710,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "pvp.damage_multiplier",
@@ -1676,7 +1732,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "item.stackable_semantics",
@@ -1718,7 +1775,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "item.drop_restrictions_and_pet_metadata",
@@ -1823,7 +1881,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "shop.price_resolution",
@@ -1940,16 +1999,17 @@
       "currentRefinementStatus": "none",
       "currentGapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/360",
-      "formalizability": "f64-rational-rounding",
+      "formalizability": "exact",
       "currentLevel": "B",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Trade.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Integer item/Adena conservation in trade settlement is fully expressible and modelled in C4Spec/Trade; target A for the integer conservation core.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Trade.lean",
       "leanTheoremCount": 5,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Runtime settlement/packet wiring and SQLite persistence remain tested-only; only the integer conservation invariants are proved."
     },
     {
       "ruleId": "craft.craft_level_and_learning",
@@ -2432,7 +2492,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "General alliance management is unimplemented and authority-blocked (issues 334/349); only relation fields, same-alliance war prohibition and castle-owner propagation are modelled."
     },
     {
       "ruleId": "alliance.management",
@@ -2453,7 +2514,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Authority-blocked: C4 alliance formation/invite/leave/dissolve and the size cap (public sources disagree 3/5/12) are absent from pre-cutover JS/native; only parameterized membership/management invariants are modelled, no invented cap (issue 349)."
     },
     {
       "ruleId": "clan_war.declaration_requirements",
@@ -2558,7 +2620,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Authority-blocked: C4 war duration/phases/redeclaration cooldown unresolved (public sources vary; bot timers are simulation policy, issues 334/364); only parameterized temporal invariants are modelled."
     },
     {
       "ruleId": "siege.registration_eligibility",
@@ -2705,7 +2768,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "siege.castle_services_and_recovery",
@@ -2789,7 +2853,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "seven_signs.cycle_periods",
@@ -2978,7 +3043,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "seven_signs.record_item",
@@ -3041,7 +3107,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Timer scheduling, packet broadcast and distance runtime are open (issue 333); only eligibility predicates and the single-effect-per-player invariant are modelled."
     },
     {
       "ruleId": "olympiad.competition",
@@ -3062,7 +3129,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Authority-blocked: C4 Olympiad cycle/eligibility/matchmaking/scoring not pinned from public sources and absent from JS/native (issue 350); only parameterized Noblesse-only competition/cycle invariants are modelled."
     },
     {
       "ruleId": "olympiad.hero_selection_and_status",
@@ -3083,7 +3151,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Authority-blocked: C4 hero count/duration/effect details not pinned (issue 350); only parameterized selection-from-standings and next-cycle reset invariants are modelled."
     },
     {
       "ruleId": "noblesse.grant_and_status",
@@ -3104,7 +3173,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Effect entitlements are authority-blocked (issue 350); only the level-76/third-class eligibility predicate and persisted status flag are modelled."
     },
     {
       "ruleId": "manor.seed_catalog",
@@ -3125,7 +3195,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "manor.sow_chance",
@@ -3146,7 +3217,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Manor.lean",
       "leanTheoremCount": 14,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "manor.harvest_chance_and_yield",
@@ -3167,7 +3239,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Manor.lean",
       "leanTheoremCount": 23,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "manor.order_and_trade",
@@ -3230,7 +3303,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "fishing.activity",
@@ -3251,7 +3325,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Authority-blocked: C4 fishing skill/water/cast/catch rules are absent from pre-cutover JS/data (issue 348); only an abstract requirement/state model with explicit gaps is provided."
     },
     {
       "ruleId": "rift.diamond_exchange",
@@ -3293,7 +3368,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "C4 Rift room/party rules and passage events remain authority-blocked and D7 content-bound (issue 327); only the quest-state prerequisite predicate is modelled."
     },
     {
       "ruleId": "quest.registry_activation",
@@ -3314,7 +3390,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "quest.family_runtime_adapters",
@@ -3335,7 +3412,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Host adapter runtime is open (issue 327); only the adapter contract and atomic outcome action ordering are modelled."
     },
     {
       "ruleId": "quest.talk_selection",
@@ -3524,7 +3602,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean",
       "leanTheoremCount": 10,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "quest.declarative_deliver_gather",
@@ -3629,7 +3708,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "quest.definition_integrity",
@@ -3671,7 +3751,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Full runtime chain and content data are open (issue 327); only chain gating/state invariants are modelled."
     },
     {
       "ruleId": "quest.recipe_field_contract",
@@ -3692,7 +3773,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "quest.third_profession_routes",
@@ -3713,7 +3795,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "npc.template_precedence",
@@ -3734,7 +3817,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "npc.raid_entity_balance",
@@ -3755,7 +3839,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "npc.strong_type_max_hp_mul",
@@ -3776,7 +3861,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "npc.skill_binding_integrity",
@@ -3797,7 +3883,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "npc.skill_catalogue_composition",
@@ -3818,7 +3905,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "npc.ai_type_assignment",
@@ -3839,7 +3927,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "npc.quest_npc_availability",
@@ -3860,7 +3949,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "npc.spawn_catalogue_integrity",
@@ -3881,7 +3971,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "npc.quest_content_bindings",
@@ -3902,7 +3993,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "npc.dynamic_service_npcs",
@@ -3923,7 +4015,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "content.cross_reference_integrity",
@@ -3944,7 +4037,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "content.hash_manifest",
@@ -3965,7 +4059,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "content.audit_coverage",
@@ -3986,7 +4081,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "progression.level_up_skills",
@@ -4042,14 +4138,15 @@
       "issue": null,
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (13 claimed theorems in crates/l2-c4-spec-lean/C4Spec/ExpMul.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 13 claimed theorems in crates/l2-c4-spec-lean/C4Spec/ExpMul.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/ExpMul.lean",
       "leanTheoremCount": 13,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "sp.give_sp_skill",
@@ -4112,7 +4209,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "quest.state_machine",
@@ -4189,14 +4287,15 @@
       "issue": null,
       "formalizability": "exact",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (16 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestState.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing Lean evidence (16 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestState.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/QuestState.lean",
       "leanTheoremCount": 16,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "No C4 numeric authority for the L2Solo beginner reward policy; target B as the documented policy model."
     },
     {
       "ruleId": "quest.clan_sp_reward",
@@ -4231,14 +4330,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
       "leanTheoremCount": 18,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "pet.damage_share",
@@ -4252,14 +4352,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "formalizability": "exact",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (12 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing Lean evidence (12 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
       "leanTheoremCount": 12,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "L2Solo JS damage-share policy; C4/Lisvus total-damage distribution differs (DEC-7, issue 322)."
     },
     {
       "ruleId": "pet.level_penalty",
@@ -4273,14 +4374,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "formalizability": "exact",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
       "leanTheoremCount": 7,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "L2Solo pet penalty policy, not a C4 proof; authority is the L2Solo JS policy (issue 322)."
     },
     {
       "ruleId": "pet.xp_rates_and_caps",
@@ -4294,14 +4396,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
       "leanTheoremCount": 6,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "pet.death_loss",
@@ -4336,14 +4439,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
       "leanTheoremCount": 10,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "event.seven_signs_festival_kill",
@@ -4378,14 +4482,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/287",
       "formalizability": "f64-rational-rounding",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rounding.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rounding.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rounding.lean",
       "leanTheoremCount": 18,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "rng.roll_semantics",
@@ -4399,14 +4504,15 @@
       "issue": null,
       "formalizability": "rng-roll",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (27 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rng.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "RNG-driven rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 27 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rng.lean (current proven); migrate leanStatus to math-model for target C.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rng.lean",
       "leanTheoremCount": 27,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "data.c4_table_schema",
@@ -4427,7 +4533,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "geodata.cell_decode",
@@ -4511,7 +4618,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheoremCount": 3,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "geodata.astar_heuristic",
@@ -4532,7 +4640,8 @@
       "leanSpecModule": "crates/l2-geodata-lean/GeodataLean/Proofs.lean",
       "leanTheoremCount": 2,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "geodata.barrier_garden_of_eva",
@@ -4553,7 +4662,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "geodata.barrier_siege",
@@ -4574,7 +4684,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "movement.player_destination",
@@ -4595,7 +4706,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "movement.stop_move",
@@ -4616,7 +4728,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Protocol relay vs server-authoritative 512^2 tolerance deviation is recorded; only the accept/echo predicate is modelled."
     },
     {
       "ruleId": "movement.heading",
@@ -4637,7 +4750,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "zone.town_peace_containment",
@@ -4735,14 +4849,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "formalizability": "exact",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit.",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheoremCount": 6,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "L2Solo Giran Arena extension (no C4 formal duel authority); open product decision (issue 332)."
     },
     {
       "ruleId": "aggro.detection",
@@ -4910,7 +5025,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Interaction/protocol matrix is vector-pinned (issue 332); only the decision table and failure/queue outcomes are modelled, not packet encoding."
     },
     {
       "ruleId": "spawn.territory_point",
@@ -5071,14 +5187,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "formalizability": "exact",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit.",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheoremCount": 2,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "L2Solo arena death rule (no C4 formal duel authority); open product decision (issue 332)."
     },
     {
       "ruleId": "restart.escape_recall",
@@ -5394,7 +5511,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     {
       "ruleId": "karma.town_travel_bot",
@@ -5408,14 +5526,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/289",
       "formalizability": "exact",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit.",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheoremCount": 5,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "L2Solo bot/sim extension; no C4 authority for bot town-travel karma state (issue 332)."
     },
     {
       "ruleId": "arena.giran_zone",
@@ -5429,14 +5548,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "formalizability": "exact",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit.",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WorldRules.lean",
       "leanTheoremCount": 6,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "L2Solo extension (no C4 formal duel); open product decision (issue 332)."
     },
     {
       "ruleId": "arena.duel_state_machine",
@@ -5450,14 +5570,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "formalizability": "exact",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit.",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheoremCount": 9,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "No C4 formal duel authority (L2Solo extension); open product decision (issue 332)."
     },
     {
       "ruleId": "arena.combat_isolation",
@@ -5471,14 +5592,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "formalizability": "exact",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit.",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheoremCount": 8,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "No C4 formal duel authority (L2Solo extension); open product decision (issue 332)."
     },
     {
       "ruleId": "arena.buff_eligibility",
@@ -5492,14 +5614,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "formalizability": "exact",
       "currentLevel": "B",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit.",
+      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheoremCount": 2,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "No C4 formal duel authority (L2Solo extension); open product decision (issue 332)."
     },
     {
       "ruleId": "party.membership_invariants",
@@ -5668,7 +5791,8 @@
       "leanSpecModule": "crates/l2-stat-lean/StatLean/Proofs.lean",
       "leanTheoremCount": 1,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "stats.hard_caps",
@@ -5710,7 +5834,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "stats.accuracy_evasion_crit_speed",
@@ -5731,7 +5856,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "stats.vitals_and_load",
@@ -5752,7 +5878,8 @@
       "leanSpecModule": "crates/l2-stat-lean/StatLean/Proofs.lean",
       "leanTheoremCount": 1,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "stats.conditional_stat_gating",
@@ -5794,7 +5921,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "hit.physical",
@@ -5815,7 +5943,8 @@
       "leanSpecModule": "crates/l2-combat-lean/CombatLean/Proofs.lean",
       "leanTheoremCount": 1,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "hit.attack_timing",
@@ -5836,7 +5965,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "hit.shield_block",
@@ -5857,7 +5987,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "hit.blow_land",
@@ -5878,7 +6009,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "magic.success_rate",
@@ -5899,7 +6031,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "magic.resist_outcome",
@@ -5920,7 +6053,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "hit.effect_land",
@@ -5941,7 +6075,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "hit.lethal_strike",
@@ -5962,7 +6097,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "hit.cast_break",
@@ -5983,7 +6119,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "damage.physical_formula",
@@ -6004,7 +6141,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "damage.physical_skill_resolution",
@@ -6025,7 +6163,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "damage.blow_formula",
@@ -6046,7 +6185,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "damage.magic_formula",
@@ -6067,7 +6207,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "damage.reflection",
@@ -6109,7 +6250,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "damage.overhit_capture",
@@ -6151,7 +6293,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "req.gear_requirements",
@@ -6235,7 +6378,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "skill.area_and_party_targets",
@@ -6256,7 +6400,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "skill.heal",
@@ -6277,7 +6422,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "skill.mana_restore",
@@ -6298,7 +6444,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "skill.cp_and_balance",
@@ -6319,7 +6466,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "skill.hot_mana_hot",
@@ -6361,7 +6509,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Runtime item-skill dispatch/packets absent (issue 331); the model covers catalog resolution and consume-on-success invariants only."
     },
     {
       "ruleId": "skill.cleanse_cancel_bane",
@@ -6403,7 +6552,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Hate-table transitions are owned by D4 aggro.hate_table; this rule models the skill hate formula and effect classification only (hot hate wiring open)."
     },
     {
       "ruleId": "skill.recall_escape",
@@ -6424,7 +6574,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Destination coordinate tables and teleport runtime are D4-owned (restart.town_destination); this rule models gate predicates and destination selection only."
     },
     {
       "ruleId": "skill.lethal_strike",
@@ -6445,7 +6596,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Hot lethal-application consumer absent (issue 293); the model covers branch guards and resulting HP/CP outcomes with RNG thresholds pinned by vectors."
     },
     {
       "ruleId": "skill.toggle_lifecycle",
@@ -6487,7 +6639,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "No hot NPC active-skill runner exists (issue 343); only the stage contract/composition invariants are modelled."
     },
     {
       "ruleId": "summon.servitor_lifecycle",
@@ -6508,7 +6661,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Servitor lifecycle runtime wiring open (issue 344); the model covers validation/control transitions, not packet/timer scheduling."
     },
     {
       "ruleId": "summon.pet_cubic",
@@ -6529,7 +6683,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "No native pet/cubic implementation (issue 344); only abstract slot/timer state is modelled."
     },
     {
       "ruleId": "effect.stack_displacement",
@@ -6655,7 +6810,8 @@
       "leanSpecModule": "crates/l2-combat-lean/CombatLean/Proofs.lean",
       "leanTheoremCount": 1,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "shot.cost_modifiers",
@@ -6676,7 +6832,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "regen.tick_formula",
@@ -6697,7 +6854,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "regen.posture_residence",
@@ -6718,7 +6876,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "weight.penalty_grade_and_effects",
@@ -6760,7 +6919,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "SA catalog rows and conditional stat gating are data/vector-pinned (issue 329); only merge precedence and gating predicates are modelled."
     },
     {
       "ruleId": "sa.weapon_procs",
@@ -6774,14 +6934,15 @@
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "formalizability": "rng-roll",
       "currentLevel": null,
-      "targetLevel": "B",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Weapon SA proc triggers (onCrit/onCast etc.), roll chance and effect execution; model eligibility/trigger and roll thresholds; no native proc runner (issue 329).",
+      "justification": "RNG-driven rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 0 claimed theorems in n/a (current not-modeled); migrate leanStatus to math-model for target C.",
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     {
       "ruleId": "sa.attack_angle",
@@ -6802,7 +6963,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     {
       "ruleId": "sets.armor_set_bonus",
@@ -6823,7 +6985,8 @@
       "leanSpecModule": null,
       "leanTheoremCount": 0,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Armor-set catalog data is vector-pinned; only the activation predicate and shield/wornSetKind selection are modelled (no runtime set-stat refinement)."
     },
     {
       "ruleId": "enchant.stat_scaling",

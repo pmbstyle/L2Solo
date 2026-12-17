@@ -553,11 +553,11 @@ records an explicit **Lean formalization depth** level per rule and its target:
 `leanStatus` is additive over v1.0 (`math-model`, `data-invariant`); `math-model` requires a
 Lean module, non-empty theorem evidence and oracle vectors, and `data-invariant` also requires
 `dataEvidence`. Baseline (develop `576a2e9de`): 316/316 rules annotated; current A 5 / B 177 /
-C 0 / D 0 / E 0 / none 134; targets A 206 / B 25 / C 58 / D 27 / E 0; not-modeled 134 (exact 9,
+C 0 / D 0 / E 0 / none 134; targets A 176 / B 34 / C 79 / D 27 / E 0; not-modeled 134 (exact 9,
 f64-rational-rounding 33, rng-roll 13, data-schema 27, state-pipeline 52). The generated matrix
 and the independent checker live at `verification/c4/lean-depth-matrix.{json,md}` and
 `verification/c4/check-depth.py`; `--strict` requires 0 not-modeled rules and every rule at its
-target level. Completion metrics move in the final v2.0 report.
+target level. The enforced target mapping is exact/state-pipeline -> A or B, f64-rational-rounding/rng-roll -> C, data-schema -> D, external-out-of-scope -> E or B; target B/C/D rules carry an explicit `limit` and target E requires `approvalRef`. Completion metrics move in the final v2.0 report.
 
 ## 9. Promoted prototype pairs — combat, stat, geodata, planner, wish
 

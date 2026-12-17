@@ -8,14 +8,16 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Restart.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Restart.lean); strengthen to target C where tractable or record an explicit component limit.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "restart.chaotic_point": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Restart.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Restart.lean); strengthen to target C where tractable or record an explicit component limit.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "restart.revive_state": {
       "formalizability": "exact",
@@ -29,21 +31,24 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Movement.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Movement.lean); strengthen to target C where tractable or record an explicit component limit.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "movement.fall_damage": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing Lean evidence (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Movement.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Movement.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "movement.underground_snap": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Movement.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Movement.lean); strengthen to target C where tractable or record an explicit component limit.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "geodata.cell_decode": {
       "formalizability": "exact",
@@ -71,49 +76,56 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target C where tractable or record an explicit component limit.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "geodata.astar_heuristic": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "geodata.barrier_garden_of_eva": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Door segment-AABB intersection ratio and state gate; rational geometry model with bounds/symmetry/known crossing cases; issue 357."
+      "justification": "Door segment-AABB intersection ratio and state gate; rational geometry model with bounds/symmetry/known crossing cases; issue 357.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "geodata.barrier_siege": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Siege footprint/plane/height/along barrier predicates; rational geometry model with bounds/known cases and closed-mask gate; issue 357."
+      "justification": "Siege footprint/plane/height/along barrier predicates; rational geometry model with bounds/known cases and closed-mask gate; issue 357.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "movement.player_destination": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d4d5",
-      "justification": "Destination Z truncation, 9900 distance gate, 64-height corrections and straight-walk admission; rational threshold model + invariants; abstract geodata; issue 357."
+      "justification": "Destination Z truncation, 9900 distance gate, 64-height corrections and straight-walk admission; rational threshold model + invariants; abstract geodata; issue 357.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "movement.stop_move": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "512^2 distance tolerance accept/echo rule and protocol relay deviation; model accept/echo predicate and boundary cases."
+      "justification": "512^2 distance tolerance accept/echo rule and protocol relay deviation; model accept/echo predicate and boundary cases.",
+      "limit": "Protocol relay vs server-authoritative 512^2 tolerance deviation is recorded; only the accept/echo predicate is modelled."
     },
     "movement.heading": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "16-bit heading rounding from atan2 with zero fallback and wrap; abstract angle model with quadrant known values and range theorem."
+      "justification": "16-bit heading rounding from atan2 with zero fallback and wrap; abstract angle model with quadrant known values and range theorem.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "zone.town_peace_containment": {
       "formalizability": "exact",
@@ -145,10 +157,11 @@
     },
     "zone.arena_giran": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
+      "limit": "L2Solo Giran Arena extension (no C4 formal duel authority); open product decision (issue 332)."
     },
     "aggro.detection": {
       "formalizability": "exact",
@@ -204,7 +217,8 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d4d5",
-      "justification": "Select/attack/pickup/store/merchant interaction matrix and AttackRequest decision order; model decision table and failure/queue outcomes; issue 332."
+      "justification": "Select/attack/pickup/store/merchant interaction matrix and AttackRequest decision order; model decision table and failure/queue outcomes; issue 332.",
+      "limit": "Interaction/protocol matrix is vector-pinned (issue 332); only the decision table and failure/queue outcomes are modelled, not packet encoding."
     },
     "spawn.territory_point": {
       "formalizability": "exact",
@@ -257,10 +271,11 @@
     },
     "restart.arena_death": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Authority-blocked / L2Solo extension rule: Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/PvpParty.lean); strengthen to target A where tractable or record an explicit component limit. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
+      "limit": "L2Solo arena death rule (no C4 formal duel authority); open product decision (issue 332)."
     },
     "restart.escape_recall": {
       "formalizability": "exact",

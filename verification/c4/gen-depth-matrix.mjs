@@ -33,19 +33,32 @@ const PLACEHOLDERS = new Set(['', 'unassigned', 'tbd', 'unknown', 'none', 'n/a',
 
 const TAXONOMY = {
   A: { name: 'proven-full', leanStatus: ['proven'], summary: 'Exact/deterministic semantics: Lean definition plus theorems establish full functional correspondence to the C4 rule (spec, identity, known value, rounding and edge cases) with an explicit scope.' },
-  B: { name: 'proven-component', leanStatus: ['proven', 'proven-component', 'modeled-invariant'], summary: 'Only invariants, properties or part of the function are proven; the limit is stated explicitly. Upgrade to A where tractable, otherwise record why B is the ceiling.' },
-  C: { name: 'math-model', leanStatus: ['math-model'], summary: 'f64/continuous/RNG rule: exact-rational or abstract mathematical model with proven bounds, monotonicity, rounding, clamp and known-value properties. Bit-exact double/RNG behaviour stays tested-only under oracle vectors and is never claimed as proven.' },
-  D: { name: 'data-invariant', leanStatus: ['data-invariant'], summary: 'Data/record/content rule: Lean schema or integrity predicates with proven invariants plus data-audit evidence; individual data rows are not formalized.' },
+  B: { name: 'proven-component', leanStatus: ['proven', 'proven-component', 'modeled-invariant'], summary: 'Only invariants, properties or part of the function are proven; the ceiling is stated explicitly in limit. Upgrade to A where tractable, otherwise record why B is the ceiling.' },
+  C: { name: 'math-model', leanStatus: ['math-model'], summary: 'f64/continuous/RNG rule: exact-rational or abstract mathematical model with proven bounds, monotonicity, rounding, clamp and known-value properties. Bit-exact double/RNG behaviour stays tested-only under oracle vectors and is never claimed as proven; limit records what remains vector-pinned.' },
+  D: { name: 'data-invariant', leanStatus: ['data-invariant'], summary: 'Data/record/content rule: Lean schema or integrity predicates with proven invariants plus data-audit evidence; individual data rows are not formalized (recorded in limit).' },
   E: { name: 'vector-only/out-of-scope', leanStatus: ['not-applicable'], summary: 'No Lean model by explicit approval (DEC or issue): external schedules/scripts, RNG stream, unpinned authority or another unformalizable boundary. Requires approvalRef.' },
 };
 const FORMALIZABILITY_DEFS = {
   exact: 'Deterministic integer/rational/state/predicate semantics; target A (full) or B (component with justification).',
   'f64-rational-rounding': 'Floating-point, continuous or rounding arithmetic; target C (rational/abstract math model + invariants; f64 pinned by vectors).',
-  'rng-roll': 'RNG-driven selection/roll rules; model roll semantics, ranges, caps and tie conventions (never the PRNG stream); target C (or B when the RNG is only a bounded parameter).',
+  'rng-roll': 'RNG-driven selection/roll rules; model roll semantics, ranges, caps and tie conventions (never the PRNG stream); target C.',
   'data-schema': 'Reference data, record or content integrity rules; target D (Lean predicate/schema + data-audit evidence).',
   'state-pipeline': 'State-machine, context, interaction or pipeline semantics; target A (full) or B (component/parameterised model with explicit limit).',
-  'external-out-of-scope': 'External scripts/schedules or unpinned authority boundary; target E with approvalRef, or B when a meaningful parameterised abstract model exists.',
+  'external-out-of-scope': 'External scripts/schedules or unpinned authority boundary; target E with approvalRef, or B with an explicit limit when a meaningful parameterised abstract model exists.',
 };
+
+// Target-level mapping enforced for every rule: the intrinsic semantics decides the
+// depth family, so an f64/RNG rule can never be presented as proven-full (A) and a
+// data rule can never claim A/B/C without being reclassified as exact/state.
+const TARGET_BY_FORMALIZABILITY = {
+  exact: ['A', 'B'],
+  'f64-rational-rounding': ['C'],
+  'rng-roll': ['C'],
+  'data-schema': ['D'],
+  'state-pipeline': ['A', 'B'],
+  'external-out-of-scope': ['E', 'B'],
+};
+const LIMIT_REQUIRED_LEVELS = ['B', 'C', 'D'];
 
 const errors = [];
 const fail = (msg) => errors.push(msg);
@@ -87,6 +100,12 @@ for (const shard of SHARDS) {
     for (const key of Object.keys(entry)) if (!ENTRY_KEYS.includes(key)) fail(`${where}: unknown field ${key}`);
     if (!FORMALIZABILITY.includes(entry.formalizability)) fail(`${where}: formalizability ${entry.formalizability} not in ${FORMALIZABILITY.join('|')}`);
     if (!LEVELS.includes(entry.targetLevel)) fail(`${where}: targetLevel ${entry.targetLevel} not in A-E`);
+    if (FORMALIZABILITY.includes(entry.formalizability) && LEVELS.includes(entry.targetLevel) && !TARGET_BY_FORMALIZABILITY[entry.formalizability].includes(entry.targetLevel)) {
+      fail(`${where}: formalizability ${entry.formalizability} cannot target level ${entry.targetLevel} (allowed: ${TARGET_BY_FORMALIZABILITY[entry.formalizability].join('/')})`);
+    }
+    if (LIMIT_REQUIRED_LEVELS.includes(entry.targetLevel) && !isText(entry.limit)) {
+      fail(`${where}: targetLevel ${entry.targetLevel} requires a non-empty limit recording the component/data/vector boundary`);
+    }
     if (!PRIORITIES.includes(entry.priority)) fail(`${where}: priority ${entry.priority} not in ${PRIORITIES.join('|')}`);
     if (isPlaceholder(entry.owner)) fail(`${where}: owner must be a concrete non-placeholder string`);
     if (isPlaceholder(entry.justification)) fail(`${where}: justification must be a concrete non-placeholder string`);
@@ -198,6 +217,7 @@ const matrix = {
   },
   taxonomy: TAXONOMY,
   formalizability: FORMALIZABILITY_DEFS,
+  targetMapping: TARGET_BY_FORMALIZABILITY,
   completion: {
     totalRules: matrixRules.length,
     rulesNotModeled: notModeled.length,
@@ -324,4 +344,4 @@ if (mode === 'write') {
   if (drift) process.exit(1);
 }
 const c = matrix.summary.byCurrentLevel;
-console.log(`OK: depth matrix ${matrixRules.length}/316 rules; current levels A ${c.A} / B ${c.B} / C ${c.C} / D ${c.D} / E ${c.E} / none ${c.none}; targets A ${targetCounts.A} / B ${targetCounts.B} / C ${targetCounts.C} / D ${targetCounts.D} / E ${targetCounts.E}; below target ${belowTarget.length}; missing evidence ${missingEvidence.length}`);
+console.log(`OK: depth matrix ${matrixRules.length}/${rules.length} rules; current levels A ${c.A} / B ${c.B} / C ${c.C} / D ${c.D} / E ${c.E} / none ${c.none}; targets A ${targetCounts.A} / B ${targetCounts.B} / C ${targetCounts.C} / D ${targetCounts.D} / E ${targetCounts.E}; below target ${belowTarget.length}; missing evidence ${missingEvidence.length}`);

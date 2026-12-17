@@ -23,6 +23,16 @@ ISSUE_RE = re.compile(r'^https://github\.com/TON14/L2Solo/issues/[0-9]+$')
 DEC_RE = re.compile(r'^DEC-[0-9]+$')
 PLACEHOLDERS = {'', 'unassigned', 'tbd', 'unknown', 'none', 'n/a', 'na', 'todo', '?'}
 PROVEN_LIKE = {'proven', 'proven-component', 'modeled-invariant'}
+TARGET_BY_FORMALIZABILITY = {
+    'exact': ['A', 'B'],
+    'f64-rational-rounding': ['C'],
+    'rng-roll': ['C'],
+    'data-schema': ['D'],
+    'state-pipeline': ['A', 'B'],
+    'external-out-of-scope': ['E', 'B'],
+}
+LIMIT_REQUIRED_LEVELS = {'B', 'C', 'D'}
+EXPECTED_ROW_KEYS = {'ruleId', 'domain', 'shard', 'title', 'currentLeanStatus', 'currentClassification', 'currentRefinementStatus', 'currentGapStatus', 'issue', 'formalizability', 'currentLevel', 'targetLevel', 'priority', 'owner', 'justification', 'leanSpecModule', 'leanTheoremCount', 'refinementModule', 'refinementTheoremCount', 'limit', 'approvalRef'}
 
 
 def is_text(value):
@@ -151,6 +161,10 @@ def main():
                 errors.append(f'{ewhere}: invalid formalizability {entry.get("formalizability")!r}')
             if entry.get('targetLevel') not in LEVELS:
                 errors.append(f'{ewhere}: invalid targetLevel {entry.get("targetLevel")!r}')
+            if entry.get('formalizability') in TARGET_BY_FORMALIZABILITY and entry.get('targetLevel') in LEVELS and entry.get('targetLevel') not in TARGET_BY_FORMALIZABILITY[entry.get('formalizability')]:
+                errors.append(f'{ewhere}: formalizability {entry.get("formalizability")!r} cannot target level {entry.get("targetLevel")!r} (allowed: {"/".join(TARGET_BY_FORMALIZABILITY[entry.get("formalizability")])})')
+            if entry.get('targetLevel') in LIMIT_REQUIRED_LEVELS and not is_text(entry.get('limit')):
+                errors.append(f'{ewhere}: targetLevel {entry.get("targetLevel")} requires a non-empty limit recording the component/data/vector boundary')
             if entry.get('priority') not in PRIORITIES:
                 errors.append(f'{ewhere}: invalid priority {entry.get("priority")!r}')
             if is_placeholder(entry.get('owner')):
@@ -244,6 +258,21 @@ def main():
     if isinstance(matrix, dict):
         if matrix.get('schemaVersion') != 1:
             errors.append('lean-depth-matrix.json: schemaVersion must be 1')
+        if matrix.get('targetMapping') != TARGET_BY_FORMALIZABILITY:
+            errors.append('lean-depth-matrix.json: targetMapping differs from the enforced formalizability -> target-level mapping')
+        taxonomy = matrix.get('taxonomy')
+        if not isinstance(taxonomy, dict) or sorted(taxonomy.keys()) != sorted(LEVELS):
+            errors.append('lean-depth-matrix.json: taxonomy must define levels A-E')
+        elif any(not isinstance(taxonomy.get(lvl), dict) or not is_text(taxonomy.get(lvl, {}).get('name')) or not is_text(taxonomy.get(lvl, {}).get('summary')) for lvl in LEVELS):
+            errors.append('lean-depth-matrix.json: every taxonomy level needs name and summary')
+        form_defs = matrix.get('formalizability')
+        if not isinstance(form_defs, dict) or sorted(form_defs.keys()) != sorted(FORMALIZABILITY):
+            errors.append('lean-depth-matrix.json: formalizability must define all six categories')
+        baseline = matrix.get('baseline')
+        if not isinstance(baseline, dict) or not is_text(baseline.get('worktreeCommit')) or not is_text(baseline.get('preCutoverJsCommit')):
+            errors.append('lean-depth-matrix.json: baseline.worktreeCommit and baseline.preCutoverJsCommit must be non-empty')
+        if not is_text(matrix.get('title')) or not is_text(matrix.get('generated')):
+            errors.append('lean-depth-matrix.json: title and generated must be non-empty strings')
         matrix_rules = matrix.get('rules')
         if not isinstance(matrix_rules, list):
             errors.append('lean-depth-matrix.json: rules must be a list')
@@ -256,6 +285,9 @@ def main():
             rid = row.get('ruleId')
             if rid in seen:
                 errors.append(f'lean-depth-matrix.json: duplicate ruleId {rid!r}')
+            extra_keys = set(row.keys()) - EXPECTED_ROW_KEYS
+            if extra_keys:
+                errors.append(f'lean-depth-matrix.json rule {rid}: unexpected row keys {sorted(extra_keys)}')
             seen.add(rid)
             exp = expected_by_id.get(rid)
             if exp is None:
@@ -328,8 +360,6 @@ def main():
             errors.append(f'strict: {len(below)} rule(s) are below target level: {[(r["ruleId"], r["currentLevel"], r["targetLevel"]) for r in below[:12]]}' + (' ...' if len(below) > 12 else ''))
         if missing_evidence:
             errors.append(f'strict: {missing_evidence} rule(s) lack evidence for their current level')
-        if not_modeled:
-            pass
     if errors:
         print(f'FAIL: {len(errors)} depth validation error(s):', file=sys.stderr)
         for e in errors[:80]:

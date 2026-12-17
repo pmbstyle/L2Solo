@@ -5,38 +5,43 @@
   "rules": {
     "exp.acquired_exp": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "exp.strong_type_reward": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (1 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 1 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "exp.level_gap_factor": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "exp.overhit_bonus": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "exp.kill_pipeline_rounding": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (1 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 1 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rewards.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "exp.party_bonus_table": {
       "formalizability": "exact",
@@ -47,17 +52,19 @@
     },
     "exp.party_valid_cutoff": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Party.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Party.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "exp.party_shares": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Party.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Party.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "death.exp_loss_brackets": {
       "formalizability": "exact",
@@ -76,11 +83,12 @@
       "currentLevel": "A"
     },
     "death.level_interval_rounding": {
-      "formalizability": "f64-rational-rounding",
+      "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Integer death-level interval selection and half-up rounding with refinement (death_exp_loss_refines partial); the rounding is integer/intervallic rather than continuous, so formalizability is exact and the target is full A.",
+      "limit": "Refinement remains partial for the interval-selection/context pipeline (l2-cold-world-core helper not Aeneas-extracted); runtime wiring tracked by issue 295."
     },
     "death.lucky_protection": {
       "formalizability": "exact",
@@ -108,14 +116,16 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d1d2d8",
-      "justification": "Guard chain (karma>0, pk>=5, siege/arena/PvP-zone/clan-war exemptions) plus 70/5/25% item rolls and 3-item limit; exact guard predicate + rational roll-outcome model with strict boundaries; RNG stream stays runtime."
+      "justification": "Guard chain (karma>0, pk>=5, siege/arena/PvP-zone/clan-war exemptions) plus 70/5/25% item rolls and 3-item limit; exact guard predicate + rational roll-outcome model with strict boundaries; RNG stream stays runtime.",
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     "quest.reward_scaling": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Quest.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Quest.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "resurrect.restore_percent": {
       "formalizability": "exact",
@@ -202,7 +212,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d1d2d8",
-      "justification": "Rate-profile composition (preset x per-path rate with nullish fallbacks); rational model with identity/monotonicity/independence properties; f64/parse pinned by vectors (DEC-2)."
+      "justification": "Rate-profile composition (preset x per-path rate with nullish fallbacks); rational model with identity/monotonicity/independence properties; f64/parse pinned by vectors (DEC-2).",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "rates.preset_normalization": {
       "formalizability": "exact",
@@ -213,10 +224,11 @@
     },
     "quest.adena_scaling": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (11 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Quest.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 11 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Quest.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "karma.exp_wash": {
       "formalizability": "exact",
@@ -255,10 +267,11 @@
     },
     "exp.exp_mul_application": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (13 claimed theorems in crates/l2-c4-spec-lean/C4Spec/ExpMul.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 13 claimed theorems in crates/l2-c4-spec-lean/C4Spec/ExpMul.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "sp.give_sp_skill": {
       "formalizability": "exact",
@@ -279,7 +292,8 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d1d2d8",
-      "justification": "NPC-killer guard cases plus per-candidate 70/25/5% rolls and 3-item limit; exact guard and roll-branch model; RNG draw order pinned by vectors (issue 342 open)."
+      "justification": "NPC-killer guard cases plus per-candidate 70/25/5% rolls and 3-item limit; exact guard and roll-branch model; RNG draw order pinned by vectors (issue 342 open).",
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     "quest.state_machine": {
       "formalizability": "exact",
@@ -304,10 +318,11 @@
     },
     "quest.beginner_reward_policy": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (16 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestState.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Authority-blocked / L2Solo extension rule: Existing Lean evidence (16 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestState.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
+      "limit": "No C4 numeric authority for the L2Solo beginner reward policy; target B as the documented policy model."
     },
     "quest.clan_sp_reward": {
       "formalizability": "exact",
@@ -318,31 +333,35 @@
     },
     "pet.owner_share": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "pet.damage_share": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (12 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Authority-blocked / L2Solo extension rule: Existing Lean evidence (12 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
+      "limit": "L2Solo JS damage-share policy; C4/Lisvus total-damage distribution differs (DEC-7, issue 322)."
     },
     "pet.level_penalty": {
       "formalizability": "exact",
-      "targetLevel": "A",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "Authority-blocked / L2Solo extension rule: Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope. Target B: only the documented policy/state invariants are modelled; no C4 full-correspondence claim.",
+      "limit": "L2Solo pet penalty policy, not a C4 proof; authority is the L2Solo JS policy (issue 322)."
     },
     "pet.xp_rates_and_caps": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "pet.death_loss": {
       "formalizability": "exact",
@@ -353,10 +372,11 @@
     },
     "pet.reward_pipeline": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Pet.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "event.seven_signs_festival_kill": {
       "formalizability": "state-pipeline",

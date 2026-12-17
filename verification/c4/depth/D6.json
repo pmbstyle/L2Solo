@@ -92,14 +92,16 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d6",
-      "justification": "Alliance relation fields, same-alliance war prohibition and castle-owner propagation; model relation predicates; general alliance management out of scope (issue 334)."
+      "justification": "Alliance relation fields, same-alliance war prohibition and castle-owner propagation; model relation predicates; general alliance management out of scope (issue 334).",
+      "limit": "General alliance management is unimplemented and authority-blocked (issues 334/349); only relation fields, same-alliance war prohibition and castle-owner propagation are modelled."
     },
     "alliance.management": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Authority-blocked: C4 alliance formation/invite/leave/dissolve and size cap (3/5/12 disagree across public sources) are absent from pre-cutover JS/native; model parameterized membership/management invariants with explicit authority parameter and issue 349; no invented constants."
+      "justification": "Authority-blocked: C4 alliance formation/invite/leave/dissolve and size cap (3/5/12 disagree across public sources) are absent from pre-cutover JS/native; model parameterized membership/management invariants with explicit authority parameter and issue 349; no invented constants.",
+      "limit": "Authority-blocked: C4 alliance formation/invite/leave/dissolve and the size cap (public sources disagree 3/5/12) are absent from pre-cutover JS/native; only parameterized membership/management invariants are modelled, no invented cap (issue 349)."
     },
     "clan_war.declaration_requirements": {
       "formalizability": "state-pipeline",
@@ -134,7 +136,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Authority-blocked C4 war duration/phases/redeclaration cooldown unresolved; model parameterized temporal policy invariants (monotone phase clock, cooldown gating) with explicit parameters; bot timers are simulation policy; issue 334."
+      "justification": "Authority-blocked C4 war duration/phases/redeclaration cooldown unresolved; model parameterized temporal policy invariants (monotone phase clock, cooldown gating) with explicit parameters; bot timers are simulation policy; issue 334.",
+      "limit": "Authority-blocked: C4 war duration/phases/redeclaration cooldown unresolved (public sources vary; bot timers are simulation policy, issues 334/364); only parameterized temporal invariants are modelled."
     },
     "siege.registration_eligibility": {
       "formalizability": "state-pipeline",
@@ -183,7 +186,8 @@
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Door type/HP/group/flags and artifact/life-tower guard data invariants; Lean schema predicates + dataEvidence; capture state transitions documented; issue 212."
+      "justification": "Door type/HP/group/flags and artifact/life-tower guard data invariants; Lean schema predicates + dataEvidence; capture state transitions documented; issue 212.",
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     "siege.castle_services_and_recovery": {
       "formalizability": "state-pipeline",
@@ -211,7 +215,8 @@
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Clan-hall function fee/level tables and set/disable gating; Lean table schema + gating predicates + dataEvidence; issue 349."
+      "justification": "Clan-hall function fee/level tables and set/disable gating; Lean table schema + gating predicates + dataEvidence; issue 349.",
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     "seven_signs.cycle_periods": {
       "formalizability": "exact",
@@ -274,7 +279,8 @@
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Mammon NPC usability gating (winner side/controls, traveling schedule) and forge/exchange links; Lean records/gating predicates + dataEvidence; issue 333."
+      "justification": "Mammon NPC usability gating (winner side/controls, traveling schedule) and forge/exchange links; Lean records/gating predicates + dataEvidence; issue 333.",
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     "seven_signs.record_item": {
       "formalizability": "state-pipeline",
@@ -295,49 +301,56 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Priest blessing eligibility (winner controls, distance<=500, one effect per player, 20-min non-dispellable); model predicates and single-effect invariant; issue 333."
+      "justification": "Priest blessing eligibility (winner controls, distance<=500, one effect per player, 20-min non-dispellable); model predicates and single-effect invariant; issue 333.",
+      "limit": "Timer scheduling, packet broadcast and distance runtime are open (issue 333); only eligibility predicates and the single-effect-per-player invariant are modelled."
     },
     "olympiad.competition": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Authority-blocked C4 Olympiad cycle/eligibility/matchmaking/scoring not pinned from public sources and absent in JS/native; model parameterized Noblesse-only competition/cycle invariants with explicit authority gaps; issue 350."
+      "justification": "Authority-blocked C4 Olympiad cycle/eligibility/matchmaking/scoring not pinned from public sources and absent in JS/native; model parameterized Noblesse-only competition/cycle invariants with explicit authority gaps; issue 350.",
+      "limit": "Authority-blocked: C4 Olympiad cycle/eligibility/matchmaking/scoring not pinned from public sources and absent from JS/native (issue 350); only parameterized Noblesse-only competition/cycle invariants are modelled."
     },
     "olympiad.hero_selection_and_status": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Authority-blocked C4 hero count/duration/effects; model parameterized selection-from-standings and next-cycle reset invariants + hero-jewelry PK-drop exclusion link; issue 350."
+      "justification": "Authority-blocked C4 hero count/duration/effects; model parameterized selection-from-standings and next-cycle reset invariants + hero-jewelry PK-drop exclusion link; issue 350.",
+      "limit": "Authority-blocked: C4 hero count/duration/effect details not pinned (issue 350); only parameterized selection-from-standings and next-cycle reset invariants are modelled."
     },
     "noblesse.grant_and_status": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Noblesse eligibility predicate (level>=76 / third-class transfer) and persisted status flag; model predicate and olympiad prerequisite; effect entitlement details authority-blocked (issue 350)."
+      "justification": "Noblesse eligibility predicate (level>=76 / third-class transfer) and persisted status flag; model predicate and olympiad prerequisite; effect entitlement details authority-blocked (issue 350).",
+      "limit": "Effect entitlements are authority-blocked (issue 350); only the level-76/third-class eligibility predicate and persisted status flag are modelled."
     },
     "manor.seed_catalog": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "C4 manor seed catalogue (190 seeds/7 castles, disjoint ids, limits); Lean schema/integrity predicates + dataEvidence; issue 348."
+      "justification": "C4 manor seed catalogue (190 seeds/7 castles, disjoint ids, limits); Lean schema/integrity predicates + dataEvidence; issue 348.",
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     },
     "manor.sow_chance": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Chance/yield arithmetic is f64/RNG-driven; target C math-model (rational bounds/monotonicity/known values, f64 and RNG pinned by vectors) unless audio/component audit documents a tighter limit; 14 existing component theorems in crates/l2-c4-spec-lean/C4Spec/Manor.lean."
+      "justification": "Chance/yield arithmetic is f64/RNG-driven; target C math-model (rational bounds/monotonicity/known values, f64 and RNG pinned by vectors) unless audio/component audit documents a tighter limit; 14 existing component theorems in crates/l2-c4-spec-lean/C4Spec/Manor.lean.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "manor.harvest_chance_and_yield": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Chance/yield arithmetic is f64/RNG-driven; target C math-model (rational bounds/monotonicity/known values, f64 and RNG pinned by vectors) unless audio/component audit documents a tighter limit; 23 existing component theorems in crates/l2-c4-spec-lean/C4Spec/Manor.lean."
+      "justification": "Chance/yield arithmetic is f64/RNG-driven; target C math-model (rational bounds/monotonicity/known values, f64 and RNG pinned by vectors) unless audio/component audit documents a tighter limit; 23 existing component theorems in crates/l2-c4-spec-lean/C4Spec/Manor.lean.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "manor.order_and_trade": {
       "formalizability": "state-pipeline",
@@ -358,14 +371,16 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Extractable CSV census + roll=floor(rng*100) inclusive cumulative chance walk and sum>100 row rejection; rational roll model + parser product-group schema; dataEvidence; issue 220."
+      "justification": "Extractable CSV census + roll=floor(rng*100) inclusive cumulative chance walk and sum>100 row rejection; rational roll model + parser product-group schema; dataEvidence; issue 220.",
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     "fishing.activity": {
       "formalizability": "state-pipeline",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Authority-blocked C4 fishing skill/water/cast/catch rules absent from pre-cutover JS/data; model abstract requirement/state machine with explicit gaps; issue 348."
+      "justification": "Authority-blocked C4 fishing skill/water/cast/catch rules absent from pre-cutover JS/data; model abstract requirement/state machine with explicit gaps; issue 348.",
+      "limit": "Authority-blocked: C4 fishing skill/water/cast/catch rules are absent from pre-cutover JS/data (issue 348); only an abstract requirement/state model with explicit gaps is provided."
     },
     "rift.diamond_exchange": {
       "formalizability": "state-pipeline",
@@ -379,7 +394,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Dimensional Rift access tied to quest Q635 state and passage events; model quest-state prerequisite predicate; C4 room/party authority open (issue 327)."
+      "justification": "Dimensional Rift access tied to quest Q635 state and passage events; model quest-state prerequisite predicate; C4 room/party authority open (issue 327).",
+      "limit": "C4 Rift room/party rules and passage events remain authority-blocked and D7 content-bound (issue 327); only the quest-state prerequisite predicate is modelled."
     }
   }
 }

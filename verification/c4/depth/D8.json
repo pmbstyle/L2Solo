@@ -5,24 +5,27 @@
   "rules": {
     "math.f64_rounding": {
       "formalizability": "f64-rational-rounding",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rounding.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rounding.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "rng.roll_semantics": {
       "formalizability": "rng-roll",
-      "targetLevel": "A",
+      "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (27 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rng.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
+      "justification": "RNG-driven rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 27 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rng.lean (current proven); migrate leanStatus to math-model for target C.",
+      "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     "data.c4_table_schema": {
       "formalizability": "data-schema",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Reference table schema invariants (experience length 80 + cap index, pet stats 12x81, skill tree 89 classes/510 ids, D2 baseline 195 files); Lean table-schema predicate + dataEvidence; issue 288."
+      "justification": "Reference table schema invariants (experience length 80 + cap index, pet stats 12x81, skill tree 89 classes/510 ids, D2 baseline 195 files); Lean table-schema predicate + dataEvidence; issue 288.",
+      "limit": "Individual data rows are not formalized in Lean; the schema/integrity predicates are proven and the data-audit evidence covers the catalog."
     }
   }
 }
