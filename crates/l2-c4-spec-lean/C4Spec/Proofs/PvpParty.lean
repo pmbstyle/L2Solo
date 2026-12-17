@@ -438,4 +438,279 @@ theorem channelLeaderFollowsParty_known :
       channelLeaderFollowsParty true false = false ∧
       channelLeaderFollowsParty false true = false := by decide
 
+
+/-! ### D5 full predicate / transition specs (depth round) -/
+
+theorem flagActive_iff (now expiry : Nat) : flagActive now expiry = true ↔ now < expiry := by
+  unfold flagActive
+  simp
+
+theorem flagPhase_inactive_iff (now expiry : Nat) (blink : Bool) :
+    flagPhase now expiry blink = .inactive ↔ expiry ≤ now := by
+  unfold flagPhase
+  by_cases h : expiry ≤ now
+  · simp [h]
+  · rw [if_neg h]
+    split <;> simp [h]
+
+theorem flagPhase_blink_iff (now expiry : Nat) (blink : Bool) :
+    flagPhase now expiry blink = .blink ↔
+      now < expiry ∧ blink = true ∧ expiry - now ≤ 5000 := by
+  unfold flagPhase blinkWindowMs
+  by_cases h : expiry ≤ now
+  · have hn : ¬ now < expiry := by omega
+    simp [h, hn]
+  · have hn : now < expiry := by omega
+    rw [if_neg h]
+    by_cases hb : blink = true
+    · by_cases h2 : expiry - now ≤ 5000
+      · have hd : decide (expiry - now ≤ 5000) = true := decide_eq_true h2
+        simp [hb, hd, h2, hn]
+      · have hd : decide (expiry - now ≤ 5000) = false := decide_eq_false h2
+        simp [hb, hd, h2, hn]
+    · have hb' : blink = false := by cases blink <;> simp_all
+      simp [hb', hn]
+
+theorem flagPhase_active_iff (now expiry : Nat) (blink : Bool) :
+    flagPhase now expiry blink = .active ↔
+      now < expiry ∧ ¬ (blink = true ∧ expiry - now ≤ 5000) := by
+  unfold flagPhase blinkWindowMs
+  by_cases h : expiry ≤ now
+  · have hn : ¬ now < expiry := by omega
+    simp [h, hn]
+  · have hn : now < expiry := by omega
+    rw [if_neg h]
+    by_cases hb : blink = true
+    · by_cases h2 : expiry - now ≤ 5000
+      · have hd : decide (expiry - now ≤ 5000) = true := decide_eq_true h2
+        simp [hb, hd, h2, hn]
+      · have hd : decide (expiry - now ≤ 5000) = false := decide_eq_false h2
+        simp [hb, hd, h2, hn]
+    · have hb' : blink = false := by cases blink <;> simp_all
+      simp [hb', hn]
+
+theorem flagActive_clear_at_expiry (expiry : Nat) : flagActive expiry expiry = false := by
+  unfold flagActive
+  simp
+
+theorem flagMark_extends (duration a b : Nat) (h : a ≤ b) :
+    flagMark duration a ≤ flagMark duration b := by
+  unfold flagMark
+  omega
+
+theorem flagMark_active_at_mark {duration now : Nat} (h : 0 < duration) :
+    flagActive now (flagMark duration now) = true := by
+  unfold flagActive flagMark
+  simp
+  omega
+
+theorem flagMark_renew_extends (duration a b : Nat) (h : a ≤ b) :
+    flagMark duration a ≤ flagMark duration b := flagMark_extends duration a b h
+
+theorem l2solo_c4_flag_relations :
+    l2soloFlagMs = 15000 ∧ c4PvpFlagMs = 20000 ∧ c4NormalFlagMs = 40000 ∧
+      blinkWindowMs = 5000 ∧ l2soloFlagMs < c4PvpFlagMs ∧ c4PvpFlagMs < c4NormalFlagMs := by
+  decide
+
+theorem flagTrigger_iff (ap tp sp ta sup : Bool) (k : Nat) :
+    flagTrigger ap tp sp ta sup k = true ↔
+      ap = true ∧ tp = true ∧ sp = false ∧ ta = true ∧ sup = false ∧ k = 0 := by
+  unfold flagTrigger flagsAttacker
+  simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq]
+  grind
+
+theorem flagTrigger_false_of_karma_pos {k : Nat} (hk : 0 < k) (ap tp sp ta sup : Bool) :
+    flagTrigger ap tp sp ta sup k = false := by
+  unfold flagTrigger flagsAttacker
+  have hb : (k == 0) = false := by
+    cases h : (k == 0) with
+    | true => exact absurd (beq_iff_eq.mp h) (by omega)
+    | false => rfl
+  simp [hb]
+
+theorem creditKill_applyTally_iff (kp vp sp ad sfd pz sb mw vf vip : Bool) (kk vk : Nat) :
+    (creditKill kp vp sp ad sfd pz sb mw vf vip kk vk).applyTally = true ↔
+      (creditKill kp vp sp ad sfd pz sb mw vf vip kk vk).outcome ≠ KillOutcome.none := by
+  unfold creditKill
+  split
+  · simp
+  · simp [bne_iff_ne]
+
+theorem creditKill_clearVictimFlag_iff (kp vp sp ad sfd pz sb mw vf vip : Bool) (kk vk : Nat) :
+    (creditKill kp vp sp ad sfd pz sb mw vf vip kk vk).clearVictimFlag = true ↔
+      kp = true ∧ vp = true ∧ sp = false ∧ ad = false ∧ sfd = false ∧ vip = true := by
+  unfold creditKill
+  by_cases h : (!kp || !vp || sp || ad || sfd) = true
+  · rw [if_pos h]
+    simp only [Bool.or_eq_true, Bool.not_eq_true'] at h
+    simp only [Bool.false_eq_true, false_iff]
+    grind
+  · rw [if_neg h]
+    have hh : kp = true ∧ vp = true ∧ sp = false ∧ ad = false ∧ sfd = false := by
+      simp only [Bool.or_eq_true, Bool.not_eq_true'] at h
+      grind
+    simp [hh.1, hh.2.1, hh.2.2.1, hh.2.2.2.1, hh.2.2.2.2]
+
+theorem creditKill_clean_outcome (mw vf vip : Bool) (kk vk : Nat) :
+    (creditKill true true false false false false false mw vf vip kk vk).outcome =
+        killOutcome kk vk vf mw vip ∧
+      (creditKill true true false false false false false mw vf vip kk vk).clearVictimFlag = vip := by
+  unfold creditKill
+  simp
+
+theorem creditKill_clean_tally_iff (mw vf vip : Bool) (kk vk : Nat) :
+    (creditKill true true false false false false false mw vf vip kk vk).applyTally = true ↔
+      killOutcome kk vk vf mw vip ≠ KillOutcome.none := by
+  rw [creditKill_applyTally_iff]
+  rw [(creditKill_clean_outcome mw vf vip kk vk).1]
+
+theorem creditKill_siege_field_none (pz sb mw vf vip kp vp sp : Bool) (kk vk : Nat) :
+    (creditKill kp vp sp false true false false mw vf vip kk vk).outcome = .none := by
+  unfold creditKill
+  split <;> simp_all
+
+theorem creditKill_pvp_zone_none_any (kp vp sp ad sfd sb mw vf vip : Bool) (kk vk : Nat) :
+    (creditKill kp vp sp ad sfd true sb mw vf vip kk vk).outcome = .none := by
+  unfold creditKill
+  split <;> simp_all
+
+theorem relationBits_collisions :
+    relationBitParty2 = relationBitPvpFlag ∧ relationBitParty3 = relationBitHasKarma := by
+  decide
+
+theorem relationBits_known_values :
+    relationBitPvpFlag = 2 ∧ relationBitHasKarma = 4 ∧ relationBitHasParty = 32 ∧
+      relationBitClanMember = 64 ∧ relationBitInSiege = 512 ∧
+      relationBitMutualWar = 32768 ∧ relationBitOneSidedWar = 65536 := by
+  decide
+
+theorem zoneSuppression_spec (a v kp vk bc w sZ vp ksn gm gcd : Bool) :
+    (zoneSuppression a v kp vk bc w sZ vp ksn gm gcd).flagAllowed = !(a && v) ∧
+      (zoneSuppression a v kp vk bc w sZ vp ksn gm gcd).nonOffensiveCastFlagAllowed = !a ∧
+      (zoneSuppression a v kp vk bc w sZ vp ksn gm gcd).tallySuppressed = (a || v) ∧
+      (zoneSuppression a v kp vk bc w sZ vp ksn gm gcd).pkDropSuppressed =
+        ((v && kp) || (gm && !gcd) || (!vk && kp && bc && w)) ∧
+      (zoneSuppression a v kp vk bc w sZ vp ksn gm gcd).karmaWashSuppressed = (v && !gm) ∧
+      (zoneSuppression a v kp vk bc w sZ vp ksn gm gcd).deathPenaltySuppressed =
+        (v && (if sZ then (vp && (kp || ksn)) else kp)) := by
+  unfold zoneSuppression
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem zoneSuppression_flagAllowed_iff (a v kp vk bc w sZ vp ksn gm gcd : Bool) :
+    (zoneSuppression a v kp vk bc w sZ vp ksn gm gcd).flagAllowed = true ↔
+      a = false ∨ v = false := by
+  unfold zoneSuppression
+  simp [Bool.not_eq_true', Bool.and_eq_false_iff]
+
+theorem zoneSuppression_karmaWash_iff (a v kp vk bc w sZ vp ksn gm gcd : Bool) :
+    (zoneSuppression a v kp vk bc w sZ vp ksn gm gcd).karmaWashSuppressed = true ↔
+      v = true ∧ gm = false := by
+  unfold zoneSuppression
+  simp [Bool.and_eq_true, Bool.not_eq_true']
+
+theorem zoneSuppression_tally_iff (a v kp vk bc w sZ vp ksn gm gcd : Bool) :
+    (zoneSuppression a v kp vk bc w sZ vp ksn gm gcd).tallySuppressed = true ↔
+      a = true ∨ v = true := by
+  unfold zoneSuppression
+  simp
+
+theorem zoneSuppression_deathPenalty_siege_iff (a v kp vk bc w vp ksn gm gcd : Bool) :
+    (zoneSuppression a v kp vk bc w true vp ksn gm gcd).deathPenaltySuppressed = true ↔
+      v = true ∧ vp = true ∧ (kp = true ∨ ksn = true) := by
+  unfold zoneSuppression
+  simp [Bool.and_eq_true, Bool.or_eq_true]
+
+theorem zoneSuppression_deathPenalty_nonsiege_iff (a v kp vk bc w vp ksn gm gcd : Bool) :
+    (zoneSuppression a v kp vk bc w false vp ksn gm gcd).deathPenaltySuppressed = true ↔
+      v = true ∧ kp = true := by
+  unfold zoneSuppression
+  simp [Bool.and_eq_true]
+
+theorem chaotic_iff' (karma : Nat) : chaotic karma = true ↔ 0 < karma := by
+  unfold chaotic
+  simp
+
+theorem pkDropEligible_iff (karma pk : Nat) :
+    pkDropEligible karma pk = true ↔ 0 < karma ∧ 5 ≤ pk := by
+  unfold pkDropEligible chaotic
+  simp
+
+theorem karmaAfterAward_spec (karma award : Nat) :
+    karmaAfterAward karma award = min 2147483647 (karma + award) := rfl
+
+theorem karmaAfterAward_zero (karma : Nat) (h : karma ≤ 2147483647) :
+    karmaAfterAward karma 0 = karma := by
+  unfold karmaAfterAward
+  rw [Nat.add_zero]
+  exact Nat.min_eq_right h
+
+theorem karmaAfterAward_mono_award (k a a' : Nat) (h : a ≤ a') :
+    karmaAfterAward k a ≤ karmaAfterAward k a' := by
+  unfold karmaAfterAward
+  have h1 : k + a ≤ k + a' := by omega
+  exact Nat.le_min.mpr ⟨Nat.min_le_left _ _, Nat.le_trans (Nat.min_le_right _ _) h1⟩
+
+theorem guardEngages_iff (itg sg k a ic los : Bool) (d : Int) :
+    guardEngages itg sg k a ic los d = true ↔
+      itg = true ∧ sg = false ∧ k = true ∧ a = true ∧ ic = false ∧ los = true ∧
+        d ≤ 1000 * 1000 := by
+  unfold guardEngages
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
+  grind
+
+theorem gatekeeperDecision_refused_iff (karma : Nat) :
+    (gatekeeperDecision karma).refused = true ↔ 0 < karma := by
+  unfold gatekeeperDecision gatekeeperRefuses chaotic
+  by_cases h : 0 < karma <;> simp [h]
+
+theorem gatekeeperDecision_text (karma : Nat) (h : 0 < karma) :
+    (gatekeeperDecision karma).sayText = "Go away, you're not welcome here." := by
+  unfold gatekeeperDecision gatekeeperRefuses chaotic
+  simp [h, gatekeeperRefusalText]
+
+theorem gatekeeperDecision_actionFailed_iff (karma : Nat) :
+    (gatekeeperDecision karma).actionFailed = true ↔ 0 < karma := by
+  unfold gatekeeperDecision gatekeeperRefuses chaotic
+  by_cases h : 0 < karma <;> simp [h]
+
+theorem gatekeeperDecision_no_adena_when_refused (karma : Nat) (h : 0 < karma) :
+    (gatekeeperDecision karma).adenaCharged = false := by
+  unfold gatekeeperDecision gatekeeperRefuses chaotic
+  simp [h]
+
+theorem gatekeeperDecision_calm_charges (karma : Nat) (h : ¬ 0 < karma) :
+    (gatekeeperDecision karma).refused = false ∧
+      (gatekeeperDecision karma).adenaCharged = true := by
+  unfold gatekeeperDecision gatekeeperRefuses chaotic
+  simp [h]
+
+theorem townFor_iff (karma : Nat) (town : String) :
+    townFor karma town = (if 0 < karma then "Floran Village" else town) := by
+  unfold townFor closesTowns chaotic
+  by_cases h : 0 < karma <;> simp [h]
+
+theorem townFor_floran_iff (karma : Nat) (town : String) :
+    townFor karma town = "Floran Village" ↔ 0 < karma ∨ town = "Floran Village" := by
+  rw [townFor_iff]
+  by_cases h : 0 < karma <;> simp [h]
+
+theorem meetingRouteAllowed_iff (karma : Nat) (tf fz ns wm : Bool) :
+    meetingRouteAllowed karma tf fz ns wm = true ↔
+      karma = 0 ∨ (tf = true ∧ fz = true ∧ ns = true ∧ wm = true) := by
+  unfold meetingRouteAllowed closesTowns chaotic
+  simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
+  grind
+
+theorem meetingRouteAllowed_chaotic_iff (karma : Nat) (hk : 0 < karma)
+    (tf fz ns wm : Bool) :
+    meetingRouteAllowed karma tf fz ns wm = true ↔
+      tf = true ∧ fz = true ∧ ns = true ∧ wm = true := by
+  rw [meetingRouteAllowed_iff]
+  constructor
+  · intro h
+    rcases h with h0 | h
+    · omega
+    · exact h
+  · intro h; exact Or.inr h
+
 end C4Spec.Proofs.PvpParty

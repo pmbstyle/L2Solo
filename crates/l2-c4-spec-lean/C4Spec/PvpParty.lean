@@ -406,4 +406,146 @@ def channelDisbands (parties : Nat) : Bool := parties < 2
 def channelLeaderFollowsParty (partyHeldChannelLeader changed : Bool) : Bool :=
   partyHeldChannelLeader && changed
 
+
+/-! ## Additional D5 model components -/
+
+/-- Pending party-invite timeout (`L2Request.REQUEST_TIMEOUT = 15 s`). -/
+def inviteTimeoutMs : Nat := 15000
+
+/-- Expiry timestamp of an invite created at `createdAt`. -/
+def inviteExpiresAt (createdAt : Nat) : Nat := createdAt + inviteTimeoutMs
+
+/-- An invite created at `createdAt` has expired at `now` when the 15 s window
+has elapsed. -/
+def inviteExpired (createdAt now : Nat) : Bool := decide (createdAt + inviteTimeoutMs ≤ now)
+
+/-- Leave-transition outcome for a party of `beforeSize` members: disband,
+promote the next member, or remove a non-leader. -/
+inductive LeaveOutcome
+  | disband
+  | promoteLeader
+  | removeMember
+  deriving DecidableEq, Repr
+
+def leaveOutcome (isLeader : Bool) (beforeSize : Nat) : LeaveOutcome :=
+  if leaveDisbands beforeSize then .disband
+  else if isLeader then .promoteLeader
+  else .removeMember
+
+/-- Oust-transition outcome: leader-only, non-self, known target; ousting the
+last other member disbands the party. -/
+inductive OustOutcome
+  | refused
+  | disband
+  | removeMember
+  deriving DecidableEq, Repr
+
+def oustOutcome (isLeader targetIsSelf targetKnown : Bool) (beforeSize : Nat) : OustOutcome :=
+  if isLeader && !targetIsSelf && targetKnown then
+    if oustDisbands beforeSize then .disband else .removeMember
+  else .refused
+
+/-- Explicit party dismissal by the leader. -/
+def dismissAllowed (isLeader : Bool) : Bool := isLeader
+
+/-- Logout clears pending invitations. -/
+def logoutClearsPending (pending : List Nat) : List Nat := []
+
+/-- Party reward participant ids: living, in-world, in-radius members of the
+attacker party only (the command-channel list contributes nothing). -/
+def rewardParticipantIds (members : List (Nat × Bool)) : List Nat :=
+  (members.filter (fun m => m.2)).map (fun m => m.1)
+
+/-- Quest kill-credit eligibility: within the 400-unit height difference and
+not the killer. -/
+def questRecipientEligible (dz : Int) (isKiller : Bool) : Bool :=
+  decide (Int.natAbs dz ≤ partyQuestMaxHeightDiff) && !isKiller
+
+/-- New-party distribution stores the clamped invite value; an existing party
+keeps its stored value and ignores the invite value. -/
+def newPartyDistribution (raw : Int) : Int := distributionClamp raw
+def existingPartyDistribution (stored raw : Int) : Int := stored
+
+/-- Loot cursor advance: +1 in the two round-robin order modes, unchanged in
+the looter/random modes. -/
+def nextLootCursor (mode : LootMode) (cursor : Nat) : Nat :=
+  match mode with
+  | .order | .orderSpoil => cursor + 1
+  | _ => cursor
+
+/-- Gatekeeper refusal decision: a chaotic character is refused with the exact
+say text and ActionFailed before any Adena is charged. -/
+structure GatekeeperDecision where
+  refused : Bool
+  sayText : String
+  actionFailed : Bool
+  adenaCharged : Bool
+  deriving DecidableEq, Repr
+
+def gatekeeperDecision (karma : Nat) : GatekeeperDecision :=
+  if gatekeeperRefuses karma then
+    { refused := true, sayText := gatekeeperRefusalText, actionFailed := true,
+      adenaCharged := false }
+  else
+    { refused := false, sayText := "", actionFailed := false, adenaCharged := true }
+
+/-- Arena preparation timeout: 10 minutes. -/
+def duelPrepareTimeoutMs : Nat := 600000
+
+/-- Automatic arena buff-mode eligibility: an entered preparation only. -/
+def arenaBuffModeAllowed (state : DuelState) (entered : Bool) : Bool :=
+  decide (state = .prepared) && !entered
+
+/-- Arena healing is only allowed before the player enters the duel. -/
+def arenaHealAllowed (entered : Bool) : Bool := !entered
+
+/-- Command-channel state: active flag, party count and the party holding the
+channel leadership. -/
+structure ChannelState where
+  active : Bool
+  parties : Nat
+  leaderParty : Option Nat
+  deriving DecidableEq, Repr
+
+/-- Create a command channel: clan leader, clan level above 4, not already in
+a channel. The creating party holds the channel leadership. -/
+def channelCreate (requesterClanLeader clanLevelOk inChannel : Bool) (party : Nat) :
+    Option ChannelState :=
+  if requesterClanLeader && clanLevelOk && !inChannel then
+    some { active := true, parties := 1, leaderParty := some party }
+  else none
+
+/-- Add a party to a channel (requires the channel leader and an eligible
+target party); increments the party count. -/
+def channelAddParty (st : ChannelState) (requesterChannelLeader targetPartyLeader
+    targetInParty targetInChannel sameParty : Bool) : Option ChannelState :=
+  if canAddPartyToChannel requesterChannelLeader targetPartyLeader targetInParty
+      targetInChannel sameParty st.parties then
+    some { st with parties := st.parties + 1 }
+  else none
+
+/-- Remove a party from a channel: fewer than two remaining parties or removal
+of the party that held the channel leadership disbands the channel. -/
+def channelRemoveParty (st : ChannelState) (removedHeldLeader : Bool) : ChannelState :=
+  if st.parties - 1 < 2 ∨ removedHeldLeader then
+    { active := false, parties := 0, leaderParty := none }
+  else { st with parties := st.parties - 1 }
+
+/-- Oust a party from a channel: channel-leader only. -/
+def channelOustParty (st : ChannelState) (requesterChannelLeader : Bool) :
+    Option ChannelState :=
+  if requesterChannelLeader = true then
+    if st.parties - 1 < 2 then
+      some { active := false, parties := 0, leaderParty := none }
+    else some { st with parties := st.parties - 1 }
+  else none
+
+/-- Party-leader change propagates to the channel leader when the changed
+party held the channel leadership. -/
+def channelLeaderAfterChange (st : ChannelState) (partyHeldChannelLeader changed : Bool)
+    (newLeader : Nat) : ChannelState :=
+  if channelLeaderFollowsParty partyHeldChannelLeader changed then
+    { st with leaderParty := some newLeader }
+  else st
+
 end C4Spec.PvpParty
