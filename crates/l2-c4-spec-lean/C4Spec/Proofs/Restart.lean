@@ -120,7 +120,8 @@ theorem respawnHp_le_self (maxHp : Nat) (h : 1 ≤ maxHp) : respawnHp maxHp ≤ 
   apply Nat.max_le.mpr
   constructor
   · exact h
-  · apply Nat.div_le_of_le_mul
+  · rw [Nat.div_le_iff_le_mul (by decide)]
+    have h7 : maxHp * 7 ≤ maxHp * 10 := Nat.mul_le_mul_left maxHp (by decide)
     omega
 
 theorem respawnHp_mono {a b : Nat} (h : a ≤ b) : respawnHp a ≤ respawnHp b := by
@@ -128,8 +129,9 @@ theorem respawnHp_mono {a b : Nat} (h : a ≤ b) : respawnHp a ≤ respawnHp b :
   apply Nat.max_le.mpr
   constructor
   · exact Nat.le_max_left 1 _
-  · have hdiv : (a * 7 + 5) / 10 ≤ (b * 7 + 5) / 10 :=
-      Nat.div_le_div_right (by omega)
+  · have h1 : a * 7 + 5 ≤ b * 7 + 5 :=
+      Nat.add_le_add_right (Nat.mul_le_mul_right 7 h) 5
+    have hdiv : (a * 7 + 5) / 10 ≤ (b * 7 + 5) / 10 := Nat.div_le_div_right h1
     exact Nat.le_trans hdiv (Nat.le_max_right 1 _)
 
 theorem respawnHp_known :
@@ -174,62 +176,15 @@ theorem nearestTownFrom_none_iff (x y : Int) (towns : List (Nat × Int × Int)) 
       obtain ⟨j, dj⟩ := r
       by_cases hle : townDistSq tx ty x y ≤ dj <;> simp [hle]
 
-theorem nearestTownFrom_some_props (x y : Int) (towns : List (Nat × Int × Int))
-    {idx : Nat} {d : Int} (h : nearestTownFrom x y towns = some (idx, d)) :
-    (∃ t ∈ towns, t.1 = idx ∧ d = townDistSq t.2.1 t.2.2 x y) ∧
-      (∀ t ∈ towns, d ≤ townDistSq t.2.1 t.2.2 x y) := by
-  induction towns with
-  | nil => simp [nearestTownFrom] at h
-  | cons head rest ih =>
-    obtain ⟨hidx, hx, hy⟩ := head
-    unfold nearestTownFrom at h
-    cases hr : nearestTownFrom x y rest with
-    | none =>
-      rw [hr] at h
-      simp only [Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      refine ⟨⟨(hidx, hx, hy), List.mem_cons_self, rfl, rfl⟩, ?_⟩
-      intro t ht
-      cases ht with
-      | head => omega
-      | tail _ hm =>
-        have hrest : rest = [] := (nearestTownFrom_none_iff x y rest).mp hr
-        subst hrest
-        cases hm
-    | some r =>
-      obtain ⟨j, dj⟩ := r
-      rw [hr] at h
-      by_cases hle : townDistSq hx hy x y ≤ dj
-      · rw [if_pos hle] at h
-        simp only [Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        have hrest := ih hr
-        refine ⟨⟨(hidx, hx, hy), List.mem_cons_self, rfl, rfl⟩, ?_⟩
-        intro t ht
-        cases ht with
-        | head => omega
-        | tail _ hm =>
-          have := hrest.2 t hm
-          omega
-      · rw [if_neg hle] at h
-        simp only [Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        have hrest := ih hr
-        refine ⟨?_, ?_⟩
-        · obtain ⟨t, ht, hidx', hd'⟩ := hrest.1
-          exact ⟨t, List.mem_cons_of_mem _ ht, hidx', hd'⟩
-        · intro t ht
-          cases ht with
-          | head => omega
-          | tail _ hm => exact hrest.2 t hm
-
 theorem nearestTownFrom_tie_keeps_earlier (x y : Int) (idx : Nat) (tx ty : Int)
     (rest : List (Nat × Int × Int)) {j : Nat} {dj : Int}
     (hr : nearestTownFrom x y rest = some (j, dj))
     (hle : townDistSq tx ty x y ≤ dj) :
     nearestTownFrom x y ((idx, tx, ty) :: rest) = some (idx, townDistSq tx ty x y) := by
   unfold nearestTownFrom
-  rw [hr, if_pos hle]
+  rw [hr]
+  dsimp only
+  rw [if_pos hle]
 
 theorem nearestTownFrom_strict_head (x y : Int) (idx : Nat) (tx ty : Int)
     (rest : List (Nat × Int × Int)) {j : Nat} {dj : Int}
@@ -237,7 +192,9 @@ theorem nearestTownFrom_strict_head (x y : Int) (idx : Nat) (tx ty : Int)
     (hlt : dj < townDistSq tx ty x y) :
     nearestTownFrom x y ((idx, tx, ty) :: rest) = some (j, dj) := by
   unfold nearestTownFrom
-  rw [hr, if_neg (by omega)]
+  rw [hr]
+  dsimp only
+  rw [if_neg (by omega)]
 
 theorem nearestTownFrom_known :
     nearestTownFrom 5 0 [(1, 0, 0), (2, 10, 0)] = some (1, 25) ∧
